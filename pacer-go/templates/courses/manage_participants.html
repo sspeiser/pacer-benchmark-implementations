@@ -1,0 +1,59 @@
+{{define "courses/manage_participants.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Participants – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Participants</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{$participants := index .Data "Participants"}}
+{{if not $participants}}
+<div class="alert alert-info">No participants yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Pace</th>
+            <th>Role</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.FirstName}} {{.User.LastName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/change-pace" style="display:inline-flex;gap:0.5rem;align-items:center;">
+                <select name="pace" style="width:auto;" onchange="this.form.submit()">
+                    <option value="sprint" {{if eq .CourseUser.Pace "sprint"}}selected{{end}}>Sprint</option>
+                    <option value="normal" {{if eq .CourseUser.Pace "normal"}}selected{{end}}>Normal</option>
+                    <option value="marathon" {{if eq .CourseUser.Pace "marathon"}}selected{{end}}>Marathon</option>
+                </select>
+            </form>
+        </td>
+        <td>
+            {{if .CourseUser.IsInstructor}}<span class="status status-completed">Instructor</span>{{end}}
+            {{if .CourseUser.IsParticipant}}<span class="status status-progress">Participant</span>{{end}}
+        </td>
+        <td>{{formatDate .CourseUser.GrantedAt}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/remove/" style="display:inline;">
+                <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;"
+                        onclick="return confirm('Remove participant access?')">Remove</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/requests" class="btn">Access Requests</a>
+</div>
+{{end}}

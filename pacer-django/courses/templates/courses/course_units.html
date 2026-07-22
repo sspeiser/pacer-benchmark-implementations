@@ -1,0 +1,82 @@
+{% extends 'courses/course_base.html' %}
+{% load course_extras %}
+
+{% block breadcrumb_extra %} / Units{% endblock %}
+
+{% block course_content %}
+<h1>Units</h1>
+
+{% if units %}
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>Title</th>
+            <th>Type</th>
+            <th>Due Date</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for unit in units %}
+        {% with unit_s=unit_status_map|get_item:unit.id %}
+        <tr class="clickable" onclick="window.location='{% url 'courses:unit_detail' course.slug unit.running_number %}'">
+            <td>Unit {{ unit.running_number }}</td>
+            <td>
+                <a href="{% url 'courses:unit_detail' course.slug unit.running_number %}">{{ unit.title }}</a>
+            </td>
+            <td>Unit</td>
+            <td class="muted">
+                {% if unit_s.due_date %}
+                    {{ unit_s.due_date|date }}
+                {% endif %}
+            </td>
+            <td>
+                {% if unit_s %}
+                    <span class="status {{ unit_s.status.css_class }}">{{ unit_s.status.label }}</span>
+                {% else %}
+                    <span class="status status-pending">—</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endwith %}
+
+        {# Tests that come after this unit #}
+        {% for test in tests %}
+            {% if test.after_unit_id == unit.id %}
+            {% with reg=test.user_registrations.0 test_s=test_status_map|get_item:test.id %}
+            <tr>
+                <td></td>
+                <td>
+                    ↳ Test {{ test.running_number }}: {{ test.title }}
+                </td>
+                <td>Test</td>
+                <td class="muted">
+                    {% if test_s.due_date %}
+                        {{ test_s.due_date|date }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if reg.result.passed == True %}
+                        <span class="status status-passed">Passed</span>
+                    {% elif reg.result.passed == False %}
+                        <span class="status status-failed">Failed</span>
+                    {% elif reg %}
+                        <span class="status status-registered">Registered</span>
+                    {% elif test_s %}
+                        <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                    {% else %}
+                        <span class="status status-pending">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endwith %}
+            {% endif %}
+        {% endfor %}
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No units have been added to this course yet.</p>
+{% endif %}
+{% endblock %}

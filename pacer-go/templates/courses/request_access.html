@@ -1,0 +1,26 @@
+{{define "courses/request_access.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Request Access – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>{{.Course.Title}}</h1>
+{{if .Course.Description}}<p>{{.Course.Description}}</p>{{end}}
+
+<div class="card" style="max-width:500px;">
+    {{$hasRequest := index .Data "HasRequest"}}
+    {{if $hasRequest}}
+    <div class="alert alert-warning">
+        You have already submitted an access request for this course. Please wait for an instructor to review it.
+    </div>
+    {{else}}
+    <h2>Request Access</h2>
+    <p>You do not currently have access to this course. Submit a request to participate.</p>
+    <form method="post" action="/courses/{{.Course.Slug}}/request-access">
+        <button type="submit" class="btn-primary">Request Access</button>
+    </form>
+    {{end}}
+    <div class="mt">
+        <a href="/courses/">← Back to Courses</a>
+    </div>
+</div>
+{{end}}

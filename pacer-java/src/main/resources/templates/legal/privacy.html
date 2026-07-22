@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/springsecurity6" lang="en">
+<head th:replace="~{base :: head('Privacy Policy')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <aside class="app-sidebar">
+        <h3>Legal</h3>
+        <nav>
+            <a th:href="@{/legal/privacy}" class="active">Privacy Policy</a>
+            <a th:href="@{/legal/impressum}">Impressum</a>
+        </nav>
+    </aside>
+    <main class="app-main">
+        <div class="container-md">
+            <h1>Privacy Policy</h1>
+            <p class="muted small">Version 1.0</p>
+
+            <p>
+                This application collects and processes your personal data to provide course management
+                functionality. Your data is stored securely and used only for educational purposes within this platform.
+            </p>
+
+            <h2>Data We Collect</h2>
+            <ul>
+                <li>Account information (email, name)</li>
+                <li>Course progress and activity</li>
+                <li>Test registrations and results</li>
+                <li>Usage logs</li>
+            </ul>
+
+            <h2>Your Rights</h2>
+            <p>
+                You have the right to access, correct, and delete your personal data.
+                Please contact the platform administrator to exercise these rights.
+            </p>
+
+            <div th:if="${#authorization.expression('isAuthenticated()')}" class="card mt">
+                <p>By clicking <strong>Accept</strong>, you confirm that you have read and agree to this privacy policy.</p>
+                <form th:action="@{/legal/consent}" method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="submit" class="btn btn-primary">Accept Privacy Policy</button>
+                </form>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Tests – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Tests</h1>
+
+<!-- Tests -->
+<h2 class="mt">Your Test Status</h2>
+{% if test_infos %}
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Test</th>
+        <th>Status</th>
+        <th>Due</th>
+        <th>Registered date</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ti in test_infos %}
+        <tr>
+          <td>{{ ti.test.running_number }}</td>
+          <td>{{ ti.test.title }}</td>
+          <td><span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span></td>
+          <td class="muted small">{{ ti.due_date | format_date if ti.due_date else "—" }}</td>
+          <td class="muted small">
+            {% if ti.registration %}
+              {{ ti.registration.test_date.scheduled_at | format_datetime }}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            {% if ti.registration and not ti.result %}
+              <form method="post" action="/courses/{{ course.slug }}/tests/unregister/{{ ti.registration.id }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Unregister</button>
+              </form>
+            {% elif not ti.registration %}
+              <span class="muted small">Not registered</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No tests in this course yet.</p>
+{% endif %}
+
+<h2 class="mt">Course Runs</h2>
+{% if all_runs %}
+  {% for run in all_runs %}
+    {% set enrollment = enrollment_by_run_id.get(run.id) %}
+    <div class="card mb">
+      <div class="flex flex-between">
+        <div>
+          <h3 style="margin:0;">{{ run.title }}</h3>
+          <p class="muted small">{{ run.start_date | format_date }} – {{ run.end_date | format_date }} · {{ run.weeks }} weeks</p>
+        </div>
+        <div>
+          {% if enrollment %}
+            <span class="status status-completed">Enrolled (run {{ enrollment.sequence }})</span>
+          {% elif run.enrollment_open %}
+            <span class="status status-grey">Open</span>
+          {% else %}
+            <span class="status">Closed</span>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if run.test_dates %}
+        <h4 style="margin-top:1rem;">Test Dates</h4>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Registration Deadline</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for td in run.test_dates %}
+              {% set reg = registration_by_test_date_id.get(td.id) %}
+              <tr>
+                <td>{{ td.scheduled_at | format_datetime }}</td>
+                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
+                <td>
+                  {% if ctx.is_participant and enrollment and td.id in future_test_date_ids and not reg %}
+                    <form method="post" action="/courses/{{ course.slug }}/tests/register" style="display:inline">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <select name="test_id" style="width:auto;display:inline;margin-right:0.25rem">
+                        {% for test in course.tests %}
+                          <option value="{{ test.id }}">Test {{ test.running_number }}: {{ test.title }}</option>
+                        {% endfor %}
+                      </select>
+                      <input type="hidden" name="test_date_id" value="{{ td.id }}">
+                      <button type="submit" class="btn" style="font-size:0.8rem">Register</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+
+      <div class="flex mt" style="gap:0.5rem;">
+        {% if enrollment %}
+          <form method="post" action="/courses/{{ course.slug }}/tests/unenroll/{{ enrollment.id }}/">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn" style="color:var(--danger)">Unenroll</button>
+          </form>
+        {% elif run.enrollment_open and ctx.is_participant %}
+          <form method="post" action="/courses/{{ course.slug }}/tests/enroll/">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="course_run_id" value="{{ run.id }}">
+            <button type="submit" class="btn btn-primary">Enroll in this Run</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+{% else %}
+  <p class="muted">No course runs scheduled.</p>
+{% endif %}
+{% endblock %}

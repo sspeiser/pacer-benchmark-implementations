@@ -1,0 +1,75 @@
+{{define "courses/help.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Help – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Help – {{.Course.Title}}</h1>
+
+<div class="container-md">
+
+<div class="card mb">
+<h2>How This Course Works</h2>
+<p>This course uses a self-paced learning system. You progress through units at a pace determined by your instructor.</p>
+
+<h3>Paces</h3>
+<ul>
+    <li><strong>Sprint</strong> – fastest pace, fewer course runs required</li>
+    <li><strong>Normal</strong> – standard pace</li>
+    <li><strong>Marathon</strong> – extended timeline</li>
+</ul>
+</div>
+
+<div class="card mb">
+<h2>Units</h2>
+<ul>
+    <li>Click a unit to open it — this automatically starts tracking your progress.</li>
+    <li>Work through the learning goals listed in each unit.</li>
+    <li>Mark each learning goal as achieved when you have mastered it.</li>
+    <li>Once all goals are achieved, you can mark the unit as complete.</li>
+    <li>Your progress and due dates are shown in the units list.</li>
+</ul>
+</div>
+
+<div class="card mb">
+<h2>Unit Statuses</h2>
+<table>
+    <tr><td><span class="status status-completed">Completed</span></td><td>Finished on time</td></tr>
+    <tr><td><span class="status status-completed">Completed (Late)</span></td><td>Finished after due date</td></tr>
+    <tr><td><span class="status status-progress">In Progress</span></td><td>Started, not yet finished</td></tr>
+    <tr><td><span class="status status-failed">Behind</span></td><td>Started but past due date</td></tr>
+    <tr><td><span class="status">Not Yet Due</span></td><td>Not started, due date in future</td></tr>
+    <tr><td><span class="status status-failed">Not Started</span></td><td>Not started, past due date</td></tr>
+</table>
+</div>
+
+<div class="card mb">
+<h2>Tests</h2>
+<ul>
+    <li>Tests are scheduled after specific units.</li>
+    <li>You must enroll in a course run to participate in tests.</li>
+    <li>Register for a specific test date to attend.</li>
+    <li>You can unregister before the test date (if no result is recorded).</li>
+    <li>Results are entered by your instructor after the test.</li>
+</ul>
+</div>
+
+<div class="card mb">
+<h2>Test Statuses</h2>
+<table>
+    <tr><td><span class="status status-completed">Passed</span></td><td>Passed on time</td></tr>
+    <tr><td><span class="status status-completed">Passed (Late)</span></td><td>Passed after due date</td></tr>
+    <tr><td><span class="status status-failed">Failed</span></td><td>Did not pass</td></tr>
+    <tr><td><span class="status status-registered">Registered</span></td><td>Registered, awaiting result</td></tr>
+    <tr><td><span class="status">Not Yet Due</span></td><td>No registration needed yet</td></tr>
+    <tr><td><span class="status status-failed">Overdue</span></td><td>Past due, not registered/passed</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Materials</h2>
+<p>Each unit may have associated learning materials (readings, videos, exercises). Click "Open" to access them — your click is recorded so instructors can track engagement.</p>
+<p>Materials are categorized as: REQUIRED, OPTIONAL, or other types. Skill levels: BASIC, INTERMEDIATE, ADVANCED.</p>
+</div>
+
+</div>
+{{end}}

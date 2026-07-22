@@ -1,0 +1,39 @@
+{{define "courses/course_list.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Courses – Pacer{{end}}
+
+{{define "content"}}
+<h1>Courses</h1>
+
+{{$courses := index .Data "Courses"}}
+{{if not $courses}}
+<div class="alert alert-info">No courses are available.</div>
+{{else}}
+<div class="grid grid-2">
+{{range $courses}}
+<div class="card">
+    <h3><a href="/courses/{{.Course.Slug}}">{{.Course.Title}}</a></h3>
+    {{if .Course.Description}}<p class="muted small">{{.Course.Description}}</p>{{end}}
+    <div class="flex" style="gap:0.5rem;margin-top:0.5rem;">
+        {{if .CourseUser}}
+            {{if .CourseUser.IsInstructor}}
+            <span class="status status-completed">Instructor</span>
+            {{end}}
+            {{if .CourseUser.IsParticipant}}
+            <span class="status status-progress">Participant</span>
+            <span class="status">{{.CourseUser.Pace}}</span>
+            {{end}}
+        {{else if .HasRequest}}
+            <span class="status status-registered">Access Requested</span>
+        {{else}}
+            <span class="status status-grey">No Access</span>
+        {{end}}
+    </div>
+    <div style="margin-top:0.75rem;">
+        <a href="/courses/{{.Course.Slug}}" class="btn btn-primary">View Course</a>
+    </div>
+</div>
+{{end}}
+</div>
+{{end}}
+{{end}}

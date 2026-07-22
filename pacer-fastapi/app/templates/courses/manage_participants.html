@@ -1,0 +1,52 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Participants – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Participants</h1>
+
+{% if course_users %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Pace</th>
+        <th>Joined</th>
+        <th>Change Pace</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cu in course_users %}
+        <tr>
+          <td>{{ (cu.user.first_name ~ " " ~ cu.user.last_name).strip() }}</td>
+          <td>{{ cu.user.email }}</td>
+          <td>{{ cu.pace }}</td>
+          <td class="muted small">{{ cu.granted_at | format_date }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/change-pace" class="flex">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <select name="pace">
+                <option value="sprint" {% if cu.pace == "sprint" %}selected{% endif %}>Sprint</option>
+                <option value="normal" {% if cu.pace == "normal" %}selected{% endif %}>Normal</option>
+                <option value="marathon" {% if cu.pace == "marathon" %}selected{% endif %}>Marathon</option>
+              </select>
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Update</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/remove/">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)"
+                onclick="return confirm('Remove this participant?')">Remove</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled yet. <a href="/courses/{{ course.slug }}/instructor/requests">Review access requests</a>.</p>
+{% endif %}
+{% endblock %}

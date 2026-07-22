@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ course.title }} - Request Access - Pacer{% endblock %}
+
+{% block content %}
+<div class="container-md">
+    <p class="muted small">
+        <a href="{% url 'courses:list' %}">Courses</a> / {{ course.title }}
+    </p>
+
+    <h1>{{ course.title }}</h1>
+
+    {% if course.description %}
+    <p>{{ course.description }}</p>
+    {% endif %}
+
+    <div class="card">
+        {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        {% if existing_request %}
+            <h2>Access Requested</h2>
+            <p>You requested access on {{ existing_request.requested_at|date }}.</p>
+            <p class="muted small">An instructor will review your request. You'll gain access once approved.</p>
+        {% else %}
+            <h2>Request Access</h2>
+            <p>You don't have access to this course yet. Request access to enroll as a participant.</p>
+            <form method="post" action="{% url 'courses:request_access' course.slug %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-primary">Request Access</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}

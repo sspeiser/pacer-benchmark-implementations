@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ course.title }} - Manage Access Requests{% endblock %}
+
+{% block content %}
+<h1>Manage Access Requests: {{ course.title }}</h1>
+
+<p><a href="{% url 'courses:instructor_dashboard' course.slug %}">&larr; Back to Dashboard</a></p>
+
+{% if pending_requests %}
+    <table>
+        <thead>
+            <tr>
+                <th>User</th>
+                <th>Email</th>
+                <th>Requested At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for access_request in pending_requests %}
+            <tr>
+                <td>{{ access_request.user.username }}</td>
+                <td>{{ access_request.user.email }}</td>
+                <td>{{ access_request.requested_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:approve_access_request' course.slug access_request.id %}" class="inline">
+                        {% csrf_token %}
+                        <label for="pace-{{ access_request.id }}">Pace:</label>
+                        <select name="pace" id="pace-{{ access_request.id }}">
+                            <option value="marathon">Marathon</option>
+                            <option value="normal" selected>Normal</option>
+                            <option value="sprint">Sprint</option>
+                        </select>
+                        <button type="submit">Approve</button>
+                    </form>
+                    <form method="post" action="{% url 'courses:reject_access_request' course.slug access_request.id %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit">Reject</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p>No pending access requests.</p>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head(${course.title})}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'overview')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1 th:text="${course.title}">Course</h1>
+        <p th:text="${course.description}" class="muted">Description</p>
+
+        <div class="grid grid-2 mb">
+            <div class="card">
+                <h3>Your Pace</h3>
+                <p th:text="${ctx.pace()}" style="text-transform: capitalize; font-size: 1.1rem; font-weight: 600;">normal</p>
+            </div>
+            <div class="card">
+                <h3>Progress</h3>
+                <p>
+                    <span th:with="completed=${unitRows.?[status().name() == 'COMPLETED'].size()}">
+                        <span th:text="${completed}">0</span> / <span th:text="${unitRows.size()}">0</span> units completed
+                    </span>
+                </p>
+            </div>
+        </div>
+
+        <h2>Units</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Title</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${unitRows}"
+                    class="clickable"
+                    th:onclick="|location.href='@{/courses/{slug}/units/{n}(slug=${course.slug},n=${row.unit().runningNumber})}'|">
+                    <td th:text="${row.unit().runningNumber}">1</td>
+                    <td th:text="${row.unit().title}">Unit Title</td>
+                    <td>
+                        <span th:if="${row.dueDate() != null}"
+                              th:text="${#temporals.format(row.dueDate(), 'dd.MM.yyyy')}">–</span>
+                        <span th:unless="${row.dueDate() != null}" class="muted">–</span>
+                    </td>
+                    <td>
+                        <span th:text="${row.status().label()}"
+                              th:classappend="'status status-' + ${row.status().cssClass()}"
+                              class="status">status</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="mt">
+            <a th:href="@{/courses/{slug}/units(slug=${course.slug})}" class="btn">View All Units</a>
+            <a th:href="@{/courses/{slug}/tests(slug=${course.slug})}" class="btn">View Tests</a>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

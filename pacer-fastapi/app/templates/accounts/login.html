@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Login – Pacer{% endblock %}
+
+{% block sidebar %}{% endblock %}
+
+{% block content %}
+<div class="container-sm">
+  <h1>Sign in to Pacer</h1>
+
+  <div class="card">
+    <form method="post" action="/accounts/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required autofocus>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required>
+      </div>
+
+      <button type="submit" class="btn-primary" style="width:100%">Sign in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

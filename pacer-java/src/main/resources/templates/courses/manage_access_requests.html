@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Access Requests')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-requests')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1>Access Requests – <span th:text="${course.title}">Course</span></h1>
+
+        <div th:if="${requests.isEmpty()}" class="card muted">No pending access requests.</div>
+
+        <table th:unless="${requests.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Requested</th>
+                    <th>Pace</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="req : ${requests}">
+                    <td th:text="${req.user.displayName}">–</td>
+                    <td th:text="${req.user.email}">–</td>
+                    <td th:text="${#temporals.format(req.requestedAt, 'dd.MM.yyyy')}">–</td>
+                    <td>
+                        <form th:action="@{/courses/{slug}/instructor/requests/{id}/approve(slug=${course.slug},id=${req.id})}"
+                              method="post" class="inline">
+                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <select name="pace" style="width:auto; display:inline; font-size:0.85rem; padding:0.25rem;">
+                                <option value="sprint">Sprint</option>
+                                <option value="normal" selected>Normal</option>
+                                <option value="marathon">Marathon</option>
+                            </select>
+                            <button type="submit" class="btn btn-primary" style="font-size:0.8rem;">Approve</button>
+                        </form>
+                    </td>
+                    <td>
+                        <form th:action="@{/courses/{slug}/instructor/requests/{id}/reject(slug=${course.slug},id=${req.id})}"
+                              method="post" class="inline">
+                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Reject</button>
+                        </form>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

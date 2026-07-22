@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Profile – Pacer{% endblock %}
+
+{% block sidebar %}
+  <nav>
+    <h3>Account</h3>
+    <a href="/accounts/profile" class="active">Profile</a>
+    <a href="/courses/">My Courses</a>
+  </nav>
+{% endblock %}
+
+{% block content %}
+<h1>Your Profile</h1>
+
+<div class="card" style="max-width:500px">
+  <form method="post" action="/accounts/profile">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label>Email</label>
+      <input type="email" value="{{ current_user.email }}" disabled>
+    </div>
+
+    <div class="field">
+      <label for="first_name">First Name</label>
+      <input type="text" id="first_name" name="first_name" value="{{ current_user.first_name }}">
+    </div>
+
+    <div class="field">
+      <label for="last_name">Last Name</label>
+      <input type="text" id="last_name" name="last_name" value="{{ current_user.last_name }}">
+    </div>
+
+    <button type="submit" class="btn-primary">Save changes</button>
+  </form>
+</div>
+
+<div class="mt">
+  <p class="muted small">Member since {{ current_user.date_joined | format_date }}</p>
+</div>
+{% endblock %}

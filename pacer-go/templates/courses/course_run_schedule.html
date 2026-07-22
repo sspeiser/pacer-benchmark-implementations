@@ -1,0 +1,54 @@
+{{define "courses/course_run_schedule.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Schedule – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$weeks := index .Data "Weeks"}}
+
+<h1>Week Schedule</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Start:</strong> {{$run.StartDate}}</div>
+        <div><strong>End:</strong> {{$run.EndDate}}</div>
+        <div><strong>Weeks:</strong> {{$run.Weeks}}</div>
+        <div><strong>Enrollment:</strong> {{if $run.EnrollmentOpen}}Open{{else}}Closed{{end}}</div>
+    </div>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>Week</th>
+            <th>Date (Sunday)</th>
+            <th>Status</th>
+            <th>Test Dates</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $weeks}}
+    <tr {{if .IsExcluded}}style="opacity:0.5;"{{end}}>
+        <td>{{.WeekNum}}</td>
+        <td>{{formatDate .Date}}</td>
+        <td>
+            {{if .IsExcluded}}<span class="status">Excluded</span>
+            {{else}}<span class="status status-progress">Active</span>
+            {{end}}
+        </td>
+        <td>
+            {{range .TestDates}}
+            <span class="status status-registered">Test: {{formatDateTime .ScheduledAt}}</span>
+            {{end}}
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>
+</div>
+{{end}}

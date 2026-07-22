@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Privacy Policy – Pacer{% endblock %}
+
+{% block sidebar %}{% endblock %}
+
+{% block content %}
+<div class="container-md">
+  <h1>Privacy Policy</h1>
+  <p class="muted small">Version: 2026-03-v1</p>
+
+  <div class="card">
+    <h2>Data We Collect</h2>
+    <p>Pacer collects and processes the following personal data:</p>
+    <ul>
+      <li>Email address and name (for account creation and identification)</li>
+      <li>Course progress data (units started/completed, learning goals achieved)</li>
+      <li>Test registration and results</li>
+      <li>Activity logs (for analytics and learning support)</li>
+      <li>IP address at consent time</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Legal Basis</h2>
+    <p>Data processing is based on your explicit consent (Art. 6(1)(a) GDPR) and the performance of the educational service (Art. 6(1)(b) GDPR).</p>
+  </div>
+
+  <div class="card">
+    <h2>Data Retention</h2>
+    <p>Your data is retained for the duration of the course and up to 3 years afterward for certification purposes. You may request deletion at any time.</p>
+  </div>
+
+  <div class="card">
+    <h2>Your Rights</h2>
+    <ul>
+      <li>Right to access your personal data</li>
+      <li>Right to rectification of inaccurate data</li>
+      <li>Right to erasure ("right to be forgotten")</li>
+      <li>Right to data portability</li>
+      <li>Right to withdraw consent at any time</li>
+    </ul>
+    <p>To exercise these rights, contact your course instructor or system administrator.</p>
+  </div>
+
+  {% if user_id %}
+    <div class="card" style="border-color:var(--accent)">
+      <h2>Consent</h2>
+      <p>By continuing to use Pacer, you consent to the processing of your personal data as described in this privacy policy.</p>
+      <form method="post" action="/legal/consent">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="btn btn-primary">I accept the privacy policy</button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

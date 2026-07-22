@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Pacer{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <header class="app-header">
+    <button class="sidebar-toggle" onclick="document.body.classList.toggle('sidebar-collapsed')" aria-label="Toggle sidebar">&#9776;</button>
+    <a href="/courses/" class="app-title">Pacer</a>
+    <nav class="app-nav">
+      {% block header_nav %}{% endblock %}
+    </nav>
+    <div class="app-user">
+      {% if current_user %}
+        <span>{{ current_user.full_name }}</span>
+        <a href="/accounts/profile">Profile</a>
+        <form method="post" action="/accounts/logout" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" style="background:none;border:none;cursor:pointer;color:var(--accent);padding:0.4rem 0.6rem;">Logout</button>
+        </form>
+      {% else %}
+        <a href="/accounts/login">Login</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <aside class="app-sidebar">
+      {% block sidebar %}{% endblock %}
+    </aside>
+
+    <main class="app-main">
+      {% if messages %}
+        {% for msg in messages %}
+          <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
+        {% endfor %}
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <footer class="app-footer">
+    <a href="/legal/privacy">Privacy Policy</a> &middot;
+    <a href="/legal/impressum">Impressum</a>
+  </footer>
+
+  <script>
+    // Sidebar toggle persistence
+    if (localStorage.getItem('sidebarCollapsed') === '1') {
+      document.body.classList.add('sidebar-collapsed');
+    }
+    document.querySelector('.sidebar-toggle')?.addEventListener('click', function() {
+      const collapsed = document.body.classList.contains('sidebar-collapsed');
+      localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0');
+    });
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

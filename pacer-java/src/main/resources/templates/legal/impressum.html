@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Impressum')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <aside class="app-sidebar">
+        <h3>Legal</h3>
+        <nav>
+            <a th:href="@{/legal/privacy}">Privacy Policy</a>
+            <a th:href="@{/legal/impressum}" class="active">Impressum</a>
+        </nav>
+    </aside>
+    <main class="app-main">
+        <div class="container-md">
+            <h1>Impressum</h1>
+            <p>
+                Pacer Course Management System<br/>
+                A platform for structured learning.
+            </p>
+            <p>
+                For questions or support, please contact the platform administrator.
+            </p>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+{{define "courses/instructor_dashboard.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Instructor Dashboard – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Instructor Dashboard</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{$participantCount := index .Data "ParticipantCount"}}
+{{$requestCount := index .Data "RequestCount"}}
+{{$runCount := index .Data "RunCount"}}
+
+<div class="grid grid-2 mb">
+    <div class="card">
+        <h3>Participants</h3>
+        <p style="font-size:2rem;font-weight:700;">{{$participantCount}}</p>
+        <a href="/courses/{{.Course.Slug}}/instructor/participants" class="btn">Manage Participants</a>
+    </div>
+    <div class="card">
+        <h3>Access Requests</h3>
+        <p style="font-size:2rem;font-weight:700;">{{$requestCount}}</p>
+        {{if gt $requestCount 0}}
+        <a href="/courses/{{.Course.Slug}}/instructor/requests" class="btn btn-primary">Review Requests</a>
+        {{else}}
+        <a href="/courses/{{.Course.Slug}}/instructor/requests" class="btn">View Requests</a>
+        {{end}}
+    </div>
+    <div class="card">
+        <h3>Course Runs</h3>
+        <p style="font-size:2rem;font-weight:700;">{{$runCount}}</p>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Manage Runs</a>
+    </div>
+    <div class="card">
+        <h3>Overview</h3>
+        <p class="muted small">View participant progress table.</p>
+        <a href="/courses/{{.Course.Slug}}/instructor/overview" class="btn">Participant Overview</a>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Quick Links</h3>
+    <nav style="display:flex;flex-direction:column;gap:0.25rem;">
+        <a href="/courses/{{.Course.Slug}}/instructor/overview">→ Participant Progress Overview</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/overview?format=csv">→ Export Participants as CSV</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/requests">→ Manage Access Requests</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/participants">→ Manage Participants</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns">→ Manage Course Runs</a>
+    </nav>
+</div>
+{{end}}

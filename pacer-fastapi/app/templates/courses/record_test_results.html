@@ -1,0 +1,69 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Test Results – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <div>
+    <h1>Record Test Results</h1>
+    <p class="muted">{{ test_date.scheduled_at | format_datetime }}</p>
+    {% if test_date.test %}
+      <p class="muted small">Test: {{ test_date.test.title }}</p>
+    {% endif %}
+  </div>
+  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
+</div>
+
+{% if registrations %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table>
+      <thead>
+        <tr>
+          <th>Participant</th>
+          <th>Email</th>
+          <th>Attended</th>
+          <th>Points</th>
+          <th>Passed</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for reg in registrations %}
+          <tr>
+            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.email }}</td>
+            <td style="text-align:center">
+              <input type="checkbox" name="attended_{{ reg.id }}"
+                {% if reg.result and reg.result.attended %}checked{% endif %}>
+            </td>
+            <td>
+              <input type="number" name="points_{{ reg.id }}" style="width:80px"
+                value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+            </td>
+            <td>
+              <select name="passed_{{ reg.id }}" style="width:100px">
+                <option value="">—</option>
+                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
+                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+              </select>
+            </td>
+            <td>
+              <input type="text" name="notes_{{ reg.id }}"
+                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="flex mt">
+      <button type="submit" class="btn btn-primary">Save Results</button>
+      <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
+    </div>
+  </form>
+{% else %}
+  <div class="alert alert-info">No participants registered for this test date.</div>
+  <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endif %}
+{% endblock %}

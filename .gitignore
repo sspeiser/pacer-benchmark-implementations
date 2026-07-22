@@ -1,0 +1,62 @@
+# ── OS ──────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── IDEs ────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ── Environment ──────────────────────────────────────────────────────────
+.env
+.env.local
+!pacer-next/.env
+
+# ── Claude Code ──────────────────────────────────────────────────────────
+.claude/
+
+# ── Python ───────────────────────────────────────────────────────────────
+__pycache__/
+*.py[oc]
+*.egg-info
+build/
+dist/
+wheels/
+.venv/
+venv/
+env/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.pytest_cache/
+
+# ── Django ───────────────────────────────────────────────────────────────
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+static_root/
+courses/example_courses/
+
+# ── SQLite (Go, Java, FastAPI) ────────────────────────────────────────────
+*.db
+*.db-shm
+*.db-wal
+
+# ── Java / Maven ──────────────────────────────────────────────────────────
+target/
+
+# ── Go ────────────────────────────────────────────────────────────────────
+pacer-go/pacer
+
+# ── Node / Next.js ────────────────────────────────────────────────────────
+node_modules/
+.next/
+
+# ── Playwright ────────────────────────────────────────────────────────────
+.playwright-browsers/
+test-results/
+playwright-report/
