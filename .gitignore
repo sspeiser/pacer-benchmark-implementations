@@ -57,6 +57,19 @@ node_modules/
 .next/
 
 # ── Playwright ────────────────────────────────────────────────────────────
+# Nothing about the acceptance suite belongs in an implementation directory. The
+# agent is handed this directory as its own repository, so anything checked in
+# here is inside the sandbox by construction and no amount of filesystem
+# isolation can hide it. `pw-results/` was committed into pacer-go at the
+# baseline and carried 110 lines of verbatim acceptance-test source; see
+# ../pacer-experiments/findings/.
 .playwright-browsers/
 test-results/
+pw-results/
 playwright-report/
+playwright-*.config.ts
+
+# ── TypeScript ────────────────────────────────────────────────────────────
+# tsc's incremental cache. Committed, it lets a stale cache from another machine
+# decide what does and does not get re-checked.
+*.tsbuildinfo
