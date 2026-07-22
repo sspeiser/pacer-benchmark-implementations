@@ -3,20 +3,35 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from alembic.config import Config
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from alembic import command
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+BASE_DIR = Path(__file__).parent
+
+
+def _run_migrations() -> None:
+    """Bring the database up to head on startup (idempotent)."""
+    cfg = Config(str(BASE_DIR.parent / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BASE_DIR.parent / "alembic"))
+    try:
+        command.upgrade(cfg, "head")
+    except Exception as exc:  # pragma: no cover - surfaced, not fatal
+        print(f"WARNING: automatic migration failed: {exc}")
+
+
+_run_migrations()
+
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
-
-BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
 
