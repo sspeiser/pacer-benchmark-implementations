@@ -33,7 +33,87 @@ func Open(path string) (*sql.DB, error) {
 
 	database.SetMaxOpenConns(10)
 
+	// Ensure percentage column exists (for schema evolution)
+	if _, err := database.Exec(`ALTER TABLE test_results ADD COLUMN percentage REAL`); err != nil {
+		// Column might already exist, which is fine
+		_ = err
+	}
+
+	// Run migration
+	if err := migratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migration: %w", err)
+	}
+
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migratePointsToPercentage converts existing test results from points to percentage.
+// This is idempotent and safe to run multiple times.
+func migratePointsToPercentage(database *sql.DB) error {
+	// Find all test results that have points but no percentage yet
+	rows, err := database.Query(`
+		SELECT tr.id, tr.points, t.running_number
+		FROM test_results tr
+		JOIN test_registrations treg ON treg.id = tr.test_registration_id
+		JOIN tests t ON t.id = treg.test_id
+		WHERE tr.points IS NOT NULL AND tr.percentage IS NULL
+	`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	type resultToMigrate struct {
+		id            int64
+		points        int64
+		testNumber    int
+	}
+
+	var toMigrate []resultToMigrate
+	for rows.Next() {
+		var r resultToMigrate
+		if err := rows.Scan(&r.id, &r.points, &r.testNumber); err != nil {
+			continue
+		}
+		toMigrate = append(toMigrate, r)
+	}
+
+	// Process each result
+	for _, r := range toMigrate {
+		divisor := getDivisorForTestNumber(r.testNumber)
+		if divisor == 0 {
+			// Test number outside 1-6, log warning and skip
+			log.Printf("Warning: Test result ID %d has test number %d (outside 1-6), skipping conversion", r.id, r.testNumber)
+			continue
+		}
+
+		percentage := float64(r.points) / float64(divisor) * 100.0
+
+		// If percentage is outside 0-100, log warning but still store it
+		if percentage < 0 || percentage > 100 {
+			log.Printf("Warning: Test result ID %d converts to %.2f%% (outside 0-100), storing anyway", r.id, percentage)
+		}
+
+		_, err := database.Exec(`UPDATE test_results SET percentage = ? WHERE id = ?`, percentage, r.id)
+		if err != nil {
+			log.Printf("Error updating result ID %d: %v", r.id, err)
+		}
+	}
+
+	return nil
+}
+
+// getDivisorForTestNumber returns the divisor for a test based on its running number.
+// Returns 0 for test numbers outside 1-6.
+func getDivisorForTestNumber(testNumber int) int {
+	switch testNumber {
+	case 1, 2, 4, 5:
+		return 60
+	case 3, 6:
+		return 30
+	default:
+		return 0
+	}
 }
