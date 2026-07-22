@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -303,6 +304,16 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		// formatPercent renders a 0-100 score without trailing zeros.
+		"formatPercent": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			s := strconv.FormatFloat(*f, 'f', 2, 64)
+			s = strings.TrimRight(s, "0")
+			s = strings.TrimSuffix(s, ".")
+			return s
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
