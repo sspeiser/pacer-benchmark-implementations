@@ -463,14 +463,17 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Percentage");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            Double percentage = testResultRepository.findByTestRegistration(reg)
+                    .map(TestResult::getPercentage).orElse(null);
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    percentage == null ? "" : percentage.toString());
         }
     }
 
@@ -523,10 +526,24 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> rejected = new ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
-            if (attendedStr == null) continue;
+            String percentageStr = params.get(prefix + "percentage");
+            boolean hasScore = percentageStr != null && !percentageStr.isBlank();
+            if (attendedStr == null && !hasScore) continue;
+
+            Double percentage = null;
+            if (hasScore) {
+                try {
+                    percentage = Double.parseDouble(percentageStr.trim().replace(',', '.'));
+                } catch (NumberFormatException ignored) {}
+                if (percentage == null || percentage < 0 || percentage > 100) {
+                    rejected.add(reg.getUser().getDisplayName() + " (\"" + percentageStr.trim() + "\")");
+                    continue;
+                }
+            }
 
             TestResult result = testResultRepository.findByTestRegistration(reg)
                     .orElse(new TestResult());
@@ -535,11 +552,8 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            if (percentage != null) {
+                result.setPercentage(percentage);
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,7 +567,13 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (!rejected.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Score must be a percentage between 0 and 100 — not saved for: "
+                            + String.join(", ", rejected) + ".");
+        } else {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
