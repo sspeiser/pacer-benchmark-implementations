@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"pacer/models"
@@ -743,14 +744,14 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Percentage", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
 			var testNum int
 			var registeredAt time.Time
 			var attended sql.NullInt64
-			var points sql.NullInt64
+			var points sql.NullFloat64
 			var passed sql.NullInt64
 			var notes sql.NullString
 			rows.Scan(&email, &firstName, &lastName, &testTitle, &testNum,
@@ -759,7 +760,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 			cw.Write([]string{
 				email, firstName, lastName, testTitle, strconv.Itoa(testNum),
 				registeredAt.Format("2006-01-02 15:04"),
-				nullIntToStr(attended), nullIntToStr(points),
+				nullIntToStr(attended), nullFloatToStr(points),
 				nullIntToBool(passed), notes.String,
 			})
 		}
@@ -825,7 +826,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var row RegistrationRow
 			var resID, resAttended, resPassed sql.NullInt64
-			var resPoints sql.NullInt64
+			var resPoints sql.NullFloat64
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
@@ -841,7 +842,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					Notes:              resNotes.String,
 				}
 				if resPoints.Valid {
-					pts := int(resPoints.Int64)
+					pts := resPoints.Float64
 					res.Points = &pts
 				}
 				if resPassed.Valid {
@@ -909,6 +910,7 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			regIDs = append(regIDs, id)
 		}
 
+		var invalidEntries []string
 		for _, regID := range regIDs {
 			key := strconv.FormatInt(regID, 10)
 			attended := r.FormValue("attended_"+key) == "1"
@@ -916,12 +918,18 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			passedStr := r.FormValue("passed_"+key)
 			notes := r.FormValue("notes_"+key)
 
-			var points *int
+			var points *float64
 			if pointsStr != "" {
-				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
-					points = &p
+				p, err := strconv.ParseFloat(pointsStr, 64)
+				if err != nil {
+					invalidEntries = append(invalidEntries, fmt.Sprintf("Registration %d: invalid percentage format", regID))
+					continue
 				}
+				if p < 0 || p > 100 {
+					invalidEntries = append(invalidEntries, fmt.Sprintf("Registration %d: percentage %.2f is outside range 0-100", regID, p))
+					continue
+				}
+				points = &p
 			}
 			var passed *bool
 			if passedStr == "1" {
@@ -949,7 +957,12 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			}
 		}
 
-		SetFlash(w, FlashMessage{Type: "success", Message: "Results saved."})
+		if len(invalidEntries) > 0 {
+			msg := "Some entries were not saved: " + strings.Join(invalidEntries, "; ")
+			SetFlash(w, FlashMessage{Type: "error", Message: msg})
+		} else {
+			SetFlash(w, FlashMessage{Type: "success", Message: "Results saved."})
+		}
 		http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
 	}
 }
@@ -959,6 +972,13 @@ func nullIntToStr(n sql.NullInt64) string {
 		return ""
 	}
 	return strconv.FormatInt(n.Int64, 10)
+}
+
+func nullFloatToStr(n sql.NullFloat64) string {
+	if !n.Valid {
+		return ""
+	}
+	return strconv.FormatFloat(n.Float64, 'f', -1, 64)
 }
 
 func nullIntToBool(n sql.NullInt64) string {
