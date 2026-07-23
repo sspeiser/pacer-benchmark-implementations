@@ -523,6 +523,8 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        boolean hasValidationError = false;
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,10 +537,17 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "points");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    double percentage = Double.parseDouble(percentageStr.trim());
+                    if (percentage >= 0 && percentage <= 100) {
+                        result.setPercentage(percentage);
+                    } else {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Invalid score: " + percentage + " is outside the range 0-100. Please enter a value between 0 and 100.");
+                        hasValidationError = true;
+                    }
                 } catch (NumberFormatException ignored) {}
             }
 
@@ -553,7 +562,9 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (!hasValidationError) {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }

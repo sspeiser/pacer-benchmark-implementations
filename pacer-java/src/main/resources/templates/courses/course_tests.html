@@ -40,8 +40,11 @@
                     <td>
                         <span class="status" th:text="${row.status().label()}"
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
-                        <span th:if="${row.result() != null and row.result().points != null}" class="small muted"
-                              th:text="${row.result().points + ' pts'}"></span>
+                        <span th:if="${row.result() != null}" class="small muted">
+                            <span th:if="${row.result().percentage != null and row.result().percentage >= 0 and row.result().percentage <= 100}" th:text="${row.result().percentage + '%'}"></span>
+                            <span th:if="${row.result().percentage != null and (row.result().percentage < 0 or row.result().percentage > 100)}" class="alert alert-warning" th:text="${'⚠ ' + row.result().percentage + '% (out of range)'}"></span>
+                            <span th:if="${row.result().percentage == null and row.result().points != null}" th:text="${row.result().points + ' pts (unconverted)'}"></span>
+                        </span>
                     </td>
                 </tr>
             </tbody>
