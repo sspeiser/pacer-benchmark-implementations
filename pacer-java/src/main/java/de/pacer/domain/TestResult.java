@@ -22,6 +22,9 @@ public class TestResult {
     private Integer points;
 
     @Column
+    private Double percentage;
+
+    @Column
     private Boolean passed;
 
     @Column(columnDefinition = "TEXT")
@@ -47,6 +50,9 @@ public class TestResult {
 
     public Integer getPoints() { return points; }
     public void setPoints(Integer points) { this.points = points; }
+
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
