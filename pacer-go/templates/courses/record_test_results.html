@@ -23,7 +23,7 @@
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -44,8 +44,8 @@
                 </select>
             </td>
             <td>
-                <input type="number" name="points_{{$regID}}" min="0" max="100" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Points}}{{derefIntPtr .Result.Points}}{{end}}{{end}}">
+                <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
+                    value="{{if .Result}}{{if .Result.Score}}{{derefFloatPtr .Result.Score}}{{end}}{{end}}">
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
