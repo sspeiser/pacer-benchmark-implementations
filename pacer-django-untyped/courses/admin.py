@@ -244,6 +244,12 @@ class TestResultAdmin(admin.ModelAdmin):
     get_test.short_description = 'Test'
     get_test.admin_order_field = 'test_registration__test__title'
 
+    def points(self, obj):
+        if obj.points is not None:
+            return f"{obj.points}%"
+        return "—"
+    points.short_description = 'Percentage'
+
 
 @admin.register(ActivityLog)
 class ActivityLogAdmin(admin.ModelAdmin):

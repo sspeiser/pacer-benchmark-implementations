@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,6 +790,7 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -800,7 +801,11 @@ def record_test_results(
             points = None
             if points_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    percentage = float(points_str)
+                    if percentage < 0 or percentage > 100:
+                        errors.append(f"{reg.user.username}: Percentage must be between 0 and 100 (got {percentage}).")
+                        continue
+                    points = percentage
 
             passed = None
             if passed_str == "true":
@@ -819,7 +824,11 @@ def record_test_results(
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
