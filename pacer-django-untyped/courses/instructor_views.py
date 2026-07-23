@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,6 +790,8 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        validation_errors = []
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -797,29 +799,44 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            defaults = {
+                "attended": attended,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
 
-            passed = None
+            points = None
+            points_provided = False
+            if points_str:
+                points_provided = True
+                try:
+                    points = float(points_str)
+                    if not (0 <= points <= 100):
+                        student_name = reg.user.get_full_name() or reg.user.username
+                        validation_errors.append(
+                            f"{student_name}: Score {points}% is outside the 0-100 range"
+                        )
+                        continue
+                    defaults["points"] = points
+                except ValueError:
+                    pass
+
             if passed_str == "true":
-                passed = True
+                defaults["passed"] = True
             elif passed_str == "false":
-                passed = False
+                defaults["passed"] = False
 
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=defaults,
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if validation_errors:
+            for error in validation_errors:
+                messages.error(request, error)
+        else:
+            messages.success(request, "Test results saved successfully.")
+
         return redirect(
             "courses:record_test_results",
             slug=slug,

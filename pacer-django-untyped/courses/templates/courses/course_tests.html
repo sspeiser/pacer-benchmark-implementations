@@ -44,11 +44,11 @@
             <td>
                 {% if reg.result.passed == True %}
                     <span class="status status-passed">Passed</span>
-                    {% if reg.result.points is not None %}<small>({{ reg.result.points }} pts)</small>{% endif %}
+                    {% if reg.result.points is not None %}<small>({{ reg.result.points }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                 {% elif reg.result.passed == False %}
                     <span class="status status-failed">Failed</span>
-                    {% if reg.result.points is not None %}<small>({{ reg.result.points }} pts)</small>{% endif %}
+                    {% if reg.result.points is not None %}<small>({{ reg.result.points }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                 {% elif reg %}
                     <span class="status status-registered">Registered</span>
@@ -108,7 +108,7 @@
                             {% if reg.result.passed %}<span class="status status-passed">Passed</span>
                             {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
                             {% else %}<span class="status">Result Recorded</span>{% endif %}
-                            {% if reg.result.points is not None %}<small>({{ reg.result.points }} pts)</small>{% endif %}
+                            {% if reg.result.points is not None %}<small>({{ reg.result.points }}%)</small>{% endif %}
                             {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                         {% elif test_date.scheduled_at < now %}
                             <span class="status">Awaiting Result</span>
