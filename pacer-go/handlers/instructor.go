@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"pacer/models"
@@ -727,7 +728,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		rows, err := db.Query(`
 			SELECT u.email, u.first_name, u.last_name, t.title, t.running_number,
 			       tr.registered_at,
-			       res.attended, res.points, res.passed, res.notes
+			       res.attended, res.score_percentage, res.passed, res.notes
 			FROM test_registrations tr
 			JOIN users u ON u.id = tr.user_id
 			JOIN tests t ON t.id = tr.test_id
@@ -743,23 +744,23 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Percentage", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
 			var testNum int
 			var registeredAt time.Time
 			var attended sql.NullInt64
-			var points sql.NullInt64
+			var scorePct sql.NullFloat64
 			var passed sql.NullInt64
 			var notes sql.NullString
 			rows.Scan(&email, &firstName, &lastName, &testTitle, &testNum,
-				&registeredAt, &attended, &points, &passed, &notes)
+				&registeredAt, &attended, &scorePct, &passed, &notes)
 
 			cw.Write([]string{
 				email, firstName, lastName, testTitle, strconv.Itoa(testNum),
 				registeredAt.Format("2006-01-02 15:04"),
-				nullIntToStr(attended), nullIntToStr(points),
+				nullIntToStr(attended), nullFloatToStr(scorePct),
 				nullIntToBool(passed), notes.String,
 			})
 		}
@@ -808,7 +809,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id,
 			       u.email, u.first_name, u.last_name,
 			       t.id, t.running_number, t.title,
-			       res.id, res.attended, res.points, res.passed, res.notes
+			       res.id, res.attended, res.score_percentage, res.passed, res.notes
 			FROM test_registrations tr
 			JOIN users u ON u.id = tr.user_id
 			JOIN tests t ON t.id = tr.test_id
@@ -825,13 +826,13 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var row RegistrationRow
 			var resID, resAttended, resPassed sql.NullInt64
-			var resPoints sql.NullInt64
+			var resScorePct sql.NullFloat64
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
 				&row.User.Email, &row.User.FirstName, &row.User.LastName,
 				&row.Test.ID, &row.Test.RunningNumber, &row.Test.Title,
-				&resID, &resAttended, &resPoints, &resPassed, &resNotes,
+				&resID, &resAttended, &resScorePct, &resPassed, &resNotes,
 			)
 			if resID.Valid {
 				res := &models.TestResult{
@@ -840,9 +841,9 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					Attended:           resAttended.Int64 == 1,
 					Notes:              resNotes.String,
 				}
-				if resPoints.Valid {
-					pts := int(resPoints.Int64)
-					res.Points = &pts
+				if resScorePct.Valid {
+					pct := resScorePct.Float64
+					res.ScorePercentage = &pct
 				}
 				if resPassed.Valid {
 					passed := resPassed.Int64 == 1
@@ -909,20 +910,33 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			regIDs = append(regIDs, id)
 		}
 
+		// Validate every submitted score before persisting anything, so that an
+		// out-of-range value rejects the whole save and leaves stored scores
+		// unchanged rather than partially applying.
+		scores := make(map[int64]*float64, len(regIDs))
+		for _, regID := range regIDs {
+			key := strconv.FormatInt(regID, 10)
+			pctStr := strings.TrimSpace(r.FormValue("percentage_" + key))
+			if pctStr == "" {
+				continue
+			}
+			pct, err := strconv.ParseFloat(pctStr, 64)
+			if err != nil || pct < 0 || pct > 100 {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Score must be a percentage between 0 and 100. Nothing was saved."})
+				http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+				return
+			}
+			v := pct
+			scores[regID] = &v
+		}
+
 		for _, regID := range regIDs {
 			key := strconv.FormatInt(regID, 10)
 			attended := r.FormValue("attended_"+key) == "1"
-			pointsStr := r.FormValue("points_"+key)
 			passedStr := r.FormValue("passed_"+key)
 			notes := r.FormValue("notes_"+key)
 
-			var points *int
-			if pointsStr != "" {
-				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
-					points = &p
-				}
-			}
+			scorePct := scores[regID]
 			var passed *bool
 			if passedStr == "1" {
 				t := true
@@ -933,16 +947,16 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			}
 
 			_, err = db.Exec(`
-				INSERT INTO test_results (test_registration_id, attended, points, passed, notes, recorded_by_id)
+				INSERT INTO test_results (test_registration_id, attended, score_percentage, passed, notes, recorded_by_id)
 				VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT(test_registration_id) DO UPDATE SET
 					attended = excluded.attended,
-					points = excluded.points,
+					score_percentage = excluded.score_percentage,
 					passed = excluded.passed,
 					notes = excluded.notes,
 					recorded_at = CURRENT_TIMESTAMP,
 					recorded_by_id = excluded.recorded_by_id`,
-				regID, boolToInt(attended), points, passed, notes, user.ID)
+				regID, boolToInt(attended), scorePct, passed, notes, user.ID)
 			if err != nil {
 				// Log but continue
 				_ = err
@@ -959,6 +973,13 @@ func nullIntToStr(n sql.NullInt64) string {
 		return ""
 	}
 	return strconv.FormatInt(n.Int64, 10)
+}
+
+func nullFloatToStr(n sql.NullFloat64) string {
+	if !n.Valid {
+		return ""
+	}
+	return strconv.FormatFloat(n.Float64, 'f', -1, 64)
 }
 
 func nullIntToBool(n sql.NullInt64) string {
