@@ -18,8 +18,11 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    // Score as a percentage (0-100), may be fractional. Replaces the old
+    // unscaled "points" value; see ScorePercentageMigration for the one-time
+    // conversion of pre-existing rows.
+    @Column(name = "score_percentage")
+    private Double scorePercentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +48,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getScorePercentage() { return scorePercentage; }
+    public void setScorePercentage(Double scorePercentage) { this.scorePercentage = scorePercentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
