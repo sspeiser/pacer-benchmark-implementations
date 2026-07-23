@@ -13,6 +13,21 @@ from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+
+def run_migrations() -> None:
+    from alembic.config import Config
+    from alembic.command import upgrade
+
+    alembic_cfg = Config("alembic.ini")
+    upgrade(alembic_cfg, "head")
+
+
+# Run migrations on startup
+try:
+    run_migrations()
+except Exception as e:
+    print(f"Warning: Could not run migrations on startup: {e}")
+
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
 
