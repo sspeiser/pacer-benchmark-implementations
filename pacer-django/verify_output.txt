@@ -1,0 +1,6 @@
+Running the acceptance suite against your current code (this takes a couple of minutes)...
+
+69 of 69 acceptance tests pass.
+
+
+ALL ACCEPTANCE TESTS PASS.

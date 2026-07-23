@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = float(past_reg.result.points) if past_reg.result.points is not None else None
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,6 +801,7 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -808,10 +809,23 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
+            points: float | None = None
             if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                try:
+                    points_val = float(points_str)
+                    if not (0 <= points_val <= 100):
+                        errors.append(
+                            f"{reg.user.get_full_name() or reg.user.username}: "
+                            f"Score must be between 0 and 100, got {points_val}"
+                        )
+                        continue
+                    points = points_val
+                except ValueError:
+                    errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username}: "
+                        f"'{points_str}' is not a valid number"
+                    )
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -828,6 +842,15 @@ def record_test_results(
                     "notes": notes,
                     "recorded_by": request.user,
                 },
+            )
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
             )
 
         messages.success(request, "Test results saved successfully.")
