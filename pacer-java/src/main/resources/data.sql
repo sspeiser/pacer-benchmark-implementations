@@ -11,3 +11,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_unit_progress_user_unit ON unit_progress (u
 CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (user_id, learning_goal_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
+
+-- Migration: points -> percentage (idempotent)
+-- Only run if percentage is NULL and points has data
+UPDATE test_results
+SET percentage = CASE
+    WHEN (SELECT t.running_number FROM tests t
+          JOIN test_registrations tr ON t.id = tr.test_id
+          WHERE tr.id = test_results.test_registration_id) IN (1, 2, 4, 5)
+         AND test_results.points IS NOT NULL
+    THEN CAST(test_results.points AS REAL) / 60.0 * 100.0
+    WHEN (SELECT t.running_number FROM tests t
+          JOIN test_registrations tr ON t.id = tr.test_id
+          WHERE tr.id = test_results.test_registration_id) IN (3, 6)
+         AND test_results.points IS NOT NULL
+    THEN CAST(test_results.points AS REAL) / 30.0 * 100.0
+    ELSE percentage
+END
+WHERE percentage IS NULL AND points IS NOT NULL;
