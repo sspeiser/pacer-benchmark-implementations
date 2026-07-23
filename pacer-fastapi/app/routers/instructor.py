@@ -577,23 +577,33 @@ async def test_results_post(
         .all()
     )
 
+    validation_errors = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                percentage = float(score_str)
+                if percentage < 0 or percentage > 100:
+                    validation_errors.append(
+                        f"{reg.user.full_name}: score {percentage} is outside 0-100 range"
+                    )
+                    # Keep the existing score if invalid
+                    percentage = None if not reg.result else reg.result.percentage
             except ValueError:
-                pass
+                validation_errors.append(f"{reg.user.full_name}: invalid score value")
+                # Keep the existing score if invalid
+                percentage = None if not reg.result else reg.result.percentage
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,27 +613,35 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            if score_str and percentage is not None and (percentage >= 0 and percentage <= 100):
+                reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
-            result = TestResult(
-                test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
-                recorded_at=datetime.utcnow(),
-                recorded_by_id=current_user.id,
-            )
-            db.add(result)
+            # Create result if attended, passed, or score is provided
+            if attended or passed is not None or (score_str and percentage is not None and (percentage >= 0 and percentage <= 100)):
+                result = TestResult(
+                    test_registration_id=reg.id,
+                    attended=attended,
+                    percentage=percentage if (score_str and percentage is not None and (percentage >= 0 and percentage <= 100)) else None,
+                    passed=passed,
+                    notes=notes,
+                    recorded_at=datetime.utcnow(),
+                    recorded_by_id=current_user.id,
+                )
+                db.add(result)
 
     db.commit()
 
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+
+    if validation_errors:
+        error_msg = "Some scores were invalid and not saved: " + "; ".join(validation_errors)
+        add_flash(redirect, request, error_msg, "error")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect
