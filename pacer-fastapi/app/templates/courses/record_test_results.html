@@ -23,7 +23,7 @@
           <th>Participant</th>
           <th>Email</th>
           <th>Attended</th>
-          <th>Points</th>
+          <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
         </tr>
@@ -38,8 +38,8 @@
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
             </td>
             <td>
-              <input type="number" name="points_{{ reg.id }}" style="width:80px"
-                value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+              <input type="number" name="score_{{ reg.id }}" style="width:80px" min="0" max="100" step="0.01"
+                value="{{ reg.result.score if reg.result and reg.result.score is not none else '' }}">%
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
