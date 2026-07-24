@@ -18,8 +18,14 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    // Legacy pre-migration score (out of the test's old point scale). Read only
+    // by the startup migration that converts it into `percentage`; do not use
+    // for new results.
     @Column
     private Integer points;
+
+    @Column
+    private Double percentage;
 
     @Column
     private Boolean passed;
@@ -47,6 +53,9 @@ public class TestResult {
 
     public Integer getPoints() { return points; }
     public void setPoints(Integer points) { this.points = points; }
+
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
