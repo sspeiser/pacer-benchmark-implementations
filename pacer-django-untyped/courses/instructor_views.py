@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percentage"] = past_reg.result.score_percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -793,14 +792,35 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            existing_result = getattr(reg, "result", None)
+            score_percentage = (
+                existing_result.score_percentage if existing_result else None
+            )
+
+            if score_str:
+                student_name = reg.user.get_full_name() or reg.user.username
+                try:
+                    parsed_score = float(score_str)
+                except ValueError:
+                    messages.error(
+                        request,
+                        f'Invalid score "{score_str}" for {student_name} — not saved.',
+                    )
+                else:
+                    if 0 <= parsed_score <= 100:
+                        score_percentage = parsed_score
+                    else:
+                        messages.error(
+                            request,
+                            f"Score {parsed_score} for {student_name} must be "
+                            "between 0 and 100 — not saved.",
+                        )
+            else:
+                score_percentage = None
 
             passed = None
             if passed_str == "true":
@@ -812,7 +832,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score_percentage": score_percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
