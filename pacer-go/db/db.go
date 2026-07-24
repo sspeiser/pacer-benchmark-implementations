@@ -31,9 +31,126 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	if err := migrateTestResultsScore(database); err != nil {
+		return nil, fmt.Errorf("migrate test_results score: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// testScaleDivisors maps a test's sequence number (1-indexed, per course) to
+// the points scale it used to be graded out of, before results were switched
+// to storing a percentage directly. Tests 1, 2, 4, 5 were out of 60; 3 and 6
+// out of 30.
+var testScaleDivisors = map[int]float64{
+	1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30,
+}
+
+// migrateTestResultsScore converts the legacy test_results.points column
+// (raw points, scale depending on the test's running_number) into a
+// standalone score column holding a 0-100 percentage. It is safe to run
+// against a fresh database (no points column, nothing to do) and safe to run
+// more than once: once the points column has been dropped, the migration
+// short-circuits immediately.
+func migrateTestResultsScore(database *sql.DB) error {
+	hasPoints, err := columnExists(database, "test_results", "points")
+	if err != nil {
+		return err
+	}
+	if !hasPoints {
+		return nil
+	}
+
+	hasScore, err := columnExists(database, "test_results", "score")
+	if err != nil {
+		return err
+	}
+	if !hasScore {
+		if _, err := database.Exec(`ALTER TABLE test_results ADD COLUMN score REAL`); err != nil {
+			return err
+		}
+	}
+
+	rows, err := database.Query(`
+		SELECT r.id, r.points, t.running_number
+		FROM test_results r
+		JOIN test_registrations reg ON reg.id = r.test_registration_id
+		JOIN tests t ON t.id = reg.test_id`)
+	if err != nil {
+		return err
+	}
+	type resultRow struct {
+		id            int64
+		points        sql.NullInt64
+		runningNumber int
+	}
+	var toMigrate []resultRow
+	for rows.Next() {
+		var rr resultRow
+		if err := rows.Scan(&rr.id, &rr.points, &rr.runningNumber); err != nil {
+			rows.Close()
+			return err
+		}
+		toMigrate = append(toMigrate, rr)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+
+	for _, rr := range toMigrate {
+		if !rr.points.Valid {
+			continue // no recorded score before, none after
+		}
+		divisor, known := testScaleDivisors[rr.runningNumber]
+		var score float64
+		if known {
+			score = float64(rr.points.Int64) / divisor * 100
+			if score < 0 || score > 100 {
+				log.Printf("WARNING: migrated test_results.id=%d has out-of-range score %.4f (points=%d, test running_number=%d, divisor=%.0f) — review by hand",
+					rr.id, score, rr.points.Int64, rr.runningNumber, divisor)
+			}
+		} else {
+			// Unknown scale: leave the raw points value unconverted rather
+			// than guessing at a divisor.
+			score = float64(rr.points.Int64)
+			log.Printf("WARNING: migrated test_results.id=%d has test running_number=%d outside the known 1-6 scale — left unconverted at raw points value %d, review by hand",
+				rr.id, rr.runningNumber, rr.points.Int64)
+		}
+		if _, err := database.Exec(`UPDATE test_results SET score = ? WHERE id = ?`, score, rr.id); err != nil {
+			return err
+		}
+	}
+
+	if _, err := database.Exec(`ALTER TABLE test_results DROP COLUMN points`); err != nil {
+		return err
+	}
+	return nil
+}
+
+// columnExists reports whether the given column is present on the given table.
+func columnExists(database *sql.DB, table, column string) (bool, error) {
+	rows, err := database.Query(fmt.Sprintf(`PRAGMA table_info(%s)`, table))
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
