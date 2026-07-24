@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -303,6 +305,17 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"formatPercent": func(f float64) string {
+			rounded := math.Round(f*100) / 100
+			return strconv.FormatFloat(rounded, 'f', -1, 64)
+		},
+		"formatPercentPtr": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			rounded := math.Round(*f*100) / 100
+			return strconv.FormatFloat(rounded, 'f', -1, 64)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
