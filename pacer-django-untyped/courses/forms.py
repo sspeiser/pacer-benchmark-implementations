@@ -7,7 +7,73 @@ in course management views.
 
 
 
+import re
 from django import forms
+from django.contrib.auth.models import User
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if course:
+            course_instructor_ids = course.course_users.filter(is_instructor=True).values_list('user_id', flat=True)
+            staff_users = User.objects.filter(is_staff=True)
+            course_instructors = User.objects.filter(id__in=course_instructor_ids)
+            combined_users = staff_users | course_instructors
+            self.fields['instructor'].queryset = combined_users.distinct().order_by('username')
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get('semester')
+        status = cleaned_data.get('status')
+
+        if semester and status != 'demo':
+            pattern = r'^\d{4}-(SS|WS)$'
+            if not re.match(pattern, semester):
+                self.add_error('semester', 'Semester must look like 2026-WS or 2026-SS.')
+
+        return cleaned_data
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            'title',
+            'semester',
+            'study_program',
+            'course_level',
+            'instructor',
+            'status',
+            'start_date',
+            'end_date',
+            'weeks',
+            'excluded_weeks',
+            'test_date_count',
+        ]
+        labels = {
+            'title': 'Title',
+            'semester': 'Semester',
+            'study_program': 'Study program',
+            'course_level': 'Course level',
+            'instructor': 'Instructor',
+            'status': 'Status',
+            'start_date': 'Start date',
+            'end_date': 'End date',
+            'weeks': 'Weeks',
+            'excluded_weeks': 'Excluded weeks',
+            'test_date_count': 'Test date count',
+        }
+        widgets = {
+            'title': forms.TextInput(),
+            'semester': forms.TextInput(),
+            'start_date': forms.DateInput(attrs={'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'type': 'date'}),
+            'excluded_weeks': forms.Textarea(attrs={'rows': 3}),
+            'study_program': forms.Select(),
+            'course_level': forms.Select(),
+            'instructor': forms.Select(),
+            'status': forms.Select(),
+        }
 
 
 class CreateTestDatesForm(forms.Form):
