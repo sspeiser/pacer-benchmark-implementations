@@ -29,3 +29,12 @@ SET percentage = CASE
     ELSE percentage
 END
 WHERE percentage IS NULL AND points IS NOT NULL;
+
+-- Migration: add identity attributes and status to course_runs (idempotent)
+-- Set status: Completed if run has ended, otherwise Active
+UPDATE course_runs
+SET status = CASE
+    WHEN end_date < DATE('now') THEN 'completed'
+    ELSE 'active'
+END
+WHERE status IS NULL OR status = '';

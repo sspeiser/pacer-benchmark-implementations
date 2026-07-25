@@ -296,6 +296,8 @@ public class InstructorController {
 
     @GetMapping("/courseruns")
     public String listCourseRuns(@PathVariable String slug,
+                                 @RequestParam(defaultValue = "all") String status,
+                                 @RequestParam(defaultValue = "all") String scope,
                                  @AuthenticationPrincipal UserDetails principal,
                                  Model model) {
         User user = resolveUser(principal);
@@ -303,27 +305,205 @@ public class InstructorController {
         CourseContext ctx = buildContext(user, course);
         requireInstructor(ctx);
 
-        List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
+        List<CourseRun> runs = new ArrayList<>();
+
+        // Determine which runs to show based on filters
+        if ("active".equals(status)) {
+            if ("my".equals(scope)) {
+                runs = courseRunRepository.findByCourseAndStatusAndInstructorOrderBySemesterDesc(course, "active", user);
+            } else {
+                runs = courseRunRepository.findByCourseAndStatusOrderBySemesterDesc(course, "active");
+            }
+        } else if ("completed".equals(status)) {
+            if ("my".equals(scope)) {
+                runs = courseRunRepository.findByCourseAndStatusAndInstructorOrderBySemesterDesc(course, "completed", user);
+            } else {
+                runs = courseRunRepository.findByCourseAndStatusOrderBySemesterDesc(course, "completed");
+            }
+        } else if ("demo".equals(status)) {
+            if ("my".equals(scope)) {
+                runs = courseRunRepository.findByCourseAndStatusAndInstructorOrderBySemesterDesc(course, "demo", user);
+            } else {
+                runs = courseRunRepository.findByCourseAndStatusOrderBySemesterDesc(course, "demo");
+            }
+        } else {
+            // "all" status
+            if ("my".equals(scope)) {
+                runs = courseRunRepository.findByCourseAndInstructorOrderBySemesterDesc(course, user);
+            } else {
+                runs = courseRunRepository.findByCourseOrderBySemesterDesc(course);
+            }
+        }
+
         Map<Long, Long> enrollmentCounts = new HashMap<>();
-        Map<Long, List<TestDate>> testDatesByCourseRunId = new HashMap<>();
-        Map<Long, Integer> registrationCounts = new HashMap<>();
+        Map<Long, Integer> testDateCounts = new HashMap<>();
         for (CourseRun run : runs) {
             enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.countByCourseRun(run));
             List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
-            testDatesByCourseRunId.put(run.getId(), testDates);
-            for (TestDate td : testDates) {
-                registrationCounts.put(td.getId(), testRegistrationRepository.findByTestDateWithDetails(td).size());
-            }
+            testDateCounts.put(run.getId(), testDates.size());
         }
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("runs", runs);
         model.addAttribute("enrollmentCounts", enrollmentCounts);
-        model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
-        model.addAttribute("registrationCounts", registrationCounts);
+        model.addAttribute("testDateCounts", testDateCounts);
         model.addAttribute("currentUser", user);
+        model.addAttribute("statusFilter", status);
+        model.addAttribute("scopeFilter", scope);
         return "courses/manage_course_runs";
+    }
+
+    @GetMapping("/courseruns/new")
+    public String createCourseRunForm(@PathVariable String slug,
+                                      @AuthenticationPrincipal UserDetails principal,
+                                      Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        List<User> instructorCandidates = userRepository.findInstructorCandidatesForCourse(course.getId());
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", new CourseRun());
+        model.addAttribute("instructorCandidates", instructorCandidates);
+        model.addAttribute("currentUser", user);
+        return "courses/create_course_run";
+    }
+
+    @PostMapping("/courseruns")
+    public String createCourseRun(@PathVariable String slug,
+                                  @RequestParam String title,
+                                  @RequestParam(required = false) String semester,
+                                  @RequestParam(required = false) String study_program,
+                                  @RequestParam(required = false) String course_level,
+                                  @RequestParam(required = false) Long instructor,
+                                  @RequestParam(defaultValue = "active") String status,
+                                  @RequestParam String start_date,
+                                  @RequestParam String end_date,
+                                  @RequestParam(defaultValue = "12") int weeks,
+                                  @RequestParam(required = false) String excluded_weeks,
+                                  @RequestParam(required = false) Integer test_date_count,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Validate semester format if status is not "demo"
+        if (!"demo".equals(status) && semester != null && !semester.isEmpty()) {
+            if (!semester.matches("^\\d{4}-(SS|WS)$")) {
+                redirectAttributes.addFlashAttribute("errorMessage", "Semester must look like 2026-WS or 2026-SS.");
+                return "redirect:/courses/" + slug + "/instructor/courseruns/new";
+            }
+        }
+
+        CourseRun run = new CourseRun();
+        run.setCourse(course);
+        run.setTitle(title);
+        run.setSemester(semester != null && !semester.isEmpty() ? semester : null);
+        run.setStudyProgram(study_program != null && !study_program.isEmpty() ? study_program : null);
+        run.setCourseLevel(course_level != null && !course_level.isEmpty() ? course_level : null);
+        run.setStatus(status);
+        run.setStartDate(LocalDate.parse(start_date));
+        run.setEndDate(LocalDate.parse(end_date));
+        run.setWeeks(weeks);
+        run.setExcludedWeeks(excluded_weeks != null && !excluded_weeks.isEmpty() ? excluded_weeks : "[]");
+        run.setTestDateCount(test_date_count != null ? test_date_count : 6);
+
+        if (instructor != null) {
+            User instructorUser = userRepository.findById(instructor)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            run.setInstructor(instructorUser);
+        }
+
+        courseRunRepository.save(run);
+        redirectAttributes.addFlashAttribute("successMessage", "Course run created.");
+        return "redirect:/courses/" + slug + "/instructor/courseruns";
+    }
+
+    @GetMapping("/courseruns/{id}/edit")
+    public String editCourseRunForm(@PathVariable String slug,
+                                    @PathVariable Long id,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<User> instructorCandidates = userRepository.findInstructorCandidatesForCourse(course.getId());
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("instructorCandidates", instructorCandidates);
+        model.addAttribute("currentUser", user);
+        return "courses/edit_course_run";
+    }
+
+    @PostMapping("/courseruns/{id}/edit")
+    public String editCourseRun(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @RequestParam String title,
+                                @RequestParam(required = false) String semester,
+                                @RequestParam(required = false) String study_program,
+                                @RequestParam(required = false) String course_level,
+                                @RequestParam(required = false) Long instructor,
+                                @RequestParam(defaultValue = "active") String status,
+                                @RequestParam String start_date,
+                                @RequestParam String end_date,
+                                @RequestParam(defaultValue = "12") int weeks,
+                                @RequestParam(required = false) String excluded_weeks,
+                                @RequestParam(required = false) Integer test_date_count,
+                                @AuthenticationPrincipal UserDetails principal,
+                                RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Validate semester format if status is not "demo"
+        if (!"demo".equals(status) && semester != null && !semester.isEmpty()) {
+            if (!semester.matches("^\\d{4}-(SS|WS)$")) {
+                redirectAttributes.addFlashAttribute("errorMessage", "Semester must look like 2026-WS or 2026-SS.");
+                return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/edit";
+            }
+        }
+
+        run.setTitle(title);
+        run.setSemester(semester != null && !semester.isEmpty() ? semester : null);
+        run.setStudyProgram(study_program != null && !study_program.isEmpty() ? study_program : null);
+        run.setCourseLevel(course_level != null && !course_level.isEmpty() ? course_level : null);
+        run.setStatus(status);
+        run.setStartDate(LocalDate.parse(start_date));
+        run.setEndDate(LocalDate.parse(end_date));
+        run.setWeeks(weeks);
+        run.setExcludedWeeks(excluded_weeks != null && !excluded_weeks.isEmpty() ? excluded_weeks : "[]");
+        run.setTestDateCount(test_date_count != null ? test_date_count : 6);
+
+        if (instructor != null) {
+            User instructorUser = userRepository.findById(instructor)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            run.setInstructor(instructorUser);
+        } else {
+            run.setInstructor(null);
+        }
+
+        courseRunRepository.save(run);
+        redirectAttributes.addFlashAttribute("successMessage", "Course run updated.");
+        return "redirect:/courses/" + slug + "/instructor/courseruns";
     }
 
     @GetMapping("/courseruns/{id}/schedule")
@@ -383,11 +563,10 @@ public class InstructorController {
     @Transactional
     public String createTestDates(@PathVariable String slug,
                                   @PathVariable Long id,
-                                  @RequestParam String firstDate,
-                                  @RequestParam String firstTime,
+                                  @RequestParam(name = "first_date") String firstDate,
+                                  @RequestParam(name = "first_time") String firstTime,
                                   @RequestParam(name = "interval", defaultValue = "2") int intervalWeeks,
                                   @RequestParam(name = "number_of_tests", required = false) Integer numberOfTests,
-                                  @RequestParam(required = false) String skipDates,
                                   @AuthenticationPrincipal UserDetails principal,
                                   RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
@@ -399,18 +578,7 @@ public class InstructorController {
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        // Parse skip dates
         Set<LocalDate> skipSet = new HashSet<>();
-        if (skipDates != null && !skipDates.isBlank()) {
-            for (String s : skipDates.split("[,\\n]")) {
-                String trimmed = s.trim();
-                if (!trimmed.isEmpty()) {
-                    try {
-                        skipSet.add(LocalDate.parse(trimmed));
-                    } catch (Exception ignored) {}
-                }
-            }
-        }
 
         LocalDate date = LocalDate.parse(firstDate);
         LocalTime time = LocalTime.parse(firstTime);
