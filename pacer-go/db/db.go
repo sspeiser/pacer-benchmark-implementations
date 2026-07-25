@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,10 @@ func Open(path string) (*sql.DB, error) {
 
 	if err := migrateTestResultsScore(database); err != nil {
 		return nil, fmt.Errorf("migrate test_results score: %w", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -129,6 +134,65 @@ func migrateTestResultsScore(database *sql.DB) error {
 	if _, err := database.Exec(`ALTER TABLE test_results DROP COLUMN points`); err != nil {
 		return err
 	}
+	return nil
+}
+
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, instructor) and status introduced to course runs.
+// It is safe against a fresh database (schema.sql already defines the
+// columns, so there is nothing to add) and safe to run more than once: each
+// column is only added, and status only backfilled, the first time it's
+// found missing.
+//
+// The four identity attributes are always left unset (empty string / NULL) —
+// the migration fabricates no value for them. Status is set as a pure
+// function of the run's existing start/end dates: Completed if the run's
+// scheduled offering period has already ended, Active otherwise. This only
+// happens once, when the status column is first added, so a status set by a
+// person afterward through the edit form is never overwritten by a later
+// restart.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"semester", `ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`},
+		{"study_program", `ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`},
+		{"course_level", `ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`},
+		{"instructor_id", `ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`},
+		{"status", `ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`},
+	}
+
+	statusJustAdded := false
+	for _, c := range columns {
+		exists, err := columnExists(database, "course_runs", c.name)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		if _, err := database.Exec(c.ddl); err != nil {
+			return err
+		}
+		if c.name == "status" {
+			statusJustAdded = true
+		}
+	}
+
+	if statusJustAdded {
+		berlin, err := time.LoadLocation("Europe/Berlin")
+		if err != nil {
+			berlin = time.UTC
+		}
+		today := time.Now().In(berlin).Format("2006-01-02")
+		if _, err := database.Exec(
+			`UPDATE course_runs SET status = 'completed' WHERE end_date < ?`, today,
+		); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 

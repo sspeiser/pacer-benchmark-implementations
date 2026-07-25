@@ -145,12 +145,35 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   *int64
+	Status         string // "active", "completed" or "demo"
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// StatusLabel returns the display label for the run's status badge.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// InstructorCandidate is a user eligible to be assigned as a course run's instructor.
+type InstructorCandidate struct {
+	ID       int64
+	Username string
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
