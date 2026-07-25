@@ -1,0 +1,95 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ "Edit course run" if course_run else "Create course run" }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ "Edit course run" if course_run else "Create course run" }}</h1>
+
+<div class="card" style="max-width:700px">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label for="title">Title</label>
+      <input type="text" id="title" name="title" value="{{ form_data.title }}" placeholder="2026-WS_BIF_PRO-1" required>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="semester">Semester</label>
+        <input type="text" id="semester" name="semester" value="{{ form_data.semester }}" placeholder="2026-WS">
+      </div>
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          <option value="active" {% if form_data.status == "active" %}selected{% endif %}>Active</option>
+          <option value="completed" {% if form_data.status == "completed" %}selected{% endif %}>Completed</option>
+          <option value="demo" {% if form_data.status == "demo" %}selected{% endif %}>Demo</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="study_program">Study program</label>
+        <select id="study_program" name="study_program">
+          <option value="" {% if not form_data.study_program %}selected{% endif %}>—</option>
+          {% for sp in study_programs %}
+            <option value="{{ sp }}" {% if form_data.study_program == sp %}selected{% endif %}>{{ sp }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="course_level">Course level</label>
+        <select id="course_level" name="course_level">
+          <option value="" {% if not form_data.course_level %}selected{% endif %}>—</option>
+          {% for cl in course_levels %}
+            <option value="{{ cl }}" {% if form_data.course_level == cl %}selected{% endif %}>{{ cl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="instructor">Instructor</label>
+      <select id="instructor" name="instructor">
+        <option value="" {% if not form_data.instructor %}selected{% endif %}>—</option>
+        {% for candidate in candidates %}
+          <option value="{{ candidate.id }}" {% if form_data.instructor == candidate.id | string %}selected{% endif %}>{{ candidate.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" value="{{ form_data.start_date }}" required>
+      </div>
+      <div class="field">
+        <label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" value="{{ form_data.end_date }}" required>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" value="{{ form_data.weeks }}" min="1">
+      </div>
+      <div class="field">
+        <label for="test_date_count">Test date count</label>
+        <input type="number" id="test_date_count" name="test_date_count" value="{{ form_data.test_date_count }}" min="0">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="excluded_weeks">Excluded weeks (comma-separated week numbers)</label>
+      <input type="text" id="excluded_weeks" name="excluded_weeks" value="{{ form_data.excluded_weeks }}" placeholder="e.g. 6, 7">
+    </div>
+
+    <button type="submit" class="btn btn-primary">{{ "Save changes" if course_run else "Create course run" }}</button>
+  </form>
+</div>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}
