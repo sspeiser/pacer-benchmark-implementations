@@ -37,6 +37,26 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes. All may be unset ("Needs review") until an instructor
+    // fills them in through the edit form. The migration fabricates none of them.
+    @Column(name = "semester")
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    // Exactly one of "active" / "completed" / "demo". Displayed as the badge
+    // Active / Completed / Demo.
+    @Column(name = "status")
+    private String status = "active";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +85,41 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    // ----- View helpers -----
+
+    /** Human-readable badge label for the status. */
+    public String getStatusLabel() {
+        if (status == null) return "";
+        return switch (status) {
+            case "active" -> "Active";
+            case "completed" -> "Completed";
+            case "demo" -> "Demo";
+            default -> status;
+        };
+    }
+
+    public boolean isDemo() { return "demo".equals(status); }
+
+    private static boolean isBlank(String s) { return s == null || s.isBlank(); }
+
+    public boolean isSemesterMissing() { return isBlank(semester); }
+    public boolean isStudyProgramMissing() { return isBlank(studyProgram); }
+    public boolean isCourseLevelMissing() { return isBlank(courseLevel); }
+    public boolean isInstructorMissing() { return instructor == null; }
 }
