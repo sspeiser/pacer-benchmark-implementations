@@ -6,8 +6,109 @@ in course management views.
 """
 
 
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun, CourseUser
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Create/edit form for a course run.
+
+    The run's course is fixed by the page, not chosen here. The instructor
+    select offers every staff user together with every instructor of the
+    course (plus the currently assigned instructor, if any).
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+
+        User = get_user_model()
+        staff_ids = set(
+            User.objects.filter(is_staff=True).values_list("id", flat=True)
+        )
+        instructor_ids = set(
+            CourseUser.objects.filter(
+                course=course, is_instructor=True
+            ).values_list("user_id", flat=True)
+        )
+        candidate_ids = staff_ids | instructor_ids
+        if self.instance and self.instance.instructor_id:
+            candidate_ids.add(self.instance.instructor_id)
+        self.fields["instructor"].queryset = User.objects.filter(
+            id__in=candidate_ids
+        ).order_by("username")
+
+        # Identity attributes may be left unset (surfaced as "Needs review").
+        self.fields["semester"].required = False
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+        self.fields["instructor"].required = False
+
+        # Scheduling parameters carry model defaults; keep them optional.
+        self.fields["weeks"].required = False
+        self.fields["weeks"].initial = 12
+        self.fields["excluded_weeks"].required = False
+        self.fields["test_date_count"].required = False
+        self.fields["test_date_count"].initial = 6
+
+    def clean_weeks(self):
+        return self.cleaned_data.get("weeks") or 12
+
+    def clean_test_date_count(self):
+        return self.cleaned_data.get("test_date_count") or 6
+
+    def clean_excluded_weeks(self):
+        return self.cleaned_data.get("excluded_weeks") or []
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester") or ""
+        status = cleaned.get("status")
+        # Demo runs are exempt from the semester format rule.
+        if (
+            semester
+            and status != CourseRun.Status.DEMO
+            and not SEMESTER_RE.match(semester)
+        ):
+            self.add_error(
+                "semester", "Semester must look like 2026-WS or 2026-SS."
+            )
+        return cleaned
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        if self.course is not None:
+            obj.course = self.course
+        if commit:
+            obj.save()
+        return obj
 
 
 class CreateTestDatesForm(forms.Form):
