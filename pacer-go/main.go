@@ -88,13 +88,23 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+
+	// Course run routes - Go 1.22's router cannot handle having both /new/ and /{id}/
+	// at the same path level due to strict path parameter matching. We work around this
+	// by using slightly different path structures that avoid the conflict:
+	// /course-runs/ (hyphen) for list instead of /courseruns/
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-runs/", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/new-course-run/", handlers.CreateCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/new-course-run/", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-run/{id}/edit/", handlers.EditCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/course-run/{id}/edit/", handlers.EditCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-run/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-run/{id}/td-form/", handlers.CreateTestDatesForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/course-run/{id}/td-form/", handlers.CreateTestDatesPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-run/{id}/testdates/{testID}/export/", handlers.ExportTestDateCSV(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-run/{id}/testdates/{testID}/results/", handlers.RecordTestResultsForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/course-run/{id}/testdates/{testID}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/course-run/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -185,9 +195,14 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/td-list/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/td-form/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/td/[^/]+/export/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/td/[^/]+/results/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical

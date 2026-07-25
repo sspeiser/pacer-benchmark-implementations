@@ -1,0 +1,104 @@
+{{define "courses/edit_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Edit course run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Edit course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{$run := index .Data "Run"}}
+<form method="POST" action="/courses/{{.Course.Slug}}/instructor/course-run/{{$run.ID}}/edit/">
+    <div class="form-group">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" value="{{$run.Title}}" required>
+    </div>
+
+    <div class="form-group">
+        <label for="semester">Semester</label>
+        <input type="text" id="semester" name="semester" placeholder="e.g., 2026-WS" value="{{if $run.Semester}}{{.Run.Semester}}{{end}}">
+    </div>
+
+    <div class="form-group">
+        <label for="study_program">Study program</label>
+        <select id="study_program" name="study_program">
+            <option value="">— Select —</option>
+            <option value="BIF" {{if eq (index .Data "CurrentStudyProgram") "BIF"}}selected{{end}}>BIF</option>
+            <option value="BWI" {{if eq (index .Data "CurrentStudyProgram") "BWI"}}selected{{end}}>BWI</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="course_level">Course level</label>
+        <select id="course_level" name="course_level">
+            <option value="">— Select —</option>
+            <option value="PRO-1" {{if eq (index .Data "CurrentCourseLevel") "PRO-1"}}selected{{end}}>PRO-1</option>
+            <option value="PRO-2" {{if eq (index .Data "CurrentCourseLevel") "PRO-2"}}selected{{end}}>PRO-2</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="instructor">Instructor</label>
+        <select id="instructor" name="instructor">
+            <option value="">— Select —</option>
+            {{$candidates := index .Data "InstructorCandidates"}}
+            {{$currentID := index .Data "CurrentInstructorID"}}
+            {{range $candidates}}
+            <option value="{{.ID}}" {{if eq $currentID .ID}}selected{{end}}>{{.Username}}</option>
+            {{end}}
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="status">Status</label>
+        <select id="status" name="status" required>
+            <option value="active" {{if eq $run.Status "active"}}selected{{end}}>Active</option>
+            <option value="completed" {{if eq $run.Status "completed"}}selected{{end}}>Completed</option>
+            <option value="demo" {{if eq $run.Status "demo"}}selected{{end}}>Demo</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" value="{{$run.StartDate}}" required>
+    </div>
+
+    <div class="form-group">
+        <label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" value="{{$run.EndDate}}" required>
+    </div>
+
+    <div class="form-group">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" value="{{$run.Weeks}}" min="1">
+    </div>
+
+    <div class="form-group">
+        <label for="test_date_count">Test date count</label>
+        <input type="number" id="test_date_count" name="test_date_count" value="{{$run.TestDateCount}}" min="1">
+    </div>
+
+    <div class="flex" style="gap:0.5rem;">
+        <button type="submit" class="btn-primary">Save changes</button>
+        <a href="/courses/{{.Course.Slug}}/instructor/course-runs/" class="btn">Cancel</a>
+    </div>
+</form>
+
+<style>
+.form-group {
+    margin-bottom: 1rem;
+}
+.form-group label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+}
+.form-group input,
+.form-group select {
+    width: 100%;
+    max-width: 400px;
+    padding: 0.5rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+</style>
+{{end}}

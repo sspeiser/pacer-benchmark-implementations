@@ -1,57 +1,137 @@
 {{define "courses/manage_course_runs.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Course Runs – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Course runs – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
-<h1>Course Runs</h1>
+<h1>Course runs</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="flex" style="gap:1rem;align-items:center;margin-bottom:2rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/new-course-run/" class="btn-primary">Create course run</a>
+</div>
+
+<div class="flex" style="gap:1rem;margin-bottom:2rem;flex-wrap:wrap;">
+    <div>
+        <label for="status-filter">Status:</label>
+        <select id="status-filter" name="status" onchange="updateFilters()">
+            <option value="all" {{if eq (index .Data "StatusFilter") "all"}}selected{{end}}>All</option>
+            <option value="active" {{if eq (index .Data "StatusFilter") "active"}}selected{{end}}>Active</option>
+            <option value="completed" {{if eq (index .Data "StatusFilter") "completed"}}selected{{end}}>Completed</option>
+            <option value="demo" {{if eq (index .Data "StatusFilter") "demo"}}selected{{end}}>Demo</option>
+        </select>
+    </div>
+</div>
 
 {{$courseRuns := index .Data "CourseRuns"}}
 {{if not $courseRuns}}
 <div class="alert alert-info">No course runs defined.</div>
 {{else}}
-{{range $courseRuns}}
-<div class="card mb">
-    <h3>{{.Run.Title}}</h3>
-    <p class="muted">{{.Run.StartDate}} – {{.Run.EndDate}}</p>
-    <p>{{len .TestDates}} test date{{if ne (len .TestDates) 1}}s{{end}}</p>
-
-    <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule" class="btn-primary">View Schedule</a>
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn-secondary">Create test dates</a>
-    </div>
-
-    {{if .TestDates}}
-    <h4>Test Dates</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Date &amp; Time</th>
-                <th>Registration Deadline</th>
-                <th>Registrations</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range .TestDates}}
+<table>
+    <thead>
         <tr>
-            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
-            <td>{{.RegistrationCount}}</td>
-            <td>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record Results</a>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
-            </td>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
         </tr>
-        {{end}}
-        </tbody>
-    </table>
+    </thead>
+    <tbody>
+    {{range $courseRuns}}
+    <tr>
+        <td>
+            {{if .NeedsReview.semester}}
+                <span style="color:var(--error);">Needs review</span>
+            {{else if .Run.Semester}}
+                {{.Run.Semester}}
+            {{else}}
+                —
+            {{end}}
+        </td>
+        <td>
+            {{if .NeedsReview.study_program}}
+                <span style="color:var(--error);">Needs review</span>
+            {{else if .Run.StudyProgram}}
+                {{.Run.StudyProgram}}
+            {{else}}
+                —
+            {{end}}
+        </td>
+        <td>
+            {{if .NeedsReview.course_level}}
+                <span style="color:var(--error);">Needs review</span>
+            {{else if .Run.CourseLevel}}
+                {{.Run.CourseLevel}}
+            {{else}}
+                —
+            {{end}}
+        </td>
+        <td>{{.Run.Title}}</td>
+        <td>
+            {{if .NeedsReview.instructor}}
+                <span style="color:var(--error);">Needs review</span>
+            {{else if .InstructorUser}}
+                {{.InstructorUser.Username}}
+            {{else}}
+                —
+            {{end}}
+        </td>
+        <td>
+            <span class="status-badge status-{{.Run.Status}}">
+                {{if eq .Run.Status "active"}}Active{{else if eq .Run.Status "completed"}}Completed{{else if eq .Run.Status "demo"}}Demo{{end}}
+            </span>
+        </td>
+        <td>{{.TestDateCount}}</td>
+        <td>{{.EnrollmentCount}}</td>
+        <td>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <a href="/courses/{{$.Course.Slug}}/instructor/course-runs/{{.Run.ID}}/td-form/" style="font-size:0.8rem;">Create test dates</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/course-run/{{.Run.ID}}/edit/" style="font-size:0.8rem;">Edit</a>
+            </div>
+        </td>
+    </tr>
     {{end}}
-</div>
-{{end}}
+    </tbody>
+</table>
 {{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
 </div>
+
+<script>
+function updateFilters() {
+    const status = document.getElementById('status-filter').value;
+    const params = new URLSearchParams();
+    if (status !== 'all') params.set('status', status);
+    const url = '/courses/{{.Course.Slug}}/instructor/course-runs/?' + params.toString();
+    window.location.href = url;
+}
+</script>
+
+<style>
+.status-badge {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
+    border-radius: 3px;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.status-active {
+    background-color: #d4edda;
+    color: #155724;
+}
+.status-completed {
+    background-color: #e2e3e5;
+    color: #383d41;
+}
+.status-demo {
+    background-color: #fff3cd;
+    color: #856404;
+}
+</style>
 {{end}}

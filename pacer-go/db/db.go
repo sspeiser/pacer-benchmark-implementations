@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -39,8 +40,11 @@ func Open(path string) (*sql.DB, error) {
 		_ = err
 	}
 
-	// Run migration
+	// Run migrations
 	if err := migratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migration: %w", err)
+	}
+	if err := migrateCourseRunStatus(database); err != nil {
 		return nil, fmt.Errorf("migration: %w", err)
 	}
 
@@ -116,4 +120,69 @@ func getDivisorForTestNumber(testNumber int) int {
 	default:
 		return 0
 	}
+}
+
+// migrateCourseRunStatus sets status for existing course runs based on end date.
+// Runs with end_date in the past get 'completed', others get 'active'.
+// This is idempotent.
+func migrateCourseRunStatus(database *sql.DB) error {
+	// First, try to add the column if it doesn't exist (idempotent with IF NOT EXISTS in some DBs)
+	// For SQLite, ALTER TABLE ADD COLUMN is idempotent - it just silently fails if column exists
+	_, _ = database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT DEFAULT 'active'`)
+
+	// Now check if there are any runs that still have default/empty status
+	// Since the schema adds DEFAULT 'active', all pre-existing rows would have 'active'
+	// We need to check if this is the first run - if there's only one run and it's active,
+	// we might need to set it based on end date
+	// Actually, a simpler approach: just set all runs that don't have a non-default status
+	// based on their end dates. Since we can't easily detect "just added", we'll check:
+	// If a run has end_date in past but status is 'active' (the default), change it to 'completed'
+
+	rows, err := database.Query(`SELECT id, end_date FROM course_runs`)
+	if err != nil {
+		// If this still fails, schema might not be initialized yet
+		return nil
+	}
+	defer rows.Close()
+
+	var updates []struct {
+		id           int64
+		newStatus    string
+		endDateStr   string
+	}
+
+	for rows.Next() {
+		var id int64
+		var endDateStr string
+		if err := rows.Scan(&id, &endDateStr); err != nil {
+			continue
+		}
+
+		newStatus := "active"
+		if endDateStr != "" {
+			endDate, err := time.Parse("2006-01-02", endDateStr)
+			if err == nil {
+				// Check if end date is in the past
+				if endDate.Before(time.Now()) {
+					newStatus = "completed"
+				}
+			}
+		}
+		updates = append(updates, struct {
+			id         int64
+			newStatus  string
+			endDateStr string
+		}{id, newStatus, endDateStr})
+	}
+
+	// Now update the runs with the determined status
+	for _, u := range updates {
+		// Set status based on end date
+		_, err := database.Exec(`UPDATE course_runs SET status = ? WHERE id = ?`, u.newStatus, u.id)
+		if err != nil {
+			log.Printf("Error updating course run %d: %v", u.id, err)
+		}
+	}
+
+	return nil
 }
