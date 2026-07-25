@@ -1,0 +1,86 @@
+{{define "courses/create_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Create course run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Create course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<form method="POST" style="max-width: 40rem;">
+    <div class="form-group">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required style="width: 100%;" />
+    </div>
+
+    <div class="form-group">
+        <label for="semester">Semester</label>
+        <input type="text" id="semester" name="semester" placeholder="e.g. 2026-WS" style="width: 100%;" />
+    </div>
+
+    <div class="form-group">
+        <label for="study_program">Study program</label>
+        <select id="study_program" name="study_program" style="width: 100%;">
+            <option value="">—</option>
+            {{$programs := index .Data "StudyPrograms"}}
+            {{range $programs}}<option value="{{.}}">{{.}}</option>{{end}}
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="course_level">Course level</label>
+        <select id="course_level" name="course_level" style="width: 100%;">
+            <option value="">—</option>
+            {{$levels := index .Data "CourseLevels"}}
+            {{range $levels}}<option value="{{.}}">{{.}}</option>{{end}}
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="instructor">Instructor</label>
+        <select id="instructor" name="instructor" style="width: 100%;">
+            <option value="">—</option>
+            {{$candidates := index .Data "InstructorCandidates"}}
+            {{range $candidates}}<option value="{{.ID}}">{{.Username}}</option>{{end}}
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="status">Status</label>
+        <select id="status" name="status" style="width: 100%;">
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="demo">Demo</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" required style="width: 100%;" />
+    </div>
+
+    <div class="form-group">
+        <label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" required style="width: 100%;" />
+    </div>
+
+    <div class="form-group">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" value="12" min="1" style="width: 100%;" />
+    </div>
+
+    <div class="form-group">
+        <label for="test_date_count">Test date count</label>
+        <input type="number" id="test_date_count" name="test_date_count" value="6" min="1" style="width: 100%;" />
+    </div>
+
+    <div class="form-group">
+        <label for="excluded_weeks">Excluded weeks (JSON array)</label>
+        <input type="text" id="excluded_weeks" name="excluded_weeks" placeholder="[]" value="[]" style="width: 100%;" />
+    </div>
+
+    <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+        <button type="submit" class="btn-primary">Create</button>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Cancel</a>
+    </div>
+</form>
+{{end}}

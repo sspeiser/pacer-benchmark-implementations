@@ -39,9 +39,28 @@ func Open(path string) (*sql.DB, error) {
 		_ = err
 	}
 
-	// Run migration
+	// Ensure course_runs identity columns exist (for schema evolution)
+	alterTableStatements := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+	for _, stmt := range alterTableStatements {
+		if _, err := database.Exec(stmt); err != nil {
+			// Column might already exist, which is fine
+			_ = err
+		}
+	}
+
+	// Run migrations
 	if err := migratePointsToPercentage(database); err != nil {
 		return nil, fmt.Errorf("migration: %w", err)
+	}
+
+	if err := migrateCourseRunStatus(database); err != nil {
+		return nil, fmt.Errorf("course run status migration: %w", err)
 	}
 
 	DB = database
@@ -116,4 +135,16 @@ func getDivisorForTestNumber(testNumber int) int {
 	default:
 		return 0
 	}
+}
+
+// migrateCourseRunStatus sets status for pre-existing course runs based on their end date.
+// This is idempotent and safe to run multiple times.
+func migrateCourseRunStatus(database *sql.DB) error {
+	// Set status to 'Completed' for runs whose end_date has passed
+	_, err := database.Exec(`
+		UPDATE course_runs
+		SET status = 'Completed'
+		WHERE status = 'active' AND end_date < DATE('now')
+	`)
+	return err
 }
