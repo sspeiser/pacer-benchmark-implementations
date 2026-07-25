@@ -37,6 +37,27 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes (see AGENTS.md / spec 002). Left unset (null) by the
+    // pre-existing-data migration; a person fills them in through the edit form.
+    @Column
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    // "active" / "completed" / "demo". Nullable at the DB level (existing rows land here as
+    // NULL when the column is added) so CourseRunIdentityMigration can find and backfill them;
+    // every code path that creates or edits a run always sets it explicitly.
+    @Column
+    private String status = "active";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +86,19 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 }
