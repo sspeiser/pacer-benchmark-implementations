@@ -17,4 +17,14 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // course is otherwise LAZY and its session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    // Also fetches the instructor so the list/edit pages can read it without open-in-view.
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
+    Optional<CourseRun> findWithCourseAndInstructorById(@Param("id") Long id);
+
+    // Semester DESC (SQLite sorts NULL last in DESC order, matching "unset sorts last"),
+    // then study program, then course level, both ascending.
+    @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course " +
+           "ORDER BY r.semester DESC, r.studyProgram ASC, r.courseLevel ASC")
+    List<CourseRun> findByCourseForList(@Param("course") Course course);
 }
