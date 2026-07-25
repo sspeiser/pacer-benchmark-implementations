@@ -36,11 +36,58 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate score percentage: %w", err)
 	}
 
+	// Give course runs their identity attributes and a status.
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRunIdentity brings pre-existing course runs into the new shape:
+// it adds the identity attributes (semester, study program, course level,
+// instructor) and a status column, then assigns every run that still lacks a
+// status one derived purely from its own dates — Completed if its offering
+// period has already ended, Active otherwise. The identity attributes are left
+// unset (surfaced as "Needs review" in the UI); no dataset-specific value is
+// fabricated.
+//
+// The migration is idempotent: the columns are added only when absent, and the
+// status is filled in only for runs that do not yet have one, so a run whose
+// status was set through the UI is never re-derived or clobbered, and a second
+// run changes nothing observable. It runs identically against production data,
+// fixtures, or an empty database.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	hasStatus, err := columnExists(db, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if !hasStatus {
+		stmts := []string{
+			`ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+			`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT ''`,
+		}
+		for _, stmt := range stmts {
+			if _, err := db.Exec(stmt); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Assign a status to every run that still lacks one. Rows that already carry
+	// a status (e.g. set through the UI, or on a re-run) are left untouched.
+	_, err = db.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN date(end_date) < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL OR status = ''`)
+	return err
 }
 
 // columnExists reports whether the given table has a column of the given name.
