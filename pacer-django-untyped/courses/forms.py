@@ -7,7 +7,63 @@ in course management views.
 
 
 
+import re
+
 from django import forms
+
+from .models import CourseRun
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating/editing a course run's identity, status and schedule.
+
+    The run's course is fixed by the page and is not a form field.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, instructor_queryset=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if instructor_queryset is not None:
+            self.fields["instructor"].queryset = instructor_queryset
+        self.fields["instructor"].required = False
+        self.fields["semester"].required = False
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+        self.fields["excluded_weeks"].required = False
+
+    def clean(self):
+        cleaned_data = super().clean()
+        status = cleaned_data.get("status")
+        semester = cleaned_data.get("semester") or ""
+
+        if status != CourseRun.Status.DEMO and semester and not SEMESTER_RE.match(semester):
+            self.add_error(
+                "semester", "Semester must look like 2026-WS or 2026-SS."
+            )
+
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
