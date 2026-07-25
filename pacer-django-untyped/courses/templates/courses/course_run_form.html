@@ -1,0 +1,26 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>{{ heading }}</h2>
+
+    <form method="post">
+        {% csrf_token %}
+        <table>
+            {{ form.as_table }}
+        </table>
+        <button type="submit" class="btn-primary">Save</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+    </form>
+</section>
+
+{% endblock %}
