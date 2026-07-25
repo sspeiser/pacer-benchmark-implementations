@@ -7,9 +7,18 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import Any
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import Course, CourseRun
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_FORMAT_ERROR = "Semester must look like 2026-WS or 2026-SS."
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +81,65 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    """
+    Form for creating and editing course runs.
+
+    The instructor select offers every staff user of the application
+    together with every instructor of the course (and the run's currently
+    assigned instructor, if any). The semester format is enforced for
+    every status except Demo.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args: Any, course: Course | None = None, **kwargs: Any) -> None:
+        self.course = course
+        super().__init__(*args, **kwargs)
+
+        self.fields["semester"].required = False
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+        self.fields["instructor"].required = False
+
+        user_model = get_user_model()
+        instructor_q = Q(is_staff=True)
+        if course is not None:
+            instructor_q |= Q(
+                course_users__course=course, course_users__is_instructor=True
+            )
+        if self.instance.pk and self.instance.instructor_id:
+            instructor_q |= Q(pk=self.instance.instructor_id)
+        instructor_field = self.fields["instructor"]
+        assert isinstance(instructor_field, forms.ModelChoiceField)
+        instructor_field.queryset = (
+            user_model.objects.filter(instructor_q).distinct().order_by("username")
+        )
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean() or {}
+        status = cleaned_data.get("status")
+        semester = cleaned_data.get("semester") or ""
+        if semester and status != CourseRun.Status.DEMO and not SEMESTER_RE.match(semester):
+            self.add_error("semester", SEMESTER_FORMAT_ERROR)
+        return cleaned_data
