@@ -36,6 +36,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate score percentage: %w", err)
 	}
 
+	// Give pre-existing course runs identity attributes and a status.
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -63,6 +68,50 @@ func columnExists(db *sql.DB, table, column string) (bool, error) {
 		}
 	}
 	return false, rows.Err()
+}
+
+// migrateCourseRunIdentity brings pre-existing course runs into the shape
+// introduced with run identity: a semester, study program, course level,
+// assigned instructor and status. The identity attributes are left unset (so
+// every pre-existing run is flagged "Needs review" in the UI); only the status
+// is derived — a run whose scheduled offering period has already ended is
+// Completed, otherwise Active. This rule is a pure function of the run's own
+// start/end dates and fabricates no dataset-specific value.
+//
+// The migration is idempotent: it only acts when the status column is absent,
+// so re-running against an already-migrated database is a no-op.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	hasStatus, err := columnExists(db, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if hasStatus {
+		// Already migrated (or a fresh schema). Nothing to do.
+		return nil
+	}
+
+	alters := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+	for _, stmt := range alters {
+		if _, err := db.Exec(stmt); err != nil {
+			return err
+		}
+	}
+
+	// A run whose offering period has already ended is Completed, otherwise
+	// Active. end_date is stored as an ISO 'YYYY-MM-DD' string, so a lexical
+	// comparison against today's date is also a chronological one.
+	if _, err := db.Exec(
+		`UPDATE course_runs SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END`,
+	); err != nil {
+		return err
+	}
+	return nil
 }
 
 // migrateScorePercentage performs the one-time conversion of the legacy

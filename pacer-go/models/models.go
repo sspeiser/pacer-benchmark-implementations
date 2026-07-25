@@ -36,15 +36,15 @@ func (u *User) DisplayName() string {
 
 // Course represents a course.
 type Course struct {
-	ID               int64
-	Title            string
-	Description      string
-	Slug             string
-	SprintCourseRuns int
-	NormalCourseRuns int
+	ID                 int64
+	Title              string
+	Description        string
+	Slug               string
+	SprintCourseRuns   int
+	NormalCourseRuns   int
 	MarathonCourseRuns int
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // NumRunsForPace returns the required number of course runs for the given pace.
@@ -151,6 +151,37 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   *int64
+	Status         string
+	// Populated on join
+	InstructorName string
+}
+
+// StatusLabel returns the human-readable badge text for the run's status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// StatusClass returns the CSS status class for the run's status badge.
+func (cr *CourseRun) StatusClass() string {
+	switch cr.Status {
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-registered"
+	default:
+		return "status-green"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
