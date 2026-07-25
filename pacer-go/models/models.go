@@ -36,15 +36,15 @@ func (u *User) DisplayName() string {
 
 // Course represents a course.
 type Course struct {
-	ID               int64
-	Title            string
-	Description      string
-	Slug             string
-	SprintCourseRuns int
-	NormalCourseRuns int
+	ID                 int64
+	Title              string
+	Description        string
+	Slug               string
+	SprintCourseRuns   int
+	NormalCourseRuns   int
 	MarathonCourseRuns int
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // NumRunsForPace returns the required number of course runs for the given pace.
@@ -151,6 +151,26 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes (added in 002). Empty string / nil means unset,
+	// surfaced as "Needs review" in the UI.
+	Semester     string
+	StudyProgram string
+	CourseLevel  string
+	InstructorID *int64
+	Status       string // active, completed, demo
+}
+
+// StatusLabel returns the human badge label for the run's status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

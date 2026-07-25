@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -36,6 +37,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate score percentage: %w", err)
 	}
 
+	// Give pre-existing course runs an identity shape (status + attributes).
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -63,6 +69,52 @@ func columnExists(db *sql.DB, table, column string) (bool, error) {
 		}
 	}
 	return false, rows.Err()
+}
+
+// migrateCourseRunIdentity brings pre-existing course runs into the identity
+// shape introduced in 002: it adds the semester, study_program, course_level,
+// instructor_id and status columns, then assigns every existing run a status of
+// 'completed' if its scheduled offering period has already ended (end_date in the
+// past) or 'active' otherwise. The four identity attributes are deliberately left
+// unset — the migration fabricates no values — so every pre-existing run starts
+// flagged "Needs review" until completed through the UI.
+//
+// The migration is idempotent: it only acts when the status column is absent, so
+// re-running against an already-migrated database is a no-op and never
+// re-derives a status or touches results, registrations or enrollments.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	hasStatus, err := columnExists(db, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if hasStatus {
+		// Already migrated (or a fresh schema). Nothing to do.
+		return nil
+	}
+
+	stmts := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+	for _, s := range stmts {
+		if _, err := db.Exec(s); err != nil {
+			return err
+		}
+	}
+
+	// Status is a pure function of the run's existing dates: a run whose end
+	// date is already in the past is Completed, otherwise Active. end_date is
+	// stored as 'YYYY-MM-DD', which compares lexicographically as a date.
+	today := time.Now().Format("2006-01-02")
+	if _, err := db.Exec(
+		`UPDATE course_runs SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END`,
+		today); err != nil {
+		return err
+	}
+	return nil
 }
 
 // migrateScorePercentage performs the one-time conversion of the legacy
