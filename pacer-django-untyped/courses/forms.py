@@ -8,6 +8,56 @@ in course management views.
 
 
 from django import forms
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+import re
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+
+    def __init__(self, course, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+
+        staff_users = User.objects.filter(is_staff=True)
+        instructors = course.course_users.filter(is_instructor=True).values_list('user_id', flat=True)
+        instructor_users = User.objects.filter(id__in=instructors)
+
+        all_instructor_candidates = (staff_users | instructor_users).distinct().order_by('username')
+        self.fields['instructor'].queryset = all_instructor_candidates
+
+    def clean_semester(self):
+        semester = self.cleaned_data.get('semester', '')
+        status = self.cleaned_data.get('status', 'active')
+
+        if not semester:
+            if status != 'demo':
+                raise ValidationError("Semester must look like 2026-WS or 2026-SS.")
+            return semester
+
+        if status == 'demo':
+            return semester
+
+        if not re.match(r'^\d{4}-(SS|WS)$', semester):
+            raise ValidationError("Semester must look like 2026-WS or 2026-SS.")
+
+        return semester
+
+    class Meta:
+        model = CourseRun
+        fields = ['title', 'semester', 'study_program', 'course_level', 'instructor', 'status', 'start_date', 'end_date']
+        widgets = {
+            'title': forms.TextInput(attrs={'type': 'text'}),
+            'semester': forms.TextInput(attrs={'type': 'text'}),
+            'study_program': forms.Select(),
+            'course_level': forms.Select(),
+            'instructor': forms.Select(),
+            'status': forms.Select(),
+            'start_date': forms.DateInput(attrs={'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'type': 'date'}),
+        }
 
 
 class CreateTestDatesForm(forms.Form):
@@ -22,10 +72,10 @@ class CreateTestDatesForm(forms.Form):
     """
 
     first_date = forms.DateField(
-        label="Date of first test", widget=forms.DateInput(attrs={"type": "date"})
+        label="Date of first test", widget=forms.DateInput(attrs={"type": "date", "name": "first_date"})
     )
     first_time = forms.TimeField(
-        label="Time of test", widget=forms.TimeInput(attrs={"type": "time"})
+        label="Time of test", widget=forms.TimeInput(attrs={"type": "time", "name": "first_time"})
     )
     interval = forms.IntegerField(
         label="Interval in weeks between tests", min_value=1, max_value=30

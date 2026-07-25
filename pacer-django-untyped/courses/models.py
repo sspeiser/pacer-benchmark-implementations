@@ -393,12 +393,47 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class StudyProgramChoices(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevelChoices(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
+
+    class StatusChoices(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20, blank=True, null=True,
+        help_text="Format: YYYY-SS or YYYY-WS (e.g., 2026-SS, 2026-WS)"
+    )
+    study_program = models.CharField(
+        max_length=20, blank=True, null=True,
+        choices=StudyProgramChoices.choices
+    )
+    course_level = models.CharField(
+        max_length=20, blank=True, null=True,
+        choices=CourseLevelChoices.choices
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="course_runs_as_instructor"
+    )
+    status = models.CharField(
+        max_length=20, choices=StatusChoices.choices,
+        default=StatusChoices.ACTIVE
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
