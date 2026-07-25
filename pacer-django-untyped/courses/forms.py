@@ -7,7 +7,105 @@ in course management views.
 
 
 
+import re
+
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import CourseRun, CourseUser
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing a course run's identity, status and schedule.
+
+    The instructor select offers every staff user together with every
+    instructor of the course, plus the run's currently assigned instructor
+    (if any) so it's never dropped from the options on edit.
+
+    A Demo run is exempt from the semester format rule.
+    """
+
+    excluded_weeks = forms.CharField(
+        label="Excluded weeks",
+        required=False,
+        help_text="Comma-separated week numbers to exclude, e.g. 3, 7",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        self.course = course
+        super().__init__(*args, **kwargs)
+        if course is not None:
+            self.fields["instructor"].queryset = self._instructor_queryset(
+                course, self.instance.instructor_id
+            )
+        self.initial["excluded_weeks"] = ", ".join(
+            str(week) for week in (self.instance.excluded_weeks or [])
+        )
+
+    @staticmethod
+    def _instructor_queryset(course, current_instructor_id):
+        user_model = get_user_model()
+        instructor_ids = list(
+            CourseUser.objects.filter(
+                course=course, is_instructor=True
+            ).values_list("user_id", flat=True)
+        )
+        query = Q(is_staff=True) | Q(id__in=instructor_ids)
+        if current_instructor_id:
+            query |= Q(id=current_instructor_id)
+        return user_model.objects.filter(query).distinct().order_by("username")
+
+    def clean_excluded_weeks(self):
+        raw = self.cleaned_data.get("excluded_weeks", "")
+        weeks = []
+        for part in raw.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                weeks.append(int(part))
+            except ValueError:
+                raise forms.ValidationError(
+                    "Excluded weeks must be a comma-separated list of numbers."
+                ) from None
+        return weeks
+
+    def clean(self):
+        cleaned_data = super().clean()
+        status = cleaned_data.get("status")
+        semester = cleaned_data.get("semester", "")
+
+        # A blank semester is a valid "needs review" state at any status.
+        # Only a non-blank value is held to the format rule, and only
+        # outside Demo status (Requirement 7).
+        if semester and status != CourseRun.Status.DEMO and not SEMESTER_RE.fullmatch(semester):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
