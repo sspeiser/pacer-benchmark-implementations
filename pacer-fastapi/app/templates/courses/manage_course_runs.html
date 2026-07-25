@@ -3,48 +3,89 @@
 {% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Course Runs</h1>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+  <h1>Course runs</h1>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+</div>
+
+<div style="margin-bottom: 2rem; display: flex; gap: 1rem;">
+  <div>
+    <label for="status-filter">Status</label>
+    <select id="status-filter" name="status_filter" onchange="updateFilter()">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+      <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+      <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
+    </select>
+  </div>
+  <div>
+    <label for="scope-filter">Scope</label>
+    <select id="scope-filter" name="scope" onchange="updateFilter()">
+      <option value="all" {% if scope == 'all' %}selected{% endif %}>All runs</option>
+      <option value="my" {% if scope == 'my' %}selected{% endif %}>My runs</option>
+    </select>
+  </div>
+</div>
+
+<script>
+function updateFilter() {
+  const statusFilter = document.getElementById('status-filter').value;
+  const scope = document.getElementById('scope-filter').value;
+  const url = new URL(window.location);
+  url.searchParams.set('status_filter', statusFilter);
+  url.searchParams.set('scope', scope);
+  window.location = url.toString();
+}
+</script>
 
 {% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
-
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
-      </div>
-
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </div>
-  {% endfor %}
+  <table style="width: 100%; border-collapse: collapse;">
+    <thead>
+      <tr>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Semester</th>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Study program</th>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Course level</th>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Title</th>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Instructor</th>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Status</th>
+        <th style="text-align: right; padding: 0.5rem; border-bottom: 1px solid #ccc;">Test dates</th>
+        <th style="text-align: right; padding: 0.5rem; border-bottom: 1px solid #ccc;">Enrolled</th>
+        <th style="text-align: left; padding: 0.5rem; border-bottom: 1px solid #ccc;">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for run in course_runs %}
+        <tr>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            {% if run.semester %}{{ run.semester }}{% else %}<strong>Needs review</strong>{% endif %}
+          </td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            {% if run.study_program %}{{ run.study_program }}{% else %}<strong>Needs review</strong>{% endif %}
+          </td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            {% if run.course_level %}{{ run.course_level }}{% else %}<strong>Needs review</strong>{% endif %}
+          </td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">{{ run.title }}</td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            {% if run.instructor %}{{ run.instructor.username }}{% else %}<strong>Needs review</strong>{% endif %}
+          </td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            <span class="status-{{ run.status | lower }}">
+              {{ run.status | capitalize }}
+            </span>
+          </td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee; text-align: right;">{{ run.test_dates | length }}</td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee; text-align: right;">{{ run.enrollments | length }}</td>
+          <td style="padding: 0.5rem; border-bottom: 1px solid #eee;">
+            <div style="display: flex; gap: 0.5rem;">
+              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn" style="font-size: 0.8rem;">Create test dates</a>
+              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size: 0.8rem;">Edit</a>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 {% else %}
   <p class="muted">No course runs yet.</p>
 {% endif %}
