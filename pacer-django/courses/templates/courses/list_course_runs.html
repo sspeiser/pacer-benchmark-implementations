@@ -1,0 +1,129 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    <h2>Course runs</h2>
+
+    <div style="margin-bottom: 1.5rem; display: flex; gap: 1rem; flex-wrap: wrap;">
+        <div>
+            <label for="status">Status filter:</label>
+            <select id="status" name="status" onchange="updateFilter(this.value, 'status')">
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+                <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
+            </select>
+        </div>
+        <div>
+            <label for="scope">Scope:</label>
+            <select id="scope" name="scope" onchange="updateFilter(this.value, 'scope')">
+                <option value="all" {% if scope == 'all' %}selected{% endif %}>All runs</option>
+                <option value="my" {% if scope == 'my' %}selected{% endif %}>My runs</option>
+            </select>
+        </div>
+    </div>
+
+    <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary" style="margin-bottom: 1rem;">Create course run</a>
+
+    {% if course_runs %}
+    <table>
+        <thead>
+            <tr>
+                <th>Semester</th>
+                <th>Study program</th>
+                <th>Course level</th>
+                <th>Title</th>
+                <th>Instructor</th>
+                <th>Status</th>
+                <th>Test dates</th>
+                <th>Enrolled</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for run in course_runs %}
+            <tr>
+                <td>
+                    {% if run.semester %}
+                        {{ run.semester }}
+                    {% else %}
+                        <span class="needs-review">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if run.study_program %}
+                        {{ run.study_program }}
+                    {% else %}
+                        <span class="needs-review">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if run.course_level %}
+                        {{ run.course_level }}
+                    {% else %}
+                        <span class="needs-review">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>{{ run.title }}</td>
+                <td>
+                    {% if run.instructor %}
+                        {{ run.instructor.username }}
+                    {% else %}
+                        <span class="needs-review">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="status-badge status-{{ run.get_status_display|lower }}">
+                        {{ run.get_status_display }}
+                    </span>
+                </td>
+                <td>{{ run.num_test_dates }}</td>
+                <td>{{ run.enrolled_count }}</td>
+                <td style="display: flex; gap: 0.5rem;">
+                    <a href="{% url 'courses:course_run_test_dates' course.slug run.id %}" class="btn-secondary">Create test dates</a>
+                    <a href="{% url 'courses:edit_course_run' course.slug run.id %}" class="btn-secondary">Edit</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No course runs yet.</p>
+    {% endif %}
+</div>
+
+<script>
+function updateFilter(value, filterType) {
+    const params = new URLSearchParams(window.location.search);
+    params.set(filterType, value);
+    window.location.search = params.toString();
+}
+</script>
+
+<style>
+.needs-review {
+    color: #d32f2f;
+    font-weight: bold;
+}
+.status-badge {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: bold;
+}
+.status-active {
+    background-color: #4caf50;
+    color: white;
+}
+.status-completed {
+    background-color: #2196f3;
+    color: white;
+}
+.status-demo {
+    background-color: #ff9800;
+    color: white;
+}
+</style>
+
+{% endblock %}
