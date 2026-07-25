@@ -39,8 +39,11 @@ func Open(path string) (*sql.DB, error) {
 		_ = err
 	}
 
-	// Run migration
+	// Run migrations
 	if err := migratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migration: %w", err)
+	}
+	if err := migrateCourseRunsIdentity(database); err != nil {
 		return nil, fmt.Errorf("migration: %w", err)
 	}
 
@@ -116,4 +119,33 @@ func getDivisorForTestNumber(testNumber int) int {
 	default:
 		return 0
 	}
+}
+
+// migrateCourseRunsIdentity adds identity attributes to course runs.
+// Sets status based on end_date, leaves identity attributes as NULL.
+// This is idempotent: if a run already has a status set, it's left alone.
+func migrateCourseRunsIdentity(database *sql.DB) error {
+	// Add columns if they don't exist
+	for _, col := range []string{
+		"ALTER TABLE course_runs ADD COLUMN semester TEXT",
+		"ALTER TABLE course_runs ADD COLUMN study_program TEXT",
+		"ALTER TABLE course_runs ADD COLUMN course_level TEXT",
+		"ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL",
+		"ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
+	} {
+		_, _ = database.Exec(col) // Ignore errors if columns already exist
+	}
+
+	// Set status based on end_date for runs that haven't been migrated yet
+	// A run is considered "completed" if its end_date is in the past
+	_, err := database.Exec(`
+		UPDATE course_runs
+		SET status = 'completed'
+		WHERE status = 'active' AND end_date < datetime('now', 'localtime')
+	`)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }

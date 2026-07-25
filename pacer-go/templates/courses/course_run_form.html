@@ -1,0 +1,94 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{if index .Data "IsNew"}}Create{{else}}Edit{{end}} course run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$isNew := index .Data "IsNew"}}
+{{$instructors := index .Data "Instructors"}}
+{{$studyPrograms := index .Data "StudyPrograms"}}
+{{$courseLevels := index .Data "CourseLevels"}}
+
+<h1>{{if $isNew}}Create{{else}}Edit{{end}} course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="card">
+    <form method="post" action="{{if $isNew}}/courses/{{.Course.Slug}}/instructor/courseruns/new{{else}}/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit{{end}}">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="title">Title <span class="text-danger">*</span></label>
+                <input type="text" id="title" name="title" required value="{{if $run}}{{$run.Title}}{{end}}" placeholder="e.g., 2026-WS_BIF_PRO-1">
+            </div>
+            <div class="field">
+                <label for="semester">Semester</label>
+                <input type="text" id="semester" name="semester" value="{{if and $run $run.Semester}}{{derefStringPtr $run.Semester}}{{end}}" placeholder="e.g., 2026-WS or 2026-SS">
+                <small class="muted">Format: YYYY-SS or YYYY-WS (except for Demo runs)</small>
+            </div>
+            <div class="field">
+                <label for="study_program">Study program</label>
+                <select id="study_program" name="study_program">
+                    <option value="">— Choose —</option>
+                    {{range $studyPrograms}}
+                    <option value="{{.}}" {{if and $run $run.StudyProgram}}{{if eq (derefStringPtr $run.StudyProgram) .}}selected{{end}}{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="course_level">Course level</label>
+                <select id="course_level" name="course_level">
+                    <option value="">— Choose —</option>
+                    {{range $courseLevels}}
+                    <option value="{{.}}" {{if and $run $run.CourseLevel}}{{if eq (derefStringPtr $run.CourseLevel) .}}selected{{end}}{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="instructor">Instructor</label>
+                <select id="instructor" name="instructor">
+                    <option value="">— Unassigned —</option>
+                    {{range $instructors}}
+                    <option value="{{.ID}}" {{if and $run $run.InstructorID}}{{if eq .ID (derefIntPtr $run.InstructorID)}}selected{{end}}{{end}}>{{.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="active" {{if $run}}{{if eq $run.Status "active"}}selected{{end}}{{else}}selected{{end}}>Active</option>
+                    <option value="completed" {{if $run}}{{if eq $run.Status "completed"}}selected{{end}}{{end}}>Completed</option>
+                    <option value="demo" {{if $run}}{{if eq $run.Status "demo"}}selected{{end}}{{end}}>Demo</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="start_date">Start date <span class="text-danger">*</span></label>
+                <input type="date" id="start_date" name="start_date" required value="{{if $run}}{{$run.StartDate}}{{end}}">
+            </div>
+            <div class="field">
+                <label for="end_date">End date <span class="text-danger">*</span></label>
+                <input type="date" id="end_date" name="end_date" required value="{{if $run}}{{$run.EndDate}}{{end}}">
+            </div>
+            <div class="field">
+                <label for="weeks">Weeks</label>
+                <input type="number" id="weeks" name="weeks" min="1" value="{{if $run}}{{$run.Weeks}}{{else}}12{{end}}">
+            </div>
+            <div class="field">
+                <label for="test_date_count">Test date count</label>
+                <input type="number" id="test_date_count" name="test_date_count" min="1" value="{{if $run}}{{$run.TestDateCount}}{{else}}6{{end}}">
+            </div>
+            <div class="field">
+                <label for="excluded_weeks">Excluded weeks (JSON array)</label>
+                <input type="text" id="excluded_weeks" name="excluded_weeks" value="{{if $run}}{{index .Data "ExcludedWeeks"}}{{else}}[]{{end}}" placeholder="[]">
+                <small class="muted">e.g., [25, 26] for weeks 25 and 26</small>
+            </div>
+        </div>
+        <div class="flex" style="gap:0.5rem;">
+            <button type="submit" class="btn-primary">{{if $isNew}}Create{{else}}Update{{end}} course run</button>
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}
