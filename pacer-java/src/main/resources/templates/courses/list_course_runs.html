@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course runs')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1>Course runs</h1>
+
+        <div class="mb">
+            <div style="margin-bottom: 0.5rem;">
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" th:classappend="${currentStatus == 'All'} ? 'btn btn-primary' : 'btn'">All</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug},status=Active)}" th:classappend="${currentStatus == 'Active'} ? 'btn btn-primary' : 'btn'">Active</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug},status=Completed)}" th:classappend="${currentStatus == 'Completed'} ? 'btn btn-primary' : 'btn'">Completed</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug},status=Demo)}" th:classappend="${currentStatus == 'Demo'} ? 'btn btn-primary' : 'btn'">Demo</a>
+            </div>
+            <div>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug},status=${currentStatus})}" th:classappend="${currentScope == 'all'} ? 'btn btn-primary' : 'btn'">All runs</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug},status=${currentStatus},scope=my)}" th:classappend="${currentScope == 'my'} ? 'btn btn-primary' : 'btn'">My runs</a>
+            </div>
+        </div>
+
+        <div class="mb">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/new(slug=${course.slug})}" class="btn btn-primary">Create course run</a>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Semester</th>
+                    <th>Study program</th>
+                    <th>Course level</th>
+                    <th>Title</th>
+                    <th>Instructor</th>
+                    <th>Status</th>
+                    <th>Test dates</th>
+                    <th>Enrolled</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="run : ${runs}">
+                    <td th:text="${run.semester != null ? run.semester : 'Needs review'}">–</td>
+                    <td th:text="${run.studyProgram != null ? run.studyProgram : 'Needs review'}">–</td>
+                    <td th:text="${run.courseLevel != null ? run.courseLevel : 'Needs review'}">–</td>
+                    <td th:text="${run.title}">Title</td>
+                    <td th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</td>
+                    <td>
+                        <span th:text="${run.status}" class="badge" th:classappend="${run.status == 'Active' ? 'badge-success' : run.status == 'Completed' ? 'badge-default' : 'badge-info'}">Status</span>
+                    </td>
+                    <td th:text="${testDateCounts.get(run.id)}">0</td>
+                    <td th:text="${enrollmentCounts.get(run.id)}">0</td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}" class="action-link">Create test dates</a>
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}" class="action-link">Edit</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div th:if="${runs.isEmpty()}" class="alert alert-info">
+            No course runs found.
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

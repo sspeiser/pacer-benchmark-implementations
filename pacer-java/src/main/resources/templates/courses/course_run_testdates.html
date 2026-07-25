@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Test dates')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1 th:text="'Test dates – ' + ${run.title}">Test dates</h1>
+
+        <div class="mb">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}" class="btn btn-primary">Create test dates</a>
+        </div>
+
+        <table th:if="${testDates.size() > 0}">
+            <thead>
+                <tr>
+                    <th>Scheduled</th>
+                    <th>Registration Deadline</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="testDate : ${testDates}">
+                    <td th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">–</td>
+                    <td th:text="${#temporals.format(testDate.registrationDeadline, 'dd.MM.yyyy HH:mm')}">–</td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${testDate.id})}" class="action-link">Record results</a>
+                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${testDate.id})}" class="action-link">Export CSV</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div th:unless="${testDates.size() > 0}" class="alert alert-info">
+            No test dates have been created yet.
+        </div>
+
+        <div class="mt">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}" class="btn">View schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">Back to runs</a>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

@@ -14,6 +14,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (
 
 -- Migration: points -> percentage (idempotent)
 -- Only run if percentage is NULL and points has data
+-- NOTE: This migration assumes the points column exists. On new schemas where
+-- the column doesn't exist, this will be a no-op due to Hibernate's ddl-auto=update.
+-- The migration should only run when an old database schema is being upgraded.
 UPDATE test_results
 SET percentage = CASE
     WHEN (SELECT t.running_number FROM tests t
@@ -28,4 +31,13 @@ SET percentage = CASE
     THEN CAST(test_results.points AS REAL) / 30.0 * 100.0
     ELSE percentage
 END
-WHERE percentage IS NULL AND points IS NOT NULL;
+WHERE percentage IS NULL;
+
+-- Migration: set status on course runs (idempotent)
+-- If status is NULL, set it based on end_date: Completed if ended, otherwise Active
+UPDATE course_runs
+SET status = CASE
+    WHEN end_date < date('now') THEN 'Completed'
+    ELSE 'Active'
+END
+WHERE status IS NULL;
