@@ -1,0 +1,96 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <div class="flex" style="justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+        <h2>Course runs</h2>
+        <a href="{% url 'courses:create_course_run' course.slug %}" class="btn btn-primary">Create course run</a>
+    </div>
+
+    <div class="flex" style="gap: 1rem; margin-bottom: 2rem;">
+        <form method="get" class="flex" style="gap: 1rem; width: 100%;">
+            <select name="status" class="form-control" onchange="this.form.submit()">
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All statuses</option>
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+                <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
+            </select>
+
+            <select name="scope" class="form-control" onchange="this.form.submit()">
+                <option value="all" {% if scope == 'all' %}selected{% endif %}>All runs</option>
+                <option value="my" {% if scope == 'my' %}selected{% endif %}>My runs</option>
+            </select>
+        </form>
+    </div>
+
+    {% if course_runs %}
+    <table class="table" style="width: 100%;">
+        <thead>
+            <tr>
+                <th>Semester</th>
+                <th>Study program</th>
+                <th>Course level</th>
+                <th>Title</th>
+                <th>Instructor</th>
+                <th>Status</th>
+                <th>Test dates</th>
+                <th>Enrolled</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for run in course_runs %}
+            <tr>
+                <td>
+                    {% if run.semester %}
+                        {{ run.semester }}
+                    {% else %}
+                        <span class="badge badge-warning">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if run.study_program %}
+                        {{ run.study_program }}
+                    {% else %}
+                        <span class="badge badge-warning">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if run.course_level %}
+                        {{ run.course_level }}
+                    {% else %}
+                        <span class="badge badge-warning">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>{{ run.title }}</td>
+                <td>
+                    {% if run.instructor %}
+                        {{ run.instructor.username }}
+                    {% else %}
+                        <span class="badge badge-warning">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="badge badge-{% if run.status == 'active' %}success{% elif run.status == 'completed' %}secondary{% else %}info{% endif %}">
+                        {{ run.get_status_display }}
+                    </span>
+                </td>
+                <td>{{ run.num_test_dates }}</td>
+                <td>{{ run.num_enrolled }}</td>
+                <td>
+                    <div class="flex" style="gap: 0.5rem;">
+                        <a href="{% url 'courses:create_test_dates' course.slug run.id %}" class="btn btn-sm btn-secondary">Create test dates</a>
+                        <a href="{% url 'courses:edit_course_run' course.slug run.id %}" class="btn btn-sm btn-secondary">Edit</a>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No course runs found.</p>
+    {% endif %}
+</section>
+
+{% endblock %}

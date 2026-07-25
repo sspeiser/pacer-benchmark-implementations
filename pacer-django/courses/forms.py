@@ -7,9 +7,13 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+from django.core.exceptions import ValidationError
+
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +76,78 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+
+    Enforces semester format for non-Demo runs.
+    """
+
+    excluded_weeks = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+        help_text="List of week numbers to exclude, one per line (e.g., 1, 2, 3)",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"class": "form-control"}),
+            "semester": forms.TextInput(attrs={"class": "form-control"}),
+            "study_program": forms.Select(attrs={"class": "form-control"}),
+            "course_level": forms.Select(attrs={"class": "form-control"}),
+            "instructor": forms.Select(attrs={"class": "form-control"}),
+            "status": forms.Select(attrs={"class": "form-control"}),
+            "start_date": forms.DateInput(
+                attrs={"class": "form-control", "type": "date"}
+            ),
+            "end_date": forms.DateInput(
+                attrs={"class": "form-control", "type": "date"}
+            ),
+            "weeks": forms.NumberInput(attrs={"class": "form-control"}),
+            "test_date_count": forms.NumberInput(attrs={"class": "form-control"}),
+        }
+
+    def clean_excluded_weeks(self) -> list:
+        excluded_weeks_str = self.cleaned_data.get("excluded_weeks", "")
+        if not excluded_weeks_str:
+            return []
+
+        try:
+            weeks = [int(w.strip()) for w in excluded_weeks_str.split("\n") if w.strip()]
+            return weeks
+        except ValueError:
+            raise ValidationError("Excluded weeks must be a comma-separated list of integers.")
+
+    def save(self, commit: bool = True) -> CourseRun:
+        instance = super().save(commit=False)
+        instance.excluded_weeks = self.cleaned_data.get("excluded_weeks", [])
+        if commit:
+            instance.save()
+        return instance
+
+    def clean(self) -> dict:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        if semester and status != "demo":
+            if not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+
+        return cleaned_data

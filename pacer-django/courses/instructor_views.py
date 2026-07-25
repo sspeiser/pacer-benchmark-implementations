@@ -26,12 +26,15 @@ from django.db.models import Count
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
+from accounts.models import User
+
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     Course,
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -314,6 +317,169 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_runs_list(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    List all course runs with filtering and sorting.
+
+    Displays all runs of a course, sortable by semester (descending),
+    study program (ascending), course level (ascending).
+    Supports filtering by status and scope (all runs vs my runs).
+    """
+    assert ctx is not None
+
+    course_runs = CourseRun.objects.filter(course=ctx.course).select_related("instructor")
+
+    # Apply status filter
+    status_filter = request.GET.get("status", "all")
+    if status_filter != "all":
+        course_runs = course_runs.filter(status=status_filter)
+
+    # Apply scope filter (my runs vs all runs)
+    scope = request.GET.get("scope", "all")
+    if scope == "my":
+        course_runs = course_runs.filter(instructor=request.user)
+
+    # Add test date and enrollment counts
+    course_runs = course_runs.annotate(
+        num_test_dates=Count("test_dates", distinct=True),
+        num_enrolled=Count("enrollments", distinct=True),
+    ).prefetch_related("test_dates", "enrollments")
+
+    # Sort: semester descending (newest first), then study_program, then course_level
+    # Runs with unset semester sort last
+    def sort_key(r: CourseRun) -> tuple:
+        if r.semester is None or not r.semester:
+            return (1, 0, 0, r.study_program or "", r.course_level or "")
+
+        parts = r.semester.split("-")
+        if len(parts) != 2:
+            return (1, 0, 0, r.study_program or "", r.course_level or "")
+
+        try:
+            year = int(parts[0])
+            season = parts[1]
+            season_sort = 1 if season == "WS" else 0  # WS (winter) before SS (summer), so WS gets 1
+            return (0, -year, -season_sort, r.study_program or "", r.course_level or "")
+        except (ValueError, IndexError):
+            return (1, 0, 0, r.study_program or "", r.course_level or "")
+
+    course_runs = sorted(course_runs, key=sort_key)
+
+    return render(
+        request,
+        "courses/course_runs_list.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_runs": course_runs,
+            "status_filter": status_filter,
+            "scope": scope,
+            "status_choices": CourseRun.Status.choices,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Create a new course run.
+
+    GET: Display the create form.
+    POST: Create the course run and redirect to the list.
+    """
+    assert ctx is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            course_run = form.save(commit=False)
+            course_run.course = ctx.course
+            course_run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:course_runs_list", slug=slug)
+    else:
+        form = CourseRunForm()
+
+    # Populate instructor choices with staff users and course instructors
+    staff_user_ids = User.objects.filter(is_staff=True).values_list("id", flat=True)
+    course_instructor_ids = CourseUser.objects.filter(
+        course=ctx.course, is_instructor=True
+    ).values_list("user_id", flat=True)
+
+    instructor_ids = set(staff_user_ids) | set(course_instructor_ids)
+    form.fields["instructor"].queryset = User.objects.filter(id__in=instructor_ids)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Edit an existing course run.
+
+    GET: Display the edit form.
+    POST: Update the course run and redirect to the list.
+    """
+    assert ctx is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:course_runs_list", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run)
+
+    # Populate instructor choices with staff users and course instructors
+    staff_user_ids = User.objects.filter(is_staff=True).values_list("id", flat=True)
+    course_instructor_ids = CourseUser.objects.filter(
+        course=ctx.course, is_instructor=True
+    ).values_list("user_id", flat=True)
+
+    instructor_ids = set(staff_user_ids) | set(course_instructor_ids)
+    if course_run.instructor:
+        instructor_ids.add(course_run.instructor.id)
+
+    form.fields["instructor"].queryset = User.objects.filter(id__in=instructor_ids)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "is_create": False,
+        },
+    )
 
 
 @login_required
