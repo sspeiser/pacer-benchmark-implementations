@@ -17,4 +17,15 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // course is otherwise LAZY and its session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    // Eagerly loads course and instructor for the course-run list/edit pages.
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.course = :course")
+    List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
+
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
+    Optional<CourseRun> findWithCourseAndInstructorById(@Param("id") Long id);
+
+    // Pre-existing rows migrated to have identity attributes/status have status = NULL
+    // until the startup migration backfills them.
+    List<CourseRun> findByStatusIsNull();
 }
