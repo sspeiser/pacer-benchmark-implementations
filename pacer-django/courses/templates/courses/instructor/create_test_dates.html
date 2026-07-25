@@ -1,0 +1,47 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>Create test dates</h2>
+    <form method="post">
+        {% csrf_token %}
+        <table>
+            <tr>
+                <td><label for="id_first_date">First date:</label></td>
+                <td>{{ form.first_date }}</td>
+            </tr>
+            <tr>
+                <td><label for="id_first_time">First time:</label></td>
+                <td>{{ form.first_time }}</td>
+            </tr>
+            <tr>
+                <td><label for="id_interval">Interval — weeks between generated test dates:</label></td>
+                <td>{{ form.interval }}</td>
+            </tr>
+            <tr>
+                <td><label for="id_number_of_tests">Number of test dates to generate:</label></td>
+                <td>{{ form.number_of_tests }}</td>
+            </tr>
+            <tr>
+                <td><label for="id_skip_date_1">{{ form.skip_date_1.label }}:</label></td>
+                <td>{{ form.skip_date_1 }}</td>
+            </tr>
+            <tr>
+                <td><label for="id_skip_date_2">{{ form.skip_date_2.label }}:</label></td>
+                <td>{{ form.skip_date_2 }}</td>
+            </tr>
+            <tr>
+                <td><label for="id_skip_date_3">{{ form.skip_date_3.label }}:</label></td>
+                <td>{{ form.skip_date_3 }}</td>
+            </tr>
+            <tr>
+                <td>{{ form.remove_existing_test_dates }}</td>
+                <td><label for="id_remove_existing_test_dates">{{ form.remove_existing_test_dates.label }}</label></td>
+            </tr>
+        </table>
+        <button type="submit" class="btn btn-primary">Generate test dates</button>
+    </form>
+</section>
+
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>Edit course run</h2>
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        {% for error in form.non_field_errors %}
+            <p>{{ error }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <div>
+            {{ form.title.label_tag }}
+            {{ form.title }}
+            {% if form.title.errors %}
+                <span class="error">{{ form.title.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.semester.label_tag }}
+            {{ form.semester }}
+            {% if form.semester.errors %}
+                <span class="error">{{ form.semester.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.study_program.label_tag }}
+            {{ form.study_program }}
+            {% if form.study_program.errors %}
+                <span class="error">{{ form.study_program.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.course_level.label_tag }}
+            {{ form.course_level }}
+            {% if form.course_level.errors %}
+                <span class="error">{{ form.course_level.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.instructor.label_tag }}
+            {{ form.instructor }}
+            {% if form.instructor.errors %}
+                <span class="error">{{ form.instructor.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.status.label_tag }}
+            {{ form.status }}
+            {% if form.status.errors %}
+                <span class="error">{{ form.status.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.start_date.label_tag }}
+            {{ form.start_date }}
+            {% if form.start_date.errors %}
+                <span class="error">{{ form.start_date.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.end_date.label_tag }}
+            {{ form.end_date }}
+            {% if form.end_date.errors %}
+                <span class="error">{{ form.end_date.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.weeks.label_tag }}
+            {{ form.weeks }}
+            {% if form.weeks.errors %}
+                <span class="error">{{ form.weeks.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            {{ form.test_date_count.label_tag }}
+            {{ form.test_date_count }}
+            {% if form.test_date_count.errors %}
+                <span class="error">{{ form.test_date_count.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div>
+            <label for="id_excluded_weeks">Excluded weeks:</label>
+            {{ form.excluded_weeks }}
+            {% if form.excluded_weeks.errors %}
+                <span class="error">{{ form.excluded_weeks.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <button type="submit" class="btn btn-primary">Update course run</button>
+    </form>
+</section>
+
+{% endblock %}

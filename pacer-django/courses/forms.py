@@ -7,9 +7,18 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import TYPE_CHECKING
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+
+from .models import CourseRun
+
+if TYPE_CHECKING:
+    from accounts.models import User
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +81,109 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):
+    """Form for creating and editing course runs."""
+
+    excluded_weeks = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={"type": "text"}),
+        help_text="Comma-separated list of week numbers to exclude",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"type": "text"}),
+            "semester": forms.TextInput(attrs={"type": "text"}),
+            "study_program": forms.Select(),
+            "course_level": forms.Select(),
+            "instructor": forms.Select(),
+            "status": forms.Select(),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "weeks": forms.NumberInput(attrs={"type": "number", "min": "1"}),
+            "test_date_count": forms.NumberInput(attrs={"type": "number", "min": "1"}),
+        }
+
+    def __init__(self, *args: object, course: object | None = None, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self.course = course
+
+        User = get_user_model()
+
+        # Get staff users and course instructors
+        staff_users = User.objects.filter(is_staff=True).values_list("id", flat=True)
+
+        if course:
+            from .models import CourseUser
+
+            course_instructors = CourseUser.objects.filter(
+                course=course, is_instructor=True
+            ).values_list("user_id", flat=True)
+
+            # Combine both lists and remove duplicates
+            instructor_ids = set(staff_users) | set(course_instructors)
+            self.fields["instructor"].queryset = User.objects.filter(
+                id__in=instructor_ids
+            ).order_by("username")
+        else:
+            self.fields["instructor"].queryset = User.objects.filter(
+                id__in=staff_users
+            ).order_by("username")
+
+        # Make study program and course level optional
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+        self.fields["instructor"].required = False
+        self.fields["semester"].required = False
+
+        # If we're editing an existing instance, populate excluded_weeks from the model
+        if self.instance and self.instance.pk and hasattr(self.instance, "excluded_weeks"):
+            excluded_weeks_list = self.instance.excluded_weeks
+            if excluded_weeks_list:
+                self.fields["excluded_weeks"].initial = ",".join(str(w) for w in excluded_weeks_list)
+
+    def clean(self) -> dict[str, object]:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester", "").strip() if cleaned_data.get("semester") else ""
+        status = cleaned_data.get("status", "")
+
+        # For Demo status, allow any semester value (or no value)
+        if status == CourseRun.Status.DEMO:
+            pass  # No validation for Demo status
+        elif semester and not re.match(r"^\d{4}-(SS|WS)$", semester):
+            # For other statuses, if a semester is provided, validate format
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+
+        return cleaned_data
+
+    def save(self, commit: bool = True) -> CourseRun:
+        instance = super().save(commit=False)
+
+        # Handle excluded_weeks conversion from string to list
+        excluded_weeks_str = self.cleaned_data.get("excluded_weeks", "")
+        if excluded_weeks_str:
+            try:
+                instance.excluded_weeks = [int(w.strip()) for w in excluded_weeks_str.split(",") if w.strip()]
+            except ValueError:
+                instance.excluded_weeks = []
+        else:
+            instance.excluded_weeks = []
+
+        if commit:
+            instance.save()
+        return instance
