@@ -26,7 +26,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     Course,
     CourseAccessRequest,
@@ -323,15 +323,33 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Presents every run of the course in one sortable, filterable table.
+    Defaults to showing every run (every status, every instructor); a status
+    filter and a scope (my runs / all runs) narrow it.
     """
     assert ctx is not None
 
+    status_filter = request.GET.get("status", "all")
+    scope = request.GET.get("scope", "all")
+
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        .select_related("instructor")
+        .annotate(
+            num_test_dates=Count("test_dates", distinct=True),
+            num_enrolled=Count("enrollments", distinct=True),
+        )
     )
+
+    valid_statuses = {choice[0] for choice in CourseRun.Status.choices}
+    if status_filter in valid_statuses:
+        course_runs = course_runs.filter(status=status_filter)
+
+    if scope == "my":
+        course_runs = course_runs.filter(instructor_id=ctx.user_id)
+
+    # Semester descending (unset sorts last), then study program, then level.
+    course_runs = course_runs.order_by("-semester", "study_program", "course_level")
 
     return render(
         request,
@@ -341,6 +359,112 @@ def manage_course_runs(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_runs": course_runs,
+            "status_filter": status_filter,
+            "scope": scope,
+            "status_choices": CourseRun.Status.choices,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """Create a course run through an ordinary in-application page."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            course_run = form.save(commit=False)
+            course_run.course = course
+            course_run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "heading": "Create course run",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """Edit a course run through an ordinary in-application page."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, course=course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "heading": "Edit course run",
+            "course_run": course_run,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_test_dates(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    A run's test-dates page, reached through the run's own address.
+
+    Lists the run's test dates and offers recording results, exporting
+    registrations, and generating new test dates.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun.objects.prefetch_related("test_dates__registrations"),
+        id=course_run_id,
+        course=course,
+    )
+
+    return render(
+        request,
+        "courses/course_run_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "form": CreateTestDatesForm(),
         },
     )
 
@@ -370,7 +494,9 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect(
+                "courses:course_run_test_dates", slug=slug, course_run_id=course_run_id
+            )
     else:
         form = CreateTestDatesForm()
 
