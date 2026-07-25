@@ -35,6 +35,10 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate test_results score: %w", err)
 	}
 
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course_runs identity: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -128,6 +132,54 @@ func migrateTestResultsScore(database *sql.DB) error {
 
 	if _, err := database.Exec(`ALTER TABLE test_results DROP COLUMN points`); err != nil {
 		return err
+	}
+	return nil
+}
+
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, instructor) and the status to course_runs. It is
+// safe against a fresh database (schema.sql already has the columns, so
+// there is nothing to add) and safe to run more than once.
+//
+// The Active/Completed status assignment is a pure function of each run's
+// own start/end dates. It only ever runs once, at the moment the status
+// column is introduced to a pre-existing (old-shape) database — never again
+// afterward — so it can never overwrite a status a person later chose
+// through the edit form (e.g. Demo).
+func migrateCourseRunIdentity(database *sql.DB) error {
+	hasStatus, err := columnExists(database, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if !hasStatus {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+			return err
+		}
+		if _, err := database.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < date('now')`); err != nil {
+			return err
+		}
+	}
+
+	for _, col := range []string{"semester", "study_program", "course_level"} {
+		has, err := columnExists(database, "course_runs", col)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN ` + col + ` TEXT`); err != nil {
+				return err
+			}
+		}
+	}
+
+	hasInstructor, err := columnExists(database, "course_runs", "instructor_id")
+	if err != nil {
+		return err
+	}
+	if !hasInstructor {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -140,6 +140,13 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]int(e))
 }
 
+// Course run status values.
+const (
+	CourseRunStatusActive    = "active"
+	CourseRunStatusCompleted = "completed"
+	CourseRunStatusDemo      = "demo"
+)
+
 // CourseRun represents a course run (a scheduled occurrence of a course).
 type CourseRun struct {
 	ID             int64
@@ -151,6 +158,22 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes. Unset (nil) until a person fills them in through
+	// the edit form; that is surfaced as "Needs review" in the UI.
+	Semester     *string
+	StudyProgram *string
+	CourseLevel  *string
+	InstructorID *int64
+	Status       string
+}
+
+// NeedsReview reports whether the run is missing its instructor, study
+// program or course level — the attributes the course-run list flags as
+// "Needs review". Semester is not part of this indicator: it is validated
+// on its own (format) rather than required.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.StudyProgram == nil || cr.CourseLevel == nil || cr.InstructorID == nil
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
