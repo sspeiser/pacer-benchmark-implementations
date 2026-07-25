@@ -1,46 +1,56 @@
-{{define "courses/create_test_dates.html"}}{{template "base" .}}{{end}}
+{{define "courses/course_run_testdates.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Create Test Dates – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Test Dates – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
+{{$course := .Course}}
 {{$run := index .Data "Run"}}
 {{$existing := index .Data "ExistingDates"}}
 
-<h1>Create Test Dates</h1>
+<h1>Test dates</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
-{{if $existing}}
 <div class="card mb">
-    <h3>Existing Test Dates</h3>
+    <h3>Existing test dates</h3>
+    {{if not $existing}}
+    <p class="muted small">No test dates yet.</p>
+    {{else}}
     <table>
         <thead>
             <tr>
-                <th>Date</th>
+                <th>Date &amp; Time</th>
                 <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
         {{range $existing}}
         <tr>
-            <td>{{formatDateTime .ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+            <td>{{.RegistrationCount}}</td>
+            <td>
+                <a href="/courses/{{$course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record results</a>
+                <a href="/courses/{{$course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
+            </td>
         </tr>
         {{end}}
         </tbody>
     </table>
+    {{end}}
 </div>
-{{end}}
 
 <div class="card">
-    <h3>Generate New Test Dates</h3>
+    <h3>Generate new test dates</h3>
     <p class="muted small">
         This will create {{$run.TestDateCount}} test dates starting from the first date,
         spaced by the interval. Registration deadline is set to midnight the day before each test.
     </p>
-    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/">
+    <form method="post" action="/courses/{{$course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/generate/">
         <div class="grid grid-2">
             <div class="field">
-                <label for="first_date">First Test Date</label>
+                <label for="first_date">First test date</label>
                 <input type="date" id="first_date" name="first_date" required value="{{$run.StartDate}}">
             </div>
             <div class="field">
@@ -52,11 +62,11 @@
                 <input type="number" id="interval" name="interval" min="1" max="52" value="2">
             </div>
             <div class="field">
-                <label for="number_of_tests">Number of Test Dates</label>
+                <label for="number_of_tests">Number of test dates</label>
                 <input type="number" id="number_of_tests" name="number_of_tests" min="1" max="52" value="{{$run.TestDateCount}}">
             </div>
             <div class="field">
-                <label for="skip_dates">Skip Dates (comma-separated YYYY-MM-DD)</label>
+                <label for="skip_dates">Skip dates (comma-separated YYYY-MM-DD)</label>
                 <input type="text" id="skip_dates" name="skip_dates" placeholder="e.g. 2026-12-25,2026-01-01">
             </div>
         </div>
@@ -66,11 +76,11 @@
                 Remove existing test dates (only those without registrations)
             </label>
         </div>
-        <button type="submit" class="btn-primary">Generate {{$run.TestDateCount}} Test Dates</button>
+        <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="/courses/{{$course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
 </div>
 {{end}}

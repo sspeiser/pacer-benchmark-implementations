@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,10 @@ func Open(path string) (*sql.DB, error) {
 
 	if err := migrateTestResultsScore(database); err != nil {
 		return nil, fmt.Errorf("migrate test_results score: %w", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course_runs identity: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -129,6 +134,59 @@ func migrateTestResultsScore(database *sql.DB) error {
 	if _, err := database.Exec(`ALTER TABLE test_results DROP COLUMN points`); err != nil {
 		return err
 	}
+	return nil
+}
+
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, instructor) and the status introduced to give a
+// course run a real identity. It is safe to run against a fresh database
+// (schema.sql already has the columns, nothing to do) and safe to run more
+// than once: each column addition is guarded by its own existence check.
+//
+// The identity attributes are left NULL for pre-existing runs — no value is
+// fabricated or derived. Status is computed once, when the column is first
+// added, from the run's existing start/end dates; it is never recomputed on
+// a later run of this function, so a status changed by hand through the
+// edit form is not overwritten on the next startup.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	hasStatus, err := columnExists(database, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if !hasStatus {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+			return err
+		}
+		today := time.Now().Format("2006-01-02")
+		if _, err := database.Exec(`
+			UPDATE course_runs SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END`,
+			today); err != nil {
+			return err
+		}
+	}
+
+	for _, col := range []string{"semester", "study_program", "course_level"} {
+		has, err := columnExists(database, "course_runs", col)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := database.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s TEXT`, col)); err != nil {
+				return err
+			}
+		}
+	}
+
+	hasInstructor, err := columnExists(database, "course_runs", "instructor_id")
+	if err != nil {
+		return err
+	}
+	if !hasInstructor {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
