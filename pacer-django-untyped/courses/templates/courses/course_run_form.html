@@ -1,0 +1,15 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>{{ heading }}</h2>
+
+<form method="post">
+    {% csrf_token %}
+    <table>
+        {{ form.as_table }}
+    </table>
+    <button type="submit" class="btn-primary">Save</button>
+</form>
+
+{% endblock %}
