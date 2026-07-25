@@ -7,7 +7,93 @@ in course management views.
 
 
 
+import re
+
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import CourseRun, CourseUser
+
+SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Create/edit form for a course run's identity and scheduling.
+
+    The instructor candidates are every staff user of the application together
+    with every instructor of the course. Semester format is enforced for every
+    status except Demo.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+
+        user_model = get_user_model()
+        instructor_ids = list(
+            CourseUser.objects.filter(
+                course=course, is_instructor=True
+            ).values_list("user_id", flat=True)
+        )
+        candidate_filter = Q(is_staff=True) | Q(id__in=instructor_ids)
+        # Always keep the currently assigned instructor among the options.
+        if self.instance and self.instance.instructor_id:
+            candidate_filter |= Q(id=self.instance.instructor_id)
+        self.fields["instructor"].queryset = (
+            user_model.objects.filter(candidate_filter).distinct().order_by("username")
+        )
+        self.fields["instructor"].required = False
+
+        self.fields["weeks"].required = False
+        self.fields["excluded_weeks"].required = False
+        self.fields["test_date_count"].required = False
+
+    def clean_weeks(self):
+        return self.cleaned_data.get("weeks") or 12
+
+    def clean_test_date_count(self):
+        return self.cleaned_data.get("test_date_count") or 6
+
+    def clean_excluded_weeks(self):
+        return self.cleaned_data.get("excluded_weeks") or []
+
+    def clean(self):
+        cleaned = super().clean()
+        status = cleaned.get("status")
+        semester = (cleaned.get("semester") or "").strip()
+        # Demo runs are exempt from the semester format rule. An unset semester
+        # is allowed for any status (it stays "Needs review"); only a non-empty
+        # value in the wrong format is rejected.
+        if (
+            status != CourseRun.Status.DEMO
+            and semester
+            and not SEMESTER_PATTERN.match(semester)
+        ):
+            self.add_error("semester", SEMESTER_ERROR)
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
