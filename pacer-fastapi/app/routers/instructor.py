@@ -504,14 +504,28 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Attended", "Score (%)", "Passed"])
     for reg in registrations:
+        result = reg.result
+        score_display = (
+            str(result.score_percentage)
+            if result and result.score_percentage is not None
+            else ""
+        )
+        passed_display = (
+            "Passed" if result and result.passed is True
+            else "Failed" if result and result.passed is False
+            else ""
+        )
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                "Yes" if result and result.attended else "",
+                score_display,
+                passed_display,
             ]
         )
 
@@ -577,23 +591,49 @@ async def test_results_post(
         .all()
     )
 
+    # Parse and validate all scores before saving anything
+    parsed_scores: list[tuple[int, float | None]] = []
+    validation_errors: list[str] = []
+
+    for reg in registrations:
+        score_key = f"score_{reg.id}"
+        raw_score = str(form.get(score_key, ""))
+
+        parsed_value: float | None = None
+        if raw_score:
+            try:
+                parsed_value = float(raw_score)
+            except ValueError:
+                validation_errors.append(
+                    f"Invalid score for {reg.user.full_name}: '{raw_score}' is not a number."
+                )
+
+        if parsed_value is not None and (parsed_value < 0 or parsed_value > 100):
+            validation_errors.append(
+                f"Score for {reg.user.full_name} ({parsed_value}) is out of range — must be between 0 and 100."
+            )
+
+        parsed_scores.append((reg.id, parsed_value))
+
+    if validation_errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(redirect, request, "Score rejected: " + "; ".join(validation_errors), "error")
+        return redirect
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
-            try:
-                points = int(points_str)
-            except ValueError:
-                pass
+        # Find the parsed score for this registration
+        score_info = next(s for s in parsed_scores if s[0] == reg.id)
+        reg_score: float | None = score_info[1]
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +643,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score_percentage = reg_score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +652,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score_percentage=reg_score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
