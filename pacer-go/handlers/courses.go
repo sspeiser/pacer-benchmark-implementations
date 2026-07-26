@@ -494,6 +494,7 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		rows, err := db.Query(`
 			SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
 			       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+			       cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status,
 			       cre.id, cre.sequence
 			FROM course_runs cr
 			LEFT JOIN course_run_enrollments cre ON cre.course_run_id = cr.id AND cre.user_id = ?
@@ -510,15 +511,30 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			var item CourseRunItem
 			var excludedJSON string
 			var creID, creSeq sql.NullInt64
+			var semester, studyProgram, courseLevel sql.NullString
+			var instructorID sql.NullInt64
 			if err := rows.Scan(
 				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
 				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
+				&semester, &studyProgram, &courseLevel, &instructorID, &item.Run.Status,
 				&creID, &creSeq,
 			); err != nil {
 				http.Error(w, "db error", http.StatusInternalServerError)
 				return
 			}
 			json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
+			if semester.Valid {
+				item.Run.Semester = &semester.String
+			}
+			if studyProgram.Valid {
+				item.Run.StudyProgram = &studyProgram.String
+			}
+			if courseLevel.Valid {
+				item.Run.CourseLevel = &courseLevel.String
+			}
+			if instructorID.Valid {
+				item.Run.InstructorID = &instructorID.Int64
+			}
 			if creID.Valid {
 				item.Enrollment = &models.CourseRunEnrollment{
 					ID:          creID.Int64,

@@ -190,6 +190,94 @@ func migratePointsToScoreLegacy(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRunIdentity adds identity columns to course_runs if missing,
+// and sets status for pre-existing runs based on end_date.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Check if the table exists by looking at pragma_table_info (idempotent guard)
+	var colCount int
+	err := database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name IN ('semester', 'study_program', 'course_level', 'instructor_id', 'status')`).Scan(&colCount)
+	if err != nil {
+		return fmt.Errorf("migrate course-run identity check columns: %w", err)
+	}
+
+	// If all 5 columns exist, migration already ran — skip
+	if colCount == 5 {
+		return nil
+	}
+
+	log.Println("Migration: adding course-run identity columns")
+
+	cols := []struct {
+		name, typ string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id)"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
+	}
+	defer func() {
+		if tx != nil {
+			tx.Rollback() // no-op on commit
+		}
+	}()
+
+	for _, c := range cols {
+		// Check if column already exists before adding
+		var exists int
+		database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = ?`, c.name).Scan(&exists)
+		if exists == 0 {
+			if c.name == "status" {
+				// For status: set completed if end_date is in the past, active otherwise
+				_, err := tx.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s TEXT NOT NULL DEFAULT 'active'", c.name))
+				if err != nil {
+					return fmt.Errorf("add column %s: %w", c.name, err)
+				}
+			} else if c.name == "instructor_id" {
+				_, err := tx.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", c.name, c.typ))
+				if err != nil {
+					return fmt.Errorf("add column %s: %w", c.name, err)
+				}
+			} else {
+				_, err := tx.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", c.name, c.typ))
+				if err != nil {
+					return fmt.Errorf("add column %s: %w", c.name, err)
+				}
+			}
+		}
+	}
+
+	// Set status for runs that have ended (end_date in the past) — only if this is a fresh migration
+	// Check if any run has status still at default but end_date in the past
+	result, err := tx.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE end_date < date('now') AND status IN ('active', 'demo', '')
+	`)
+	if err != nil {
+		return fmt.Errorf("update completed runs: %w", err)
+	}
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected > 0 {
+		log.Printf("Migration: marked %d course run(s) as completed", rowsAffected)
+	}
+
+	// Clean up empty status values to 'active'
+	tx.Exec(`UPDATE course_runs SET status = 'active' WHERE status = ''`)
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
+	}
+	tx = nil
+
+	log.Println("Migration: course-run identity columns applied")
+	return nil
+}
+
 // Open initializes the SQLite database connection with pragmas and schema.
 func Open(path string) (*sql.DB, error) {
 	// Pragmas are passed via the DSN so that every pooled connection gets
@@ -210,6 +298,11 @@ func Open(path string) (*sql.DB, error) {
 	// Run migrations after schema is applied
 	if err := migratePointsToScoreLegacy(database); err != nil {
 		return nil, fmt.Errorf("migration: %w", err)
+	}
+
+	// Migrate course_runs identity columns (idempotent)
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migration course-run identity: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)

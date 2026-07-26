@@ -88,10 +88,12 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Course run list (exact path only) + dispatcher for all sub-paths via subtree match
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.CourseRunDispatch(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/", handlers.CourseRunDispatch(database, renderer))
+
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -185,9 +187,7 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^.+ /courses/[^/]+/instructor/courseruns/`), // All course run sub-paths have trailing slashes
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -334,6 +334,31 @@ func parseTemplates() (*template.Template, error) {
 				m[key] = values[i+1]
 			}
 			return m
+		},
+		"runStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-green"
+			case "completed":
+				return "status-completed"
+			default:
+				return "status-grey"
+			}
+		},
+		"idStr": func(v interface{}) string {
+			switch i := v.(type) {
+			case int64:
+				return fmt.Sprintf("%d", i)
+			case *int64:
+				if i == nil {
+					return ""
+				}
+				return fmt.Sprintf("%d", *i)
+			case nil:
+				return ""
+			default:
+				return fmt.Sprintf("%v", v)
+			}
 		},
 	}
 
