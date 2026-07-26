@@ -2,15 +2,56 @@
 
 {% block course_content %}
 
-<section>
-    <h2>Test dates</h2>
-    <form method="post">
-        {% csrf_token %}
-        <table>
-            {{ form.as_table }}
-        </table>
-        <button type="submit" class="btn btn-primary">Save Test Dates</button>
-    </form>
-</section>
+<h2>Create test dates</h2>
+
+<form method="post">
+    {% csrf_token %}
+
+    <div class="field">
+        <label for="{{ form.first_date.id_for_label }}">First date</label>
+        {{ form.first_date }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.first_time.id_for_label }}">First time</label>
+        {{ form.first_time }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.interval.id_for_label }}">Interval (weeks)</label>
+        {{ form.interval }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.number_of_tests.id_for_label }}">Number of test dates</label>
+        {{ form.number_of_tests }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.skip_date_1.id_for_label }}">{{ form.skip_date_1.label }}</label>
+        {{ form.skip_date_1 }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.skip_date_2.id_for_label }}">{{ form.skip_date_2.label }}</label>
+        {{ form.skip_date_2 }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.skip_date_3.id_for_label }}">{{ form.skip_date_3.label }}</label>
+        {{ form.skip_date_3 }}
+    </div>
+
+    <div class="field">
+        <label>
+            {{ form.remove_existing_test_dates }}
+            Remove existing test dates without registrations
+        </label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Create test dates</button>
+</form>
+
+<a href="{% url 'courses:manage_course_runs' course.slug %}">Back to course runs</a>
 
 {% endblock %}
