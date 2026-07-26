@@ -5,7 +5,7 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'units')}"></div>
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'units', null)}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <h1>Units – <span th:text="${course.title}">Course</span></h1>

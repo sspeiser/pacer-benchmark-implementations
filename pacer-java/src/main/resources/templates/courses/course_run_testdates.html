@@ -5,15 +5,14 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-run-testdates', ${activeRunId})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
-        <div class="flex flex-between mb">
-            <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+        <h1 th:text="'Test dates — ' + ${run.title}">Test dates</h1>
+        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id})}"
+               class="btn">← Back to course run</a>
         </div>
-
-        <h2>Test Dates</h2>
         <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/create(slug=${course.slug},id=${run.id})}">Create test dates</a>
         </div>
