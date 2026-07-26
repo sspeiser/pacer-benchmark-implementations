@@ -31,6 +31,10 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// InstructorNavRuns lists the Active runs the signed-in user is the assigned
+	// instructor of, for the per-run links in the instructor menu. Populated
+	// automatically by the renderer when the user is an instructor.
+	InstructorNavRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +54,22 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Populate the instructor menu's per-run links: one entry per Active run the
+	// signed-in user is the assigned instructor of.
+	if r.db != nil && data.Course != nil && data.User != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		data.InstructorNavRuns = loadInstructorNavRuns(r.db, data.Course.ID, data.User.ID)
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
@@ -229,6 +240,28 @@ func ConsumeFlash(w http.ResponseWriter, r *http.Request) []FlashMessage {
 		return nil
 	}
 	return msgs
+}
+
+// loadInstructorNavRuns returns the Active runs of the course that the given
+// user is the assigned instructor of, for the instructor menu's per-run links.
+func loadInstructorNavRuns(db *sql.DB, courseID, userID int64) []models.CourseRun {
+	rows, err := db.Query(`
+		SELECT id, title FROM course_runs
+		WHERE course_id = ? AND instructor_id = ? AND status = 'active'
+		ORDER BY (semester IS NULL OR semester = '') ASC, semester DESC, title ASC, id ASC`,
+		courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var runs []models.CourseRun
+	for rows.Next() {
+		var cr models.CourseRun
+		if err := rows.Scan(&cr.ID, &cr.Title); err == nil {
+			runs = append(runs, cr)
+		}
+	}
+	return runs
 }
 
 // LoadCourseAndCourseUser loads a course by slug and the current user's role.
