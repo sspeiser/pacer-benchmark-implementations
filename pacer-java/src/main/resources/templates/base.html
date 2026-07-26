@@ -58,14 +58,18 @@
         <nav>
             <a th:href="@{/courses/{slug}/instructor(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-dashboard'} ? 'active' : ''">Dashboard</a>
-            <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-overview'} ? 'active' : ''">Overview</a>
+            <th:block th:if="${activeRuns != null}">
+                <a th:each="run : ${activeRuns}"
+                   th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id})}"
+                   th:text="${run.title}"
+                   th:classappend="${activePage == 'instructor-run-' + #strings.toString(run.id)} ? 'active' : ''">Run Title</a>
+            </th:block>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
             <a th:href="@{/courses/{slug}/instructor/requests(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-requests'} ? 'active' : ''">Access Requests</a>
             <a th:href="@{/courses/{slug}/instructor/participants(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-participants'} ? 'active' : ''">Participants</a>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
         </nav>
     </div>
 </aside>
