@@ -10,6 +10,10 @@
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})
     </p>
 
+    <p>
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">&larr; Back to course run</a>
+    </p>
+
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
         <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Back to Test dates</a>
     </div>
