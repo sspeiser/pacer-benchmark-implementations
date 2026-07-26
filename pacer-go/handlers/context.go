@@ -31,6 +31,12 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+
+	// InstructorRuns lists the Active course runs the signed-in user
+	// instructs, for the sidebar's per-run navigation entries. Populated
+	// centrally by DefaultRenderer.Render so every page that shows the
+	// instructor menu gets it, without every handler having to load it.
+	InstructorRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +56,20 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	if data.Course != nil && data.CourseUser != nil && data.CourseUser.IsInstructor && data.User != nil {
+		data.InstructorRuns = loadInstructorActiveRuns(r.db, data.Course.ID, data.User.ID)
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
@@ -264,4 +275,27 @@ func LoadCourseAndCourseUser(db *sql.DB, slug string, userID int64) (*models.Cou
 		return &c, nil, err
 	}
 	return &c, &cu, nil
+}
+
+// loadInstructorActiveRuns returns the Active course runs of courseID that
+// userID is the assigned instructor of, for the sidebar's per-run entries.
+func loadInstructorActiveRuns(db *sql.DB, courseID, userID int64) []models.CourseRun {
+	rows, err := db.Query(`
+		SELECT id, title FROM course_runs
+		WHERE course_id = ? AND instructor_id = ? AND status = 'active'
+		ORDER BY title ASC`, courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []models.CourseRun
+	for rows.Next() {
+		var run models.CourseRun
+		if err := rows.Scan(&run.ID, &run.Title); err != nil {
+			continue
+		}
+		runs = append(runs, run)
+	}
+	return runs
 }
