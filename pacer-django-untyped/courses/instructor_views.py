@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percentage"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +789,31 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        validation_errors = []
+        invalid_reg_ids = set()
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score = None
+            if score_str:
+                try:
+                    score = float(score_str)
+                except ValueError:
+                    score = None
+
+                if score is not None and (score < 0 or score > 100):
+                    username = reg.user.get_full_name() or reg.user.username
+                    validation_errors.append(
+                        f"Score for {username} must be between 0 and 100 "
+                        f"(got {score_str})."
+                    )
+                    invalid_reg_ids.add(reg.id)
+                    score = None
 
             passed = None
             if passed_str == "true":
@@ -808,14 +821,33 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            # Build defaults — only include score for valid registrations
+            defaults = {
+                "attended": attended,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
+            if reg.id not in invalid_reg_ids:
+                defaults["score"] = score
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
+                defaults=defaults,
+            )
+
+        if validation_errors:
+            for error in validation_errors:
+                messages.error(request, error)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
                 },
             )
 
