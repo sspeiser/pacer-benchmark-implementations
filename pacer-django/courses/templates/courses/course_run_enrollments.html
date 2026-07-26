@@ -1,0 +1,64 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<div style="margin-bottom: 2rem;">
+    <h1>Enrollments — {{ course_run.title }}</h1>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn btn-secondary" style="margin-top: 1rem;">Back to course run</a>
+</div>
+
+<div style="margin-bottom: 2rem;">
+    <h2 style="font-size: 1rem; margin-bottom: 1rem;">Enroll participant</h2>
+    {% if available_participants %}
+    <form method="post" style="display: flex; gap: 0.5rem; align-items: flex-end;">
+        {% csrf_token %}
+        <div style="flex: 1;">
+            <select name="course_user_id" required style="width: 100%;">
+                <option value="">Select a participant...</option>
+                {% for p in available_participants %}
+                <option value="{{ p.id }}">{{ p.user.username }} ({{ p.user.email }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" name="action" value="enroll" class="btn">Enroll</button>
+    </form>
+    {% else %}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+    {% endif %}
+</div>
+
+<div style="margin-bottom: 2rem;">
+    <h2 style="font-size: 1rem; margin-bottom: 1rem;">Enrolled participants</h2>
+    {% if enrolled_enrollments %}
+    <div style="overflow-x: auto;">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for enrollment in enrolled_enrollments %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>
+                    <form method="post" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove">
+                        <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
+                        <button type="submit" class="btn btn-small">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+</div>
+
+{% endblock %}
