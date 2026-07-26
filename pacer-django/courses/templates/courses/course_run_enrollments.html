@@ -1,0 +1,66 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<p>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">&larr; Back to course run</a>
+</p>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<div class="card mb">
+    <h2>Enroll participant</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="field">
+            <label for="course_user_id">Participant</label>
+            <select id="course_user_id" name="course_user_id" required>
+                {% for participant in available_participants %}
+                <option value="{{ participant.id }}">{{ participant.user.username }} ({{ participant.user.email }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Enrolled participants</h2>
+    {% if enrollments %}
+    <table>
+        <thead>
+            <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Enrolled At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrollments %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>{{ enrollment.enrolled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:remove_course_run_enrollment' course.slug course_run.id enrollment.course_user_id %}">
+                        {% csrf_token %}
+                        <button type="submit">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+</div>
+
+{% endblock %}
