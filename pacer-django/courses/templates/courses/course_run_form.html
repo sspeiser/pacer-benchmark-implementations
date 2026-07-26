@@ -1,0 +1,33 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{% if is_edit %}Edit course run{% else %}Create course run{% endif %}</h2>
+
+    <form method="post" class="container-md">
+        {% csrf_token %}
+
+        {% for field in form %}
+        <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+            <div class="alert alert-error">{{ field.errors.0 }}</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        {% if form.non_field_errors %}
+        {% for error in form.non_field_errors %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endfor %}
+        {% endif %}
+
+        <button type="submit" class="btn btn-primary">
+            {% if is_edit %}Update{% else %}Create{% endif %} course run
+        </button>
+    </form>
+</section>
+
+{% endblock %}

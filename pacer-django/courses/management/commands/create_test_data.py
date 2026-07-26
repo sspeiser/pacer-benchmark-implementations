@@ -257,9 +257,7 @@ class Command(BaseCommand):
                     )
                 else:  # red
                     passed = random.random() > 0.8
-                    points = (
-                        random.randint(50, 70) if passed else random.randint(0, 40)
-                    )
+                    points = random.randint(50, 70) if passed else random.randint(0, 40)
 
                 TestResult.objects.get_or_create(
                     test_registration=reg,

@@ -34,7 +34,7 @@ class PaceSchedulingTest(TestCase):
             excluded_weeks=[],
             test_date_count=6,
         )
-        
+
         self.course_run_2 = CourseRun.objects.create(
             course=self.course,
             title="Spring 2026 B",
@@ -44,7 +44,7 @@ class PaceSchedulingTest(TestCase):
             excluded_weeks=[],
             test_date_count=6,
         )
-        
+
         self.course_run_3 = CourseRun.objects.create(
             course=self.course,
             title="Spring 2026 C",
@@ -338,7 +338,10 @@ class PaceSchedulingTest(TestCase):
         from courses.models import Test
 
         Test.objects.create(
-            course=course, running_number=1, title="Test 1", after_unit=units[3]  # Unit 4
+            course=course,
+            running_number=1,
+            title="Test 1",
+            after_unit=units[3],  # Unit 4
         )
 
         CourseUser.objects.create(
@@ -432,9 +435,7 @@ class InstructorDashboardTest(TestCase):
             is_participant=True,
             pace=CourseUser.PaceLevel.NORMAL,
         )
-        CourseRunEnrollment.objects.create(
-            user=self.user1, course_run=self.old_run
-        )
+        CourseRunEnrollment.objects.create(user=self.user1, course_run=self.old_run)
         # Complete 5 out of 10 units
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
         start_time = datetime(2025, 9, 1, 0, 0, 0, tzinfo=UTC)
@@ -454,12 +455,8 @@ class InstructorDashboardTest(TestCase):
             is_participant=True,
             pace=CourseUser.PaceLevel.NORMAL,
         )
-        CourseRunEnrollment.objects.create(
-            user=self.user2, course_run=self.old_run
-        )
-        CourseRunEnrollment.objects.create(
-            user=self.user2, course_run=self.new_run
-        )
+        CourseRunEnrollment.objects.create(user=self.user2, course_run=self.old_run)
+        CourseRunEnrollment.objects.create(user=self.user2, course_run=self.new_run)
 
         # Student 3: Only enrolled in old run, but finished all units
         CourseUser.objects.create(
@@ -468,9 +465,7 @@ class InstructorDashboardTest(TestCase):
             is_participant=True,
             pace=CourseUser.PaceLevel.NORMAL,
         )
-        CourseRunEnrollment.objects.create(
-            user=self.user3, course_run=self.old_run
-        )
+        CourseRunEnrollment.objects.create(user=self.user3, course_run=self.old_run)
         # Complete all units
         start_time2 = datetime(2025, 9, 1, 0, 0, 0, tzinfo=UTC)
         finish_time2 = datetime(2025, 12, 1, 0, 0, 0, tzinfo=UTC)
@@ -530,6 +525,7 @@ class TestDateRegistrationTest(TestCase):
 
         # Create a test
         from courses.models import Test
+
         unit = Unit.objects.create(
             course=self.course,
             running_number=1,
@@ -552,6 +548,7 @@ class TestDateRegistrationTest(TestCase):
 
         # Create a test date with registration deadline
         from courses.models import TestDate
+
         scheduled = timezone.make_aware(datetime(2026, 2, 15, 10, 0))  # noqa: DTZ001
         deadline = timezone.make_aware(datetime(2026, 2, 14, 0, 0))  # noqa: DTZ001
         self.test_date = TestDate.objects.create(
@@ -590,7 +587,7 @@ class TestDateRegistrationTest(TestCase):
     def test_default_registration_deadline(self) -> None:
         """Test that generate_test_dates creates default registration deadlines."""
         from datetime import time
-        
+
         # Generate test dates
         self.course_run.generate_test_dates(
             first_date=date(2026, 3, 1),
@@ -601,11 +598,14 @@ class TestDateRegistrationTest(TestCase):
 
         # Check that test dates were created with deadlines
         from courses.models import TestDate
-        test_dates = TestDate.objects.filter(course_run=self.course_run).order_by('scheduled_at')
-        
+
+        test_dates = TestDate.objects.filter(course_run=self.course_run).order_by(
+            "scheduled_at"
+        )
+
         # Should have 4 test dates total (1 existing + 3 new)
         self.assertEqual(test_dates.count(), 4)
-        
+
         # Check new test dates have deadlines
         new_dates = test_dates[1:]  # Skip the one created in setUp
         for td in new_dates:
@@ -627,6 +627,7 @@ class TestDateRegistrationTest(TestCase):
 
         # Manually log activity (normally done in view)
         from courses.services import log_activity
+
         log_activity(
             self.user,
             self.course,
@@ -660,6 +661,7 @@ class TestDateRegistrationTest(TestCase):
 
         # Manually log activity (normally done in view)
         from courses.services import log_activity
+
         log_activity(
             self.user,
             self.course,
@@ -689,7 +691,7 @@ class TestDateRegistrationTest(TestCase):
         # Test CSV export functionality by making direct call
         # We can't easily test through the decorator, so we'll test the core logic
         from courses.models import TestDate
-        
+
         # Get all registrations for this test date
         registrations = TestRegistration.objects.filter(
             test_date=self.test_date
@@ -697,7 +699,7 @@ class TestDateRegistrationTest(TestCase):
 
         # Should have 1 registration
         self.assertEqual(registrations.count(), 1)
-        
+
         reg = registrations.first()
         assert reg is not None  # for mypy
         self.assertEqual(reg.user, self.user)
@@ -726,29 +728,32 @@ class CourseImportTest(TestCase):
         # Check that course was created
         course = Course.objects.get(slug="grundlagen-der-programmierung")
         self.assertEqual(course.title, "Grundlagen der Programmierung")
-        
+
         # Check units were created
         units = Unit.objects.filter(course=course).order_by("running_number")
         self.assertEqual(units.count(), 4)
-        
+
         # Check first unit
         first_unit = units.first()
         assert first_unit is not None
         self.assertEqual(first_unit.title, "Einführung und Setup")
         self.assertEqual(first_unit.running_number, 1)
-        
+
         # Check learning goals were created
         from courses.models import LearningGoal
+
         goals = LearningGoal.objects.filter(unit=first_unit)
         self.assertEqual(goals.count(), 3)
-        
+
         # Check materials were created
         from courses.models import Material
+
         materials = Material.objects.filter(unit=first_unit)
         self.assertEqual(materials.count(), 4)
-        
+
         # Check tests were created
         from courses.models import Test
+
         tests = Test.objects.filter(course=course)
         self.assertEqual(tests.count(), 3)
 
@@ -770,28 +775,29 @@ class CourseImportTest(TestCase):
         # Check that course was created
         course = Course.objects.get(slug="java-programmierung")
         self.assertEqual(course.title, "Java Programmierung")
-        
+
         # Check that 24 units were created
         units = Unit.objects.filter(course=course).order_by("running_number")
         self.assertEqual(units.count(), 24)
-        
+
         # Check first unit is "Einführung"
         first_unit = units.first()
         assert first_unit is not None
         self.assertEqual(first_unit.title, "Einführung")
         self.assertEqual(first_unit.running_number, 1)
-        
+
         # Check last unit
         last_unit = units.last()
         assert last_unit is not None
         self.assertEqual(last_unit.running_number, 24)
         self.assertEqual(last_unit.title, "Design Patterns und Best Practices")
-        
+
         # Check that 6 tests were created
         from courses.models import Test
+
         tests = Test.objects.filter(course=course).order_by("running_number")
         self.assertEqual(tests.count(), 6)
-        
+
         # Verify test distribution (after units 4, 8, 12, 16, 20, 24)
         expected_test_positions = [4, 8, 12, 16, 20, 24]
         for i, test in enumerate(tests):

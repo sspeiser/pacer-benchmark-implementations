@@ -198,9 +198,7 @@ class Unit(models.Model):
     by all participants regardless of pace level.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="units"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="units")
     running_number = models.IntegerField(
         help_text="Sequential number of this unit within the course"
     )
@@ -294,9 +292,7 @@ class Material(models.Model):
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
         EXPERT = "EXPERT", "Expert"
 
-    unit = models.ForeignKey(
-        "Unit", on_delete=models.CASCADE, related_name="materials"
-    )
+    unit = models.ForeignKey("Unit", on_delete=models.CASCADE, related_name="materials")
     title = models.CharField(max_length=255)
     link = models.URLField(blank=True, help_text="URL to the material")
     category = models.CharField(max_length=20, choices=Category.choices)
@@ -325,9 +321,7 @@ class Test(models.Model):
     They must be completed after a certain unit.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="tests"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="tests")
     running_number = models.IntegerField(
         help_text="Sequential number of this test within the course"
     )
@@ -373,7 +367,9 @@ class Test(models.Model):
                     return reg.result
             return None
         # Fallback to query
-        registration = self.registrations.filter(user=user).select_related("result").first()
+        registration = (
+            self.registrations.filter(user=user).select_related("result").first()
+        )
         if registration is None:
             return None
         return getattr(registration, "result", None)
@@ -402,10 +398,25 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO1 = "PRO-1", "PRO-1"
+        PRO2 = "PRO-2", "PRO-2"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(
+        max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"'
+    )
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -427,6 +438,42 @@ class CourseRun(models.Model):
     # Enrollment settings
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
+    )
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester identifier (e.g., 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=20,
+        choices=StudyProgram.choices,
+        blank=True,
+        null=True,
+        help_text="Study program for this run",
+    )
+    course_level = models.CharField(
+        max_length=20,
+        choices=CourseLevel.choices,
+        blank=True,
+        null=True,
+        help_text="Course level for this run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_course_runs",
+        help_text="Assigned instructor for this run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of the course run",
     )
 
     class Meta:
@@ -699,6 +746,7 @@ class TestResult(models.Model):
 
     def clean(self) -> None:
         from django.core.exceptions import ValidationError
+
         if self.percentage is not None and not (0 <= self.percentage <= 100):
             raise ValidationError("Percentage must be between 0 and 100.")
 
@@ -745,7 +793,9 @@ class ActivityLog(models.Model):
         "Course", on_delete=models.CASCADE, related_name="activity_logs"
     )
     activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
-    entity_type = models.CharField(max_length=20, choices=EntityType.choices, blank=True)
+    entity_type = models.CharField(
+        max_length=20, choices=EntityType.choices, blank=True
+    )
     entity_id = models.IntegerField(null=True, blank=True)
     metadata = models.JSONField(
         null=True, blank=True, help_text="Additional data in JSON format"

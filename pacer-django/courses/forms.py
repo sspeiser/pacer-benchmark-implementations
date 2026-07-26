@@ -7,9 +7,118 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import TYPE_CHECKING
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+if TYPE_CHECKING:
+    from .models import Course
+
+
+User = get_user_model()
+
+
+class CourseRunForm(forms.Form):
+    """
+    Form for creating and editing course runs.
+
+    Collects identity attributes (semester, study program, course level,
+    instructor) alongside scheduling parameters. The semester format is
+    validated unless the run status is Demo.
+    """
+
+    SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
+
+    title = forms.CharField(
+        label="Title",
+        max_length=255,
+        widget=forms.TextInput(attrs={"type": "text"}),
+    )
+    semester = forms.CharField(
+        label="Semester",
+        max_length=20,
+        required=False,
+        widget=forms.TextInput(attrs={"type": "text"}),
+    )
+    study_program = forms.ChoiceField(
+        label="Study program",
+        choices=[("", "—"), ("BIF", "BIF"), ("BWI", "BWI")],
+        required=False,
+    )
+    course_level = forms.ChoiceField(
+        label="Course level",
+        choices=[("", "—"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        required=False,
+    )
+    instructor = forms.ModelChoiceField(
+        label="Instructor",
+        queryset=User.objects.none(),
+        required=False,
+        empty_label="—",
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        initial="active",
+    )
+    start_date = forms.DateField(
+        label="Start date", widget=forms.DateInput(attrs={"type": "date"})
+    )
+    end_date = forms.DateField(
+        label="End date", widget=forms.DateInput(attrs={"type": "date"})
+    )
+    weeks = forms.IntegerField(label="Weeks", initial=12, min_value=1)
+    test_date_count = forms.IntegerField(
+        label="Test date count", initial=6, min_value=0
+    )
+
+    def __init__(
+        self,
+        *args,
+        course: Course | None = None,
+        **kwargs,
+    ):
+        super().__init__(*args, **kwargs)
+        self.course = course
+        if course:
+            self._populate_instructor_choices()
+
+    def _populate_instructor_choices(self) -> None:
+        """
+        Set the instructor field choices to all staff users plus
+        all instructors of this course.
+        """
+        if not self.course:
+            return
+        # Staff users + course instructors (union, deduplicated)
+        qs = (
+            User.objects.filter(
+                Q(is_staff=True)
+                | Q(course_users__course=self.course, course_users__is_instructor=True)
+            )
+            .distinct()
+            .order_by("username")
+        )
+        self.fields["instructor"].queryset = qs
+
+    def clean(self) -> dict[str, str]:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester") or ""
+        status = cleaned_data.get("status", "active")
+
+        # Semester format is only enforced for non-Demo runs
+        if status != "demo" and semester:
+            if not self.SEMESTER_PATTERN.match(semester):
+                self.add_error(
+                    "semester",
+                    "Semester must look like 2026-WS or 2026-SS.",
+                )
+
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
