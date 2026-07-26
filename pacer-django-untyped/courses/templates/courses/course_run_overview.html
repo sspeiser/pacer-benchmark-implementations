@@ -1,11 +1,22 @@
 {% extends 'courses/course_base.html' %}
 
-{% block breadcrumb_extra %} / Instructor / Overview{% endblock %}
-
 {% block course_content %}
 <div class="flex flex-between mb">
-    <h1>Participant Overview</h1>
+    <h1>{{ course_run.title }}</h1>
     <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+<p>
+    Instructor:
+    {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}
+    &nbsp;
+    <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+</p>
+
+<div class="flex mb" style="gap: 0.5rem;">
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test dates</a>
+    <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
 </div>
 
 <div class="grid grid-2 mb-2">
@@ -36,7 +47,6 @@
         <tr>
             <th data-sort="string">Name</th>
             <th data-sort="string">Pace</th>
-            <th data-sort="string">Course Run</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
             <th data-sort="number">Failed</th>
@@ -53,7 +63,6 @@
                 <div class="muted small">{{ p.email }}</div>
             </td>
             <td>{{ p.pace|title }}</td>
-            <td class="muted">{{ p.earliest_course_run|default:"—" }}</td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}
                 <span class="muted small">({{ p.units_percentage }}%)</span>
@@ -144,6 +153,6 @@ th.sort-desc::after { content: ' \2193'; }
 </style>
 
 {% else %}
-<p class="muted">No participants enrolled in this course.</p>
+<p class="muted">No participants enrolled in this course run.</p>
 {% endif %}
 {% endblock %}
