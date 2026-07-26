@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -56,6 +56,16 @@ class CourseContext:
     # Course-specific (populated when course_slug is provided)
     course: Course | None = None
     course_user: CourseUser | None = None
+
+    # Active runs where the user is the assigned instructor
+    instructor_runs: list[CourseRun] | None = None
+
+    @property
+    def active_instructor_runs(self) -> list[CourseRun]:
+        """Get active runs where this user is the assigned instructor."""
+        if self.instructor_runs is None:
+            return []
+        return self.instructor_runs
 
     @property
     def is_instructor(self) -> bool:
@@ -113,5 +123,15 @@ class CourseContext:
                 user=user,
                 course=ctx.course,
             ).first()
+
+            # Fetch active runs where the user is the assigned instructor
+            if ctx.is_instructor:
+                ctx.instructor_runs = list(
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        instructor=user,
+                        status=CourseRun.Status.ACTIVE,
+                    ).order_by("-start_date")
+                )
 
         return ctx
