@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,7 +553,9 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
 
@@ -562,6 +565,11 @@ class ProgressCalculator:
         - Earliest course run enrolled
         - Next unit and test
         - Overall status (green/yellow/red)
+
+        Args:
+            course_run: If given, restrict the rows to the participants enrolled
+                in that run (per-participant figures are still computed from each
+                participant's own enrollments and pace).
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -580,6 +588,11 @@ class ProgressCalculator:
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+        if course_run is not None:
+            participants = participants.filter(
+                user__course_run_enrollments__course_run=course_run
+            )
 
         if not participants:
             return []

@@ -18,6 +18,8 @@ from .models import Course, CourseUser
 if TYPE_CHECKING:
     from accounts.models import User
 
+    from .models import CourseRun
+
 
 @dataclass
 class CourseContext:
@@ -84,6 +86,21 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def instructor_active_runs(self) -> list[CourseRun]:
+        """Active runs the signed-in user is the assigned instructor of."""
+        if self.course is None:
+            return []
+        from .models import CourseRun
+
+        return list(
+            CourseRun.objects.filter(
+                course=self.course,
+                status=CourseRun.Status.ACTIVE,
+                instructor_id=self.user_id,
+            ).order_by("-start_date", "title")
+        )
 
     @classmethod
     def from_request(
