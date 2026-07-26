@@ -18,4 +18,6 @@ public interface TestDateRepository extends JpaRepository<TestDate, Long> {
     // without open-in-view; courseRun is otherwise LAZY and its session closes with findById.
     @Query("SELECT td FROM TestDate td JOIN FETCH td.courseRun cr JOIN FETCH cr.course WHERE td.id = :id")
     Optional<TestDate> findWithCourseRunById(@Param("id") Long id);
+
+    long countByCourseRun(CourseRun courseRun);
 }
