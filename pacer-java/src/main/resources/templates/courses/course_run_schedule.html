@@ -10,17 +10,17 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">&#8592; Back</a>
         </div>
 
         <div class="grid grid-2 mb">
             <div class="card">
                 <label>Start Date</label>
-                <p th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</p>
+                <p th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">&#8212;</p>
             </div>
             <div class="card">
                 <label>End Date</label>
-                <p th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</p>
+                <p th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">&#8212;</p>
             </div>
             <div class="card">
                 <label>Weeks</label>
@@ -34,7 +34,7 @@
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+               class="btn btn-primary" name="Create test dates">Create test dates</a>
         </div>
 
         <h2>Test Dates</h2>
@@ -51,17 +51,17 @@
             </thead>
             <tbody>
                 <tr th:each="td : ${testDates}">
-                    <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}">–</td>
+                    <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}">&#8212;</td>
                     <td>
                         <span th:if="${td.registrationDeadline != null}"
-                              th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}">–</span>
-                        <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
+                              th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}">&#8212;</span>
+                        <span th:unless="${td.registrationDeadline != null}" class="muted">&#8212;</span>
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           class="btn" style="font-size:0.8rem;" name="Record results">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Export CSV</a>
+                           class="btn" style="font-size:0.8rem;" name="Export CSV">Export CSV</a>
                     </td>
                 </tr>
             </tbody>
@@ -80,9 +80,9 @@
             </thead>
             <tbody>
                 <tr th:each="e : ${enrollments}">
-                    <td th:text="${e.user.displayName}">–</td>
-                    <td th:text="${e.user.email}">–</td>
-                    <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">–</td>
+                    <td th:text="${e.user.displayName}">&#8212;</td>
+                    <td th:text="${e.user.email}">&#8212;</td>
+                    <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">&#8212;</td>
                     <td th:text="${e.sequence}">1</td>
                 </tr>
             </tbody>
