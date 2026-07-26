@@ -1,13 +1,101 @@
-"""
-Forms for the courses app.
-
-This module contains Django forms for handling user input
-in course management views.
-"""
-
-
+import re
 
 from django import forms
+
+from .models import CourseRun, CourseUser
+
+SEMBER_REGEX = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+
+    Validates semester format (unless status is Demo), populates instructor
+    candidates from staff users plus course instructors.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"type": "text"}),
+            "semester": forms.TextInput(attrs={"type": "text"}),
+            "study_program": forms.Select(),
+            "course_level": forms.Select(),
+            "instructor": forms.Select(),
+            "status": forms.Select(),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "weeks": forms.NumberInput(),
+            "excluded_weeks": forms.HiddenInput(),
+            "test_date_count": forms.NumberInput(),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+        if course is not None:
+            self._populate_instructor_choices()
+        # Default values for new runs
+        if not self.instance.pk:
+            self.fields["weeks"].initial = 12
+            self.fields["test_date_count"].initial = 6
+            self.fields["excluded_weeks"].initial = []
+            self.fields["status"].initial = CourseRun.Status.ACTIVE
+
+    def _populate_instructor_choices(self):
+        """Offer every staff user plus every instructor of the course."""
+        from django.contrib.auth import get_user_model
+
+        _user_model = get_user_model()
+        # Start with staff users
+        candidates = set(
+            _user_model.objects.filter(is_staff=True).values_list("id", flat=True)
+        )
+        # Add course instructors (may not be staff)
+        course_instructor_ids = CourseUser.objects.filter(
+            course=self.course, is_instructor=True
+        ).values_list("user_id", flat=True)
+        candidates.update(course_instructor_ids)
+        # Always include the run's currently assigned instructor
+        if self.instance.pk and self.instance.instructor_id:
+            candidates.add(self.instance.instructor_id)
+        # Build sorted choice list by username
+        users = _user_model.objects.filter(id__in=candidates).order_by("username")
+        self.fields["instructor"].queryset = users
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester", "") or ""
+        status = cleaned.get("status", CourseRun.Status.ACTIVE)
+        # Demo runs are exempt from semester format validation
+        if (
+            status != CourseRun.Status.DEMO
+            and semester
+            and not SEMBER_REGEX.match(semester)
+        ):
+            self.add_error(
+                "semester",
+                "Semester must look like 2026-WS or 2026-SS.",
+            )
+        # Normalize excluded_weeks: empty string should become empty list
+        ew = cleaned.get("excluded_weeks")
+        if not ew:
+            cleaned["excluded_weeks"] = []
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
