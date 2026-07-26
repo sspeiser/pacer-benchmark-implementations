@@ -31,6 +31,10 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// MenuRuns holds the Active runs the signed-in user is the assigned
+	// instructor of, for the instructor section of the course menu. It is
+	// populated centrally in DefaultRenderer.Render.
+	MenuRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +54,22 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Populate the instructor menu with the Active runs this user lectures.
+	if r.db != nil && data.Course != nil && data.User != nil &&
+		data.CourseUser != nil && data.CourseUser.IsInstructor {
+		data.MenuRuns = loadInstructorMenuRuns(r.db, data.Course.ID, data.User.ID)
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
@@ -75,6 +86,28 @@ func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageDa
 		log.Printf("template error (%s): %v", name, err)
 		http.Error(w, "template error", http.StatusInternalServerError)
 	}
+}
+
+// loadInstructorMenuRuns returns the Active runs of a course that the given
+// user is the assigned instructor of, for the instructor menu.
+func loadInstructorMenuRuns(db *sql.DB, courseID, userID int64) []models.CourseRun {
+	rows, err := db.Query(`
+		SELECT id, title FROM course_runs
+		WHERE course_id = ? AND instructor_id = ? AND status = 'active'
+		ORDER BY (semester IS NULL OR semester = '') ASC, semester DESC, title ASC`,
+		courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var runs []models.CourseRun
+	for rows.Next() {
+		var run models.CourseRun
+		if err := rows.Scan(&run.ID, &run.Title); err == nil {
+			runs = append(runs, run)
+		}
+	}
+	return runs
 }
 
 // sessionSecret returns the HMAC secret from env or a dev fallback.

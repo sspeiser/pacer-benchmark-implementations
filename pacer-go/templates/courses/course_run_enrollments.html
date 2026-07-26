@@ -1,0 +1,60 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$run := index .Data "Run"}}Enrollments – {{$run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$candidates := index .Data "Candidates"}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="mb">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
+</div>
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="flex" style="gap:1rem;align-items:flex-end;">
+        <div class="field" style="margin:0;">
+            <label for="course_user_id">Participant</label>
+            <select id="course_user_id" name="course_user_id">
+                {{range $candidates}}
+                <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3>Enrolled participants</h3>
+    {{if not $enrolled}}
+    <div class="alert alert-info">No participants enrolled in this run yet.</div>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $enrolled}}
+        <tr>
+            <td>{{.User.Username}}</td>
+            <td>{{.User.Email}}</td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.User.ID}}/remove/">
+                    <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+{{end}}

@@ -9,6 +9,10 @@
 <h1>Week Schedule</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
+<div class="mb">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
+</div>
+
 <div class="card mb">
     <div class="grid grid-2">
         <div><strong>Start:</strong> {{$run.StartDate}}</div>
