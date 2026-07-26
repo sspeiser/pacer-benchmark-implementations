@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,9 +553,11 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for participants.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -562,6 +565,11 @@ class ProgressCalculator:
         - Earliest course run enrolled
         - Next unit and test
         - Overall status (green/yellow/red)
+
+        Args:
+            course_run: If given, restrict the roster to exactly the
+                participants enrolled in that run. If None, include every
+                participant of the course.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -576,10 +584,21 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
+        # Get participants — either all of them, or only those enrolled in the run
+        participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        )
+        if course_run is not None:
+            enrolled_user_ids = list(
+                CourseRunEnrollment.objects.filter(
+                    course_run=course_run
+                ).values_list("user_id", flat=True)
+            )
+            participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
+
+        participants = participants_qs.select_related("user").order_by(
+            "user__last_name", "user__first_name", "user__username"
+        )
 
         if not participants:
             return []
