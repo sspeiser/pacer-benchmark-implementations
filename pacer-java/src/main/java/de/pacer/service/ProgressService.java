@@ -27,6 +27,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final CourseUserRepository courseUserRepository;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -37,7 +38,8 @@ public class ProgressService {
                            TestRegistrationRepository testRegistrationRepository,
                            TestResultRepository testResultRepository,
                            CourseRunRepository courseRunRepository,
-                           CourseRunEnrollmentRepository courseRunEnrollmentRepository) {
+                           CourseRunEnrollmentRepository courseRunEnrollmentRepository,
+                           CourseUserRepository courseUserRepository) {
         this.objectMapper = objectMapper;
         this.unitRepository = unitRepository;
         this.unitProgressRepository = unitProgressRepository;
@@ -48,6 +50,7 @@ public class ProgressService {
         this.testResultRepository = testResultRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
+        this.courseUserRepository = courseUserRepository;
     }
 
     // =========================================================================
@@ -288,6 +291,135 @@ public class ProgressService {
             int testsPassed,
             ParticipantStatus status
     ) {}
+
+    /** Extended record for run-scoped overview: adds failed count and next unit/test. */
+    public record RunParticipantOverviewRow(
+            User user,
+            String pace,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int goalsAchieved,
+            int totalGoals,
+            int testsRegistered,
+            int testsPassed,
+            int testsFailed,
+            String nextUnitLabel,
+            String nextTestLabel,
+            ParticipantStatus status
+    ) {}
+
+    /**
+     * Compute participant overview scoped to a single course run.
+     * Participants are those enrolled in the given run; progress figures use
+     * the full schedule (all enrolled runs) — only the roster is scoped.
+     */
+    public List<RunParticipantOverviewRow> getRunParticipantOverview(Course course, CourseRun run, String pace) {
+        // Get participants enrolled in this specific run (with their CourseUser for pace info)
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+        if (enrollments.isEmpty()) return List.of();
+
+        // Resolve the CourseUser records to get pace
+        Set<Long> enrolledUserIds = enrollments.stream()
+                .map(e -> e.getUser().getId())
+                .collect(java.util.stream.Collectors.toSet());
+
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        int totalUnits = units.size();
+        LocalDateTime now = LocalDateTime.now(BERLIN);
+
+        // Precompute goal counts per unit
+        int totalGoals = 0;
+        Map<Long, Integer> goalCountByUnit = new HashMap<>();
+        for (Unit unit : units) {
+            int count = learningGoalRepository.findByUnitOrderByDisplayOrder(unit).size();
+            goalCountByUnit.put(unit.getId(), count);
+            totalGoals += count;
+        }
+
+        List<RunParticipantOverviewRow> rows = new ArrayList<>();
+        for (CourseRunEnrollment enrollment : enrollments) {
+            User user = enrollment.getUser();
+
+            // Get pace from CourseUser record
+            de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(user, course).orElse(null);
+            String participantPace = (cu != null && cu.getPace() != null) ? cu.getPace() : pace;
+
+            // Unit progress
+            List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+            Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+            int started = 0, completed = 0;
+            for (UnitProgress up : unitProgresses) {
+                progressByUnitId.put(up.getUnit().getId(), up);
+                if (up.getStartedAt() != null) started++;
+                if (up.getFinishedAt() != null) completed++;
+            }
+
+            // Goal progress
+            List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
+            int goalsAchieved = goalProgresses.size();
+
+            // Test registrations — scoped to test dates belonging to this run
+            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseRunId(user, run.getId());
+            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+            int registered = registrations.size();
+            int passed = 0, failed = 0;
+            for (TestRegistration tr : registrations) {
+                registrationByTestId.put(tr.getTest().getId(), tr);
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                }
+            }
+
+            // Build schedule for this participant (uses all enrolled runs — unchanged logic)
+            Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, participantPace, user);
+            int unitsOverdue = 0;
+            String nextUnitLabel = null;
+            for (Unit unit : units) {
+                UnitProgress prog = progressByUnitId.get(unit.getId());
+                UnitStatus status = calculateUnitStatus(prog, unitSchedule.get(unit.getId()), now);
+                if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
+                // Next unit: first not yet completed/started
+                if (nextUnitLabel == null) {
+                    boolean isComplete = prog != null && prog.getFinishedAt() != null;
+                    if (!isComplete) {
+                        nextUnitLabel = unit.getTitle();
+                    }
+                }
+            }
+
+            Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, participantPace, user);
+            int testsOverdue = 0;
+            String nextTestLabel = null;
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+                if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                // Next test: first not yet registered/passed/failed
+                if (nextTestLabel == null && reg == null) {
+                    nextTestLabel = test.getTitle();
+                }
+            }
+
+            // Overall status
+            ParticipantStatus overall;
+            if (unitsOverdue >= 4 || testsOverdue >= 2) {
+                overall = ParticipantStatus.RED;
+            } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+                overall = ParticipantStatus.YELLOW;
+            } else {
+                overall = ParticipantStatus.GREEN;
+            }
+
+            rows.add(new RunParticipantOverviewRow(user, participantPace, started, completed, totalUnits,
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnitLabel, nextTestLabel, overall));
+        }
+        return rows;
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
