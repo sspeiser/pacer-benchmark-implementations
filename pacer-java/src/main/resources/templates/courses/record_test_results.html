@@ -32,7 +32,7 @@
                         <th>Email</th>
                         <th>Test</th>
                         <th>Attended</th>
-                        <th>Points</th>
+                        <th>Score (%)</th>
                         <th>Passed</th>
                         <th>Notes</th>
                     </tr>
@@ -48,11 +48,14 @@
                                    th:checked="${results[reg.id] != null and results[reg.id].attended}"
                                    style="width: auto;"/>
                         </td>
-                        <td style="width: 80px;">
+                        <td style="width: 100px;">
                             <input type="number"
-                                   th:name="|reg_${reg.id}_points|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].points : ''}"
-                                   min="0" max="100" style="width:70px; padding: 0.25rem;"/>
+                                   th:name="|reg_${reg.id}_score|"
+                                   th:value="${results[reg.id] != null ? results[reg.id].score : ''}"
+                                   step="0.01" min="0" max="100" style="width:70px; padding: 0.25rem;"/>
+                            <div th:if="${validationErrors != null and validationErrors['err_' + reg.id]}"
+                                 style="color:red; font-size:0.8rem; margin-top:0.25rem;"
+                                 th:text="${validationErrors['err_' + reg.id]}"></div>
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">

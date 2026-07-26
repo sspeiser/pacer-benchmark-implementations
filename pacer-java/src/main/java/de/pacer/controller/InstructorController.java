@@ -460,17 +460,22 @@ public class InstructorController {
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
 
         response.setContentType("text/csv");
-        String filename = "testdate_" + id + "_registrations.csv";
+        String filename = "testdate_" + id + "_results.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score (%),Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    result != null ? (result.isAttended() ? "Yes" : "No") : "",
+                    result != null && result.getScore() != null ? String.valueOf(result.getScore()) : "",
+                    result != null && result.getPassed() != null ? (result.getPassed() ? "Passed" : "Failed") : "",
+                    result != null && result.getNotes() != null ? result.getNotes() : "");
         }
     }
 
@@ -523,6 +528,37 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate scores before saving anything
+        Map<Long, String> validationErrors = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                try {
+                    double score = Double.parseDouble(scoreStr.trim());
+                    if (score < 0 || score > 100) {
+                        validationErrors.put(reg.getId(),
+                                "Score must be between 0 and 100 (got " + scoreStr + ").");
+                    }
+                } catch (NumberFormatException e) {
+                    validationErrors.put(reg.getId(),
+                            "Score must be a valid number.");
+                }
+            }
+        }
+
+        // If there are validation errors, redirect back with per-registration messages
+        if (!validationErrors.isEmpty()) {
+            Map<String, String> flashErrors = new HashMap<>();
+            for (var entry : validationErrors.entrySet()) {
+                flashErrors.put("err_" + entry.getKey(), entry.getValue());
+            }
+            redirectAttributes.addFlashAttribute("validationErrors", flashErrors);
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
+        // All scores valid — save results
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,10 +571,10 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    result.setScore(Double.parseDouble(scoreStr.trim()));
                 } catch (NumberFormatException ignored) {}
             }
 
