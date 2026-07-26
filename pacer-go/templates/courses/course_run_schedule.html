@@ -1,13 +1,15 @@
 {{define "courses/course_run_schedule.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Schedule – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Schedule – {{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$weeks := index .Data "Weeks"}}
+{{$slug := .Course.Slug}}
 
-<h1>Week Schedule</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Schedule – {{$run.Title}}</h1>
+
+<a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
 
 <div class="card mb">
     <div class="grid grid-2">

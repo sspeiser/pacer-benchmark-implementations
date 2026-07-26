@@ -1,0 +1,67 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+{{$runID := $run.ID}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="mb">
+  <p><strong>Instructor:</strong> {{if $run.InstructorID}}<span class="status">{{index .Data "InstructorName"}}</span>{{else}}<em>Needs review</em>{{end}}</p>
+  <p><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{if eq $run.Status "completed"}}Completed{{else if eq $run.Status "demo"}}Demo{{else}}Active{{end}}</span></p>
+</div>
+
+<div class="mb" style="display: flex; gap: 1rem;">
+  <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn">View schedule</a>
+  <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/testdates/" class="btn">Test dates</a>
+  <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/" class="btn">Enrollments</a>
+</div>
+
+<h2>Participants</h2>
+
+{{if not $participants}}
+<div class="alert alert-info">No participants enrolled in this run.</div>
+{{else}}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Units</th>
+      <th>Tests</th>
+      <th>Failed</th>
+      <th>Next Unit</th>
+      <th>Next Test</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+  {{range $participants}}
+  {{$status := index . "Status"}}
+  {{$statusClass := ""}}
+  {{if eq $status "GREEN"}}{{$statusClass = "green"}}{{else if eq $status "YELLOW"}}{{$statusClass = "yellow"}}{{else if eq $status "RED"}}{{$statusClass = "red"}}{{end}}
+  <tr>
+    <td>{{(index . "User").DisplayName}}</td>
+    <td>{{index . "Email"}}</td>
+    <td>{{index . "UnitsDone"}}/{{index . "TotalUnits"}}</td>
+    <td>{{index . "TestsPassed"}}/{{index . "TotalTests"}}</td>
+    <td>{{index . "FailedTests"}}</td>
+    <td>{{index . "NextUnit"}}</td>
+    <td>{{index . "NextTest"}}</td>
+    <td><span class="status status-{{$statusClass}}">{{if eq $status "GREEN"}}On track{{else if eq $status "YELLOW"}}Behind{{else if eq $status "RED"}}At risk{{else}}{{$status}}{{end}}</span></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+
+<p><a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/overview/?format=csv" class="btn-secondary">Export as CSV</a></p>
+{{end}}
+
+<div class="mt">
+  <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Back to runs</a>
+</div>
+{{end}}

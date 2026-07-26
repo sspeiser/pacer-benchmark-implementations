@@ -1,0 +1,67 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$available := index .Data "AvailableUsers"}}
+{{$slug := .Course.Slug}}
+{{$runID := $run.ID}}
+
+<h1>Enrollments – {{$run.Title}}</h1>
+
+<a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/overview/" class="btn">← Back to course run</a>
+
+<h2>Enrolled Participants</h2>
+
+{{if not $enrolled}}
+<div class="alert alert-info">No participants are enrolled in this run.</div>
+{{else}}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+  {{range $enrolled}}
+  <tr>
+    <td>{{(index . "User").DisplayName}}</td>
+    <td>{{index . "Email"}}</td>
+    <td>
+      <form method="POST" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/remove/{{index . "EnrollmentID"}}/" style="display:inline;">
+        <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
+      </form>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+
+<h2>Enroll Participant</h2>
+
+{{if not $available}}
+<div class="alert alert-info">All course participants are already enrolled in this run.</div>
+{{else}}
+<form method="POST" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/enroll/">
+  <div class="field">
+    <label for="course_user_id">Select participant</label>
+    <select id="course_user_id" name="course_user_id" required>
+      <option value="">Choose a participant...</option>
+      {{range $available}}
+      <option value="{{index . "CourseUserID"}}">{{(index . "User").Username}} ({{index . "Email"}})</option>
+      {{end}}
+    </select>
+  </div>
+  <button type="submit" class="btn-primary">Enroll</button>
+</form>
+{{end}}
+
+<div class="mt">
+  <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Back to runs</a>
+</div>
+{{end}}
