@@ -12,6 +12,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (us
 CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
 
+-- Migration: Add identity attributes and status to course_runs (idempotent)
+-- Only run if status is NULL (hasn't been migrated yet)
+UPDATE course_runs
+SET status = CASE WHEN end_date < CURRENT_DATE THEN 'completed' ELSE 'active' END
+WHERE status IS NULL;
+
 -- Migration: points -> percentage (idempotent)
 -- Only run if percentage is NULL and points has data
 UPDATE test_results
