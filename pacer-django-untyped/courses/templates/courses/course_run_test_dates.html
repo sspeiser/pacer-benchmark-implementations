@@ -3,8 +3,8 @@
 {% block course_content %}
 
 <div class="flex flex-between mb">
-    <h1>Test dates: {{ course_run.title }}</h1>
-    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
+    <h1>Test dates — {{ course_run.title }}</h1>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
 </div>
 
 {% if messages %}

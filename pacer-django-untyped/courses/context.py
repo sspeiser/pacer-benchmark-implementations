@@ -6,9 +6,11 @@ user permissions and course information for views.
 """
 
 
+from functools import cached_property
+
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 
 class CourseContext:
@@ -68,6 +70,17 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @cached_property
+    def instructor_active_runs(self):
+        """Active course runs this user is the assigned instructor of."""
+        if not self.course or not self.is_instructor:
+            return CourseRun.objects.none()
+        return CourseRun.objects.filter(
+            course=self.course,
+            instructor_id=self.user_id,
+            status=CourseRun.Status.ACTIVE,
+        )
 
     @classmethod
     def from_request(cls, request, course_slug=None):

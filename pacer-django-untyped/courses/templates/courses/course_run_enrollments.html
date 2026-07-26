@@ -1,0 +1,62 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div class="flex flex-between mb">
+    <h1>Enrollments — {{ course_run.title }}</h1>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</div>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+{% if enrollments %}
+<table>
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for enrollment in enrollments %}
+        <tr>
+            <td>{{ enrollment.user.username }}</td>
+            <td>{{ enrollment.user.email }}</td>
+            <td>
+                <form method="post" action="{% url 'courses:remove_course_run_enrollment' course.slug course_run.id enrollment.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run.</p>
+{% endif %}
+
+<section class="card mt">
+    <h2>Enroll participant</h2>
+    {% if available_participants %}
+    <form method="post" action="{% url 'courses:enroll_course_run_participant' course.slug course_run.id %}">
+        {% csrf_token %}
+        <label for="course_user_id">Participant</label>
+        <select name="course_user_id" id="course_user_id">
+            {% for cu in available_participants %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Enroll</button>
+    </form>
+    {% else %}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+    {% endif %}
+</section>
+
+{% endblock %}

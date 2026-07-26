@@ -555,7 +555,26 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self):
+    def get_course_run_overview(self, course_run):
+        """
+        Get comprehensive overview data for exactly one course run's roster.
+
+        Same per-participant figures as get_instructor_overview(), narrowed
+        to the participants enrolled in the given course run.
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import CourseRunEnrollment
+
+        user_ids = list(
+            CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
+                "user_id", flat=True
+            )
+        )
+        return self.get_instructor_overview(user_ids=user_ids)
+
+    def get_instructor_overview(self, user_ids=None):
         """
         Get comprehensive overview data for all participants.
 
@@ -565,6 +584,9 @@ class ProgressCalculator:
         - Earliest course run enrolled
         - Next unit and test
         - Overall status (green/yellow/red)
+
+        Args:
+            user_ids: If given, narrows the roster to these user ids only.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -582,6 +604,9 @@ class ProgressCalculator:
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+        if user_ids is not None:
+            participants = participants.filter(user_id__in=user_ids)
 
         if not participants:
             return []
