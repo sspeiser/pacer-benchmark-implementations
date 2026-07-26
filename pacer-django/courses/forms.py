@@ -7,9 +7,89 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import TYPE_CHECKING, Any
 
 from django import forms
+from django.db.models import Q
+
+from .models import CourseRun
+
+if TYPE_CHECKING:
+    from .models import Course
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    """
+    Create/edit form for a course run's identity, status and schedule.
+
+    The run's course is fixed by the page and is not a form field. The
+    instructor select offers every staff user together with every instructor
+    of the course.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args: Any, course: Course, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.course = course
+
+        from accounts.models import User
+
+        candidates = Q(is_staff=True) | Q(
+            course_users__course=course, course_users__is_instructor=True
+        )
+        if self.instance and self.instance.instructor_id:
+            candidates |= Q(pk=self.instance.instructor_id)
+        self.fields["instructor"].queryset = (  # type: ignore[attr-defined]
+            User.objects.filter(candidates).distinct()
+        )
+        self.fields["instructor"].required = False
+
+        # Identity attributes may be left unset ("Needs review").
+        self.fields["semester"].required = False
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+        self.fields["excluded_weeks"].required = False
+
+    def clean_excluded_weeks(self) -> list[int]:
+        value = self.cleaned_data.get("excluded_weeks")
+        if not value:
+            return []
+        return list(value)
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        status = cleaned.get("status")
+        semester = cleaned.get("semester", "")
+        # Demo runs are exempt from the semester format rule.
+        if status != CourseRun.Status.DEMO and semester and not SEMESTER_RE.match(semester):
+            self.add_error(
+                "semester",
+                "Semester must look like 2026-WS or 2026-SS.",
+            )
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
