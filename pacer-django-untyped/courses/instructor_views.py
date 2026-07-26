@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +789,43 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Preserve original result data so we can restore on validation failure
+        original_data = {}
+        for reg in registrations:
+            result = getattr(reg, "result", None)
+            if result:
+                original_data[reg.id] = {
+                    "attended": result.attended,
+                    "percentage": result.percentage,
+                    "passed": result.passed,
+                    "notes": result.notes,
+                }
+
+        has_errors = False
+        per_reg_errors = {}
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage = None
+            if percentage_str:
+                try:
+                    percentage = float(percentage_str)
+                except ValueError:
+                    has_errors = True
+                    per_reg_errors[reg.id] = "Score must be a number between 0 and 100."
+                    continue
+
+                if percentage < 0 or percentage > 100:
+                    has_errors = True
+                    per_reg_errors[reg.id] = (
+                        f"Score {percentage} is out of range. Must be between 0 and 100."
+                    )
+                    continue
 
             passed = None
             if passed_str == "true":
@@ -812,19 +837,37 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+        if has_errors:
+            # Re-fetch registrations to have fresh data mixed with preserved originals
+            registrations = (
+                TestRegistration.objects.filter(test_date=test_date)
+                .select_related("user", "test", "result")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            for reg in registrations:
+                if reg.id in per_reg_errors:
+                    messages.error(request, f"{reg.user.username}: {per_reg_errors[reg.id]}")
+                    # Restore original data for failed rows so form shows unchanged values
+                    orig = original_data.get(reg.id)
+                    if orig is not None and getattr(reg, "result", None):
+                        reg.result.attended = orig["attended"]
+                        reg.result.percentage = orig["percentage"]
+                        reg.result.passed = orig["passed"]
+                        reg.result.notes = orig["notes"]
+        else:
+            messages.success(request, "Test results saved successfully.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
 
     return render(
         request,
