@@ -88,10 +88,15 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+
+	// Course runs management — subtree pattern to avoid Go 1.22 routing conflicts
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/", handlers.HandleCourseRunsPost(database, renderer))
+
+	// Course run sub-pages (schedule) — specific path won't conflict with subtree
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Test date actions (export, results) — accessible from test-dates listing
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -188,6 +193,13 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	// Course run management — trailing slash routes
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -317,6 +329,18 @@ func parseTemplates() (*template.Template, error) {
 			s := fmt.Sprintf("%g", *f)
 			return s
 		},
+		"derefStrPtr": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
+		},
+		"ptrEqStr": func(ps *string, s string) bool {
+			if ps == nil {
+				return false
+			}
+			return *ps == s
+		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
 		},
@@ -335,6 +359,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return m
 		},
+		"list": func(items ...any) []any { return items },
 	}
 
 	// Parse only the base layout; page templates are parsed per-request in DefaultRenderer.Render.
