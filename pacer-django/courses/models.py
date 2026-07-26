@@ -680,14 +680,14 @@ class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
+    Links to the registration and tracks attendance, percentage score, pass/fail.
     """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    percentage = models.FloatField(null=True, blank=True)
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
@@ -696,6 +696,11 @@ class TestResult(models.Model):
         on_delete=models.PROTECT,
         related_name="recorded_test_results",
     )
+
+    def clean(self) -> None:
+        from django.core.exceptions import ValidationError
+        if self.percentage is not None and not (0 <= self.percentage <= 100):
+            raise ValidationError("Percentage must be between 0 and 100.")
 
     class Meta:
         db_table = "test_results"
