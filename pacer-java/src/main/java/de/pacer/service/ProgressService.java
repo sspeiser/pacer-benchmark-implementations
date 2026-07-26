@@ -286,6 +286,9 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
+            Unit nextUnit,
+            Test nextTest,
             ParticipantStatus status
     ) {}
 
@@ -332,18 +335,24 @@ public class ProgressService {
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
+            Unit nextUnit = null;
             for (Unit unit : units) {
                 UnitStatus status = calculateUnitStatus(progressByUnitId.get(unit.getId()), unitSchedule.get(unit.getId()), now);
                 if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
+                if (nextUnit == null && status != UnitStatus.COMPLETED) nextUnit = unit;
             }
 
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
+            int testsFailed = 0;
+            Test nextTest = null;
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                if (status == TestStatus.FAILED) testsFailed++;
+                if (nextTest == null && status != TestStatus.PASSED) nextTest = test;
             }
 
             ParticipantStatus overall;
@@ -356,7 +365,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, testsFailed, nextUnit, nextTest, overall));
         }
         return rows;
     }

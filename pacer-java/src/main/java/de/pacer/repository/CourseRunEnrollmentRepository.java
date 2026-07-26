@@ -19,4 +19,11 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     long countByCourseRun(CourseRun courseRun);
 
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
+
+    // Eagerly loads the user so views can read displayName/email without open-in-view.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun")
+    List<CourseRunEnrollment> findByCourseRunFetchUser(@Param("courseRun") CourseRun courseRun);
+
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.id = :id")
+    Optional<CourseRunEnrollment> findWithUserById(@Param("id") Long id);
 }
