@@ -105,6 +105,49 @@ func migrateTestResultPointsToPercentage(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, instructor) and the status to course_runs, and
+// assigns every pre-existing run a status derived purely from its dates:
+// Completed if its offering period has already ended, otherwise Active. The
+// identity attributes are left unset (Needs review). It is idempotent: on a
+// database that already has the columns and populated statuses it changes
+// nothing.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	hasStatus, err := hasColumn(database, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if !hasStatus {
+		// Old-shape table: add the new columns. status is added nullable so
+		// pre-existing rows can be told apart from ones set through the UI.
+		stmts := []string{
+			`ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER`,
+			`ALTER TABLE course_runs ADD COLUMN status TEXT`,
+		}
+		for _, s := range stmts {
+			if _, err := database.Exec(s); err != nil {
+				return fmt.Errorf("alter course_runs: %w", err)
+			}
+		}
+	}
+
+	// Assign a status to every run that does not yet have one. This matches
+	// only pre-existing rows (whose status is NULL/empty after the ALTER);
+	// runs created through the UI always carry a status, so a second run of
+	// this migration matches nothing.
+	if _, err := database.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN date(end_date) < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL OR status = ''`); err != nil {
+		return fmt.Errorf("assign course run status: %w", err)
+	}
+
+	return nil
+}
+
 func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	rows, err := database.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
 	if err != nil {

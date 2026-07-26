@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -151,6 +153,40 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Semester       string // "" means unset (Needs review)
+	StudyProgram   string // "" means unset (Needs review)
+	CourseLevel    string // "" means unset (Needs review)
+	InstructorID   *int64 // nil means unset (Needs review)
+	Status         string // active, completed, demo
+}
+
+// InstructorIDValue returns the assigned instructor's id, or 0 if unset.
+func (cr *CourseRun) InstructorIDValue() int64 {
+	if cr.InstructorID == nil {
+		return 0
+	}
+	return *cr.InstructorID
+}
+
+// ExcludedWeeksCSV renders the excluded week numbers as a comma-separated list.
+func (cr *CourseRun) ExcludedWeeksCSV() string {
+	parts := make([]string, len(cr.ExcludedWeeks))
+	for i, w := range cr.ExcludedWeeks {
+		parts[i] = strconv.Itoa(w)
+	}
+	return strings.Join(parts, ",")
+}
+
+// StatusLabel returns the human-readable badge label for the run's status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
