@@ -18,7 +18,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -804,14 +804,35 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage: float | None = None
+            percentage_valid = True
+            if percentage_str:
+                try:
+                    parsed = float(percentage_str)
+                    if 0 <= parsed <= 100:
+                        percentage = parsed
+                    else:
+                        messages.error(
+                            request,
+                            f"Score for "
+                            f"{reg.user.get_full_name() or reg.user.username} "
+                            f"must be between 0 and 100. Got {percentage_str}. "
+                            f"Existing value unchanged.",
+                        )
+                        percentage_valid = False
+                except ValueError:
+                    messages.error(
+                        request,
+                        f"Score for "
+                        f"{reg.user.get_full_name() or reg.user.username} "
+                        f"is not a valid number: {percentage_str}. "
+                        f"Existing value unchanged.",
+                    )
+                    percentage_valid = False
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,15 +840,18 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            defaults: dict[str, Any] = {
+                "attended": attended,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
+            if percentage_valid:
+                defaults["percentage"] = percentage
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=defaults,
             )
 
         messages.success(request, "Test results saved successfully.")
