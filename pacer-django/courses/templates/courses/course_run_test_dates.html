@@ -3,7 +3,7 @@
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }} / Test dates{% endblock %}
 
 {% block course_content %}
-<h1>{{ course_run.title }} &mdash; Test dates</h1>
+<h1>Test dates &mdash; {{ course_run.title }}</h1>
 
 {% if messages %}
 <div class="messages">
@@ -13,7 +13,8 @@
 </div>
 {% endif %}
 
-<p class="mb">
+<p class="flex mb" style="gap: 0.5rem;">
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
 </p>
 
