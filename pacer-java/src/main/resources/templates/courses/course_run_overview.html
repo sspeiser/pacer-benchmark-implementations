@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course run overview')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <div class="flex flex-between mb">
+            <h1 th:text="${run.title}">Run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id},format='csv')}"
+               class="btn">Export CSV</a>
+        </div>
+
+        <p class="mb">
+            <span>Instructor:</span>
+            <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+            <span th:unless="${run.instructor != null}" class="muted">Needs review</span>
+            &nbsp;
+            <span class="status" th:classappend="'status-' + ${run.status}" th:text="${run.statusLabel}">Status</span>
+        </p>
+
+        <div class="flex mb" style="gap: 1rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
+               class="btn btn-secondary">View schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+               class="btn btn-secondary">Test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/enrollments(slug=${course.slug},id=${run.id})}"
+               class="btn btn-secondary">Enrollments</a>
+        </div>
+
+        <div th:if="${rows.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+
+        <table th:unless="${rows.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Pace</th>
+                    <th>Units Started</th>
+                    <th>Units Done</th>
+                    <th>Tests Registered</th>
+                    <th>Tests Passed</th>
+                    <th>Failed</th>
+                    <th>Next unit</th>
+                    <th>Next test</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${rows}">
+                    <td th:text="${row.user().displayName}">–</td>
+                    <td th:text="${row.user().email}">–</td>
+                    <td th:text="${row.pace()}" style="text-transform: capitalize;">normal</td>
+                    <td th:text="${row.unitsStarted()} + ' / ' + ${row.totalUnits()}">0/0</td>
+                    <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
+                    <td th:text="${row.testsRegistered()}">0</td>
+                    <td th:text="${row.testsPassed()}">0</td>
+                    <td th:text="${row.testsFailed()}">0</td>
+                    <td>
+                        <span th:if="${row.nextUnit() != null}" th:text="${row.nextUnit()}">–</span>
+                        <span th:unless="${row.nextUnit() != null}" class="muted">—</span>
+                    </td>
+                    <td>
+                        <span th:if="${row.nextTest() != null}" th:text="${row.nextTest()}">–</span>
+                        <span th:unless="${row.nextTest() != null}" class="muted">—</span>
+                    </td>
+                    <td>
+                        <span class="status" th:text="${row.status().label()}"
+                              th:classappend="'status-' + ${row.status().cssClass()}"></span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
