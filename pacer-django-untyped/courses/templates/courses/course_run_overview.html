@@ -1,0 +1,152 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Course run / Overview{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <div>
+        <h1>{{ course_run.title }}</h1>
+        <div class="muted small">
+            {% if course_run.instructor %}
+            Instructor: <strong>{{ course_run.instructor.get_full_name|default:course_run.instructor.username }}</strong>
+            {% else %}
+            <strong>Needs review</strong>
+            {% endif %}
+            &nbsp;&nbsp;
+            <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+        </div>
+    </div>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+<div class="flex mb-2" style="gap: 1rem; margin-bottom: 2rem;">
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn btn-secondary">View schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn btn-secondary">Test dates</a>
+    <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn btn-secondary">Enrollments</a>
+</div>
+
+<div class="grid grid-2 mb-2">
+    <div class="card">
+        <div class="muted small">Total Participants</div>
+        <div style="font-size: 1.5rem; font-weight: 600;">{{ stats.total }}</div>
+    </div>
+    <div class="card flex" style="gap: 1.5rem;">
+        <div>
+            <div class="muted small">On Track</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--success);">{{ stats.green }}</div>
+        </div>
+        <div>
+            <div class="muted small">Behind</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--warning);">{{ stats.yellow }}</div>
+        </div>
+        <div>
+            <div class="muted small">At Risk</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--danger);">{{ stats.red }}</div>
+        </div>
+    </div>
+</div>
+
+{% if participants %}
+<div style="overflow-x: auto;">
+<table id="overview-table">
+    <thead>
+        <tr>
+            <th data-sort="string">Name</th>
+            <th data-sort="number">Units</th>
+            <th data-sort="number">Tests</th>
+            <th data-sort="number">Failed</th>
+            <th data-sort="string">Next Unit</th>
+            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for p in participants %}
+        <tr>
+            <td>
+                <strong>{{ p.username }}</strong>
+                <div class="muted small">{{ p.email }}</div>
+            </td>
+            <td>
+                {{ p.units_completed }}/{{ p.units_due }}
+                <span class="muted small">({% widthratio p.units_completed p.units_due 100 %}%)</span>
+                {% if p.overdue_units > 0 %}
+                <br><span class="status status-red">{{ p.overdue_units }} overdue</span>
+                {% endif %}
+            </td>
+            <td>
+                {{ p.tests_completed }}/{{ p.tests_due }}
+                <span class="muted small">({% widthratio p.tests_completed p.tests_due 100 %}%)</span>
+                {% if p.overdue_tests > 0 %}
+                <br><span class="status status-red">{{ p.overdue_tests }} overdue</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.tests_failed > 0 %}
+                <span class="status status-red">{{ p.tests_failed }}</span>
+                {% else %}
+                <span class="muted">0</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.next_unit_number %}
+                Unit {{ p.next_unit_number }}
+                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.next_test_number %}
+                Test {{ p.next_test_number }}
+                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td data-sort-value="{{ p.status.name }}">
+                <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{% endif %}
+
+<script>
+// Simple table sorting
+document.querySelectorAll('#overview-table th[data-sort]').forEach(th => {
+    th.style.cursor = 'pointer';
+    th.addEventListener('click', function() {
+        const table = document.querySelector('#overview-table');
+        const tbody = table.querySelector('tbody');
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        const columnIndex = Array.from(this.parentNode.children).indexOf(this);
+        const sortType = this.dataset.sort;
+        const isAsc = this.classList.contains('asc');
+
+        rows.sort((a, b) => {
+            const aVal = a.children[columnIndex].getAttribute('data-sort-value') || a.children[columnIndex].textContent.trim();
+            const bVal = b.children[columnIndex].getAttribute('data-sort-value') || b.children[columnIndex].textContent.trim();
+
+            let comparison = 0;
+            if (sortType === 'number') {
+                comparison = parseFloat(aVal) - parseFloat(bVal);
+            } else {
+                comparison = aVal.localeCompare(bVal);
+            }
+
+            return isAsc ? -comparison : comparison;
+        });
+
+        tbody.innerHTML = '';
+        rows.forEach(row => tbody.appendChild(row));
+
+        document.querySelectorAll('#overview-table th').forEach(h => h.classList.remove('asc', 'desc'));
+        this.classList.add(isAsc ? 'desc' : 'asc');
+    });
+});
+</script>
