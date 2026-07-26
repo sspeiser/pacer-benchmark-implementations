@@ -15,6 +15,15 @@
     {% endfor %}
 {% endif %}
 
+{# Surface out-of-range scores (data quality issues from migration) #}
+{% for reg in registrations %}
+    {% if reg.result and reg.result.score_percentage is not None %}
+        {% if reg.result.score_percentage < 0 or reg.result.score_percentage > 100 %}
+        <div class="alert alert-error">Data quality warning: score of {{ reg.result.score_percentage }}% for {{ reg.user.get_full_name|default:reg.user.username }} is outside the valid 0-100 range — likely recorded on wrong scale.</div>
+        {% endif %}
+    {% endif %}
+{% endfor %}
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -24,7 +33,7 @@
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -43,9 +52,11 @@
                 </td>
                 <td>
                     <input type="number"
-                           name="reg_{{ reg.id }}_points"
-                           value="{% if reg.result and reg.result.points is not None %}{{ reg.result.points }}{% endif %}"
+                           name="reg_{{ reg.id }}_score_percentage"
+                           value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage }}{% endif %}"
                            min="0"
+                           max="100"
+                           step="any"
                            style="width: 5rem;">
                 </td>
                 <td>
