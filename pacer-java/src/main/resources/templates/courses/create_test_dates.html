@@ -10,8 +10,8 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1>Create Test Dates – <span th:text="${run.title}">Run</span></h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
-               class="btn">← Back to Schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+               class="btn">← Back to test dates</a>
         </div>
 
         <div class="card container-md">
@@ -25,14 +25,14 @@
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
                 <div class="field">
-                    <label for="firstDate">First Test Date</label>
-                    <input type="date" id="firstDate" name="firstDate" required
+                    <label for="first_date">First Test Date</label>
+                    <input type="date" id="first_date" name="first_date" required
                            th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}"/>
                 </div>
 
                 <div class="field">
-                    <label for="firstTime">Time</label>
-                    <input type="time" id="firstTime" name="firstTime" value="09:00" required/>
+                    <label for="first_time">Time</label>
+                    <input type="time" id="first_time" name="first_time" value="09:00" required/>
                 </div>
 
                 <div class="field">
