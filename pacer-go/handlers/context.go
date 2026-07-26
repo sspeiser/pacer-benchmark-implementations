@@ -31,6 +31,18 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+
+	// InstructorRuns is populated by the renderer (not the handler): every
+	// Active run the signed-in user is the assigned instructor of, for the
+	// course-menu entries in the sidebar (Requirement 1). Handlers never set
+	// this themselves.
+	InstructorRuns []InstructorRunLink
+}
+
+// InstructorRunLink is one entry in the instructor menu's per-run list.
+type InstructorRunLink struct {
+	ID    int64
+	Title string
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +62,33 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	if data.Course != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		rows, err := r.db.Query(`
+			SELECT id, title FROM course_runs
+			WHERE course_id = ? AND instructor_id = ? AND status = ?
+			ORDER BY start_date ASC, title ASC`,
+			data.Course.ID, data.CourseUser.UserID, models.CourseRunStatusActive)
+		if err == nil {
+			for rows.Next() {
+				var link InstructorRunLink
+				if rows.Scan(&link.ID, &link.Title) == nil {
+					data.InstructorRuns = append(data.InstructorRuns, link)
+				}
+			}
+			rows.Close()
+		}
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
