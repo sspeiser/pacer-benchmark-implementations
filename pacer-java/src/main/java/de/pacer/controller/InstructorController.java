@@ -460,17 +460,22 @@ public class InstructorController {
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
 
         response.setContentType("text/csv");
-        String filename = "testdate_" + id + "_registrations.csv";
+        String filename = "testdate_" + id + "_results.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score Percentage,Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    result != null ? (result.isAttended() ? "Yes" : "No") : "",
+                    result != null && result.getScorePercentage() != null ? result.getScorePercentage() : "",
+                    result != null && result.getPassed() != null ? (result.getPassed() ? "Yes" : "No") : "",
+                    result != null && result.getNotes() != null ? result.getNotes() : "");
         }
     }
 
@@ -522,7 +527,33 @@ public class InstructorController {
                 .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
+        // Validate all scores before saving any.
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        Map<Long, Double> scoreMap = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue;
+
+            String scoreStr = params.get(prefix + "scorePercentage");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                try {
+                    double value = Double.parseDouble(scoreStr.trim());
+                    if (value < 0 || value > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score must be between 0 and 100. Value \"" + scoreStr.trim() + "\" was rejected — no results were saved.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    scoreMap.put(reg.getId(), value);
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Invalid score format: \"" + scoreStr.trim() + "\" — no results were saved.");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            }
+        }
+
+        // All scores valid (or empty) — save.
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +566,11 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            if (scoreMap.containsKey(reg.getId())) {
+                result.setScorePercentage(scoreMap.get(reg.getId()));
+            } else {
+                String scoreStr = params.get(prefix + "scorePercentage");
+                // If the field was present but blank, leave existing score unchanged.
             }
 
             String passedStr = params.get(prefix + "passed");

@@ -18,8 +18,12 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    // Legacy column — kept for read-only access during migration only.
+    @Column(insertable = false, updatable = false)
     private Integer points;
+
+    @Column(name = "score_percentage")
+    private Double scorePercentage;
 
     @Column
     private Boolean passed;
@@ -46,7 +50,10 @@ public class TestResult {
     public void setAttended(boolean attended) { this.attended = attended; }
 
     public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    void setPointsForMigration(Integer points) { this.points = points; }
+
+    public Double getScorePercentage() { return scorePercentage; }
+    public void setScorePercentage(Double scorePercentage) { this.scorePercentage = scorePercentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
