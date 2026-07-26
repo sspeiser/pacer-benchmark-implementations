@@ -1,13 +1,12 @@
 {{define "courses/create_test_dates.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Create Test Dates – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Test Dates – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$existing := index .Data "ExistingDates"}}
 
-<h1>Create Test Dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates — {{$run.Title}}</h1>
 
 {{if $existing}}
 <div class="card mb">
@@ -76,6 +75,6 @@
 </div>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
 </div>
 {{end}}

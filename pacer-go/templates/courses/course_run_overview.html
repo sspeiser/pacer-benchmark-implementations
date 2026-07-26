@@ -1,0 +1,67 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$participants := index .Data "Participants"}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Instructor:</strong> {{if $instructorName.Valid}}{{$instructorName.String}}{{else}}<span class="muted small">Needs review</span>{{end}}</div>
+        <div><strong>Status:</strong>
+            {{if eq $run.Status "active"}}<span class="status status-blue">Active</span>
+            {{else if eq $run.Status "completed"}}<span class="status status-green">Completed</span>
+            {{else}}<span class="status status-grey">Demo</span>
+            {{end}}
+        </div>
+    </div>
+</div>
+
+<div class="flex mb" style="gap:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn">View schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn">Test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn">Enrollments</a>
+    <a href="?format=csv" class="btn" style="margin-left:auto;">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units</th>
+            <th>Tests</th>
+            <th>Failed</th>
+            <th>Next unit</th>
+            <th>Next test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.FirstName}} {{.User.LastName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsPassed}} / {{.TotalTests}}</td>
+        <td>{{.Failed}}</td>
+        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}<span class="muted small">—</span>{{end}}</td>
+        <td>{{if .NextTest}}{{.NextTest}}{{else}}<span class="muted small">—</span>{{end}}</td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}
