@@ -24,6 +24,11 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    instructor_runs: list = None  # Will be populated by instructor routes
+
+    def __post_init__(self):
+        if self.instructor_runs is None:
+            self.instructor_runs = []
 
     @property
     def is_participant(self) -> bool:
