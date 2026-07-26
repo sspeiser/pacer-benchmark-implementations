@@ -569,6 +569,32 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        return self._build_overview(rows_only=True, course_run=None)
+
+    def get_instructor_overview_for_run(self, course_run):
+        """
+        Get comprehensive overview data for participants enrolled in a specific run.
+
+        Same structure as get_instructor_overview but scoped to one CourseRun.
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        return self._build_overview(rows_only=True, course_run=course_run)
+
+    def _build_overview(self, rows_only=True, course_run=None):
+        """
+        Internal implementation of instructor overview.
+
+        When course_run is provided, only participants enrolled in that run are shown.
+
+        Args:
+            rows_only: If True, return only ParticipantOverviewRow list.
+            course_run: If provided, scope to this run's enrollments.
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
         from courses.models import (
             CourseRunEnrollment,
             CourseUser,
@@ -578,31 +604,52 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
-
-        if not participants:
-            return []
-
-        participant_ids = [p.user_id for p in participants]
-
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
-
-        # Group runs by user
-        user_runs_map = {}
-        for enrollment in enrollments:
-            if enrollment.user_id not in user_runs_map:
-                user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
-
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
         tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        if course_run is not None:
+            # Scope to a single run: get enrollments for this run only
+            enrollments = CourseRunEnrollment.objects.filter(
+                course_run=course_run
+            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+            # Build participant list from the course's CourseUser records for enrolled users
+            enrolled_user_ids = [e.user_id for e in enrollments]
+            participants = CourseUser.objects.filter(
+                course=self.course, user_id__in=enrolled_user_ids, is_participant=True
+            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+            # Map: user_id -> [runs] (always just this run)
+            user_runs_map = {}
+            for enrollment in enrollments:
+                if enrollment.user_id not in user_runs_map:
+                    user_runs_map[enrollment.user_id] = []
+                user_runs_map[enrollment.user_id].append(course_run)
+        else:
+            # Course-wide overview (original behavior)
+            participants = CourseUser.objects.filter(
+                course=self.course, is_participant=True
+            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+            if not participants:
+                return []
+
+            enrolled_user_ids = [p.user_id for p in participants]
+
+            # Get all enrollments for all participants
+            enrollments = CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=enrolled_user_ids
+            ).select_related("course_run").order_by("user_id", "sequence")
+
+            # Group runs by user
+            user_runs_map = {}
+            for enrollment in enrollments:
+                if enrollment.user_id not in user_runs_map:
+                    user_runs_map[enrollment.user_id] = []
+                user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        participant_ids = [p.user_id for p in participants]
 
         # Batch load all unit progress records
         all_progress = UnitProgress.objects.filter(

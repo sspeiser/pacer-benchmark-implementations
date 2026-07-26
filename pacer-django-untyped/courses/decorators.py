@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 
 from .context import CourseContext
+from .models import CourseRun
 
 
 def with_course_context(
@@ -77,6 +78,16 @@ def with_course_context(
                 # request-access view for non-participants, so this sends
                 # them to a page that explains why and lets them ask for access.
                 return redirect("courses:detail", slug=slug)
+
+            # Populate active runs where the signed-in user is the assigned instructor
+            if ctx.is_instructor:
+                ctx.active_instructor_runs = list(
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        status=CourseRun.Status.ACTIVE,
+                        instructor=request.user,
+                    ).order_by("-start_date")
+                )
 
             kwargs["ctx"] = ctx
             return view_func(request, slug, *args, **kwargs)
