@@ -1,0 +1,59 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>Test dates &mdash; {{ course_run.title }}</h2>
+
+    <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
+
+    <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View Schedule</a>
+    </div>
+
+    {% if test_dates %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for test_date in test_dates %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if test_date.registration_deadline %}
+                        {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ test_date.registrations.all|length }}</td>
+                <td>
+                    <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
+                    <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates yet.</p>
+    {% endif %}
+
+    <h3>Create test dates</h3>
+    <form method="post" action="{% url 'courses:create_test_dates' course.slug course_run.id %}">
+        {% csrf_token %}
+        <table>
+            {{ form.as_table }}
+        </table>
+        <button type="submit" class="btn-primary">Create test dates</button>
+    </form>
+</section>
+
+{% endblock %}
