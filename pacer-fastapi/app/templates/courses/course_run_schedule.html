@@ -1,13 +1,14 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Schedule – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Schedule - {{ course.title }} - Pacer{% endblock %}
 
 {% block content %}
-<h1>Course Run Schedule</h1>
+<h1>Schedule — {{ course_run.title }}</h1>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
 {% if course_run is defined %}
   <!-- Instructor view: single course run detail -->
-  <h2>{{ course_run.title }}</h2>
   <div class="grid grid-2 mb">
     <div class="card">
       <p class="muted small">Start date</p>
@@ -26,7 +27,6 @@
       <p><strong>{{ excluded_weeks | join(", ") if excluded_weeks else "None" }}</strong></p>
     </div>
   </div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 
 {% else %}
   <!-- Participant view: enrollments -->
