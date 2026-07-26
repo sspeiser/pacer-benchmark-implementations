@@ -1,13 +1,13 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Create Test Dates – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Test dates – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Create Test Dates</h1>
+<h1>Test dates</h1>
 <h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
 
 {% if existing_dates %}
-  <h2>Existing Test Dates</h2>
+  <h2>Existing test dates</h2>
   <table>
     <thead>
       <tr>
@@ -27,8 +27,8 @@
           <td>{{ td.registrations | length }}</td>
           <td>
             <div class="flex">
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">CSV</a>
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Record results</a>
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Export CSV</a>
             </div>
           </td>
         </tr>
@@ -38,7 +38,7 @@
 {% endif %}
 
 <div class="card mt" style="max-width:600px">
-  <h2>Generate New Test Dates</h2>
+  <h2>Generate new test dates</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -48,7 +48,7 @@
         <input type="date" id="first_date" name="first_date" required>
       </div>
       <div class="field">
-        <label for="first_time">Time</label>
+        <label for="first_time">First time</label>
         <input type="time" id="first_time" name="first_time" value="09:00">
       </div>
     </div>
@@ -80,9 +80,9 @@
       </label>
     </div>
 
-    <button type="submit" class="btn btn-primary">Generate Test Dates</button>
+    <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
 </div>
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}
