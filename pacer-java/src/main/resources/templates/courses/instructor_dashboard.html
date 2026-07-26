@@ -5,7 +5,7 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-dashboard')}"></div>
+    <div th:replace="~{base :: course-sidebar-with-runs(${course}, ${ctx}, 'instructor-dashboard', ${activeRuns})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <h1>Instructor Dashboard – <span th:text="${course.title}">Course</span></h1>

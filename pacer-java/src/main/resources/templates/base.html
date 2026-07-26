@@ -40,7 +40,7 @@
     <a th:href="@{/legal/privacy}">Privacy Policy</a>
 </footer>
 
-<!-- ===== SIDEBAR FRAGMENT (course navigation) ===== -->
+<!-- ===== SIDEBAR FRAGMENT (course navigation, no runs list) ===== -->
 <aside th:fragment="course-sidebar(course, ctx, activePage)" class="app-sidebar">
     <h3 th:text="${course.title}">Course</h3>
     <nav>
@@ -58,14 +58,44 @@
         <nav>
             <a th:href="@{/courses/{slug}/instructor(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-dashboard'} ? 'active' : ''">Dashboard</a>
-            <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-overview'} ? 'active' : ''">Overview</a>
             <a th:href="@{/courses/{slug}/instructor/requests(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-requests'} ? 'active' : ''">Access Requests</a>
             <a th:href="@{/courses/{slug}/instructor/participants(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-participants'} ? 'active' : ''">Participants</a>
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
+        </nav>
+    </div>
+</aside>
+
+<!-- ===== SIDEBAR FRAGMENT (course navigation, with per-run instructor entries) ===== -->
+<aside th:fragment="course-sidebar-with-runs(course, ctx, activePage, activeRuns)" class="app-sidebar">
+    <h3 th:text="${course.title}">Course</h3>
+    <nav>
+        <a th:href="@{/courses/{slug}(slug=${course.slug})}"
+           th:classappend="${activePage == 'overview'} ? 'active' : ''">Overview</a>
+        <a th:href="@{/courses/{slug}/units(slug=${course.slug})}"
+           th:classappend="${activePage == 'units'} ? 'active' : ''">Units</a>
+        <a th:href="@{/courses/{slug}/tests(slug=${course.slug})}"
+           th:classappend="${activePage == 'tests'} ? 'active' : ''">Tests</a>
+        <a th:href="@{/courses/{slug}/help(slug=${course.slug})}"
+           th:classappend="${activePage == 'help'} ? 'active' : ''">Help</a>
+    </nav>
+    <div th:if="${ctx != null and ctx.canInstruct()}">
+        <h4>Instructor</h4>
+        <nav>
+            <a th:href="@{/courses/{slug}/instructor(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-dashboard'} ? 'active' : ''">Dashboard</a>
+            <a th:each="run : ${activeRuns != null ? activeRuns : {}}"
+               th:href="@{/courses/{slug}/instructor/courseruns/{rid}/overview(slug=${course.slug},rid=${run.id})}"
+               th:text="${run.title}"
+               th:classappend="${#strings.contains(activePage, 'instructor-run') and #strings.contains(activePage, run.id.toString())} ? 'active' : ''">Run Title</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
+            <a th:href="@{/courses/{slug}/instructor/requests(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-requests'} ? 'active' : ''">Access Requests</a>
+            <a th:href="@{/courses/{slug}/instructor/participants(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-participants'} ? 'active' : ''">Participants</a>
         </nav>
     </div>
 </aside>
