@@ -467,6 +467,13 @@ class CourseRun(models.Model):
     def __str__(self):
         return f"{self.course.title} - {self.title}"
 
+    def get_status_badge_css_class(self):
+        return {
+            self.Status.ACTIVE: "status-green",
+            self.Status.COMPLETED: "status-grey",
+            self.Status.DEMO: "status-blue",
+        }.get(self.status, "status-grey")
+
     def generate_test_dates(
         self,
         *,

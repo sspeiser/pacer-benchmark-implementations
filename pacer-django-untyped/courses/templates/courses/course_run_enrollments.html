@@ -1,0 +1,65 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>Enrollments — {{ course_run.title }}</h2>
+
+    <div style="margin-bottom: 1.5rem;">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </div>
+
+    <div style="margin-bottom: 2rem;">
+        <h3>Enroll participant</h3>
+        {% if available_participants %}
+        <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">
+            {% csrf_token %}
+            <div style="display: flex; gap: 0.5rem; align-items: flex-end;">
+                <div>
+                    <label for="course_user_id">Participant:</label>
+                    <select name="course_user_id" id="course_user_id" required>
+                        <option value="">— Select a participant —</option>
+                        {% for participant in available_participants %}
+                        <option value="{{ participant.id }}">{{ participant.user.username }} ({{ participant.user.email }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn-primary" aria-label="Enroll">Enroll</button>
+            </div>
+        </form>
+        {% else %}
+        <p class="muted">All course participants are already enrolled in this run.</p>
+        {% endif %}
+    </div>
+
+    <h3>Enrolled participants</h3>
+    {% if enrollments %}
+    <table>
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Email</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrollments %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-secondary">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+</section>
+
+{% endblock %}
