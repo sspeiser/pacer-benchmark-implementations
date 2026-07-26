@@ -2,10 +2,10 @@
 
 {% block course_content %}
 
-<h1>Test dates: {{ course_run.title }}</h1>
+<h1>Test dates &mdash; {{ course_run.title }}</h1>
 
 <p>
-    <a href="{% url 'courses:manage_course_runs' course.slug %}">&larr; Back to course runs</a>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">&larr; Back to course run</a>
 </p>
 
 {% if messages %}
