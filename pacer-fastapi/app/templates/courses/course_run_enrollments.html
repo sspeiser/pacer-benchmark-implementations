@@ -1,0 +1,57 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+{% if enrolled_enrollments %}
+  <table>
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Email</th>
+        <th>Enrolled at</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in enrolled_enrollments %}
+        <tr>
+          <td>{{ e.user.username or e.user.full_name }}</td>
+          <td>{{ e.user.email }}</td>
+          <td class="muted small">{{ e.enrolled_at | format_datetime }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove/" style="display:inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+{% if not_enrolled_course_users %}
+  <div class="card mt" style="max-width:600px">
+    <h2>Enroll participant</h2>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id" required>
+          {% for cu in not_enrolled_course_users %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  </div>
+{% endif %}
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
+{% endblock %}
