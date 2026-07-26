@@ -1,0 +1,62 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "EnrolledParticipants"}}
+{{$enrollable := index .Data "EnrollableParticipants"}}
+{{$slug := .Course.Slug}}
+
+<h1>Enrollments – {{$run.Title}}</h1>
+
+<div class="card mb">
+    {{if not $enrolled}}
+    <div class="alert alert-info">No participants enrolled in this run yet.</div>
+    {{else}}
+    <h3>Enrolled Participants</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Email</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $enrolled}}
+        <tr>
+            <td>{{.Email}}</td>
+            <td>
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/participants/{{.ID}}/remove/" style="display:inline;">
+                    <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+{{if $enrollable}}
+<div class="card">
+    <h3>Enroll participant</h3>
+    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">
+        <div class="field">
+            <label for="course_user_id">Select participant</label>
+            <select id="course_user_id" name="course_user_id" required>
+                <option value="">Choose a participant...</option>
+                {{range $enrollable}}
+                <option value="{{.ID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">← Back to course run</a>
+</div>
+{{end}}
