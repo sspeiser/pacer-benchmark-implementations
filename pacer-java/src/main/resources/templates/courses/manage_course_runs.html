@@ -69,6 +69,8 @@
                     <td th:text="${testDateCounts[run.id] ?: 0}"></td>
                     <td th:text="${enrollmentCounts[run.id] ?: 0}"></td>
                     <td style="font-size: 0.85rem;">
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id})}"
+                           name="View">View</a>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/create(slug=${course.slug},id=${run.id})}"
                            name="Create test dates">Create test dates</a>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}"
