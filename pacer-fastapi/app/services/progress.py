@@ -127,6 +127,22 @@ class ParticipantInfo:
     total_tests: int
 
 
+@dataclass
+class RunParticipantInfo:
+    user_id: int
+    username: str
+    email: str
+    full_name: str
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    failed_tests: int
+    next_unit: str | None
+    next_test: str | None
+    status: ParticipantStatus
+
+
 class ProgressCalculator:
     def __init__(self, db: Session, course: Course) -> None:
         self.db = db
@@ -453,6 +469,111 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                )
+            )
+
+        return participants
+
+    def get_run_participant_overview(
+        self, course_run_id: int
+    ) -> list[RunParticipantInfo]:
+        """Return overview of participants enrolled in a specific course run."""
+        from app.models import CourseUser
+
+        # Find all users enrolled in this run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+        # Get the run to determine its schedule context
+        course_run = (
+            self.db.query(CourseRun)
+            .filter(CourseRun.id == course_run_id, CourseRun.course_id == self.course.id)
+            .first()
+        )
+        if not course_run:
+            return []
+
+        participants = []
+        for enrollment in enrollments:
+            user = enrollment.user
+            cu = (
+                self.db.query(CourseUser)
+                .filter(
+                    CourseUser.user_id == user.id,
+                    CourseUser.course_id == self.course.id,
+                )
+                .first()
+            )
+
+            # Get progress using the run's context
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            passed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+            failed_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.FAILED
+            )
+
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+            )
+
+            # Determine next uncompleted unit
+            next_unit_title: str | None = None
+            for ui in unit_infos:
+                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                    next_unit_title = ui.unit.title
+                    break
+
+            # Determine next test without registration/result
+            next_test_title: str | None = None
+            for ti in test_infos:
+                if ti.status in (
+                    TestStatus.NOT_YET_DUE,
+                    TestStatus.OVERDUE,
+                ):
+                    next_test_title = ti.test.title
+                    break
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            participants.append(
+                RunParticipantInfo(
+                    user_id=user.id,
+                    username=user.username,
+                    email=user.email,
+                    full_name=user.full_name,
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit_title,
+                    next_test=next_test_title,
+                    status=status,
                 )
             )
 

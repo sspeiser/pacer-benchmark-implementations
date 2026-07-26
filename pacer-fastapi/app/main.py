@@ -74,6 +74,30 @@ templates.env.filters["date_input"] = date_input
 templates.env.globals["now"] = datetime.utcnow
 
 
+def get_active_instructor_runs(user_id: int, course_id: int):
+    """Get active course runs where user is the assigned instructor."""
+    from app.database import SessionLocal
+    from app.models import CourseRun
+
+    db = SessionLocal()
+    try:
+        return (
+            db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == course_id,
+                CourseRun.instructor_id == user_id,
+                CourseRun.status == "active",
+            )
+            .order_by(CourseRun.start_date)
+            .all()
+        )
+    finally:
+        db.close()
+
+
+templates.env.globals["get_active_instructor_runs"] = get_active_instructor_runs
+
+
 # --- Middleware ---
 
 # Paths that don't require auth
