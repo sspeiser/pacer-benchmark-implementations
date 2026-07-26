@@ -555,9 +555,13 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self):
+    def get_instructor_overview(self, course_run=None):
         """
         Get comprehensive overview data for all participants.
+
+        If course_run is given, the roster is scoped to exactly the
+        participants enrolled in that run; otherwise every participant of
+        the course is included.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -582,6 +586,15 @@ class ProgressCalculator:
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+        # Scope the roster to a single run's enrolled participants, if given
+        if course_run is not None:
+            enrolled_user_ids = list(
+                CourseRunEnrollment.objects.filter(
+                    course_run=course_run
+                ).values_list("user_id", flat=True)
+            )
+            participants = participants.filter(user_id__in=enrolled_user_ids)
 
         if not participants:
             return []
