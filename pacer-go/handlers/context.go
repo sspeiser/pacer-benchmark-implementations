@@ -31,6 +31,16 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// InstructorMenuRuns holds the Active runs the current user is the assigned
+	// instructor of, for the course menu. Populated automatically by the
+	// renderer when the viewer is an instructor of the course.
+	InstructorMenuRuns []MenuRun
+}
+
+// MenuRun is a single course-run entry in the instructor course menu.
+type MenuRun struct {
+	ID    int64
+	Title string
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +60,23 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Populate the instructor course menu (Active runs the viewer lectures)
+	// for every course page an instructor sees.
+	if r.db != nil && data.Course != nil && data.User != nil &&
+		data.CourseUser != nil && data.CourseUser.IsInstructor {
+		data.InstructorMenuRuns = loadInstructorMenuRuns(r.db, data.Course.ID, data.User.ID)
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
@@ -229,6 +247,28 @@ func ConsumeFlash(w http.ResponseWriter, r *http.Request) []FlashMessage {
 		return nil
 	}
 	return msgs
+}
+
+// loadInstructorMenuRuns returns the Active runs of the course whose assigned
+// instructor is the given user, for the instructor course menu.
+func loadInstructorMenuRuns(db *sql.DB, courseID, userID int64) []MenuRun {
+	rows, err := db.Query(`
+		SELECT id, title FROM course_runs
+		WHERE course_id = ? AND instructor_id = ? AND status = 'active'
+		ORDER BY title ASC, id ASC`, courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var runs []MenuRun
+	for rows.Next() {
+		var m MenuRun
+		if err := rows.Scan(&m.ID, &m.Title); err != nil {
+			continue
+		}
+		runs = append(runs, m)
+	}
+	return runs
 }
 
 // LoadCourseAndCourseUser loads a course by slug and the current user's role.
