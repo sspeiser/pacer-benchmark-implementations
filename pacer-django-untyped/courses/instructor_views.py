@@ -1155,7 +1155,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def course_run_enrollments(request, slug, course_run_id, ctx=None):
     """
     Manage enrollments for a specific course run.
@@ -1164,6 +1164,9 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     - Participants currently enrolled
     - Form to enroll new participants
     - Remove buttons for each participant
+
+    Only instructors can modify enrollments. Non-instructors see the page
+    but not the controls, with an explanation.
     """
     assert ctx is not None
     course = ctx.course
@@ -1171,31 +1174,15 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get enrolled participants
-    enrolled_users = CourseRunEnrollment.objects.filter(
-        course_run=course_run
-    ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
-
-    # Get course participants not yet enrolled in this run
-    enrolled_user_ids = set(enrolled_users.values_list("user_id", flat=True))
-    available_participants = CourseUser.objects.filter(
-        course=course, is_participant=True
-    ).exclude(
-        user_id__in=enrolled_user_ids
-    ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
-
-    # Build map of enrolled user to their move candidate runs
-    # (runs they are not already enrolled in)
-    all_course_runs = CourseRun.objects.filter(course=course).order_by("-start_date")
-    user_move_candidates = {}
-    for enrollment in enrolled_users:
-        user_enrolled_run_ids = set(
-            CourseRunEnrollment.objects.filter(user=enrollment.user).values_list("course_run_id", flat=True)
-        )
-        candidate_runs = [r for r in all_course_runs if r.id not in user_enrolled_run_ids]
-        user_move_candidates[enrollment.id] = candidate_runs
-
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
+
         action = request.POST.get("action")
 
         if action == "enroll":
@@ -1283,6 +1270,30 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
                 slug=slug,
                 course_run_id=course_run_id,
             )
+
+    # Get enrolled participants
+    enrolled_users = CourseRunEnrollment.objects.filter(
+        course_run=course_run
+    ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+    # Get course participants not yet enrolled in this run
+    enrolled_user_ids = set(enrolled_users.values_list("user_id", flat=True))
+    available_participants = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).exclude(
+        user_id__in=enrolled_user_ids
+    ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+    # Build map of enrolled user to their move candidate runs
+    # (runs they are not already enrolled in)
+    all_course_runs = CourseRun.objects.filter(course=course).order_by("-start_date")
+    user_move_candidates = {}
+    for enrollment in enrolled_users:
+        user_enrolled_run_ids = set(
+            CourseRunEnrollment.objects.filter(user=enrollment.user).values_list("course_run_id", flat=True)
+        )
+        candidate_runs = [r for r in all_course_runs if r.id not in user_enrolled_run_ids]
+        user_move_candidates[enrollment.id] = candidate_runs
 
     active_instructor_runs = get_active_instructor_runs(
         course, ctx.user_id, ctx.is_staff, ctx.is_superuser

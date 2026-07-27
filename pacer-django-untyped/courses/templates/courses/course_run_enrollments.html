@@ -14,6 +14,10 @@
 </div>
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{% endif %}
+
 <h2>Currently Enrolled</h2>
 {% if enrolled %}
 <div style="overflow-x: auto;">
@@ -22,7 +26,7 @@
         <tr>
             <th>Name</th>
             <th>Email</th>
-            <th>Actions</th>
+            {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -30,6 +34,7 @@
         <tr>
             <td>{{ enrollment.user.get_full_name|default:enrollment.user.username }}</td>
             <td>{{ enrollment.user.email }}</td>
+            {% if ctx.is_instructor %}
             <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 {% with move_candidates=user_move_candidates|get_item:enrollment.id %}
                 {% if move_candidates %}
@@ -54,6 +59,7 @@
                     <button type="submit" class="btn-secondary">Remove from run</button>
                 </form>
             </td>
+            {% endif %}
         </tr>
     {% endfor %}
     </tbody>
@@ -63,6 +69,7 @@
 <p class="muted">No participants enrolled in this course run.</p>
 {% endif %}
 
+{% if ctx.is_instructor %}
 <h2>Enroll Participant</h2>
 {% if available %}
 <form method="post">
@@ -80,6 +87,7 @@
 </form>
 {% else %}
 <p class="muted">All course participants are already enrolled in this run.</p>
+{% endif %}
 {% endif %}
 
 {% endblock %}
