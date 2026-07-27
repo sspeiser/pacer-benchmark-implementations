@@ -18,6 +18,11 @@
 </div>
 {% endif %}
 
+{% if not can_manage %}
+<p class="alert">Only instructors can change enrollments.</p>
+{% endif %}
+
+{% if can_manage %}
 <section>
     <h2>Enroll participant</h2>
     {% if available_participants %}
@@ -38,6 +43,7 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
     {% endif %}
 </section>
+{% endif %}
 
 <section>
     <h2>Enrolled participants</h2>
@@ -47,7 +53,9 @@
             <tr>
                 <th>Name</th>
                 <th>Email</th>
+                {% if can_manage %}
                 <th>Actions</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -55,6 +63,7 @@
             <tr>
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
+                {% if can_manage %}
                 <td>
                     <form method="post" style="display: inline;">
                         {% csrf_token %}
@@ -78,6 +87,7 @@
                     {% endif %}
                     {% endwith %}
                 </td>
+                {% endif %}
             </tr>
             {% endfor %}
         </tbody>
