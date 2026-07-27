@@ -1155,7 +1155,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(request, slug, course_run_id, ctx=None):
     """
     Manage enrollments for a specific course run.
@@ -1164,6 +1164,9 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     - Participants currently enrolled
     - Form to enroll new participants
     - Remove buttons for each participant
+
+    Only instructors and staff can modify enrollments. Non-instructors see
+    the page but not the controls, and are told why.
     """
     assert ctx is not None
     course = ctx.course
@@ -1196,6 +1199,14 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
         user_move_candidates[enrollment.id] = candidate_runs
 
     if request.method == "POST":
+        if not ctx.is_instructor and not ctx.is_staff:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
+
         action = request.POST.get("action")
 
         if action == "enroll":
