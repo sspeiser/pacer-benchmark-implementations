@@ -430,7 +430,7 @@ public class CourseController {
         }
 
         // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemoRuns(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
             registrationByTestId.put(tr.getTest().getId(), tr);

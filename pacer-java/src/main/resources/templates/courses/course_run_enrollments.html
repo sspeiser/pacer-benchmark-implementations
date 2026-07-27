@@ -50,6 +50,14 @@
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove(slug=${course.slug},id=${run.id},eid=${e.id})}">
                             <button type="submit" class="btn">Remove from run</button>
                         </form>
+                        <form th:if="${!candidateRunsByEnrollmentId.get(e.id).isEmpty()}" method="post"
+                              th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                              class="flex" style="gap:0.5rem; margin-top:0.5rem;">
+                            <select name="target_run_id">
+                                <option th:each="r : ${candidateRunsByEnrollmentId.get(e.id)}" th:value="${r.id}" th:text="${r.title}">Run</option>
+                            </select>
+                            <button type="submit" class="btn">Move to another run</button>
+                        </form>
                     </td>
                 </tr>
             </tbody>

@@ -289,7 +289,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnitTitle,
             String nextTestTitle,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRunCount
     ) {}
 
     private record OverviewContext(List<Unit> units, List<Test> tests, int totalGoals, LocalDateTime now) {}
@@ -317,7 +318,7 @@ public class ProgressService {
         List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
         int goalsAchieved = goalProgresses.size();
 
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemoRuns(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
         int registered = registrations.size();
         int passed = 0;
@@ -358,9 +359,13 @@ public class ProgressService {
             overall = ParticipantStatus.GREEN;
         }
 
+        int courseRunCount = (int) loadEnrolledRuns(user, course).stream()
+                .filter(r -> !"demo".equalsIgnoreCase(r.getStatus()))
+                .count();
+
         return new ParticipantOverviewRow(user, pace, started, completed, ov.units().size(),
                 goalsAchieved, ov.totalGoals(), registered, passed, testsFailed,
-                nextUnitTitle, nextTestTitle, overall);
+                nextUnitTitle, nextTestTitle, overall, courseRunCount);
     }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
