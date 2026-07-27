@@ -31,6 +31,7 @@
         <tr>
             <th>Name</th>
             <th>Email</th>
+            <th>Course runs</th>
             <th>Units</th>
             <th>Tests</th>
             <th>Failed</th>
@@ -44,6 +45,7 @@
     <tr>
         <td>{{if .User.FirstName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}</td>
         <td>{{.User.Email}}</td>
+        <td>{{.CourseRuns}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TestsTotal}}</td>
         <td>{{.TestsFailed}}</td>

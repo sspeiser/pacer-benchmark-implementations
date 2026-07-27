@@ -557,7 +557,8 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads test results aggregated by test number across all runs.
+// Excludes enrollments in Demo runs per requirement 6.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,13 +569,17 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations, excluding Demo runs, most recent per test (by test number).
+	// Aggregates results by test number across all runs the user is enrolled in.
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       t.running_number
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		ORDER BY t.running_number ASC, tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
@@ -582,17 +587,20 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 
 	var regIDs []int64
 	var testDateIDs []int64
+	testNumberMap := make(map[int]bool)
 	for rows.Next() {
 		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var testNum int
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt, &testNum); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
+		// Only keep most recent per test number (first result after sorting by test number and registered_at DESC)
+		if !testNumberMap[testNum] {
 			copy := r
 			regMap[r.TestID] = &copy
 			regIDs = append(regIDs, r.ID)
 			testDateIDs = append(testDateIDs, r.TestDateID)
+			testNumberMap[testNum] = true
 		}
 	}
 	if err = rows.Err(); err != nil {
