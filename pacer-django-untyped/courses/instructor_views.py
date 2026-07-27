@@ -350,6 +350,8 @@ def manage_course_runs(
     """
     assert ctx is not None
 
+    from django.db.models import Q
+
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
@@ -1066,9 +1068,9 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
         course_run=course_run
     ).select_related("user").values_list("user_id", flat=True)
 
-    # Get only participants enrolled in this run
+    # Get only participants enrolled in this run (excluding staff-role users)
     participants = CourseUser.objects.filter(
-        course=course, user_id__in=enrolled, is_participant=True
+        course=course, user_id__in=enrolled, is_participant=True, user__is_staff=False
     ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
     # Calculate progress for each participant
@@ -1182,6 +1184,17 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
         user_id__in=enrolled_user_ids
     ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
+    # Build map of enrolled user to their move candidate runs
+    # (runs they are not already enrolled in)
+    all_course_runs = CourseRun.objects.filter(course=course).order_by("-start_date")
+    user_move_candidates = {}
+    for enrollment in enrolled_users:
+        user_enrolled_run_ids = set(
+            CourseRunEnrollment.objects.filter(user=enrollment.user).values_list("course_run_id", flat=True)
+        )
+        candidate_runs = [r for r in all_course_runs if r.id not in user_enrolled_run_ids]
+        user_move_candidates[enrollment.id] = candidate_runs
+
     if request.method == "POST":
         action = request.POST.get("action")
 
@@ -1234,6 +1247,43 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
                 course_run_id=course_run_id,
             )
 
+        elif action == "move":
+            enrollment_id = request.POST.get("enrollment_id")
+            target_run_id = request.POST.get("target_run_id")
+            try:
+                enrollment = CourseRunEnrollment.objects.get(
+                    id=enrollment_id, course_run=course_run
+                )
+                target_run = CourseRun.objects.get(id=target_run_id, course=course)
+                user = enrollment.user
+
+                # Check if already enrolled in target run
+                if CourseRunEnrollment.objects.filter(
+                    user=user, course_run=target_run
+                ).exists():
+                    messages.error(request, f"{user.username} is already enrolled in {target_run.title}.")
+                else:
+                    # Remove from current run
+                    enrollment.delete()
+                    # Add to target run
+                    CourseRunEnrollment.objects.create(
+                        user=user,
+                        course_run=target_run,
+                        sequence=1,
+                    )
+                    messages.success(
+                        request,
+                        f"Moved {user.username} to {target_run.title}."
+                    )
+            except (CourseRunEnrollment.DoesNotExist, CourseRun.DoesNotExist):
+                messages.error(request, "Enrollment or target run not found.")
+
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
+
     active_instructor_runs = get_active_instructor_runs(
         course, ctx.user_id, ctx.is_staff, ctx.is_superuser
     )
@@ -1250,5 +1300,6 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
             "active_tab": "manage_course_runs",
             "enrolled": enrolled_users,
             "available": available_participants,
+            "user_move_candidates": user_move_candidates,
         },
     )
