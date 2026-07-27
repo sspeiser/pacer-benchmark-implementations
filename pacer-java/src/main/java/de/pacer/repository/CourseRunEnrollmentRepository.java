@@ -25,4 +25,16 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.id = :id")
     Optional<CourseRunEnrollment> findByIdWithUser(@Param("id") Long id);
+
+    // Excludes staff-role users, per AGENTS.md: progression figures never include staff.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run AND e.user.isStaff = false")
+    List<CourseRunEnrollment> findByCourseRunWithUserExcludingStaff(@Param("run") CourseRun run);
+
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :run AND e.user.isStaff = false")
+    long countByCourseRunExcludingStaff(@Param("run") CourseRun run);
+
+    // A participant's "Course runs" count: enrollments across the whole course, excluding
+    // Demo runs so a Demo-run enrollment never inflates a real run's overview.
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.user = :user AND e.courseRun.course.id = :courseId AND e.courseRun.status <> 'demo'")
+    long countByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
 }

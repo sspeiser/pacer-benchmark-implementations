@@ -317,7 +317,7 @@ public class ProgressService {
         List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
         int goalsAchieved = goalProgresses.size();
 
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
         int registered = registrations.size();
         int passed = 0;
