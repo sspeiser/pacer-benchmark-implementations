@@ -1037,10 +1037,12 @@ def course_run_overview(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get participants enrolled in this specific run
+    # Get participants enrolled in this specific run, excluding staff
+    from django.contrib.auth.models import User as DjangoUser
+
     run_enrollments = CourseRunEnrollment.objects.filter(
         course_run=course_run
-    ).select_related("user")
+    ).select_related("user").filter(user__is_staff=False)
 
     enrolled_user_ids = set(e.user_id for e in run_enrollments)
 
@@ -1170,6 +1172,32 @@ def course_run_enrollments(
                 except CourseUser.DoesNotExist:
                     messages.error(request, "Participant not found.")
 
+        elif action == "move":
+            course_user_id = request.POST.get("course_user_id")
+            target_run_id = request.POST.get("target_run_id")
+            if course_user_id and target_run_id:
+                try:
+                    course_user = CourseUser.objects.get(
+                        id=course_user_id, course=course, is_participant=True
+                    )
+                    target_run = CourseRun.objects.get(id=target_run_id, course=course)
+                    # Remove from current run
+                    CourseRunEnrollment.objects.filter(
+                        user=course_user.user, course_run=course_run
+                    ).delete()
+                    # Add to target run
+                    CourseRunEnrollment.objects.get_or_create(
+                        user=course_user.user, course_run=target_run
+                    )
+                    messages.success(
+                        request,
+                        f"Moved {course_user.user.username} to {target_run.title}.",
+                    )
+                except CourseUser.DoesNotExist:
+                    messages.error(request, "Participant not found.")
+                except CourseRun.DoesNotExist:
+                    messages.error(request, "Target run not found.")
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1193,6 +1221,22 @@ def course_run_enrollments(
         cu for cu in all_participants if cu.user_id in enrolled_user_ids
     ]
 
+    # Build map of available runs for each enrolled participant (for moving)
+    # Available runs are those they're not already enrolled in
+    all_runs = CourseRun.objects.filter(course=course).order_by("title")
+
+    participant_available_runs: dict[int, list[CourseRun]] = {}
+    for participant in enrolled_participants:
+        # Get all runs this participant is enrolled in
+        user_enrolled_runs = set(
+            CourseRunEnrollment.objects.filter(
+                user=participant.user
+            ).values_list("course_run_id", flat=True)
+        )
+        # Available runs are those they're not enrolled in
+        available = [r for r in all_runs if r.id not in user_enrolled_runs]
+        participant_available_runs[participant.id] = available
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1203,5 +1247,6 @@ def course_run_enrollments(
             "active_tab": "manage_course_runs",
             "enrolled_participants": enrolled_participants,
             "available_for_enrollment": available_for_enrollment,
+            "participant_available_runs": participant_available_runs,
         },
     )

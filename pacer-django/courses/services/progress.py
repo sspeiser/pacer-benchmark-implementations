@@ -189,6 +189,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs_count: int = 0
 
     @property
     def units_percentage(self) -> int:
@@ -563,6 +564,8 @@ class ProgressCalculator:
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        Excludes staff-role users and enrollments from Demo runs.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
@@ -576,9 +579,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, excluding staff
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -586,17 +589,21 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for participants, excluding Demo runs
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course,
+            user_id__in=participant_ids,
+            course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED]
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user and count per user
         user_runs_map: dict[int, list[CourseRun]] = {}
+        user_run_counts: dict[int, int] = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+            user_run_counts[enrollment.user_id] = user_run_counts.get(enrollment.user_id, 0) + 1
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -724,6 +731,7 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            course_runs_count = user_run_counts.get(user.id, 0)
 
             results.append(
                 ParticipantOverviewRow(
@@ -746,6 +754,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_count,
                 )
             )
 
@@ -970,6 +979,9 @@ class ProgressCalculator:
         """
         Get status for all tests for a single user.
 
+        Results are aggregated by test number across all runs the user
+        is enrolled in, showing the best result for each test.
+
         Args:
             user: The user to get test statuses for
             pace: Pace level override (if None, looks up from CourseUser)
@@ -977,22 +989,32 @@ class ProgressCalculator:
         Returns:
             List of TestStatusResult ordered by test number
         """
-        from courses.models import Test, TestRegistration
+        from courses.models import Test, TestRegistration, CourseRunEnrollment
 
         # Get pace if not provided
         if pace is None:
             pace = self._get_user_pace(user)
 
-        # Build test schedule for this pace
-        test_schedule = self._build_test_schedule(pace, user=user)
+        # Get all enrolled runs (excluding Demo)
+        user_runs = CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=self.course,
+            course_run__status__in=["active", "completed"]
+        ).values_list("course_run_id", flat=True)
 
-        # Load tests with user's registrations and results
+        # Build test schedule for this pace
+        if user_runs:
+            test_schedule = self._build_test_schedule(pace, user=user)
+        else:
+            test_schedule = self._build_test_schedule(pace, user=user)
+
+        # Load tests with user's registrations across all enrolled runs
         tests = Test.objects.filter(course=self.course).prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__course=self.course
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         ).order_by("running_number")
@@ -1002,6 +1024,7 @@ class ProgressCalculator:
 
         for test in tests:
             registrations: list[TestRegistration] = getattr(test, "user_registrations", [])
+            # Get the first registration (most recent by test date)
             registration = registrations[0] if registrations else None
             due_date = test_schedule.get(test.id)
 

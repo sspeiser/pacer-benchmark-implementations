@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">{{ course_run.title }}</a> / Enrollments{% endblock %}
 
@@ -53,7 +54,21 @@
             <tr>
                 <td>{{ cu.user.username }}</td>
                 <td>{{ cu.user.email }}</td>
-                <td>
+                <td style="display: flex; gap: 0.5rem;">
+                    {% if participant_available_runs|get_item:cu.id %}
+                    <form method="post" action="" style="display: flex; gap: 0.5rem; align-items: center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="course_user_id" value="{{ cu.id }}">
+                        <select name="target_run_id" required>
+                            <option value="">Select run to move to...</option>
+                            {% for run in participant_available_runs|get_item:cu.id %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
                     <form method="post" action="" style="display: inline;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="remove">
