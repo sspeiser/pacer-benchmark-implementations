@@ -26,7 +26,18 @@
         {{range $enrolled}}
         <tr>
             <td>{{.Email}}</td>
-            <td>
+            <td style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                {{if .AvailableMoveTargets}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/move/" style="display:flex;gap:0.25rem;align-items:center;">
+                    <select name="target_run_id" required>
+                        <option value="">Move to...</option>
+                        {{range .AvailableMoveTargets}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
+                </form>
+                {{end}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/remove/" style="display:inline;">
                     <input type="hidden" name="user_id" value="{{.ID}}">
                     <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
