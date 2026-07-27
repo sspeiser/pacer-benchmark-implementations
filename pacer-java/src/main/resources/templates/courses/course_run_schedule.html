@@ -14,6 +14,10 @@
                class="btn">Back to course run</a>
         </div>
 
+        <div th:if="${not ctx.canInstruct}" class="alert mb" role="alert">
+            Only instructors can change enrollments.
+        </div>
+
         <div class="grid grid-2 mb">
             <div class="card">
                 <label>Start Date</label>
@@ -33,7 +37,7 @@
             </div>
         </div>
 
-        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;" th:if="${ctx.canInstruct}">
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
                class="btn btn-primary">Manage Test Dates</a>
         </div>
@@ -47,7 +51,7 @@
                 <tr>
                     <th>Date</th>
                     <th>Registration Deadline</th>
-                    <th></th>
+                    <th th:if="${ctx.canInstruct}"></th>
                 </tr>
             </thead>
             <tbody>
@@ -58,7 +62,7 @@
                               th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}">–</span>
                         <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
                     </td>
-                    <td>
+                    <td th:if="${ctx.canInstruct}">
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"

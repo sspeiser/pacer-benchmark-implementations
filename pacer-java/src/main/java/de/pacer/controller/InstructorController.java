@@ -83,10 +83,32 @@ public class InstructorController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    private static final String ENROLLMENT_RESTRICTED = "Only instructors can change enrollments.";
+
     private void requireInstructor(CourseContext ctx) {
         if (!ctx.canInstruct()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
         }
+    }
+
+    /** Check basic course access; redirect to course overview if denied. */
+    private String requireAccess(CourseContext ctx, String slug) {
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
+        return null;
+    }
+
+    /** Redirect with flash error when a non-instructor tries to mutate enrollments. */
+    private String redirectNotInstructor(RedirectAttributes ra, String slug, Long runId) {
+        ra.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED);
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments/";
+    }
+
+    /** Redirect with flash error when a non-instructor tries to create/edit a course run. */
+    private String redirectNotInstructorRun(RedirectAttributes ra, String slug) {
+        ra.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED);
+        return "redirect:/courses/" + slug + "/instructor/courseruns/";
     }
 
     // =========================================================================
@@ -432,7 +454,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return redirectNotInstructorRun(redirectAttributes, slug);
+        }
 
         CourseRun run = new CourseRun();
         run.setCourse(course);
@@ -488,7 +512,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return redirectNotInstructorRun(redirectAttributes, slug);
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -595,7 +621,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -650,7 +676,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
@@ -692,7 +718,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -742,7 +768,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return redirectNotInstructor(redirectAttributes, slug, id);
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -773,7 +801,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return redirectNotInstructor(redirectAttributes, slug, id);
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
@@ -797,7 +827,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return redirectNotInstructor(redirectAttributes, slug, id);
+        }
 
         CourseRun sourceRun = resolveRun(id, course);
         CourseRun targetRun = courseRunRepository.findWithCourseById(targetRunId)
@@ -839,7 +871,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -878,7 +910,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return redirectNotInstructor(redirectAttributes, slug, id);
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
