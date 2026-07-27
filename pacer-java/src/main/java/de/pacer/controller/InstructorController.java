@@ -692,7 +692,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -730,6 +729,7 @@ public class InstructorController {
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("available", available);
         model.addAttribute("moveTargets", moveTargetsByEnrollmentId);
+        model.addAttribute("canModify", ctx.canInstruct());
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
