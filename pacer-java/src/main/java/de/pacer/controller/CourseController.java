@@ -429,11 +429,12 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations across all runs
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        // Group registrations by test ID for cross-run aggregation
+        Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            registrationsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,14 +442,43 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            List<TestRegistration> testRegs = registrationsByTestId.getOrDefault(test.getId(), Collections.emptyList());
+
+            // Cross-run aggregation: determine best result across all runs
+            boolean anyPassed = false;
+            boolean anyFailed = false;
+            TestResult bestResult = null;
+            TestRegistration firstReg = null;
+
+            for (TestRegistration reg : testRegs) {
+                if (firstReg == null) firstReg = reg;
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) {
+                        anyPassed = true;
+                        bestResult = result.get(); // Prefer passed result for display
+                    } else if (Boolean.FALSE.equals(result.get().getPassed())) {
+                        anyFailed = true;
+                        if (bestResult == null) bestResult = result.get();
+                    }
+                }
             }
+
+            ProgressService.TestStatus status;
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+
+            if (anyPassed) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (anyFailed) {
+                status = ProgressService.TestStatus.FAILED;
+            } else if (!testRegs.isEmpty()) {
+                // Registered but no result yet — use first registration for status calc
+                status = progressService.calculateTestStatus(firstReg, null, due, now);
+            } else {
+                status = progressService.calculateTestStatus(null, null, due, now);
+            }
+
+            testRows.add(new TestRow(test, firstReg, bestResult, due, status));
         }
 
         // Test dates per course run (for enrollment info)
