@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    current_user: User | None = None
 
     @property
     def is_participant(self) -> bool:
@@ -41,6 +42,11 @@ class CourseContext:
     def pace(self) -> str:
         return self.course_user.pace if self.course_user else "normal"
 
+    def can_manage_enrollments(self) -> bool:
+        if not self.current_user:
+            return False
+        return self.current_user.is_staff or self.is_instructor
+
 
 def get_course_context(
     slug: str,
@@ -57,7 +63,7 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, current_user=current_user)
 
 
 def require_instructor(
