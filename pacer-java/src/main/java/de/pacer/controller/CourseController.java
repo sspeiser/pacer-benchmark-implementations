@@ -429,11 +429,11 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations — aggregated across all runs by test number
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Long, List<TestRegistration>> regsByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            regsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,11 +441,28 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
+            List<TestRegistration> testRegs = regsByTestId.getOrDefault(test.getId(), new ArrayList<>());
+            // Pick the "registration" for display — first registration found
+            TestRegistration reg = testRegs.isEmpty() ? null : testRegs.get(0);
+
+            // Find best result across all registrations: passed > failed > no result
             TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            boolean anyPassed = false;
+            boolean anyFailed = false;
+            for (TestRegistration tr : testRegs) {
+                Optional<TestResult> rOpt = testResultRepository.findByTestRegistration(tr);
+                if (rOpt.isPresent()) {
+                    TestResult r = rOpt.get();
+                    if (Boolean.TRUE.equals(r.getPassed())) {
+                        anyPassed = true;
+                        result = r; // prefer the passed result
+                    } else if (!anyPassed && Boolean.FALSE.equals(r.getPassed())) {
+                        anyFailed = true;
+                        result = r;
+                    }
+                }
             }
+
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));

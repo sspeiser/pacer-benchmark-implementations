@@ -16,7 +16,7 @@
 
         <div class="mb">
             <span>Instructor:
-                <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+                <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">&mdash;</span>
                 <span th:unless="${run.instructor != null}">Needs review</span>
             </span>
             <span class="status" style="margin-left:1rem;"
@@ -39,6 +39,7 @@
             <thead>
                 <tr>
                     <th>Name</th>
+                    <th>Course runs</th>
                     <th>Email</th>
                     <th>Units Done</th>
                     <th>Tests Passed</th>
@@ -50,13 +51,14 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
-                    <td th:text="${row.user().email}">–</td>
+                    <td th:text="${row.user().displayName}">&mdash;</td>
+                    <td th:text="${row.courseRunCount()}">0</td>
+                    <td th:text="${row.user().email}">&mdash;</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
                     <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
                     <td th:text="${row.testsFailed()}">0</td>
-                    <td th:text="${row.nextUnit()}">–</td>
-                    <td th:text="${row.nextTest()}">–</td>
+                    <td th:text="${row.nextUnit()}">&mdash;</td>
+                    <td th:text="${row.nextTest()}">&mdash;</td>
                     <td>
                         <span class="status" th:text="${row.status().label()}"
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
