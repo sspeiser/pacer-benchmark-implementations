@@ -462,6 +462,7 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated by test number across all enrolled runs.
     """
     assert ctx is not None
     user = request.user
@@ -488,6 +489,32 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Build per-test aggregated result across all runs:
+    # For each test, determine best outcome across all registrations.
+    test_best_result: dict[int, dict] = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        has_passed = False
+        has_failed = False
+        best_reg = None
+        for reg in regs:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.passed:
+                    has_passed = True
+                    best_reg = reg
+                elif not reg.result.passed:
+                    has_failed = True
+                    if best_reg is None:
+                        best_reg = reg
+            elif best_reg is None:
+                best_reg = reg
+
+        test_best_result[test.id] = {
+            "has_passed": has_passed,
+            "has_failed": has_failed,
+            "best_reg": best_reg,
+        }
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +562,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_best_result": test_best_result,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

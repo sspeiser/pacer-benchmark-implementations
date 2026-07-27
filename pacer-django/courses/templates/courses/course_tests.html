@@ -26,7 +26,7 @@
     </thead>
     <tbody>
     {% for test in tests %}
-        {% with reg=test.user_registrations.0 test_s=test_status_map|get_item:test.id %}
+        {% with br=test_best_result|get_item:test.id test_s=test_status_map|get_item:test.id %}
         <tr>
             <td>{{ test.running_number }}</td>
             <td>
@@ -42,17 +42,17 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if br.has_passed %}
                     <span class="status status-passed">Passed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                    {% if br.best_reg and br.best_reg.result.percentage is not None %}<small>({{ br.best_reg.result.percentage }}%)</small>{% endif %}
+                    {% if br.best_reg and br.best_reg.result.notes %}<br><small class="muted">{{ br.best_reg.result.notes }}</small>{% endif %}
+                {% elif br.has_failed %}
                     <span class="status status-failed">Failed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                    {% if br.best_reg and br.best_reg.result.percentage is not None %}<small>({{ br.best_reg.result.percentage }}%)</small>{% endif %}
+                    {% if br.best_reg and br.best_reg.result.notes %}<br><small class="muted">{{ br.best_reg.result.notes }}</small>{% endif %}
+                {% elif br.best_reg %}
                     <span class="status status-registered">Registered</span>
-                    <small>{{ reg.test_date.scheduled_at|date }}</small>
+                    <small>{{ br.best_reg.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}

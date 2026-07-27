@@ -346,11 +346,23 @@ def manage_course_runs(
     if scope == "mine":
         course_runs = course_runs.filter(instructor=user)
 
+    # Count enrollments excluding staff users and Demo-run enrollments
+    from django.db.models import Case, IntegerField, When
     course_runs = (
         course_runs.select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                Case(
+                    When(
+                        enrollments__user__is_staff=False,
+                        enrollments__course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+                        then=1,
+                    ),
+                    output_field=IntegerField(),
+                ),
+                distinct=True,
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -1121,7 +1133,8 @@ def course_run_enrollments(
     """
     Manage enrollments for a specific course run.
 
-    Shows enrolled participants and allows enrolling new ones or removing them.
+    Shows enrolled participants and allows enrolling new ones, removing them,
+    or moving them to another run.
     """
     assert ctx is not None
     course = ctx.course
@@ -1175,6 +1188,31 @@ def course_run_enrollments(
                     f"Removed {username} from {course_run.title}.",
                 )
 
+        elif action == "move":
+            enrollment_id = request.POST.get("enrollment_id")
+            target_run_id = request.POST.get("target_run_id")
+            if enrollment_id and target_run_id:
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment,
+                    id=enrollment_id,
+                    course_run=course_run,
+                )
+                target_run = get_object_or_404(
+                    CourseRun, id=target_run_id, course=course
+                )
+                user_obj = enrollment.user
+                username = user_obj.username
+                # Delete enrollment from current run
+                enrollment.delete()
+                # Create enrollment in target run
+                CourseRunEnrollment.objects.create(
+                    user=user_obj, course_run=target_run,
+                )
+                messages.success(
+                    request,
+                    f"Moved {username} to {target_run.title}.",
+                )
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1193,6 +1231,28 @@ def course_run_enrollments(
         "user__last_name", "user__first_name", "user__username"
     )
 
+    # Build candidate runs for each enrolled participant (for move functionality)
+    # A candidate is any run the user is NOT already enrolled in (excluding current run)
+    all_course_runs = CourseRun.objects.filter(course=course).exclude(id=course_run_id)
+    other_enrollments = CourseRunEnrollment.objects.filter(
+        course_run__course=course,
+        course_run__id__in=all_course_runs,
+    )
+    # Build user -> set of enrolled run ids (other than current run)
+    user_enrolled_run_ids: dict[int, set[int]] = {}
+    for ue in other_enrollments:
+        if ue.user_id not in user_enrolled_run_ids:
+            user_enrolled_run_ids[ue.user_id] = set()
+        user_enrolled_run_ids[ue.user_id].add(ue.course_run_id)
+
+    # Per-enrollment candidate runs
+    enrollment_candidates: dict[int, list[CourseRun]] = {}
+    other_runs_list = list(all_course_runs)
+    for enrollment in enrolled:
+        already_in = user_enrolled_run_ids.get(enrollment.user_id, set())
+        candidates = [r for r in other_runs_list if r.id not in already_in]
+        enrollment_candidates[enrollment.id] = candidates
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1204,5 +1264,6 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available_participants": available_participants,
+            "enrollment_candidates": enrollment_candidates,
         },
     )
