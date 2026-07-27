@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    course_run_count: int = 0
 
 
 class ProgressCalculator:
@@ -361,7 +362,9 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results, aggregated by test number across
+        # every non-demo run the user has ever been enrolled in. Results recorded
+        # through a Demo run never contribute to progression figures.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
@@ -369,6 +372,9 @@ class ProgressCalculator:
             .filter(Test.course_id == self.course.id)
             .all()
         )
+        registrations = [
+            reg for reg in registrations if reg.test_date.course_run.status != "demo"
+        ]
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             # Keep the most recent
@@ -413,6 +419,19 @@ class ProgressCalculator:
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
+
+        # Number of runs the participant is enrolled in, excluding Demo runs, so
+        # the count reads the same regardless of which run's overview is open.
+        course_run_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
 
         overdue_units = sum(
             1
@@ -473,6 +492,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_run_count=course_run_count,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -481,7 +501,12 @@ class ProgressCalculator:
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
@@ -501,6 +526,9 @@ class ProgressCalculator:
         participants = []
         for enrollment in enrollments:
             user = enrollment.user
+            # Staff-role users never appear on a run's overview.
+            if user.is_staff:
+                continue
             cu = (
                 self.db.query(CourseUser)
                 .filter(
