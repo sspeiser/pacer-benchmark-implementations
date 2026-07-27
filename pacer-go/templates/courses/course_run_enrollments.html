@@ -9,6 +9,13 @@
 {{$slug := .Course.Slug}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$canModify := index .Data "CanModify"}}
+
+{{if not $canModify}}
+<div class="alert">
+  <strong>Only instructors can change enrollments.</strong>
+</div>
+{{end}}
 
 <div class="card mb">
     <h3>Enrolled participants</h3>
@@ -27,21 +34,23 @@
         <tr>
             <td>{{.Email}}</td>
             <td style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-                {{if .MoveCandidates}}
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/move/" style="display:flex; gap:0.25rem; align-items:center;">
-                    <select name="target_run_id" required>
-                        <option value="">Select run...</option>
-                        {{range .MoveCandidates}}
-                        <option value="{{.ID}}">{{.Title}}</option>
-                        {{end}}
-                    </select>
-                    <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
-                </form>
+                {{if $canModify}}
+                    {{if .MoveCandidates}}
+                    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/move/" style="display:flex; gap:0.25rem; align-items:center;">
+                        <select name="target_run_id" required>
+                            <option value="">Select run...</option>
+                            {{range .MoveCandidates}}
+                            <option value="{{.ID}}">{{.Title}}</option>
+                            {{end}}
+                        </select>
+                        <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                    </form>
+                    {{end}}
+                    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/remove/" style="display:inline;">
+                        <input type="hidden" name="user_id" value="{{.ID}}">
+                        <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
+                    </form>
                 {{end}}
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/remove/" style="display:inline;">
-                    <input type="hidden" name="user_id" value="{{.ID}}">
-                    <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
-                </form>
             </td>
         </tr>
         {{end}}
@@ -50,6 +59,7 @@
     {{end}}
 </div>
 
+{{if $canModify}}
 <div class="card">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -69,6 +79,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">← Back to course run</a>
