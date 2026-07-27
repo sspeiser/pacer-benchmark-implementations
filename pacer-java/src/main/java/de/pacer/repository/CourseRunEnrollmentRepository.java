@@ -18,6 +18,10 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
+    // Enrolled count excluding staff-role users (Requirement 6).
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :run AND e.user.isStaff = false")
+    long countNonStaffByCourseRun(@Param("run") CourseRun run);
+
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
 
     // Eagerly loads the (otherwise LAZY) user so callers can render its details
