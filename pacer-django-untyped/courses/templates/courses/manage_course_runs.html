@@ -12,9 +12,11 @@
 </div>
 {% endif %}
 
+{% if ctx.is_instructor %}
 <div class="flex flex-between mb">
     <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
 </div>
+{% endif %}
 
 <!-- Filter controls -->
 <form method="get" class="flex mb" style="gap: 1rem; align-items: end;">
@@ -27,6 +29,7 @@
             <option value="demo"{% if status_filter == 'demo' %} selected{% endif %}>Demo</option>
         </select>
     </div>
+    {% if ctx.is_instructor %}
     <div class="field" style="margin-bottom: 0;">
         <label for="id_scope">Scope</label>
         <select name="scope" id="id_scope" onchange="this.form.submit()">
@@ -34,6 +37,7 @@
             <option value="my_runs"{% if scope == 'my_runs' %} selected{% endif %}>My runs</option>
         </select>
     </div>
+    {% endif %}
 </form>
 
 <!-- Run list table -->
@@ -48,7 +52,9 @@
             <th>Status</th>
             <th>Test dates</th>
             <th>Enrolled</th>
+            {% if ctx.is_instructor %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -74,6 +80,7 @@
             </td>
             <td>{{ run.num_test_dates }}</td>
             <td>{{ run.num_enrolled }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <a href="{% url 'courses:instructor_run_overview' course.slug run.id %}">View</a>
                 &middot;
@@ -81,6 +88,11 @@
                 &middot;
                 <a href="{% url 'courses:edit_course_run' course.slug run.id %}">Edit</a>
             </td>
+            {% else %}
+            <td>
+                <a href="{% url 'courses:instructor_run_overview' course.slug run.id %}">View</a>
+            </td>
+            {% endif %}
         </tr>
         {% empty %}
         <tr>
