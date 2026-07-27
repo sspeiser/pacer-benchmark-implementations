@@ -473,7 +473,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (across ALL runs for cross-run aggregation)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -488,6 +488,39 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Compute best registration per test (prefer passed > failed > any result) for cross-run aggregation
+    def _pick_best(regs: list[TestRegistration]) -> TestRegistration | None:
+        """Pick the best registration across runs — prefer passed over failed."""
+        best: TestRegistration | None = None
+        for reg in regs:
+            cand_has_result = hasattr(reg, "result") and reg.result
+            exist_has_result = best is not None and hasattr(best, "result") and best.result
+            if best is None:
+                best = reg
+                continue
+            if cand_has_result and not exist_has_result:
+                best = reg
+                continue
+            if not cand_has_result and exist_has_result:
+                continue
+            if cand_has_result and exist_has_result:
+                c_pass = reg.result.passed
+                e_pass = best.result.passed
+                if c_pass and not e_pass:
+                    best = reg
+                    continue
+            # Fallback: prefer more recent
+            c_dt = reg.test_date.scheduled_at if reg.test_date else None
+            e_dt = best.test_date.scheduled_at if best and best.test_date else None
+            if c_dt is not None and e_dt is not None and c_dt > e_dt:
+                best = reg
+        return best
+
+    test_best_reg_map: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        regs: list[TestRegistration] = getattr(test, "user_registrations", [])
+        test_best_reg_map[test.id] = _pick_best(regs) if regs else None
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +568,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_best_reg_map": test_best_reg_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
