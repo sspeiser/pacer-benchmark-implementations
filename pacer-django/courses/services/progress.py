@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -584,9 +585,10 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants — either all of them, or only those enrolled in the run
+        # Get participants — either all of them, or only those enrolled in the run.
+        # Staff-role users never contribute to progression figures.
         participants_qs = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         )
         if course_run is not None:
             enrolled_user_ids = list(
@@ -605,10 +607,17 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        # Get all enrollments for all participants. Enrollments made in a Demo
+        # run never contribute to progression figures, so they are excluded from
+        # the run count and from schedule building.
+        enrollments = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=participant_ids
+            )
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .select_related("course_run")
+            .order_by("user_id", "sequence")
+        )
 
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
@@ -629,11 +638,17 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
-        all_registrations = TestRegistration.objects.filter(
-            test__course=self.course,
-            user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        # Batch load all test registrations with results. Results recorded in a
+        # Demo run never leak into a real run's figures, so registrations tied to
+        # a Demo run are excluded from the aggregation.
+        all_registrations = (
+            TestRegistration.objects.filter(
+                test__course=self.course,
+                user_id__in=participant_ids,
+            )
+            .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+            .select_related("result", "test", "test_date")
+        )
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -753,6 +768,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

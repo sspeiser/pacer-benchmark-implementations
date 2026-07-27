@@ -39,15 +39,26 @@
             </tr>
         </thead>
         <tbody>
-            {% for cu in enrolled %}
+            {% for row in enrolled_rows %}
             <tr>
-                <td>{{ cu.user.username }}</td>
-                <td>{{ cu.user.email }}</td>
+                <td>{{ row.course_user.user.username }}</td>
+                <td>{{ row.course_user.user.email }}</td>
                 <td>
-                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id row.course_user.id %}">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
+                    {% if row.candidate_runs %}
+                    <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id row.course_user.id %}" class="flex" style="gap: 0.5rem;">
+                        {% csrf_token %}
+                        <select name="target_run_id">
+                            {% for run in row.candidate_runs %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
