@@ -1059,6 +1059,7 @@ def course_run_overview(
         writer.writerow([
             "Name",
             "Email",
+            "Course runs",
             "Units Completed",
             "Units Due",
             "Units %",
@@ -1075,6 +1076,7 @@ def course_run_overview(
             writer.writerow([
                 p.display_name,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
@@ -1170,6 +1172,27 @@ def course_run_enrollments(
                 except CourseUser.DoesNotExist:
                     messages.error(request, "Participant not found.")
 
+        elif action == "move":
+            course_user_id = request.POST.get("course_user_id")
+            target_run_id = request.POST.get("target_run_id")
+            if course_user_id and target_run_id:
+                try:
+                    course_user = CourseUser.objects.get(
+                        id=course_user_id, course=course, is_participant=True
+                    )
+                    target_run = CourseRun.objects.get(
+                        id=target_run_id, course=course
+                    )
+                    CourseRunEnrollment.objects.get_or_create(
+                        user=course_user.user, course_run=target_run
+                    )
+                    messages.success(
+                        request,
+                        f"Moved {course_user.user.username} to {target_run.title}.",
+                    )
+                except (CourseUser.DoesNotExist, CourseRun.DoesNotExist):
+                    messages.error(request, "Participant or run not found.")
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1192,6 +1215,26 @@ def course_run_enrollments(
     enrolled_participants = [
         cu for cu in all_participants if cu.user_id in enrolled_user_ids
     ]
+
+    # For each enrolled participant, build a list of runs they can be moved to
+    # (non-Demo runs they're not already in)
+    all_runs = CourseRun.objects.filter(
+        course=course, status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED]
+    ).order_by("start_date")
+
+    user_enrollments = CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids, course_run__course=course
+    ).values_list("user_id", "course_run_id")
+    user_enrolled_runs: dict[int, set[int]] = {}
+    for user_id, run_id in user_enrollments:
+        if user_id not in user_enrolled_runs:
+            user_enrolled_runs[user_id] = set()
+        user_enrolled_runs[user_id].add(run_id)
+
+    # Add move_options to each participant
+    for cu in enrolled_participants:
+        enrolled_in = user_enrolled_runs.get(cu.user_id, set())
+        cu.move_options = [r for r in all_runs if r.id not in enrolled_in]
 
     return render(
         request,

@@ -53,7 +53,21 @@
             <tr>
                 <td>{{ cu.user.username }}</td>
                 <td>{{ cu.user.email }}</td>
-                <td>
+                <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    {% if cu.move_options %}
+                    <form method="post" action="" style="display: flex; gap: 0.5rem; align-items: center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="course_user_id" value="{{ cu.id }}">
+                        <select name="target_run_id" required>
+                            <option value="">Select run...</option>
+                            {% for run in cu.move_options %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
                     <form method="post" action="" style="display: inline;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="remove">
