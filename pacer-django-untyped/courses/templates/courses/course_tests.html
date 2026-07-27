@@ -26,7 +26,7 @@
     </thead>
     <tbody>
     {% for test in tests %}
-        {% with reg=test.user_registrations.0 test_s=test_status_map|get_item:test.id %}
+        {% with best=test_best|get_item:test.id test_s=test_status_map|get_item:test.id %}
         <tr>
             <td>{{ test.running_number }}</td>
             <td>
@@ -42,17 +42,17 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if best.result.passed == True %}
                     <span class="status status-passed">Passed</span>
-                    {% if reg.result.score is not None %}<small>({{ reg.result.score }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                    {% if best.result.score is not None %}<small>({{ best.result.score }}%)</small>{% endif %}
+                    {% if best.result.notes %}<br><small class="muted">{{ best.result.notes }}</small>{% endif %}
+                {% elif best.result.passed == False %}
                     <span class="status status-failed">Failed</span>
-                    {% if reg.result.score is not None %}<small>({{ reg.result.score }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                    {% if best.result.score is not None %}<small>({{ best.result.score }}%)</small>{% endif %}
+                    {% if best.result.notes %}<br><small class="muted">{{ best.result.notes }}</small>{% endif %}
+                {% elif best.registration %}
                     <span class="status status-registered">Registered</span>
-                    <small>{{ reg.test_date.scheduled_at|date }}</small>
+                    <small>{{ best.registration.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}

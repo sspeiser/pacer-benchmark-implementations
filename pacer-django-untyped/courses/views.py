@@ -483,6 +483,30 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # Build best-result-per-test map for cross-run aggregation
+    # Prefer passed > failed > no result. If multiple passed, prefer on-time.
+    test_best = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        if not regs:
+            continue
+        best_reg = None
+        # First pass: look for a passed result
+        for reg in regs:
+            if hasattr(reg, "result") and reg.result is not None and reg.result.passed:
+                best_reg = reg
+                break
+        # Second pass: look for any result with graded status
+        if best_reg is None:
+            for reg in regs:
+                if hasattr(reg, "result") and reg.result is not None:
+                    best_reg = reg
+                    break
+        # Third pass: any registration at all
+        if best_reg is None and regs:
+            best_reg = regs[0]
+        test_best[test.id] = {"registration": best_reg, "result": getattr(best_reg, "result", None) if best_reg else None}
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
@@ -529,6 +553,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_best": test_best,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
