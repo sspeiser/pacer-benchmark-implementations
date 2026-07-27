@@ -8,6 +8,10 @@
 <section>
     <h2>Enrollments — {{ course_run.title }}</h2>
 
+    {% if enrollment_warning %}
+    <div class="alert alert-warning">{{ enrollment_warning }}</div>
+    {% endif %}
+
     {% if messages %}
     <div class="messages">
         {% for message in messages %}
@@ -20,6 +24,7 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </p>
 
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     {% if available_for_enrollment %}
     <form method="post" action="">
@@ -38,6 +43,7 @@
     {% else %}
     <p class="muted">All course participants are already enrolled in this run.</p>
     {% endif %}
+    {% endif %}
 
     <h3>Enrolled participants</h3>
     {% if enrolled_participants %}
@@ -46,7 +52,7 @@
             <tr>
                 <th>Participant</th>
                 <th>Email</th>
-                <th>Actions</th>
+                {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -54,6 +60,7 @@
             <tr>
                 <td>{{ cu.user.username }}</td>
                 <td>{{ cu.user.email }}</td>
+                {% if ctx.is_instructor %}
                 <td style="display: flex; gap: 0.5rem;">
                     {% if participant_available_runs|get_item:cu.id %}
                     <form method="post" action="" style="display: flex; gap: 0.5rem; align-items: center;">
@@ -76,6 +83,7 @@
                         <button type="submit" class="btn-danger">Remove from run</button>
                     </form>
                 </td>
+                {% endif %}
             </tr>
             {% endfor %}
         </tbody>

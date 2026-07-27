@@ -1117,7 +1117,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1128,6 +1128,7 @@ def course_run_enrollments(
     Manage enrollments for a specific course run.
 
     Shows participants enrolled in this run and allows adding/removing them.
+    Only instructors (or staff) can modify enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1136,6 +1137,12 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         action = request.POST.get("action")
 
         if action == "enroll":
@@ -1237,16 +1244,21 @@ def course_run_enrollments(
         available = [r for r in all_runs if r.id not in user_enrolled_runs]
         participant_available_runs[participant.id] = available
 
+    context_data = {
+        "course": course,
+        "course_run": course_run,
+        "ctx": ctx,
+        "active_tab": "manage_course_runs",
+        "enrolled_participants": enrolled_participants,
+        "available_for_enrollment": available_for_enrollment,
+        "participant_available_runs": participant_available_runs,
+    }
+
+    if not ctx.is_instructor:
+        context_data["enrollment_warning"] = "Only instructors can change enrollments."
+
     return render(
         request,
         "courses/course_run_enrollments.html",
-        {
-            "course": course,
-            "course_run": course_run,
-            "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "enrolled_participants": enrolled_participants,
-            "available_for_enrollment": available_for_enrollment,
-            "participant_available_runs": participant_available_runs,
-        },
+        context_data,
     )
