@@ -128,6 +128,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: Unit | None = None
     next_test: Test | None = None
+    course_runs_count: int = 0
 
 
 class ProgressCalculator:
@@ -403,13 +404,32 @@ class ProgressCalculator:
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
-        from app.models import CourseUser
+        from app.models import CourseUser, User
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
+
+        # Count enrollments per user in non-demo runs
+        user_run_counts: dict[int, int] = {}
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .all()
+        )
+        for enrollment in enrollments:
+            user_run_counts[enrollment.user_id] = user_run_counts.get(enrollment.user_id, 0) + 1
 
         participants = []
         for cu in course_users:
@@ -476,6 +496,7 @@ class ProgressCalculator:
                     failed_tests=failed_tests,
                     next_unit=next_unit,
                     next_test=next_test,
+                    course_runs_count=user_run_counts.get(user.id, 0),
                 )
             )
 
@@ -483,13 +504,36 @@ class ProgressCalculator:
 
     def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
         """Return overview of participants enrolled in a specific course run."""
-        from app.models import CourseUser
+        from app.models import CourseUser, User
+
+        # Get the target course run to check its status
+        target_run = self.db.query(CourseRun).filter(CourseRun.id == course_run_id).first()
+        if not target_run:
+            return []
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run_id,
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
+
+        # Count enrollments per user in non-demo runs
+        user_run_counts: dict[int, int] = {}
+        all_enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .all()
+        )
+        for enrollment in all_enrollments:
+            user_run_counts[enrollment.user_id] = user_run_counts.get(enrollment.user_id, 0) + 1
 
         participants = []
         for enrollment in enrollments:
@@ -563,6 +607,7 @@ class ProgressCalculator:
                     failed_tests=failed_tests,
                     next_unit=next_unit,
                     next_test=next_test,
+                    course_runs_count=user_run_counts.get(user.id, 0),
                 )
             )
 
