@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int
     next_unit: Unit | None
     next_test: Test | None
+    course_run_count: int
 
 
 class ProgressCalculator:
@@ -285,21 +286,34 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
-    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
-        """Return UnitInfo list for a participant."""
-        now = datetime.now(tz=BERLIN_TZ)
+    def _real_enrollments(self, user_id: int) -> list[CourseRunEnrollment]:
+        """Enrollments for this course, excluding Demo runs.
 
-        # Get enrollments and their runs
-        enrollments = (
+        Demo-run enrollments must never contribute to real-run progression
+        figures (schedule, due dates, or aggregated results).
+        """
+        return (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
         )
+
+    def get_course_run_count(self, user_id: int) -> int:
+        """Number of (non-Demo) runs of this course the user is enrolled in."""
+        return len(self._real_enrollments(user_id))
+
+    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
+        """Return UnitInfo list for a participant."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Get enrollments and their runs
+        enrollments = self._real_enrollments(user_id)
         runs = [e.course_run for e in enrollments]
 
         # Get the user's pace from CourseUser
@@ -338,16 +352,7 @@ class ProgressCalculator:
         """Return TestInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        enrollments = (
-            self.db.query(CourseRunEnrollment)
-            .join(CourseRunEnrollment.course_run)
-            .filter(
-                CourseRunEnrollment.user_id == user_id,
-                CourseRun.course_id == self.course.id,
-            )
-            .order_by(CourseRunEnrollment.sequence)
-            .all()
-        )
+        enrollments = self._real_enrollments(user_id)
         runs = [e.course_run for e in enrollments]
         enrolled_run_ids = [r.id for r in runs]
 
@@ -361,12 +366,17 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results. Registrations made through a
+        # Demo run's test dates are excluded, so they never contribute to a
+        # real run's aggregated figures.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
@@ -465,6 +475,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_run_count=self.get_course_run_count(user.id),
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -480,12 +491,20 @@ class ProgressCalculator:
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
 
     def get_participant_overview_for_run(self, course_run_id: int) -> list[ParticipantInfo]:
-        """Return overview of the participants enrolled in a single course run."""
+        """Return overview of the participants enrolled in a single course run.
+
+        Excludes staff-role users: they are never genuine participants, so
+        they never contribute to a run's progression figures.
+        """
         from app.models import CourseUser
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run_id,
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 

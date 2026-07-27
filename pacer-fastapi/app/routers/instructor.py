@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
@@ -405,12 +406,27 @@ def course_run_list(
     with_semester.sort(key=lambda r: r.semester or "", reverse=True)
     course_runs = with_semester + without_semester
 
+    # Enrolled counts exclude staff-role users: they are never genuine
+    # participants and must not inflate a run's Enrolled figure.
+    enrolled_counts: dict[int, int] = {
+        row[0]: row[1]
+        for row in (
+            db.query(CourseRunEnrollment.course_run_id, func.count(CourseRunEnrollment.id))
+            .join(CourseRunEnrollment.user)
+            .join(CourseRunEnrollment.course_run)
+            .filter(CourseRun.course_id == ctx.course.id, User.is_staff == False)  # noqa: E712
+            .group_by(CourseRunEnrollment.course_run_id)
+            .all()
+        )
+    }
+
     base.update(
         {
             "course_runs": course_runs,
             "status_filter": status_filter,
             "scope_filter": scope_filter,
             "status_labels": COURSE_RUN_STATUS_LABELS,
+            "enrolled_counts": enrolled_counts,
         }
     )
     return _render(request, "courses/manage_course_runs.html", base)
@@ -612,6 +628,7 @@ def course_run_overview(
         writer.writerow(
             [
                 "Name",
+                "Course Runs",
                 "Email",
                 "Completed Units",
                 "Total Units",
@@ -627,6 +644,7 @@ def course_run_overview(
             writer.writerow(
                 [
                     p.full_name,
+                    p.course_run_count,
                     p.email,
                     p.completed_units,
                     p.total_units,
@@ -690,12 +708,41 @@ def course_run_enrollments_get(
         query = query.filter(~CourseUser.user_id.in_(enrolled_user_ids))
     available_course_users = query.order_by(CourseUser.granted_at).all()
 
+    # For each enrolled participant, the runs of this course they are not
+    # already in (never the current run, never one they already hold).
+    all_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRun.title)
+        .all()
+    )
+    other_enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id.in_(enrolled_user_ids),
+            CourseRun.course_id == ctx.course.id,
+        )
+        .all()
+        if enrolled_user_ids
+        else []
+    )
+    taken_run_ids_by_user: dict[int, set[int]] = {}
+    for e in other_enrollments:
+        taken_run_ids_by_user.setdefault(e.user_id, set()).add(e.course_run_id)
+
+    candidate_runs_by_enrollment_id = {
+        e.id: [r for r in all_runs if r.id not in taken_run_ids_by_user.get(e.user_id, set())]
+        for e in enrollments
+    }
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "available_course_users": available_course_users,
+            "candidate_runs_by_enrollment_id": candidate_runs_by_enrollment_id,
         }
     )
     return _render(request, "courses/course_run_enrollments.html", base)
@@ -790,6 +837,62 @@ async def course_run_enrollments_remove(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
     )
     add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def course_run_enrollments_move(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+
+    if target_run.id == course_run.id:
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, "Already enrolled in this run.", "warning")
+        return redirect
+
+    already = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRunEnrollment.course_run_id == target_run_id,
+        )
+        .first()
+    )
+    if already:
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, "Already enrolled in this run.", "warning")
+        return redirect
+
+    username = enrollment.user.username
+    enrollment.course_run_id = target_run_id
+    db.commit()
+
+    redirect = RedirectResponse(url=redirect_url, status_code=302)
+    add_flash(redirect, request, f"Moved {username} to {target_run.title}.", "success")
     return redirect
 
 
