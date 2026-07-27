@@ -11,7 +11,7 @@
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course run</h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id},format='csv')}"
-               class="btn">Export CSV</a>
+               class="btn" th:if="${canEdit}">Export CSV</a>
         </div>
 
         <div class="mb">

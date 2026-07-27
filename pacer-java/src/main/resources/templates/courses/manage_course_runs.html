@@ -11,7 +11,7 @@
         <div class="flex flex-between mb">
             <h1>Course runs</h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
-               class="btn btn-primary">Create course run</a>
+               class="btn btn-primary" th:if="${canEdit}">Create course run</a>
         </div>
 
         <form method="get" class="flex mb" style="gap:1rem;"
@@ -45,7 +45,7 @@
                     <th>Status</th>
                     <th>Test dates</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${canEdit}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -74,7 +74,7 @@
                     </td>
                     <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
                     <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
-                    <td>
+                    <td th:if="${canEdit}">
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">View</a>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"

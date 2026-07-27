@@ -14,6 +14,8 @@
                class="btn">Back to course run</a>
         </div>
 
+        <div th:if="${not canEdit}" class="alert alert-warning mb">Only instructors can change enrollments.</div>
+
         <div th:if="${testDates.isEmpty()}" class="card muted mb">No test dates yet for this run.</div>
 
         <table th:unless="${testDates.isEmpty()}" class="mb">
@@ -22,7 +24,7 @@
                     <th>Date &amp; Time</th>
                     <th>Registration Deadline</th>
                     <th>Registrations</th>
-                    <th>Actions</th>
+                    <th th:if="${canEdit}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -34,7 +36,7 @@
                         <span th:unless="${td.registrationDeadline != null}" class="muted">—</span>
                     </td>
                     <td th:text="${registrationCounts[td.id] ?: 0}">0</td>
-                    <td>
+                    <td th:if="${canEdit}">
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${td.id})}"
@@ -44,7 +46,7 @@
             </tbody>
         </table>
 
-        <div class="card container-md">
+        <div class="card container-md" th:if="${canEdit}">
             <h2>Create test dates</h2>
             <p class="muted small">
                 This <strong>replaces the existing test dates</strong> for this run with newly generated ones.
