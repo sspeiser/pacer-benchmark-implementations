@@ -14,7 +14,15 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    can_manage_course,
+    get_course_context,
+    get_current_user,
+    require_course_access,
+    require_instructor,
+    require_instructor_or_staff,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -32,6 +40,8 @@ from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
+
+ENROLLMENT_PERMISSION_MESSAGE = "Only instructors can change enrollments."
 
 
 def _templates() -> Jinja2Templates:
@@ -445,7 +455,7 @@ def manage_course_runs(
 def course_run_new_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -471,7 +481,7 @@ async def course_run_new_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -515,7 +525,7 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -551,7 +561,7 @@ async def course_run_edit_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -687,7 +697,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -743,6 +753,7 @@ def course_run_enrollments(
             "enrollments": enrollments,
             "available_participants": available,
             "move_candidates": move_candidates,
+            "can_manage": can_manage_course(ctx, current_user),
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -755,7 +766,7 @@ async def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -766,14 +777,18 @@ async def course_run_enroll(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    course_user = db.get(CourseUser, course_user_id)
-    if not course_user or course_user.course_id != ctx.course.id:
-        raise HTTPException(status_code=404)
-
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
         status_code=302,
     )
+
+    if not can_manage_course(ctx, current_user):
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
+
+    course_user = db.get(CourseUser, course_user_id)
+    if not course_user or course_user.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
 
     existing = (
         db.query(CourseRunEnrollment)
@@ -820,7 +835,7 @@ async def course_run_remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -831,6 +846,15 @@ async def course_run_remove_enrollment(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+
+    if not can_manage_course(ctx, current_user):
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
+
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
@@ -839,10 +863,6 @@ async def course_run_remove_enrollment(
     db.delete(enrollment)
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
-        status_code=302,
-    )
     add_flash(
         redirect,
         request,
@@ -860,7 +880,7 @@ async def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -871,6 +891,15 @@ async def course_run_move_enrollment(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+
+    if not can_manage_course(ctx, current_user):
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
+
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
@@ -878,11 +907,6 @@ async def course_run_move_enrollment(
     target_run = db.get(CourseRun, target_run_id)
     if not target_run or target_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
-
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
-        status_code=302,
-    )
 
     # Never move into the run they are being moved from, nor a run they already
     # hold — a participant is never enrolled in the same run twice.
