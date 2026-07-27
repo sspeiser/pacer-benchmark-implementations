@@ -36,6 +36,20 @@ from .models import (
 from .services import ProgressCalculator, log_activity
 
 
+def _result_priority(reg):
+    """Return a priority value for a registration's result. Higher = better."""
+    if reg is None:
+        return 0
+    if hasattr(reg, "result") and reg.result:
+        if reg.result.passed:
+            return 3
+        elif reg.result.passed is False:
+            return 2
+        else:
+            return 1
+    return 1
+
+
 @login_required
 def course_list(request):
     """
@@ -482,6 +496,12 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Sort registrations per test so best result is first (cross-run aggregation)
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        if len(regs) > 1:
+            regs.sort(key=lambda r: _result_priority(r), reverse=True)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
