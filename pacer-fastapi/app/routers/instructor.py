@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_course_context, get_current_user, require_instructor, user_can_manage
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -693,13 +693,16 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Authorization: instructor or staff can manage enrollments
+    is_authorized = user_can_manage(current_user, ctx)
 
     # Participants enrolled in this run
     enrollments = (
@@ -755,15 +758,22 @@ def course_run_enrollments(
         candidates = [r for r in all_runs if r.id not in user_enrolled_run_ids]
         enrollment_candidate_runs[e.id] = candidates
 
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update(
-        {
-            "course_run": course_run,
-            "enrollments": enrollments,
-            "available_users": available_users,
-            "enrollment_candidate_runs": enrollment_candidate_runs,
-        }
-    )
+    messages = get_and_clear_flash(request, response)
+    csrf_token = get_csrf_token(request)
+    base = {
+        "request": request,
+        "current_user": current_user,
+        "course": ctx.course,
+        "ctx": ctx,
+        "messages": messages,
+        "csrf_token": csrf_token,
+        "my_active_runs": [],
+        "is_authorized": is_authorized,
+        "course_run": course_run,
+        "enrollments": enrollments,
+        "available_users": available_users,
+        "enrollment_candidate_runs": enrollment_candidate_runs,
+    }
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
 
@@ -774,10 +784,18 @@ async def course_run_enroll_participant(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not user_can_manage(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -835,10 +853,18 @@ async def course_run_remove_participant(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not user_can_manage(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -875,10 +901,18 @@ async def course_run_move_participant(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not user_can_manage(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
