@@ -950,6 +950,11 @@ async def test_results_post(
     return redirect
 
 
+def _can_edit_enrollments(current_user: User, ctx: CourseContext) -> bool:
+    """Check if user can edit enrollments (instructor or staff)."""
+    return ctx.is_instructor or current_user.is_staff
+
+
 # ---- Course run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
@@ -958,7 +963,7 @@ def manage_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1009,11 +1014,13 @@ def manage_run_enrollments(
         enrollment_move_targets[enrollment.id] = available_targets
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    can_edit = _can_edit_enrollments(current_user, ctx)
     base.update({
         "course_run": course_run,
         "available_users": available_users,
         "current_enrollments": current_enrollments,
         "enrollment_move_targets": enrollment_move_targets,
+        "can_edit": can_edit,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -1025,12 +1032,20 @@ async def add_enrollment(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not _can_edit_enrollments(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1084,12 +1099,20 @@ async def remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not _can_edit_enrollments(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1124,12 +1147,20 @@ async def move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not _can_edit_enrollments(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
