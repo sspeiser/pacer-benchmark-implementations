@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_run_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -557,6 +558,9 @@ class ProgressCalculator:
         """
         Get comprehensive overview data for all participants.
 
+        Excludes staff-role users and those enrolled only in Demo runs.
+        Test results are aggregated by test number across all non-Demo runs.
+
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
         - Failed test count
@@ -577,9 +581,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, excluding staff
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -587,17 +591,31 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all non-demo enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course,
+            user_id__in=participant_ids,
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO,
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (non-demo only)
         user_runs_map: dict[int, list[CourseRun]] = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        # Count non-demo enrollments per user (for the "Course runs" column)
+        course_run_count_by_user: dict[int, int] = {}
+        for enrollment in enrollments:
+            course_run_count_by_user[enrollment.user_id] = (
+                course_run_count_by_user.get(enrollment.user_id, 0) + 1
+            )
+
+        # Skip participants who only have demo-run enrollments
+        participant_ids_with_non_demo = set(user_runs_map.keys())
+        participants_filtered = [p for p in participants if p.user_id in participant_ids_with_non_demo]
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -611,7 +629,7 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (cross-run aggregation)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
@@ -636,11 +654,11 @@ class ProgressCalculator:
 
         results: list[ParticipantOverviewRow] = []
 
-        for participant in participants:
+        for participant in participants_filtered:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
+            # Get user specific runs (non-demo)
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
@@ -678,7 +696,7 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats — aggregated across non-Demo runs
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -735,6 +753,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_run_count=course_run_count_by_user.get(user.id, 0),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -762,17 +781,30 @@ class ProgressCalculator:
         calculates schedules based on that single run (with phantom weeks for
         multi-run paces).
 
+        Excludes staff-role users and those whose enrollments are only in Demo runs.
+        Test results are aggregated by test number across all non-Demo runs.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
-        from courses.models import CourseRunEnrollment, CourseUser, Test, Unit, UnitProgress
+        from courses.models import (
+            CourseRun,
+            CourseRunEnrollment,
+            CourseUser,
+            Test,
+            Unit,
+            UnitProgress,
+        )
 
-        # Get participants enrolled in this run
+        # Get participants enrolled in this run, excluding staff
         enrollments = CourseRunEnrollment.objects.filter(
             course_run=course_run
         ).select_related("user").order_by(
             "user__last_name", "user__first_name", "user__username"
         )
+
+        # Filter out staff users
+        enrollments = [e for e in enrollments if not e.user.is_staff]
 
         if not enrollments:
             return []
@@ -784,6 +816,20 @@ class ProgressCalculator:
             course=self.course, user_id__in=participant_ids, is_participant=True
         )
         pace_by_user: dict[int, str] = {cu.user_id: cu.pace for cu in course_users}
+
+        # Count non-demo enrollments per user (for the "Course runs" column)
+        all_enrollments_non_demo = CourseRunEnrollment.objects.filter(
+            user_id__in=participant_ids,
+            course_run__course=self.course,
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO,
+        ).select_related("user")
+        course_run_count_by_user: dict[int, int] = {}
+        for en in all_enrollments_non_demo:
+            if not en.user.is_staff:
+                course_run_count_by_user[en.user_id] = (
+                    course_run_count_by_user.get(en.user_id, 0) + 1
+                )
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -797,7 +843,7 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (cross-run aggregation)
         from courses.models import TestRegistration
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course, user_id__in=participant_ids
@@ -854,7 +900,7 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats — aggregated across non-Demo runs
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -902,6 +948,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=course_run.title,
+                    course_run_count=course_run_count_by_user.get(user.id, 0),
                     units_completed=units_completed,
                     units_due=len(units),
                     tests_completed=tests_completed,
