@@ -49,15 +49,29 @@
             </tr>
         </thead>
         <tbody>
-            {% for cu in enrolled_participants %}
+            {% for participant_row in enrolled_participants %}
             <tr>
-                <td>{{ cu.user.username }}</td>
-                <td>{{ cu.user.email }}</td>
-                <td>
+                <td>{{ participant_row.user.username }}</td>
+                <td>{{ participant_row.user.email }}</td>
+                <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    {% if participant_row.available_runs %}
+                    <form method="post" action="" style="display: flex; gap: 0.25rem; align-items: center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="user_id" value="{{ participant_row.user.id }}">
+                        <select name="target_run_id" required>
+                            <option value="">Select a run...</option>
+                            {% for run in participant_row.available_runs %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-primary">Move to another run</button>
+                    </form>
+                    {% endif %}
                     <form method="post" action="" style="display: inline;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="remove">
-                        <input type="hidden" name="course_user_id" value="{{ cu.id }}">
+                        <input type="hidden" name="course_user_id" value="{{ participant_row.course_user_id }}">
                         <button type="submit" class="btn-danger">Remove from run</button>
                     </form>
                 </td>

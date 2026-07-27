@@ -346,11 +346,17 @@ def manage_course_runs(
     if scope == "mine":
         course_runs = course_runs.filter(instructor=user)
 
+    from django.db.models import Q
+
     course_runs = (
         course_runs.select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                distinct=True,
+                filter=Q(enrollments__user__is_staff=False),
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -797,7 +803,7 @@ def _build_schedule_grid(
         is_excluded = week_num in excluded_weeks_set
 
         cells: dict[str, WeekScheduleCell] = {}
-        for col_key, pace_name, run_offset in pace_configs:
+        for col_key, _pace_name, _run_offset in pace_configs:
             cells[col_key] = WeekScheduleCell(units=[], tests=[])
 
         weeks.append(
@@ -1037,12 +1043,13 @@ def course_run_overview(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get participants enrolled in this specific run
+    # Get participants enrolled in this specific run (excluding staff, excluding demo runs for non-demo runs)
     run_enrollments = CourseRunEnrollment.objects.filter(
-        course_run=course_run
+        course_run=course_run,
+        user__is_staff=False,
     ).select_related("user")
 
-    enrolled_user_ids = set(e.user_id for e in run_enrollments)
+    enrolled_user_ids = {e.user_id for e in run_enrollments}
 
     # Calculate progress for enrolled users
     calc = ProgressCalculator(course)
@@ -1125,7 +1132,8 @@ def course_run_enrollments(
     """
     Manage enrollments for a specific course run.
 
-    Shows participants enrolled in this run and allows adding/removing them.
+    Shows participants enrolled in this run and allows adding/removing them,
+    and moving them to other runs.
     """
     assert ctx is not None
     course = ctx.course
@@ -1170,6 +1178,30 @@ def course_run_enrollments(
                 except CourseUser.DoesNotExist:
                     messages.error(request, "Participant not found.")
 
+        elif action == "move":
+            user_id = request.POST.get("user_id")
+            target_run_id = request.POST.get("target_run_id")
+            if user_id and target_run_id:
+                from django.contrib.auth import get_user_model
+                user_model = get_user_model()
+                try:
+                    user = get_object_or_404(user_model, id=user_id)
+                    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+                    # Remove from current run
+                    CourseRunEnrollment.objects.filter(
+                        user=user, course_run=course_run
+                    ).delete()
+                    # Add to target run
+                    CourseRunEnrollment.objects.get_or_create(
+                        user=user, course_run=target_run
+                    )
+                    messages.success(
+                        request,
+                        f"Moved {user.username} to {target_run.title}.",
+                    )
+                except Exception:
+                    messages.error(request, "Failed to move participant.")
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1178,7 +1210,7 @@ def course_run_enrollments(
     run_enrollments = CourseRunEnrollment.objects.filter(
         course_run=course_run
     ).select_related("user")
-    enrolled_user_ids = set(e.user_id for e in run_enrollments)
+    enrolled_user_ids = {e.user_id for e in run_enrollments}
 
     # Get all course participants not already in this run
     all_participants = CourseUser.objects.filter(
@@ -1189,9 +1221,31 @@ def course_run_enrollments(
         cu for cu in all_participants if cu.user_id not in enrolled_user_ids
     ]
 
-    enrolled_participants = [
-        cu for cu in all_participants if cu.user_id in enrolled_user_ids
-    ]
+    # Build enrolled_participants with available runs for moving
+    enrolled_participants = []
+    all_course_runs = CourseRun.objects.filter(course=course).order_by("start_date")
+
+    for cu in all_participants:
+        if cu.user_id not in enrolled_user_ids:
+            continue
+
+        # Get all runs this user is enrolled in
+        user_enrollments = CourseRunEnrollment.objects.filter(
+            user=cu.user, course_run__course=course
+        ).values_list("course_run_id", flat=True)
+        user_run_ids = set(user_enrollments)
+
+        # Get available runs (not already enrolled, not the current run)
+        available_runs = [
+            r for r in all_course_runs
+            if r.id not in user_run_ids
+        ]
+
+        enrolled_participants.append({
+            "user": cu.user,
+            "course_user_id": cu.id,
+            "available_runs": available_runs,
+        })
 
     return render(
         request,
