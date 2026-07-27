@@ -9,6 +9,13 @@
 {{$slug := .Course.Slug}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$canChange := index .Data "CanChangeEnrollments"}}
+
+{{if not $canChange}}
+<div class="card mb" style="border-left: 4px solid #ff6b6b; background-color: #fff5f5;">
+    <p style="color: #e03131; margin: 0;">Only instructors can change enrollments.</p>
+</div>
+{{end}}
 
 <div class="card mb">
     <h3>Enrolled participants</h3>
@@ -19,13 +26,14 @@
         <thead>
             <tr>
                 <th>Email</th>
-                <th>Action</th>
+                {{if $canChange}}<th>Action</th>{{end}}
             </tr>
         </thead>
         <tbody>
         {{range $enrolled}}
         <tr>
             <td>{{.Email}}</td>
+            {{if $canChange}}
             <td style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
                 {{if .MoveCandidates}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/move/" style="display:flex; gap:0.25rem; align-items:center;">
@@ -43,6 +51,7 @@
                     <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
                 </form>
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>
@@ -50,6 +59,7 @@
     {{end}}
 </div>
 
+{{if $canChange}}
 <div class="card">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -69,6 +79,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">← Back to course run</a>
