@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,8 +13,6 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -136,6 +134,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = ""
     next_test: str = ""
+    course_runs_count: int = 1
 
 
 class ProgressCalculator:
@@ -334,7 +333,13 @@ class ProgressCalculator:
         return result
 
     def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+        """Return TestInfo list for a participant.
+
+        Test results are aggregated by test number across every run the user
+        is enrolled in — if any registration for a given test has passed=True
+        that test counts as passed; if any result exists with passed=False
+        (and none passed) it counts as failed.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -360,19 +365,31 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
-        registrations = (
+        # Collect ALL registrations per test across every run
+        all_regs = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
-        for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
+        regs_by_test: dict[int, list[TestRegistration]] = {}
+        for reg in all_regs:
+            regs_by_test.setdefault(reg.test_id, []).append(reg)
+
+        # Pick the best registration per test: prefer passed, then failed, then most recent
+        best_reg_by_test: dict[int, TestRegistration] = {}
+        for test_id, regs in regs_by_test.items():
+            # Sort so the "best" result comes first: passed > failed > registered
+            def _reg_priority(r: TestRegistration) -> int:
+                if r.result and r.result.passed:
+                    return 2  # best — passed
+                if r.result and r.result.passed is False:
+                    return 1  # has a result but failed
+                return 0  # registered, no result yet
+
+            best = max(regs, key=lambda r: (_reg_priority(r), r.registered_at))
+            best_reg_by_test[test_id] = best
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -392,7 +409,7 @@ class ProgressCalculator:
         result = []
         for test in self.course.tests:
             due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
-            registration = reg_by_test.get(test.id)
+            registration = best_reg_by_test.get(test.id)
             test_result = registration.result if registration else None
             status = self._calculate_test_status(test, due_date, registration, test_result, now)
             available = all_test_dates.get(test.id, [])
@@ -408,6 +425,86 @@ class ProgressCalculator:
             )
 
         return result
+
+    def _count_tests_cross_run(
+        self, user_id: int, exclude_demo: bool = False
+    ) -> tuple[int, int, int]:
+        """Return (passed, failed, total) test counts for a user.
+
+        Aggregated by test number across every run the user is enrolled in.
+        If *exclude_demo* is True, registrations whose test_date belongs to
+        a demo-run are ignored.
+        """
+        # Gather all non-demo runs this user is enrolled in (or all runs)
+        enroll_query = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+        )
+        if exclude_demo:
+            enroll_query = enroll_query.filter(CourseRun.status != "demo")
+        enrollments = enroll_query.all()
+
+        if not enrollments:
+            # User not enrolled in any (non-demo) run — return zeros
+            total_tests = len(self.course.tests)
+            return (0, 0, total_tests)
+
+        enrolled_run_ids = {e.course_run_id for e in enrollments}
+
+        # Gather test-date IDs belonging to these runs
+        test_date_ids = (
+            self.db.query(TestDate.id)
+            .filter(TestDate.course_run_id.in_(enrolled_run_ids))
+            .all()
+        )
+        td_set = {row[0] for row in test_date_ids}
+
+        if not td_set:
+            total_tests = len(self.course.tests)
+            return (0, 0, total_tests)
+
+        # Gather ALL registrations for this user on those test-dates
+        regs = (
+            self.db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_date_id.in_(td_set),
+            )
+            .all()
+        )
+
+        # Aggregate by test id: any passed → passed; else any result → check failed
+        passed_tests = set()
+        failed_tests = set()
+        for reg in regs:
+            if reg.result and reg.result.passed:
+                passed_tests.add(reg.test_id)
+            elif reg.result and reg.result.passed is False:
+                # Only mark as failed if no other registration for this test has passed
+                if reg.test_id not in passed_tests:
+                    failed_tests.add(reg.test_id)
+
+        # Remove from failed set any tests that are also in passed set
+        failed_tests -= passed_tests
+
+        return (len(passed_tests), len(failed_tests), len(self.course.tests))
+
+    def _count_course_runs_for_user(self, user_id: int) -> int:
+        """Return the number of non-demo course runs a user is enrolled in."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
 
     def _build_participant_info(self, user_id: int, pace: str) -> ParticipantInfo:
         """Build a ParticipantInfo for a given user."""
@@ -483,10 +580,17 @@ class ProgressCalculator:
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
         from app.models import CourseUser
+        from app.models import User as UserModel
 
+        # Exclude staff-role users (Requirement 6)
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .join(CourseUser.user)
+            .filter(UserModel.is_staff == False)  # noqa: E712
             .all()
         )
 
@@ -494,12 +598,18 @@ class ProgressCalculator:
         for cu in course_users:
             user = cu.user
             info = self._build_participant_info(user.id, cu.pace)
+            # Set course_runs_count
+            info.course_runs_count = self._count_course_runs_for_user(user.id)
             participants.append(info)
 
         return participants
 
     def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
-        """Return overview of participants enrolled in a specific course run."""
+        """Return overview of participants enrolled in a specific course run.
+
+        Excludes staff-role users and excludes demo-run enrollments from
+        progression figures (Requirement 6).
+        """
         # Get the user_ids enrolled in this run
         enrollment_rows = (
             self.db.query(CourseRunEnrollment.user_id)
@@ -511,9 +621,10 @@ class ProgressCalculator:
         if not enrollment_user_ids:
             return []
 
-        from app.models import CourseUser, User as UserModel
+        from app.models import CourseUser
+        from app.models import User as UserModel
 
-        # Get the user info for each enrolled participant
+        # Get the user info for each enrolled participant — exclude staff
         users = (
             self.db.query(UserModel)
             .join(CourseUser, CourseUser.user_id == UserModel.id)
@@ -521,6 +632,7 @@ class ProgressCalculator:
                 CourseUser.course_id == self.course.id,
                 CourseUser.is_participant == True,  # noqa: E712
                 UserModel.id.in_(enrollment_user_ids),
+                UserModel.is_staff == False,  # noqa: E712
             )
             .all()
         )
@@ -533,7 +645,70 @@ class ProgressCalculator:
                 .first()
             )
             pace = cu.pace if cu else "normal"
-            info = self._build_participant_info(user.id, pace)
-            participants.append(info)
+
+            # Build unit progress and test progress for display
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+            )
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+
+            # Cross-run test counts excluding demo runs for progression figures
+            passed_tests, failed_tests, total_tests = self._count_tests_cross_run(
+                user.id, exclude_demo=True
+            )
+
+            # Determine next unit (first not-completed unit)
+            next_unit = ""
+            for ui in unit_infos:
+                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                    next_unit = ui.unit.title
+                    break
+
+            # Determine next test (first not-passed test)
+            next_test = ""
+            for ti in test_infos:
+                if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                    next_test = ti.test.title
+                    break
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            # Count of non-demo runs this user is enrolled in
+            course_runs_count = self._count_course_runs_for_user(user.id)
+
+            participants.append(ParticipantInfo(
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                pace=pace,
+                overdue_units=overdue_units,
+                overdue_tests=overdue_tests,
+                status=status,
+                completed_units=completed_units,
+                total_units=len(unit_infos),
+                passed_tests=passed_tests,
+                total_tests=total_tests,
+                failed_tests=failed_tests,
+                next_unit=next_unit,
+                next_test=next_test,
+                course_runs_count=course_runs_count,
+            ))
 
         return participants

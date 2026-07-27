@@ -14,20 +14,17 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -416,11 +413,26 @@ def manage_course_runs(
 
     course_runs = _sort_course_runs(query.all())
 
+    # Compute enrolled counts excluding staff users (Requirement 6)
+    enrolled_counts: dict[int, int] = {}
+    for run in course_runs:
+        count = (
+            db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == run.id,
+                User.is_staff == False,  # noqa: E712
+            )
+            .count()
+        )
+        enrolled_counts[run.id] = count
+
     base.update(
         {
             "course_runs": course_runs,
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "my" if scope == "my" else "all",
+            "enrolled_counts": enrolled_counts,
         }
     )
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
@@ -626,6 +638,7 @@ def course_run_overview(
         writer.writerow(
             [
                 "Name",
+                "Course runs",
                 "Email",
                 "Pace",
                 "Completed Units",
@@ -642,6 +655,7 @@ def course_run_overview(
             writer.writerow(
                 [
                     p.full_name,
+                    p.course_runs_count,
                     p.email,
                     p.pace,
                     p.completed_units,
@@ -695,7 +709,6 @@ def course_run_enrollments(
     )
 
     # Course participants NOT enrolled in this run (for the select)
-    enrolled_user_ids = {e.user_id for e in enrollments}
     available_users = (
         db.query(CourseUser)
         .filter(
@@ -711,11 +724,44 @@ def course_run_enrollments(
     )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # All course runs belonging to this course
+    all_course_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+
+    # Build per-user set of ALL enrolled run ids across every run of this course
+    enrollment_user_ids = {e.user_id for e in enrollments}
+    user_all_enrolled_runs: dict[int, set[int]] = {}
+    if enrollment_user_ids:
+        all_enrollments = (
+            db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id.in_(enrollment_user_ids),
+                CourseRun.course_id == ctx.course.id,
+            )
+            .all()
+        )
+        for ae in all_enrollments:
+            user_all_enrolled_runs.setdefault(ae.user_id, set()).add(ae.course_run_id)
+
+    # For each enrollment, compute candidate runs for moving
+    move_candidates: dict[int, list[CourseRun]] = {}
+    for e in enrollments:
+        enrolled_in = user_all_enrolled_runs.get(e.user_id, set())
+        candidates = [r for r in all_course_runs if r.id not in enrolled_in]
+        move_candidates[e.id] = candidates
+
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "available_users": available_users,
+            "move_candidates": move_candidates,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -816,6 +862,68 @@ async def course_run_remove_participant(
     add_flash(
         redirect, request, f"Removed {participant_label} from {course_run.title}.", "success"
     )
+    return redirect
+
+
+@router.post(
+    "/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move/"
+)
+async def course_run_move_participant(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    source_run = db.get(CourseRun, course_run_id)
+    if not source_run or source_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    participant_label = enrollment.user.username or enrollment.user.email
+    target_title = target_run.title
+
+    # Remove from source run
+    db.delete(enrollment)
+    db.flush()
+
+    # Add to target run (with next sequence number)
+    existing_count = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .count()
+    )
+    new_enrollment = CourseRunEnrollment(
+        user_id=enrollment.user_id,
+        course_run_id=target_run_id,
+        sequence=existing_count + 1,
+    )
+    db.add(new_enrollment)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+    add_flash(redirect, request, f"Moved {participant_label} to {target_title}.", "success")
     return redirect
 
 
