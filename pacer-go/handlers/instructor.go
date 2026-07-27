@@ -15,7 +15,22 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
+// enrollmentDenied is the message shown to a participant who reaches an
+// enrollment surface but may not change it — both on arrival and on any attempt.
+const enrollmentDenied = "Only instructors can change enrollments."
+
+// canManageEnrollments reports whether the user may create or edit a course run
+// and enroll, move or remove a participant: any instructor of the course, or a
+// staff user.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	if user != nil && user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
+// requireInstructor checks that the current user may manage the course (an
+// instructor of the course, or a staff user).
 // Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
@@ -24,11 +39,37 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !canManageEnrollments(user, cu) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
 	return course, cu
+}
+
+// loadEnrollmentContext loads the course, the current user's course role and the
+// run for an enrollment surface. Unlike requireInstructor it lets any member of
+// the course (or a staff user) through, so a participant can see the page even
+// though they may not change it. ok is false (after writing 404) when the course
+// or run does not exist, or the user has no relationship to the course at all.
+// canManage reports whether the user may actually change enrollments.
+func loadEnrollmentContext(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, runID int64) (course *models.Course, cu *models.CourseUser, run *models.CourseRun, canManage, ok bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, nil, false, false
+	}
+	if cu == nil && !user.IsStaff {
+		// No relationship to this course — not even a viewer.
+		http.NotFound(w, r)
+		return nil, nil, nil, false, false
+	}
+	run, err = loadCourseRun(db, runID, course.ID)
+	if err != nil {
+		http.NotFound(w, r)
+		return nil, nil, nil, false, false
+	}
+	return course, cu, run, canManageEnrollments(user, cu), true
 }
 
 // InstructorDashboard shows the instructor dashboard.
@@ -1029,14 +1070,8 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-
-		run, err := loadCourseRun(db, runID, course.ID)
-		if err != nil {
-			http.NotFound(w, r)
+		course, cu, run, canManage, ok := loadEnrollmentContext(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 
@@ -1118,6 +1153,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":  canManage,
 			},
 		})
 	}
@@ -1129,18 +1165,18 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-
-		run, err := loadCourseRun(db, runID, course.ID)
-		if err != nil {
-			http.NotFound(w, r)
+		course, _, run, canManage, ok := loadEnrollmentContext(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 
 		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
+
+		if !canManage {
+			SetFlash(w, FlashMessage{Type: "error", Message: enrollmentDenied})
+			http.Redirect(w, r, backURL, http.StatusSeeOther)
+			return
+		}
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -1150,7 +1186,7 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 
 		var targetUserID int64
 		var username string
-		err = db.QueryRow(`
+		err := db.QueryRow(`
 			SELECT u.id, u.username FROM course_users cu2
 			JOIN users u ON u.id = cu2.user_id
 			WHERE cu2.id = ? AND cu2.course_id = ? AND cu2.is_participant = 1`,
@@ -1186,18 +1222,18 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-
-		run, err := loadCourseRun(db, runID, course.ID)
-		if err != nil {
-			http.NotFound(w, r)
+		_, _, run, canManage, ok := loadEnrollmentContext(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 
 		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
+
+		if !canManage {
+			SetFlash(w, FlashMessage{Type: "error", Message: enrollmentDenied})
+			http.Redirect(w, r, backURL, http.StatusSeeOther)
+			return
+		}
 
 		var username string
 		if err := db.QueryRow(`SELECT username FROM users WHERE id = ?`, targetUserID).Scan(&username); err != nil {
@@ -1222,17 +1258,18 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-
-		if _, err := loadCourseRun(db, runID, course.ID); err != nil {
-			http.NotFound(w, r)
+		course, _, _, canManage, ok := loadEnrollmentContext(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 
 		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
+
+		if !canManage {
+			SetFlash(w, FlashMessage{Type: "error", Message: enrollmentDenied})
+			http.Redirect(w, r, backURL, http.StatusSeeOther)
+			return
+		}
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
