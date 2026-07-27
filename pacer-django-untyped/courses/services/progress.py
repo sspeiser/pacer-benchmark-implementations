@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -574,6 +576,7 @@ class ProgressCalculator:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -582,15 +585,22 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        # Get all participants, excluding staff-role users: Demo runs and
+        # staff accounts are never real participants and must not surface in
+        # any run's overview or count.
+        participants = (
+            CourseUser.objects.filter(course=self.course, is_participant=True)
+            .exclude(user__is_staff=True)
+            .select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
 
         if course_run is not None:
-            run_participant_ids = CourseRunEnrollment.objects.filter(
-                course_run=course_run
-            ).values_list("user_id", flat=True)
+            run_participant_ids = (
+                CourseRunEnrollment.objects.filter(course_run=course_run)
+                .exclude(course_run__status=CourseRun.Status.DEMO)
+                .values_list("user_id", flat=True)
+            )
             participants = participants.filter(user_id__in=run_participant_ids)
 
         if not participants:
@@ -598,10 +608,16 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        # Get all enrollments for all participants, excluding enrollments
+        # made in a Demo run: those never contribute to progression figures.
+        enrollments = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=participant_ids
+            )
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .select_related("course_run")
+            .order_by("user_id", "sequence")
+        )
 
         # Group runs by user
         user_runs_map = {}
@@ -746,6 +762,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

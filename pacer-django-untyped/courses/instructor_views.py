@@ -351,7 +351,12 @@ def manage_course_runs(
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                filter=~Q(enrollments__user__is_staff=True)
+                & ~Q(status=CourseRun.Status.DEMO),
+                distinct=True,
+            ),
         )
     )
 
@@ -753,8 +758,24 @@ def course_run_enrollments(
             course=course, is_participant=True, user_id__in=enrolled_user_ids
         ).values_list("user_id", "id")
     )
+
+    all_other_runs = list(
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run.id)
+        .order_by("title")
+    )
+    runs_by_user_id = {}
+    for user_id, run_id in CourseRunEnrollment.objects.filter(
+        course_run__course=course, user_id__in=enrolled_user_ids
+    ).values_list("user_id", "course_run_id"):
+        runs_by_user_id.setdefault(user_id, set()).add(run_id)
+
     for enrollment in enrollments:
         enrollment.course_user_id = course_user_id_by_user_id.get(enrollment.user_id)
+        already_enrolled_run_ids = runs_by_user_id.get(enrollment.user_id, set())
+        enrollment.candidate_runs = [
+            run for run in all_other_runs if run.id not in already_enrolled_run_ids
+        ]
 
     available_participants = (
         CourseUser.objects.filter(course=course, is_participant=True)
@@ -804,6 +825,57 @@ def course_run_remove_enrollment(
     username = course_user.user.username
     enrollment.delete()
     messages.success(request, f"Removed {username} from {course_run.title}.")
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_move_enrollment(
+    request, slug, course_run_id, course_user_id, ctx = None
+):
+    """
+    Move a participant's enrollment from this course run to another run.
+
+    Test results and unit progress are keyed by user, not by enrollment, so
+    they are unaffected by the move.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
+        )
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, user=course_user.user, course_run=course_run
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+
+    if target_run.id == course_run.id or CourseRunEnrollment.objects.filter(
+        user=course_user.user, course_run=target_run
+    ).exists():
+        messages.error(
+            request,
+            f"{course_user.user.username} cannot be moved to {target_run.title}.",
+        )
+    else:
+        enrollment.course_run = target_run
+        enrollment.save()
+        messages.success(
+            request, f"Moved {course_user.user.username} to {target_run.title}."
+        )
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
