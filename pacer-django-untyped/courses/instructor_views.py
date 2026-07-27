@@ -1155,7 +1155,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(request, slug, course_run_id, ctx=None):
     """
     Manage enrollments for a specific course run.
@@ -1164,12 +1164,25 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     - Participants currently enrolled
     - Form to enroll new participants
     - Remove buttons for each participant
+
+    Only instructors can modify enrollments.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    can_modify = ctx.is_instructor
+
+    if request.method == "POST":
+        if not can_modify:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
 
     # Get enrolled participants
     enrolled_users = CourseRunEnrollment.objects.filter(
@@ -1301,5 +1314,6 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
             "enrolled": enrolled_users,
             "available": available_participants,
             "user_move_candidates": user_move_candidates,
+            "can_modify": can_modify,
         },
     )
