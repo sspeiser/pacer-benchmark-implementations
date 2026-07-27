@@ -329,7 +329,10 @@ public class InstructorController {
         Map<Long, Integer> testDateCounts = new HashMap<>();
         Map<Long, String> instructorNames = new HashMap<>();
         for (CourseRun run : runs) {
-            enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.countByCourseRun(run));
+            long count = courseRunEnrollmentRepository.findByCourseRun(run).stream()
+                    .filter(e -> !e.getUser().isStaff())
+                    .count();
+            enrollmentCounts.put(run.getId(), count);
             testDateCounts.put(run.getId(), testDateRepository.findByCourseRunOrderByScheduledAt(run).size());
             if (run.getInstructor() != null) {
                 instructorNames.put(run.getId(), run.getInstructor().getUsername());
@@ -629,6 +632,8 @@ public class InstructorController {
         List<CourseUser> participants = new ArrayList<>();
         for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByCourseRunWithUser(run)) {
             User u = e.getUser();
+            // Skip staff users
+            if (u.isStaff()) continue;
             CourseUser existing = courseUserRepository.findByUserAndCourse(u, course).orElse(null);
             CourseUser cu = new CourseUser();
             cu.setUser(u);

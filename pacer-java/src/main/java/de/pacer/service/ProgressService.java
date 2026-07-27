@@ -289,7 +289,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRunCount
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -311,6 +312,7 @@ public class ProgressService {
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
             String pace = cu.getPace();
+
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
             int started = 0, completed = 0;
@@ -335,6 +337,10 @@ public class ProgressService {
                     else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
                 }
             }
+
+            // Count course runs for this user in this course
+            List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
+            int courseRunCount = enrollments.size();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -384,7 +390,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRunCount));
         }
         return rows;
     }
