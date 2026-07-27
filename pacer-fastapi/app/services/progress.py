@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int
     next_unit: Unit | None
     next_test: Test | None
+    course_run_count: int
 
 
 class ProgressCalculator:
@@ -289,13 +290,14 @@ class ProgressCalculator:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        # Get enrollments and their runs
+        # Get enrollments and their runs (Demo runs never count toward progress)
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -344,6 +346,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -361,12 +364,16 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results. A registration made through a
+        # Demo run's test date never counts toward progress.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
@@ -409,6 +416,19 @@ class ProgressCalculator:
             )
 
         return result
+
+    def _course_run_count_for_user(self, user_id: int) -> int:
+        """Number of (non-Demo) runs of this course the user is enrolled in."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
 
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
@@ -465,6 +485,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_run_count=self._course_run_count_for_user(user.id),
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -480,12 +501,24 @@ class ProgressCalculator:
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
 
     def get_participant_overview_for_run(self, course_run_id: int) -> list[ParticipantInfo]:
-        """Return overview of the participants enrolled in a single course run."""
+        """Return overview of the participants enrolled in a single course run.
+
+        Staff-role users never appear here, and a Demo run's own enrollments
+        never contribute to any overview (including its own).
+        """
         from app.models import CourseUser
+
+        course_run = self.db.get(CourseRun, course_run_id)
+        if course_run is None or course_run.status == "demo":
+            return []
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run_id,
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
