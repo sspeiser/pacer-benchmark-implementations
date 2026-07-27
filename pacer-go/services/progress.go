@@ -557,7 +557,8 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the most recent registration per test across all enrolled runs,
+// plus results and test dates. Results are aggregated by test number.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,13 +569,16 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations (most recent per test by test number) from all non-demo runs ever taken
+	// Results from moved participants are preserved across runs
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id AND cr.status != 'demo'
 		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		ORDER BY tr.test_id, tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
@@ -587,7 +591,7 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
+		// Only keep most recent per test (already ordered by test_id, registered_at DESC)
 		if _, exists := regMap[r.TestID]; !exists {
 			copy := r
 			regMap[r.TestID] = &copy

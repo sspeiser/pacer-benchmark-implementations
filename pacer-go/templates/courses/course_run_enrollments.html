@@ -27,6 +27,18 @@
         <tr>
             <td>{{.Email}}</td>
             <td>
+                {{$moveCandidates := index (index $.Data "MoveCandidatesByUser") .ID}}
+                {{if $moveCandidates}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/move/" style="display:inline;">
+                    <select name="target_run_id" required style="font-size:0.8rem;">
+                        <option value="">Move to another run...</option>
+                        {{range $moveCandidates}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
+                </form>
+                {{end}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/remove/" style="display:inline;">
                     <input type="hidden" name="user_id" value="{{.ID}}">
                     <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
