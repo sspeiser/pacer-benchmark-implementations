@@ -31,6 +31,33 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// canManageEnrollments reports whether the user may create or edit a course
+// run, or enroll, move or remove a participant on any of its runs: any
+// instructor of the course, or any staff user.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// permissionDeniedMessage is shown, both on arrival and after a refused
+// attempt, to a non-instructor who reaches enrollment-management controls.
+const permissionDeniedMessage = "Only instructors can change enrollments."
+
+// requireInstructorOrStaff behaves like requireInstructor but also admits
+// staff users regardless of their per-course instructor flag.
+func requireInstructorOrStaff(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !canManageEnrollments(user, cu) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -579,7 +606,7 @@ func CourseRunNew(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -611,7 +638,7 @@ func CourseRunNew(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -648,7 +675,7 @@ func CourseRunEdit(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -692,7 +719,7 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -902,10 +929,16 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
+		if cu == nil && !user.IsStaff {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		canManage := canManageEnrollments(user, cu)
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -998,27 +1031,47 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        *run,
-				"Enrolled":   enrolled,
-				"Candidates": candidates,
+				"Run":          *run,
+				"Enrolled":     enrolled,
+				"Candidates":   candidates,
+				"CanManage":    canManage,
+				"DeniedReason": deniedReasonIfAny(canManage),
 			},
 		})
 	}
+}
+
+// deniedReasonIfAny returns the permission-denied message when canManage is
+// false, and an empty string otherwise, so the enrollments page can tell a
+// non-instructor why its controls are missing as soon as it opens.
+func deniedReasonIfAny(canManage bool) string {
+	if canManage {
+		return ""
+	}
+	return permissionDeniedMessage
 }
 
 // CourseRunEnrollmentAdd enrolls a course participant, not already in this
 // run, into it.
 func CourseRunEnrollmentAdd(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
 
 		enrollmentsPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments/"
+
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: permissionDeniedMessage})
+			http.Redirect(w, r, enrollmentsPath, http.StatusFound)
+			return
+		}
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1066,16 +1119,24 @@ func CourseRunEnrollmentAdd(db *sql.DB) http.HandlerFunc {
 // CourseRunEnrollmentRemove removes a participant from a run.
 func CourseRunEnrollmentRemove(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		enrollmentID, _ := strconv.ParseInt(r.PathValue("enrollmentID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
 
 		enrollmentsPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments/"
+
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: permissionDeniedMessage})
+			http.Redirect(w, r, enrollmentsPath, http.StatusFound)
+			return
+		}
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1107,16 +1168,24 @@ func CourseRunEnrollmentRemove(db *sql.DB) http.HandlerFunc {
 // never touching test_registrations or test_results.
 func CourseRunEnrollmentMove(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		enrollmentID, _ := strconv.ParseInt(r.PathValue("enrollmentID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
 
 		enrollmentsPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments/"
+
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: permissionDeniedMessage})
+			http.Redirect(w, r, enrollmentsPath, http.StatusFound)
+			return
+		}
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
