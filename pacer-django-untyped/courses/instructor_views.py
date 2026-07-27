@@ -351,7 +351,11 @@ def manage_course_runs(
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                filter=Q(enrollments__user__is_staff=False),
+                distinct=True,
+            ),
         )
     )
 
@@ -756,6 +760,20 @@ def course_run_enrollments(
     for enrollment in enrollments:
         enrollment.course_user_id = course_user_id_by_user_id.get(enrollment.user_id)
 
+    # For each enrolled participant, the runs of this course they are not
+    # already enrolled in - candidate destinations for "Move to another run".
+    all_course_runs = list(CourseRun.objects.filter(course=course).order_by("title"))
+    user_run_ids_map = {}
+    for e in CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids, course_run__course=course
+    ):
+        user_run_ids_map.setdefault(e.user_id, set()).add(e.course_run_id)
+    for enrollment in enrollments:
+        taken_run_ids = user_run_ids_map.get(enrollment.user_id, set())
+        enrollment.candidate_runs = [
+            run for run in all_course_runs if run.id not in taken_run_ids
+        ]
+
     available_participants = (
         CourseUser.objects.filter(course=course, is_participant=True)
         .exclude(user_id__in=enrolled_user_ids)
@@ -804,6 +822,51 @@ def course_run_remove_enrollment(
     username = course_user.user.username
     enrollment.delete()
     messages.success(request, f"Removed {username} from {course_run.title}.")
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_move_enrollment(
+    request, slug, course_run_id, course_user_id, ctx = None
+):
+    """Move a participant's enrollment from this course run to another one."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
+        )
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, user=course_user.user, course_run=course_run
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+
+    if CourseRunEnrollment.objects.filter(
+        user=course_user.user, course_run=target_run
+    ).exists():
+        messages.warning(
+            request,
+            f"{course_user.user.username} is already enrolled in {target_run.title}.",
+        )
+    else:
+        username = course_user.user.username
+        enrollment.course_run = target_run
+        enrollment.save()
+        messages.success(request, f"Moved {username} to {target_run.title}.")
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id

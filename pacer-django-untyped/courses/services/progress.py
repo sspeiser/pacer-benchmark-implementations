@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -311,6 +313,7 @@ class ProgressCalculator:
             Dict mapping user_id to list of UnitStatusResult
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             TestRegistration,
@@ -318,9 +321,13 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all enrollments for this course, ordered by user and sequence
+        # Get all enrollments for this course, ordered by user and sequence.
+        # Staff-role users and enrollments made in a Demo run never contribute
+        # to progression figures.
         all_enrollments = (
             CourseRunEnrollment.objects.filter(course_run__course=self.course)
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .exclude(user__is_staff=True)
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
         )
@@ -574,6 +581,7 @@ class ProgressCalculator:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -582,15 +590,17 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants. Staff-role users never appear on any overview.
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if course_run is not None:
+            # An enrollment made in a Demo run never contributes to any
+            # overview, including that run's own.
             run_participant_ids = CourseRunEnrollment.objects.filter(
                 course_run=course_run
-            ).values_list("user_id", flat=True)
+            ).exclude(course_run__status=CourseRun.Status.DEMO).values_list("user_id", flat=True)
             participants = participants.filter(user_id__in=run_participant_ids)
 
         if not participants:
@@ -598,10 +608,11 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants, excluding Demo-run
+        # enrollments which never count toward progression figures.
         enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        ).exclude(course_run__status=CourseRun.Status.DEMO).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
         user_runs_map = {}
@@ -622,10 +633,14 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results. A test taken
+        # through a Demo run's test date never contributes to progression
+        # figures, so its result cannot leak into a real run's aggregate.
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -746,6 +761,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
