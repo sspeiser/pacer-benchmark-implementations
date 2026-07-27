@@ -18,6 +18,10 @@
 </div>
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% else %}
+
 <section>
     <h2>Enroll participant</h2>
     {% if available_participants %}
@@ -39,6 +43,8 @@
     {% endif %}
 </section>
 
+{% endif %}
+
 <section>
     <h2>Enrolled participants</h2>
     {% if enrolled %}
@@ -56,6 +62,7 @@
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
                 <td>
+                    {% if ctx.is_instructor %}
                     <form method="post" style="display: inline;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="remove">
@@ -77,6 +84,7 @@
                     </form>
                     {% endif %}
                     {% endwith %}
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
