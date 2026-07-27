@@ -14,7 +14,7 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <div th:if="${canManage}" class="card container-md mb">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -39,14 +39,14 @@
                 <tr>
                     <th>Username</th>
                     <th>Email</th>
-                    <th>Actions</th>
+                    <th th:if="${canManage}">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="e : ${enrollments}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
-                    <td>
+                    <td th:if="${canManage}">
                         <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                                   method="post">
