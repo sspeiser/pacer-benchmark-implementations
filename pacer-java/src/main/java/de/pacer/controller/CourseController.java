@@ -11,6 +11,7 @@ import de.pacer.web.dto.UnitRow;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -413,6 +414,7 @@ public class CourseController {
     // =========================================================================
 
     @GetMapping("/{slug}/tests")
+    @Transactional(readOnly = true)
     public String tests(@PathVariable String slug,
                         @AuthenticationPrincipal UserDetails principal,
                         Model model) {
@@ -429,11 +431,24 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations — aggregate by running_number across all enrolled runs.
+        // For each test number, take the best result: pass > fail > registered (no result).
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+
+        // Build per-running-number aggregation: did any registration pass? did any have a result?
+        Map<Integer, Boolean> passedByRunningNumber = new HashMap<>();
+        Map<Integer, TestRegistration> firstRegByRunningNumber = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            int rn = tr.getTest().getRunningNumber();
+            firstRegByRunningNumber.computeIfAbsent(rn, k -> tr);
+            Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+            if (result.isPresent()) {
+                if (Boolean.TRUE.equals(result.get().getPassed())) {
+                    passedByRunningNumber.put(rn, true);  // pass overrides everything
+                } else if (!passedByRunningNumber.containsKey(rn)) {
+                    passedByRunningNumber.put(rn, false); // fail only if no pass yet
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,14 +456,37 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            int rn = test.getRunningNumber();
+            TestRegistration reg = firstRegByRunningNumber.get(rn);
+            boolean hasPassForThisTest = Boolean.TRUE.equals(passedByRunningNumber.get(rn));
+            boolean hasFailForThisTest = passedByRunningNumber.containsKey(rn)
+                    && !Boolean.TRUE.equals(passedByRunningNumber.get(rn));
+
+            // Pick the "best" registration+result to display
+            TestRegistration bestReg = reg;
+            TestResult bestResult = null;
+            if (hasPassForThisTest || hasFailForThisTest) {
+                // Find a registration that has the corresponding result type
+                for (TestRegistration tr : registrations) {
+                    if (tr.getTest().getRunningNumber() != rn) continue;
+                    Optional<TestResult> res = testResultRepository.findByTestRegistration(tr);
+                    if (res.isPresent()) {
+                        if (hasPassForThisTest && Boolean.TRUE.equals(res.get().getPassed())) {
+                            bestReg = tr;
+                            bestResult = res.get();
+                            break;
+                        } else if (!hasPassForThisTest && Boolean.FALSE.equals(res.get().getPassed())) {
+                            bestReg = tr;
+                            bestResult = res.get();
+                            break;
+                        }
+                    }
+                }
             }
+
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+            ProgressService.TestStatus status = progressService.calculateTestStatus(bestReg, bestResult, due, now);
+            testRows.add(new TestRow(test, bestReg, bestResult, due, status));
         }
 
         // Test dates per course run (for enrollment info)
