@@ -289,7 +289,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnitTitle,
             String nextTestTitle,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRunsCount
     ) {}
 
     private record OverviewContext(List<Unit> units, List<Test> tests, int totalGoals, LocalDateTime now) {}
@@ -317,7 +318,12 @@ public class ProgressService {
         List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
         int goalsAchieved = goalProgresses.size();
 
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        // Demo-run registrations must never contribute to progression figures (see
+        // AGENTS.md / spec 004 R12): a Demo enrollment's results are excluded here so
+        // they cannot leak into any real run's aggregated counts.
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId()).stream()
+                .filter(tr -> !isDemoRun(tr.getTestDate().getCourseRun()))
+                .toList();
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
         int registered = registrations.size();
         int passed = 0;
@@ -358,9 +364,17 @@ public class ProgressService {
             overall = ParticipantStatus.GREEN;
         }
 
+        int courseRunsCount = (int) courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
+                .filter(e -> !isDemoRun(e.getCourseRun()))
+                .count();
+
         return new ParticipantOverviewRow(user, pace, started, completed, ov.units().size(),
                 goalsAchieved, ov.totalGoals(), registered, passed, testsFailed,
-                nextUnitTitle, nextTestTitle, overall);
+                nextUnitTitle, nextTestTitle, overall, courseRunsCount);
+    }
+
+    private boolean isDemoRun(CourseRun run) {
+        return run != null && "demo".equalsIgnoreCase(run.getStatus());
     }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
