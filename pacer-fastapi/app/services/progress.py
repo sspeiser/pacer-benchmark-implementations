@@ -128,6 +128,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: Unit | None = None
     next_test: Test | None = None
+    course_runs_count: int = 1
 
 
 class ProgressCalculator:
@@ -402,7 +403,9 @@ class ProgressCalculator:
         return result
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+        """Return overview of all participants for instructor dashboard.
+        Excludes staff-role users and enrollments in demo runs.
+        """
         from app.models import CourseUser
 
         course_users = (
@@ -414,6 +417,10 @@ class ProgressCalculator:
         participants = []
         for cu in course_users:
             user = cu.user
+
+            if user.is_staff:
+                continue
+
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -459,6 +466,18 @@ class ProgressCalculator:
                 status = ParticipantStatus.YELLOW
             else:
                 status = ParticipantStatus.GREEN
+
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .distinct()
+                .count()
+            )
 
             participants.append(
                 ParticipantInfo(
@@ -476,13 +495,16 @@ class ProgressCalculator:
                     failed_tests=failed_tests,
                     next_unit=next_unit,
                     next_test=next_test,
+                    course_runs_count=course_runs_count,
                 )
             )
 
         return participants
 
     def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
-        """Return overview of participants enrolled in a specific course run."""
+        """Return overview of participants enrolled in a specific course run.
+        Excludes staff-role users and enrollments in demo runs.
+        """
         from app.models import CourseUser
 
         enrollments = (
@@ -494,8 +516,9 @@ class ProgressCalculator:
         participants = []
         for enrollment in enrollments:
             user = enrollment.user
-            unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+
+            if user.is_staff:
+                continue
 
             cu = (
                 self.db.query(CourseUser)
@@ -503,6 +526,9 @@ class ProgressCalculator:
                 .first()
             )
             pace = cu.pace if cu else "normal"
+
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
 
             overdue_units = sum(
                 1
@@ -547,6 +573,18 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .distinct()
+                .count()
+            )
+
             participants.append(
                 ParticipantInfo(
                     user_id=user.id,
@@ -563,6 +601,7 @@ class ProgressCalculator:
                     failed_tests=failed_tests,
                     next_unit=next_unit,
                     next_test=next_test,
+                    course_runs_count=course_runs_count,
                 )
             )
 

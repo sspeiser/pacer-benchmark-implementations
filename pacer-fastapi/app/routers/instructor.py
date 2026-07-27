@@ -416,6 +416,20 @@ def manage_course_runs(
 
     course_runs = _sort_course_runs(query.all())
 
+    for run in course_runs:
+        if run.status == "demo":
+            run.display_enrollment_count = 0
+        else:
+            run.display_enrollment_count = (
+                db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.user)
+                .filter(
+                    CourseRunEnrollment.course_run_id == run.id,
+                    User.is_staff == False,  # noqa: E712
+                )
+                .count()
+            )
+
     base.update(
         {
             "course_runs": course_runs,
@@ -975,11 +989,31 @@ def manage_run_enrollments(
         .all()
     )
 
+    # For each enrolled user, get available target runs (all other runs they're not in)
+    enrollment_move_targets = {}
+    other_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id, CourseRun.id != course_run_id)
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+    for enrollment in current_enrollments:
+        user_enrolled_run_ids = {
+            e.course_run_id for e in (
+                db.query(CourseRunEnrollment)
+                .filter(CourseRunEnrollment.user_id == enrollment.user_id)
+                .all()
+            )
+        }
+        available_targets = [r for r in other_runs if r.id not in user_enrolled_run_ids]
+        enrollment_move_targets[enrollment.id] = available_targets
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({
         "course_run": course_run,
         "available_users": available_users,
         "current_enrollments": current_enrollments,
+        "enrollment_move_targets": enrollment_move_targets,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -1077,6 +1111,67 @@ async def remove_enrollment(
         redirect,
         request,
         f"Removed {user.username} from {course_run.title}.",
+        "success",
+    )
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def move_enrollment(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    user = enrollment.user
+
+    existing = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.course_run_id == target_run_id,
+            CourseRunEnrollment.user_id == user.id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, f"User already enrolled in the target run.", "error")
+        return redirect
+
+    enrollment.course_run_id = target_run_id
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+    add_flash(
+        redirect,
+        request,
+        f"Moved {user.username} to {target_run.title}.",
         "success",
     )
     return redirect
