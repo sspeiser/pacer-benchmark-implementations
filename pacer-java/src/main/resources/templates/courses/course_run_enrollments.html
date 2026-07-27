@@ -14,7 +14,13 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <th:block th:if="!${canManageEnrollments}">
+            <div class="card alert" style="background-color: #f5f5f5; border-left: 4px solid #999;">
+                <p>Only instructors can change enrollments.</p>
+            </div>
+        </th:block>
+
+        <div class="card container-md mb" th:if="${canManageEnrollments}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -47,7 +53,7 @@
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td>
-                        <div style="display: flex; gap: 0.5rem;">
+                        <div style="display: flex; gap: 0.5rem;" th:if="${canManageEnrollments}">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                                   method="post">
                                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
