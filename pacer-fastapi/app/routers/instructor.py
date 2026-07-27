@@ -128,13 +128,14 @@ def instructor_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
+            ["Name", "Email", "Course runs", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
         )
         for p in participants:
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.pace,
                     p.completed_units,
                     p.total_units,
@@ -416,6 +417,28 @@ def manage_course_runs(
 
     course_runs = _sort_course_runs(query.all())
 
+    # Calculate enrollment counts excluding staff and demo-only users
+    for run in course_runs:
+        eligible_count = 0
+        for enrollment in run.enrollments:
+            user = enrollment.user
+            if user.is_staff:
+                continue
+            # Check if user has any active (non-demo) enrollments for this course
+            active_enrollments = (
+                db.query(CourseRunEnrollment)
+                .join(CourseRun)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == ctx.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
+            if active_enrollments > 0:
+                eligible_count += 1
+        run.eligible_enrollment_count = eligible_count
+
     base.update(
         {
             "course_runs": course_runs,
@@ -596,13 +619,14 @@ def course_run_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed Tests", "Next Unit", "Next Test", "Status"]
+            ["Name", "Email", "Course runs", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed Tests", "Next Unit", "Next Test", "Status"]
         )
         for p in participants:
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.pace,
                     p.completed_units,
                     p.total_units,
@@ -975,11 +999,33 @@ def manage_run_enrollments(
         .all()
     )
 
+    # Build candidate target runs for each enrolled user
+    all_course_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .all()
+    )
+    candidate_target_runs: dict[int, list[CourseRun]] = {}
+    for enrollment in current_enrollments:
+        user_id = enrollment.user_id
+        # Get all runs this user is already enrolled in
+        user_enrolled_run_ids = {
+            e.course_run_id
+            for e in db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.user_id == user_id, CourseRunEnrollment.course_run_id != course_run_id)
+            .all()
+        }
+        # Candidate runs are those they're not already in
+        candidates = [r for r in all_course_runs if r.id not in user_enrolled_run_ids and r.id != course_run_id]
+        if candidates:
+            candidate_target_runs[user_id] = candidates
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({
         "course_run": course_run,
         "available_users": available_users,
         "current_enrollments": current_enrollments,
+        "candidate_target_runs": candidate_target_runs,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -1077,6 +1123,74 @@ async def remove_enrollment(
         redirect,
         request,
         f"Removed {user.username} from {course_run.title}.",
+        "success",
+    )
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def move_enrollment(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    user = enrollment.user
+
+    # Check if already enrolled in target
+    existing = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == user.id,
+            CourseRunEnrollment.course_run_id == target_run_id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(
+            redirect,
+            request,
+            f"User is already enrolled in {target_run.title}.",
+            "error",
+        )
+        return redirect
+
+    # Move enrollment
+    enrollment.course_run_id = target_run_id
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+    add_flash(
+        redirect,
+        request,
+        f"Moved {user.username} to {target_run.title}.",
         "success",
     )
     return redirect
