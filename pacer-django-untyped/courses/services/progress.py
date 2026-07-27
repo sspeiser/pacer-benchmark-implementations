@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -595,7 +597,10 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from django.db.models import Count
+
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -614,23 +619,52 @@ class ProgressCalculator:
                 course_run=course_run
             ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
+            # Exclude staff users from the enrollment list
+            non_staff_enrollments = [e for e in enrollments if not e.user.is_staff]
+
             # Build participant list from the course's CourseUser records for enrolled users
-            enrolled_user_ids = [e.user_id for e in enrollments]
+            enrolled_user_ids = [e.user_id for e in non_staff_enrollments]
             participants = CourseUser.objects.filter(
                 course=self.course, user_id__in=enrolled_user_ids, is_participant=True
             ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
-            # Map: user_id -> [runs] (always just this run)
+            # Exclude participants whose enrollments are ONLY in Demo runs
+            if course_run.status != CourseRun.Status.DEMO:
+                demo_only_user_ids = set()
+                for uid in enrolled_user_ids:
+                    all_user_enrollments = CourseRunEnrollment.objects.filter(
+                        user_id=uid, course_run__course=self.course
+                    )
+                    has_non_demo = all_user_enrollments.exclude(
+                        course_run__status=CourseRun.Status.DEMO
+                    ).exists()
+                    if not has_non_demo:
+                        demo_only_user_ids.add(uid)
+                participants = participants.exclude(user_id__in=demo_only_user_ids)
+
+            # Count non-demo runs per participant (for Course runs column)
+            all_non_demo_runs = CourseRun.objects.filter(
+                course=self.course
+            ).exclude(status=CourseRun.Status.DEMO).values_list("id", flat=True)
+            user_run_counts_qs = CourseRunEnrollment.objects.filter(
+                user_id__in=enrolled_user_ids,
+                course_run_id__in=all_non_demo_runs,
+            ).values("user_id").annotate(cnt=Count("id"))
+            course_runs_count_map = {r["user_id"]: r["cnt"] for r in user_run_counts_qs}
+
+            # Map: user_id -> [runs] (all enrollments, for schedule calc)
             user_runs_map = {}
-            for enrollment in enrollments:
+            for enrollment in non_staff_enrollments:
                 if enrollment.user_id not in user_runs_map:
                     user_runs_map[enrollment.user_id] = []
-                user_runs_map[enrollment.user_id].append(course_run)
+                user_runs_map[enrollment.user_id].append(enrollment.course_run)
         else:
-            # Course-wide overview (original behavior)
+            # Course-wide overview (original behavior) — exclude staff users
+            from django.db.models import Q
+
             participants = CourseUser.objects.filter(
                 course=self.course, is_participant=True
-            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+            ).filter(~Q(user__is_staff=True)).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
             if not participants:
                 return []
@@ -649,6 +683,16 @@ class ProgressCalculator:
                     user_runs_map[enrollment.user_id] = []
                 user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
+            # Count non-demo runs per participant (for Course runs column)
+            all_non_demo_runs = CourseRun.objects.filter(
+                course=self.course
+            ).exclude(status=CourseRun.Status.DEMO).values_list("id", flat=True)
+            user_run_counts_qs = CourseRunEnrollment.objects.filter(
+                user_id__in=enrolled_user_ids,
+                course_run_id__in=all_non_demo_runs,
+            ).values("user_id").annotate(cnt=Count("id"))
+            course_runs_count_map = {r["user_id"]: r["cnt"] for r in user_run_counts_qs}
+
         participant_ids = [p.user_id for p in participants]
 
         # Batch load all unit progress records
@@ -659,23 +703,47 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results — across ALL runs
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # Build lookups for test data — aggregate by best result across runs
+        # {user_id: {test_id: {"has_passed": bool, "has_failed": bool, "best_reg": reg}}}
         registration_lookup = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            test_id = reg.test_id
+            entry = registration_lookup[reg.user_id].get(test_id)
+            has_result = hasattr(reg, "result") and reg.result is not None
+            if has_result:
+                passed_val = reg.result.passed
+            else:
+                passed_val = None
+
+            if entry is None:
+                # First registration for this test
+                if has_result:
+                    registration_lookup[reg.user_id][test_id] = {
+                        "has_passed": passed_val is True,
+                        "has_failed": passed_val is False,
+                        "best_reg": reg,
+                    }
+                else:
+                    registration_lookup[reg.user_id][test_id] = {
+                        "has_passed": False,
+                        "has_failed": False,
+                        "best_reg": reg,
+                    }
+            else:
+                # Update aggregate — prefer passed over failed
+                if has_result and passed_val is True:
+                    entry["has_passed"] = True
+                    entry["best_reg"] = reg  # Use the passed registration as display
+                elif has_result and passed_val is False and not entry["has_passed"]:
+                    entry["has_failed"] = True
 
         # Build schedules cache
         schedule_cache = {}
@@ -738,10 +806,11 @@ class ProgressCalculator:
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
+                reg_entry = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = reg_entry and reg_entry.get("has_passed", False)
+                is_failed = reg_entry and reg_entry.get("has_failed", False)
+                has_reg = reg_entry is not None
 
                 if is_failed:
                     tests_failed += 1
@@ -751,7 +820,7 @@ class ProgressCalculator:
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
-                    elif not reg:
+                    elif not has_reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -774,6 +843,9 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Count of non-demo course runs this participant is enrolled in
+            cr_count = course_runs_count_map.get(user.id, 0)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -783,6 +855,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=cr_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

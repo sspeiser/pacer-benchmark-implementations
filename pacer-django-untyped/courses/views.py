@@ -467,7 +467,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations — aggregated across all runs
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -482,6 +482,15 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Sort registrations per test: passed > failed > ungraded, so best result is first
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        def _reg_sort_key(reg):
+            if hasattr(reg, "result") and reg.result:
+                return (0, reg.result.passed)  # passed=True sorts first
+            return (1, False)  # ungraded registrations sort after graded ones
+        test.user_registrations = sorted(regs, key=_reg_sort_key)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
