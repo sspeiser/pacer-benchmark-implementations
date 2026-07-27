@@ -692,7 +692,12 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        // Non-instructors can view the page but cannot change enrollments.
+        boolean canEdit = ctx.canInstruct();
+        if (!canEdit) {
+            model.addAttribute("errorMessage", "Only instructors can change enrollments.");
+        }
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -728,6 +733,7 @@ public class InstructorController {
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("available", available);
         model.addAttribute("candidateRunsByEnrollmentId", candidateRunsByEnrollmentId);
+        model.addAttribute("canEdit", canEdit);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -736,15 +742,22 @@ public class InstructorController {
     @Transactional
     public String enrollInRun(@PathVariable String slug,
                               @PathVariable Long id,
-                              @RequestParam("course_user_id") Long courseUserId,
+                              @RequestParam(value = "course_user_id", required = false) Long courseUserId,
                               @AuthenticationPrincipal UserDetails principal,
                               RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
+        if (courseUserId == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "No participant selected.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
         CourseUser cu = courseUserRepository.findById(courseUserId)
                 .filter(c -> c.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -773,7 +786,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
