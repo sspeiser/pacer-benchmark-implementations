@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int
     next_unit: Unit | None
     next_test: Test | None
+    course_run_count: int = 0
 
 
 class ProgressCalculator:
@@ -285,21 +286,22 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
-    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
+    def get_unit_progress_for_user(self, user_id: int, exclude_demo: bool = False) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
         # Get enrollments and their runs
-        enrollments = (
+        enrollments_query = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
             )
-            .order_by(CourseRunEnrollment.sequence)
-            .all()
         )
+        if exclude_demo:
+            enrollments_query = enrollments_query.filter(CourseRun.status != "demo")
+        enrollments = enrollments_query.order_by(CourseRunEnrollment.sequence).all()
         runs = [e.course_run for e in enrollments]
 
         # Get the user's pace from CourseUser
@@ -334,20 +336,21 @@ class ProgressCalculator:
 
         return result
 
-    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
+    def get_test_progress_for_user(self, user_id: int, exclude_demo: bool = False) -> list[TestInfo]:
         """Return TestInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        enrollments = (
+        enrollments_query = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
             )
-            .order_by(CourseRunEnrollment.sequence)
-            .all()
         )
+        if exclude_demo:
+            enrollments_query = enrollments_query.filter(CourseRun.status != "demo")
+        enrollments = enrollments_query.order_by(CourseRunEnrollment.sequence).all()
         runs = [e.course_run for e in enrollments]
         enrolled_run_ids = [r.id for r in runs]
 
@@ -362,13 +365,19 @@ class ProgressCalculator:
         unit_schedule = self._build_schedule(pace, runs)
 
         # Build test registrations and results
-        registrations = (
+        registrations_query = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
-            .all()
         )
+        if exclude_demo:
+            registrations_query = (
+                registrations_query.join(TestRegistration.test_date)
+                .join(TestDate.course_run)
+                .filter(CourseRun.status != "demo")
+            )
+        registrations = registrations_query.all()
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             # Keep the most recent
@@ -410,9 +419,9 @@ class ProgressCalculator:
 
         return result
 
-    def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
-        unit_infos = self.get_unit_progress_for_user(user.id)
-        test_infos = self.get_test_progress_for_user(user.id)
+    def _build_participant_info(self, user: User, pace: str, exclude_demo: bool = False) -> ParticipantInfo:
+        unit_infos = self.get_unit_progress_for_user(user.id, exclude_demo=exclude_demo)
+        test_infos = self.get_test_progress_for_user(user.id, exclude_demo=exclude_demo)
 
         overdue_units = sum(
             1
@@ -450,6 +459,17 @@ class ProgressCalculator:
         else:
             status = ParticipantStatus.GREEN
 
+        course_run_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
@@ -465,6 +485,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_run_count=course_run_count,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -473,11 +494,16 @@ class ProgressCalculator:
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
-        return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
+        return [self._build_participant_info(cu.user, cu.pace, exclude_demo=True) for cu in course_users]
 
     def get_participant_overview_for_run(self, course_run_id: int) -> list[ParticipantInfo]:
         """Return overview of the participants enrolled in a single course run."""
@@ -485,7 +511,11 @@ class ProgressCalculator:
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run_id,
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
@@ -498,6 +528,6 @@ class ProgressCalculator:
                 .first()
             )
             pace = cu.pace if cu else "normal"
-            participants.append(self._build_participant_info(user, pace))
+            participants.append(self._build_participant_info(user, pace, exclude_demo=True))
 
         return participants

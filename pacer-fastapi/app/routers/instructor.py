@@ -690,12 +690,39 @@ def course_run_enrollments_get(
         query = query.filter(~CourseUser.user_id.in_(enrolled_user_ids))
     available_course_users = query.order_by(CourseUser.granted_at).all()
 
+    other_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id, CourseRun.id != course_run_id)
+        .order_by(CourseRun.title)
+        .all()
+    )
+
+    user_enrolled_run_ids: dict[int, set[int]] = {}
+    if enrolled_user_ids:
+        all_user_enrollments = (
+            db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id.in_(enrolled_user_ids),
+                CourseRun.course_id == ctx.course.id,
+            )
+            .all()
+        )
+        for e in all_user_enrollments:
+            user_enrolled_run_ids.setdefault(e.user_id, set()).add(e.course_run_id)
+
+    candidate_runs_by_enrollment = {
+        e.id: [r for r in other_runs if r.id not in user_enrolled_run_ids.get(e.user_id, set())]
+        for e in enrollments
+    }
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "available_course_users": available_course_users,
+            "candidate_runs_by_enrollment": candidate_runs_by_enrollment,
         }
     )
     return _render(request, "courses/course_run_enrollments.html", base)
@@ -790,6 +817,62 @@ async def course_run_enrollments_remove(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
     )
     add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def course_run_enrollments_move(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+
+    if target_run.id == course_run.id:
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, "Cannot move to the same run.", "error")
+        return redirect
+
+    existing = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRunEnrollment.course_run_id == target_run_id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, "Already enrolled in that run.", "warning")
+        return redirect
+
+    username = enrollment.user.username
+    enrollment.course_run_id = target_run_id
+    db.commit()
+
+    redirect = RedirectResponse(url=redirect_url, status_code=302)
+    add_flash(redirect, request, f"Moved {username} to {target_run.title}.", "success")
     return redirect
 
 
