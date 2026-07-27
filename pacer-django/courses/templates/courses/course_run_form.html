@@ -10,6 +10,7 @@
     {% endfor %}
 {% endif %}
 
+{% if ctx.is_instructor %}
 <div class="card" style="max-width: 600px;">
     <form method="post">
         {% csrf_token %}
@@ -26,5 +27,6 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
     </form>
 </div>
+{% endif %}
 
 {% endblock %}
