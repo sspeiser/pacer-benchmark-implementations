@@ -442,10 +442,8 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            // Look up result by test number across all enrolled runs (excluding demo runs)
+            TestResult result = testResultRepository.findByUserAndTestNumberAndCourse(user, test.getRunningNumber(), course.getId()).orElse(null);
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
