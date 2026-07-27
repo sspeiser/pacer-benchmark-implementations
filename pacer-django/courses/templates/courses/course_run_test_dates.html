@@ -26,7 +26,9 @@
                 <th>Date &amp; Time</th>
                 <th>Registration Deadline</th>
                 <th>Registrations</th>
+                {% if ctx.is_instructor %}
                 <th>Actions</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -41,17 +43,20 @@
                     {% endif %}
                 </td>
                 <td>{{ test_date.registrations.all|length }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
                     <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
-            <tr><td colspan="4" class="muted">No test dates yet.</td></tr>
+            <tr><td colspan="{% if ctx.is_instructor %}4{% else %}3{% endif %}" class="muted">No test dates yet.</td></tr>
             {% endfor %}
         </tbody>
     </table>
 
+    {% if ctx.is_instructor %}
     <h3>Generate test dates</h3>
     <form method="post" action="{% url 'courses:create_test_dates' course.slug course_run.id %}">
         {% csrf_token %}
@@ -60,6 +65,7 @@
         </table>
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}

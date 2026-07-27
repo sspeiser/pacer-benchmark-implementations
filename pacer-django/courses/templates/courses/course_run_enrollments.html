@@ -18,6 +18,34 @@
 </div>
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+
+<section>
+    <h2>Enrolled participants</h2>
+    {% if enrolled %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrolled %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this run yet.</p>
+    {% endif %}
+</section>
+{% else %}
+
 <section>
     <h2>Enroll participant</h2>
     {% if available_participants %}
@@ -86,5 +114,6 @@
     <p class="muted">No participants enrolled in this run yet.</p>
     {% endif %}
 </section>
+{% endif %}
 
 {% endblock %}
