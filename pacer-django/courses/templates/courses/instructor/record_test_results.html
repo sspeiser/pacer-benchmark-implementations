@@ -20,6 +20,9 @@
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+    <div class="mb">
+        <button type="submit" class="btn-primary">Save Results</button>
+    </div>
     <table>
         <thead>
             <tr>
@@ -29,6 +32,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -53,8 +57,8 @@
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
                         <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>Failed</option>
                     </select>
                 </td>
                 <td>
@@ -62,12 +66,20 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select name="test_id" form="change_test_{{ reg.id }}">
+                        <option value="">Next not-yet-passed test</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" form="change_test_{{ reg.id }}" class="btn-secondary">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
@@ -75,5 +87,45 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<section class="card mt">
+    <h2>Add participant</h2>
+    <p class="muted">Register a participant who showed up but was not registered for this test date. This does not record a grade.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <label>
+            Participant
+            <select name="participant_id" required>
+                {% for cu in participants %}
+                <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="test_id">
+                <option value="">Next not-yet-passed test</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</section>
+
+{% comment %}
+Out-of-line forms backing each row's "Change test" control. They are placed
+after the grade form (referenced by id) so the grade form stays the page's
+first form and its own submission never carries these controls.
+{% endcomment %}
+{% for reg in registrations %}
+<form method="post" id="change_test_{{ reg.id }}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="change_test">
+    <input type="hidden" name="registration_id" value="{{ reg.id }}">
+</form>
+{% endfor %}
 
 {% endblock %}
