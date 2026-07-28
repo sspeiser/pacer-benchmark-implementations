@@ -88,6 +88,20 @@ public class InstructorController {
         }
     }
 
+    private static final String ENROLLMENTS_INSTRUCTOR_ONLY_MESSAGE = "Only instructors can change enrollments.";
+
+    // Refuses an enrollment-changing action with a flash message and a redirect back
+    // to the run's enrollments page, rather than a bare 403 - the participant is told
+    // why on the page, not just met with a futile attempt.
+    private String requireInstructorForEnrollmentChange(CourseContext ctx, String slug, Long runId,
+                                                         RedirectAttributes redirectAttributes) {
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENTS_INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments/";
+        }
+        return null;
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -651,11 +665,17 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
 
         CourseRun run = courseRunRepository.findWithCourseAndInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENTS_INSTRUCTOR_ONLY_MESSAGE);
+        }
 
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
         Set<Long> enrolledUserIds = new HashSet<>();
@@ -695,7 +715,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireInstructorForEnrollmentChange(ctx, slug, id, redirectAttributes); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -731,7 +751,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireInstructorForEnrollmentChange(ctx, slug, id, redirectAttributes); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -759,7 +779,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireInstructorForEnrollmentChange(ctx, slug, id, redirectAttributes); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))

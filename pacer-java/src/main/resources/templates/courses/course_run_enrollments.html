@@ -14,7 +14,7 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card mb">
+        <div class="card mb" th:if="${ctx.canInstruct()}">
             <h3>Enroll participant</h3>
             <form method="post" th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll(slug=${course.slug},id=${run.id})}"
                   class="flex" style="gap:1rem; align-items:flex-end;">
@@ -45,7 +45,7 @@
                     <td th:text="${e.user.displayName}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">–</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <form method="post"
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove(slug=${course.slug},id=${run.id},eid=${e.id})}">
                             <button type="submit" class="btn">Remove from run</button>
@@ -61,6 +61,7 @@
                             <button type="submit" class="btn">Move to another run</button>
                         </form>
                     </td>
+                    <td th:unless="${ctx.canInstruct()}">–</td>
                 </tr>
             </tbody>
         </table>
