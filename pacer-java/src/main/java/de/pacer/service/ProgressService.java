@@ -215,7 +215,7 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "registered";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -249,9 +249,18 @@ public class ProgressService {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Attendance is authoritative: an absence means the test was not taken.
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+            // Attended — check for pass/fail result
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail recorded — awaiting grade
+            return TestStatus.REGISTERED;
         }
+        // Registered but no result at all — awaiting grade
         return TestStatus.REGISTERED;
     }
 
@@ -345,8 +354,14 @@ public class ProgressService {
 
             // Track which running_numbers have any non-Demo registration
             Set<Integer> registeredRunningNumbers = new HashSet<>();
-            // Track pass/fail per running_number; true=passed, false=failed (no pass for this number)
-            Map<Integer, Boolean> passedByRunningNumber = new HashMap<>();
+            // Track pass per running_number; only set when attended + passed=true
+            Set<Integer> passedRunningNumbers = new HashSet<>();
+            // Track attended+fail per running_number; only count toward failed when no pass exists
+            Set<Integer> attendedFailRunningNumbers = new HashSet<>();
+            // Track whether any result was recorded (attended or absent) — for overdue calc
+            Set<Integer> hasRecordedResult = new HashSet<>();
+            // Track absence: student registered but marked as not having attended
+            Set<Integer> absentRunningNumbers = new HashSet<>();
 
             for (TestRegistration tr : allRegistrations) {
                 // Exclude Demo-run registrations
@@ -358,17 +373,22 @@ public class ProgressService {
 
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) {
-                        passedByRunningNumber.put(rn, true);  // pass wins over anything
-                    } else if (!passedByRunningNumber.containsKey(rn)) {
-                        passedByRunningNumber.put(rn, false);  // fail only if no pass seen
+                    TestResult r = result.get();
+                    hasRecordedResult.add(rn);
+                    if (r.isAttended() && Boolean.TRUE.equals(r.getPassed())) {
+                        passedRunningNumbers.add(rn);  // pass wins over anything
+                        attendedFailRunningNumbers.remove(rn);  // remove from failed if a pass appears
+                    } else if (r.isAttended() && Boolean.FALSE.equals(r.getPassed()) && !passedRunningNumbers.contains(rn)) {
+                        attendedFailRunningNumbers.add(rn);
+                    } else if (!r.isAttended() && !passedRunningNumbers.contains(rn)) {
+                        absentRunningNumbers.add(rn);
                     }
                 }
             }
 
             int registered = registeredRunningNumbers.size();
-            int passed = (int) passedByRunningNumber.values().stream().filter(v -> v).count();
-            int failed = (int) passedByRunningNumber.values().stream().filter(v -> !v).count();
+            int passed = passedRunningNumbers.size();
+            int failed = attendedFailRunningNumbers.size();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -383,8 +403,7 @@ public class ProgressService {
             // Next test: the first running_number not yet passed; "—" if all passed.
             String nextTest = "—";
             for (Test test : tests) {
-                if (!passedByRunningNumber.containsKey(test.getRunningNumber())
-                        || !Boolean.TRUE.equals(passedByRunningNumber.get(test.getRunningNumber()))) {
+                if (!passedRunningNumbers.contains(test.getRunningNumber())) {
                     nextTest = test.getTitle();
                     break;
                 }
@@ -411,23 +430,30 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
-                boolean hasPassForThisTest = Boolean.TRUE.equals(passedByRunningNumber.getOrDefault(test.getRunningNumber(), false));
-                boolean hasFailForThisTest = passedByRunningNumber.containsKey(test.getRunningNumber())
-                        && !Boolean.TRUE.equals(passedByRunningNumber.get(test.getRunningNumber()));
-                boolean isRegistered = registeredRunningNumbers.contains(test.getRunningNumber());
+                int rn = test.getRunningNumber();
+                boolean hasPass = passedRunningNumbers.contains(rn);
+                boolean hasFail = attendedFailRunningNumbers.contains(rn);
+                boolean isRegistered = registeredRunningNumbers.contains(rn);
 
                 TestStatus testStatus;
-                if (hasPassForThisTest) {
+                if (hasPass) {
                     testStatus = TestStatus.PASSED;
-                } else if (hasFailForThisTest) {
+                } else if (hasFail) {
                     testStatus = TestStatus.FAILED;
-                } else if (isRegistered) {
-                    // Registered but no result yet — check overdue
+                } else if (absentRunningNumbers.contains(rn)) {
+                    // Student was recorded as absent — treated as "not taken".
+                    // Can become overdue once past due date.
                     boolean overdue = testSchedule.containsKey(test.getId())
                             && now.isAfter(testSchedule.get(test.getId()));
-                    testStatus = overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
+                    testStatus = overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+                } else if (isRegistered) {
+                    // Registered but no pass/fail result — awaiting grade, never overdue.
+                    // Per requirement 3: a test that has been registered for or attended
+                    // but for which no pass-or-fail result has been recorded is never
+                    // reported as failed and never as overdue.
+                    testStatus = TestStatus.REGISTERED;
                 } else {
-                    // Not registered at all
+                    // Not registered at all — unchanged behavior
                     boolean overdue = testSchedule.containsKey(test.getId())
                             && now.isAfter(testSchedule.get(test.getId()));
                     testStatus = overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
