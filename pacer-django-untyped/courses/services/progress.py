@@ -716,8 +716,12 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                result = reg.result if reg and hasattr(reg, "result") and reg.result else None
+                # A test is passed/failed only when the student attended it and a
+                # pass/fail decision was actually recorded. An absence or an
+                # ungraded test is neither.
+                is_passed = bool(result and result.attended and result.passed is True)
+                is_failed = bool(result and result.attended and result.passed is False)
 
                 # Aggregate pass/fail counts by test number across every run,
                 # independent of the current run's schedule, so they survive a
@@ -1108,30 +1112,28 @@ class ProgressCalculator:
         Returns:
             TestStatus enum value
         """
-        if not registration:
-            # Not registered - check if overdue
-            if due_date is None:
-                return TestStatus.NOT_YET_DUE
-            if now < due_date:
+        result = None
+        if registration and hasattr(registration, "result") and registration.result:
+            result = registration.result
+
+        # Attendance is authoritative. A test the student never registered for,
+        # or one they were recorded absent from, is treated as "not taken": it
+        # can fall due and become overdue, but it is never passed/failed/pending.
+        not_taken = registration is None or (result is not None and not result.attended)
+
+        if not_taken:
+            if due_date is None or now < due_date:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
+        # Attended and a pass/fail decision has actually been recorded.
+        if result is not None and result.attended and result.passed is not None:
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered or attended, but no pass/fail recorded yet. Never overdue.
         return TestStatus.REGISTERED_NOT_GRADED
