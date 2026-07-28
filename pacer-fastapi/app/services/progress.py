@@ -60,7 +60,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -70,7 +70,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-grey",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -274,13 +274,26 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
+            if not result.attended:
+                # Absent — treat as "not taken" (not a failure)
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            if result.passed is True:
+                # Attended and passed
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            elif result.passed is False:
+                # Attended and graded as fail — this is FAILED
+                return TestStatus.FAILED
+            else:
+                # Attended but no pass/fail recorded — awaiting grade
+                return TestStatus.PENDING_GRADE
         if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            # Registered but no result recorded at all — awaiting grade
+            return TestStatus.PENDING_GRADE
+        # Not registered — check due date
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -368,8 +381,8 @@ class ProgressCalculator:
 
         # Build aggregated test registrations and results by test number.
         # Across all enrollments, collect every registration for each test.
-        # A test is "passed" if any registration resulted in a pass.
-        # A test is "failed" only if it has been graded but no pass exists.
+        # A test is "passed" if any attended registration resulted in a pass.
+        # A test is "failed" only if an attended registration was graded as fail.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
@@ -379,10 +392,10 @@ class ProgressCalculator:
         )
 
         # Group all results by test running_number
-        passed_by_test_num: dict[int, bool] = {}
-        failed_by_test_num: dict[int, bool] = {}
+        has_pass: dict[int, bool] = {}
+        has_attended_fail: dict[int, bool] = {}
+        has_pending_grade: dict[int, bool] = {}
         reg_by_test_num: dict[int, TestRegistration] = {}  # most recent for display
-        result_by_test_num: dict[int, TestResult] = {}
 
         for reg in registrations:
             test_num = reg.test.running_number
@@ -390,12 +403,18 @@ class ProgressCalculator:
             if test_num not in reg_by_test_num or reg.registered_at > reg_by_test_num[test_num].registered_at:
                 reg_by_test_num[test_num] = reg
 
-            # Aggregate results
+            # Aggregate results — attendance is authoritative
             if reg.result:
-                if reg.result.passed:
-                    passed_by_test_num[test_num] = True
-                else:
-                    failed_by_test_num[test_num] = True
+                if reg.result.attended:
+                    if reg.result.passed is True:
+                        has_pass[test_num] = True
+                    elif reg.result.passed is False:
+                        has_attended_fail[test_num] = True
+                    else:
+                        # Attended but no pass/fail recorded — awaiting grade
+                        has_pending_grade[test_num] = True
+                # Absent registrations contribute nothing to pass/fail counts.
+                # They are treated as "not taken" — the test falls to overdue/not-yet-due logic.
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -417,33 +436,46 @@ class ProgressCalculator:
         for test in self.course.tests:
             due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
             registration = reg_by_test_num.get(test.running_number)
-            test_result = result_by_test_num.get(test.running_number)
 
-            # Aggregate pass/fail status
-            is_passed = passed_by_test_num.get(test.running_number, False)
-            has_failed = failed_by_test_num.get(test.running_number, False)
+            # Aggregate pass/fail status — attendance is authoritative
+            is_passed = has_pass.get(test.running_number, False)
+            is_failed = has_attended_fail.get(test.running_number, False)
+            has_ungraded = has_pending_grade.get(test.running_number, False)
 
             if is_passed:
-                # Check if any passed result was late
+                # Check if the passed result was late
                 status = TestStatus.PASSED_ON_TIME
-                # Look for a late pass among all registrations
                 if registration and registration.result and registration.result.passed:
                     reg_dt = registration.test_date.scheduled_at
                     if due_date and reg_dt > due_date:
                         status = TestStatus.PASSED_LATE
-            elif has_failed:
+            elif is_failed:
+                # Attended and graded as fail — FAILED (and in no other case)
                 status = TestStatus.FAILED
-            elif registration and not (registration.result and registration.result.passed):
-                # Has a registration but no pass — check if any result exists
-                has_any_result = any(
-                    reg.result is not None
-                    for reg in registrations
+            elif has_ungraded:
+                # Attended but no pass/fail recorded — awaiting grade, never overdue
+                status = TestStatus.PENDING_GRADE
+            elif registration:
+                # Has registration(s) but none were attended-and-graded.
+                # Check whether there are any registrations with no result at all
+                # (pure registrations awaiting instructor input).
+                test_registrations = [
+                    reg for reg in registrations
                     if reg.test.running_number == test.running_number
+                ]
+                has_no_result = any(
+                    reg.result is None for reg in test_registrations
                 )
-                if has_any_result:
-                    status = TestStatus.FAILED
+                # If there's a pure registration (no result), it's awaiting grade.
+                if has_no_result:
+                    status = TestStatus.PENDING_GRADE
                 else:
-                    status = TestStatus.REGISTERED_NOT_GRADED
+                    # All registrations have results showing absence — "not taken".
+                    # Apply due-date logic: not yet due or overdue.
+                    if due_date is None or now < due_date:
+                        status = TestStatus.NOT_YET_DUE
+                    else:
+                        status = TestStatus.OVERDUE
             elif due_date and now >= due_date:
                 status = TestStatus.OVERDUE
             else:
@@ -456,7 +488,7 @@ class ProgressCalculator:
                     status=status,
                     due_date=due_date,
                     registration=registration,
-                    result=test_result if test_result else (registration.result if registration else None),
+                    result=registration.result if registration else None,
                     available_dates=available,
                 )
             )
