@@ -18,11 +18,12 @@
             </div>
         </div>
 
-        <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
+        <!-- Grade grid (existing structure, unchanged except adding change-test per-row) -->
+        <div th:if="${registrations.isEmpty() and allParticipants.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" id="gradeForm">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -35,6 +36,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th>Change test</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -56,7 +58,7 @@
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
-                                <option value="">–</option>
+                                <option value="">Unset</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
                                 <option value="false"
@@ -69,6 +71,22 @@
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
                         </td>
+                        <td>
+                            <!-- Per-row change-test control -->
+                            <select th:id="|changeTestSelect_${reg.id}|"
+                                    style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                <option value="">— next not-yet-passed —</option>
+                                <option th:each="t : ${allTests}"
+                                        th:value="${t.id}"
+                                        th:text="${t.title}"
+                                        th:selected="${nextNotPassedByRegistrationId[reg.id] != null and nextNotPassedByRegistrationId[reg.id].id == t.id}"/>
+                            </select>
+                            <button type="button"
+                                    class="btn"
+                                    style="font-size:0.8rem; margin-left:4px;"
+                                    th:attr="onclick=|submitChangeTest(${reg.id}, 'changeTestSelect_${reg.id}', '${course.slug}', ${testDate.id})|"
+                                    >Change test</button>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -77,10 +95,80 @@
                 <button type="submit" class="btn btn-primary">Save Results</button>
             </div>
         </form>
+
+        <!-- Walk-in form: add a walk-in participant -->
+        <div class="card mt" th:if="${!allParticipants.isEmpty() or !registrations.isEmpty()}">
+            <h3>Add walk-in participant</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add-walkin/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="inline-form">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <label for="walkin-participant">Participant:</label>
+                <select id="walkin-participant" name="participant_user_id" required>
+                    <option value="">— select participant —</option>
+                    <option th:each="p : ${allParticipants}"
+                            th:value="${p.id}"
+                            th:text="${p.username}"/>
+                </select>
+
+                <label for="walkin-test">Test:</label>
+                <select id="walkin-test" name="testIdStr">
+                    <option value="">— next not-yet-passed —</option>
+                    <option th:each="t : ${allTests}"
+                            th:value="${t.id}"
+                            th:text="${t.title}"/>
+                </select>
+
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </div>
     </main>
 </div>
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+
+<!-- Helper to submit per-row change-test forms without nesting inside the grade form -->
+<script th:inline="javascript">
+function submitChangeTest(regId, selectId, slug, testDateId) {
+    var testSelect = document.getElementById(selectId);
+    if (!testSelect) return;
+
+    var csrfInput = document.querySelector('#gradeForm input[name="_csrf"]');
+    var csrfToken = csrfInput ? csrfInput.value : '';
+    var csrfParam = csrfInput ? csrfInput.name : '_csrf';
+
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/courses/' + slug + '/instructor/test-dates/' + testDateId + '/results/change-test';
+
+    var regField = document.createElement('input');
+    regField.type = 'hidden';
+    regField.name = 'registration_id';
+    regField.value = regId;
+    form.appendChild(regField);
+
+    var selectedTestId = testSelect.value;
+    if (selectedTestId) {
+        var testField = document.createElement('input');
+        testField.type = 'hidden';
+        testField.name = 'testIdStr';
+        testField.value = selectedTestId;
+        form.appendChild(testField);
+    }
+
+    // CSRF protection
+    if (csrfToken) {
+        var csrfField = document.createElement('input');
+        csrfField.type = 'hidden';
+        csrfField.name = csrfParam;
+        csrfField.value = csrfToken;
+        form.appendChild(csrfField);
+    }
+
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 </body>
 </html>
