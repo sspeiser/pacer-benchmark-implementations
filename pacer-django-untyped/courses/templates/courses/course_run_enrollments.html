@@ -20,7 +20,7 @@
             <th>Username</th>
             <th>Email</th>
             <th>Enrolled At</th>
-            <th>Actions</th>
+            {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -29,6 +29,7 @@
             <td>{{ enrollment.user.username }}</td>
             <td>{{ enrollment.user.email }}</td>
             <td>{{ enrollment.enrolled_at|date:"d.m.Y H:i" }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id enrollment.course_user_id %}" class="inline">
                     {% csrf_token %}
@@ -46,6 +47,7 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
     {% endfor %}
     </tbody>
@@ -54,6 +56,7 @@
 <p class="muted">No participants enrolled in this course run yet.</p>
 {% endif %}
 
+{% if ctx.is_instructor %}
 <section class="card mt">
     <h2>Enroll participant</h2>
     {% if available_participants %}
@@ -70,5 +73,6 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
     {% endif %}
 </section>
+{% endif %}
 
 {% endblock %}
