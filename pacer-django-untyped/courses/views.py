@@ -41,13 +41,19 @@ def _result_priority(reg):
     if reg is None:
         return 0
     if hasattr(reg, "result") and reg.result:
+        # Absent counts as not taken — lowest priority
+        if not reg.result.attended:
+            return 0.5
+        # Attended + graded as pass is best
         if reg.result.passed:
             return 3
+        # Attended but no grading yet — better than failed
+        elif reg.result.passed is None:
+            return 2.5
+        # Attended and graded as fail
         elif reg.result.passed is False:
             return 2
-        else:
-            return 1
-    return 1
+    return 1  # registered, no result yet
 
 
 @login_required
@@ -105,7 +111,7 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__passed=True, result__attended=True
     ).count()
 
     # Log activity

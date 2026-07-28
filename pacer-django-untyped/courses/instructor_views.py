@@ -926,8 +926,8 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        parsed_entries = []
         validation_errors = []
-        invalid_reg_ids = set()
 
         for reg in registrations:
             prefix = f"reg_{reg.id}"
@@ -949,8 +949,6 @@ def record_test_results(
                         f"Score for {username} must be between 0 and 100 "
                         f"(got {score_str})."
                     )
-                    invalid_reg_ids.add(reg.id)
-                    score = None
 
             passed = None
             if passed_str == "true":
@@ -958,20 +956,13 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            # Build defaults — only include score for valid registrations
-            defaults = {
+            parsed_entries.append({
+                "reg": reg,
                 "attended": attended,
+                "score": score,
                 "passed": passed,
                 "notes": notes,
-                "recorded_by": request.user,
-            }
-            if reg.id not in invalid_reg_ids:
-                defaults["score"] = score
-
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults=defaults,
-            )
+            })
 
         if validation_errors:
             for error in validation_errors:
@@ -987,6 +978,19 @@ def record_test_results(
                     "registrations": registrations,
                     "course_run_id": course_run_id,
                 },
+            )
+
+        for entry in parsed_entries:
+            defaults = {
+                "attended": entry["attended"],
+                "score": entry["score"],
+                "passed": entry["passed"],
+                "notes": entry["notes"],
+                "recorded_by": request.user,
+            }
+            TestResult.objects.update_or_create(
+                test_registration=entry["reg"],
+                defaults=defaults,
             )
 
         messages.success(request, "Test results saved successfully.")
