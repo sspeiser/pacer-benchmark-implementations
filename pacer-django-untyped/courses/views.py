@@ -41,9 +41,9 @@ def _result_priority(reg):
     if reg is None:
         return 0
     if hasattr(reg, "result") and reg.result:
-        if reg.result.passed:
+        if reg.result.passed and reg.result.attended:
             return 3
-        elif reg.result.passed is False:
+        elif reg.result.passed is False and reg.result.attended:
             return 2
         else:
             return 1
