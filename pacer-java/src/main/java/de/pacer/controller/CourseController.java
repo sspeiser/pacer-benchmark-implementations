@@ -435,18 +435,24 @@ public class CourseController {
         // For each test number, take the best result: pass > fail > registered (no result).
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
 
-        // Build per-running-number aggregation: did any registration pass? did any have a result?
-        Map<Integer, Boolean> passedByRunningNumber = new HashMap<>();
+        // Build per-running-number aggregation — only attended+graded results count as pass/fail.
+        Set<Integer> passedRunningNumbers = new HashSet<>();
+        Set<Integer> failedRunningNumbers = new HashSet<>();
         Map<Integer, TestRegistration> firstRegByRunningNumber = new HashMap<>();
         for (TestRegistration tr : registrations) {
             int rn = tr.getTest().getRunningNumber();
             firstRegByRunningNumber.computeIfAbsent(rn, k -> tr);
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
             if (result.isPresent()) {
-                if (Boolean.TRUE.equals(result.get().getPassed())) {
-                    passedByRunningNumber.put(rn, true);  // pass overrides everything
-                } else if (!passedByRunningNumber.containsKey(rn)) {
-                    passedByRunningNumber.put(rn, false); // fail only if no pass yet
+                TestResult r = result.get();
+                // Only count as passed/failed when the student actually attended
+                if (r.isAttended()) {
+                    if (Boolean.TRUE.equals(r.getPassed())) {
+                        passedRunningNumbers.add(rn);  // pass overrides everything
+                    } else if (!passedRunningNumbers.contains(rn)
+                            && Boolean.FALSE.equals(r.getPassed())) {
+                        failedRunningNumbers.add(rn);  // fail only if no pass seen
+                    }
                 }
             }
         }
@@ -458,19 +464,19 @@ public class CourseController {
         for (Test test : tests) {
             int rn = test.getRunningNumber();
             TestRegistration reg = firstRegByRunningNumber.get(rn);
-            boolean hasPassForThisTest = Boolean.TRUE.equals(passedByRunningNumber.get(rn));
-            boolean hasFailForThisTest = passedByRunningNumber.containsKey(rn)
-                    && !Boolean.TRUE.equals(passedByRunningNumber.get(rn));
+            boolean hasPassForThisTest = passedRunningNumbers.contains(rn);
+            boolean hasFailForThisTest = failedRunningNumbers.contains(rn)
+                    && !passedRunningNumbers.contains(rn);
 
             // Pick the "best" registration+result to display
             TestRegistration bestReg = reg;
             TestResult bestResult = null;
             if (hasPassForThisTest || hasFailForThisTest) {
-                // Find a registration that has the corresponding result type
+                // Find a registration that has the corresponding result type (must be attended)
                 for (TestRegistration tr : registrations) {
                     if (tr.getTest().getRunningNumber() != rn) continue;
                     Optional<TestResult> res = testResultRepository.findByTestRegistration(tr);
-                    if (res.isPresent()) {
+                    if (res.isPresent() && res.get().isAttended()) {
                         if (hasPassForThisTest && Boolean.TRUE.equals(res.get().getPassed())) {
                             bestReg = tr;
                             bestResult = res.get();
@@ -481,6 +487,14 @@ public class CourseController {
                             break;
                         }
                     }
+                }
+            }
+            // Fallback: if no attended+graded result, pass through whatever result exists
+            // so calculateTestStatus can distinguish absent vs. ungraded vs. not-registered
+            if (bestResult == null && bestReg != null) {
+                Optional<TestResult> fallback = testResultRepository.findByTestRegistration(bestReg);
+                if (fallback.isPresent()) {
+                    bestResult = fallback.get();
                 }
             }
 

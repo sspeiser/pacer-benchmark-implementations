@@ -210,12 +210,12 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case PENDING_GRADE -> "registered";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -224,7 +224,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Registered";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -244,15 +244,25 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        // No registration at all — never registered
         if (registration == null) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended: check for pass/fail decision
+            if (result.isAttended()) {
+                if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+                if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+                // Attended but no pass/fail recorded — awaiting grade
+                return TestStatus.PENDING_GRADE;
+            }
+            // Absent: treated as "not taken" — can become overdue, never failed
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        return TestStatus.REGISTERED;
+        // Registered but no result recorded yet — awaiting grade
+        return TestStatus.PENDING_GRADE;
     }
 
     // =========================================================================
@@ -345,8 +355,10 @@ public class ProgressService {
 
             // Track which running_numbers have any non-Demo registration
             Set<Integer> registeredRunningNumbers = new HashSet<>();
-            // Track pass/fail per running_number; true=passed, false=failed (no pass for this number)
-            Map<Integer, Boolean> passedByRunningNumber = new HashMap<>();
+            // Track pass per running_number — a pass means attended + passed=true
+            Set<Integer> passedRunningNumbers = new HashSet<>();
+            // Track fail per running_number — a fail means attended + passed=false (attendance is authoritative)
+            Set<Integer> failedRunningNumbers = new HashSet<>();
 
             for (TestRegistration tr : allRegistrations) {
                 // Exclude Demo-run registrations
@@ -358,17 +370,23 @@ public class ProgressService {
 
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) {
-                        passedByRunningNumber.put(rn, true);  // pass wins over anything
-                    } else if (!passedByRunningNumber.containsKey(rn)) {
-                        passedByRunningNumber.put(rn, false);  // fail only if no pass seen
+                    TestResult r = result.get();
+                    // Only count as passed/failed when the student actually attended
+                    if (r.isAttended()) {
+                        if (Boolean.TRUE.equals(r.getPassed())) {
+                            passedRunningNumbers.add(rn);  // pass wins over anything
+                        } else if (!passedRunningNumbers.contains(rn)
+                                && Boolean.FALSE.equals(r.getPassed())) {
+                            failedRunningNumbers.add(rn);  // fail only if no pass seen for this running number
+                        }
                     }
+                    // If absent or no pass/fail recorded: do NOT add to passed/failed — it stays ungraded/absent
                 }
             }
 
             int registered = registeredRunningNumbers.size();
-            int passed = (int) passedByRunningNumber.values().stream().filter(v -> v).count();
-            int failed = (int) passedByRunningNumber.values().stream().filter(v -> !v).count();
+            int passed = passedRunningNumbers.size();
+            int failed = failedRunningNumbers.size();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -383,8 +401,7 @@ public class ProgressService {
             // Next test: the first running_number not yet passed; "—" if all passed.
             String nextTest = "—";
             for (Test test : tests) {
-                if (!passedByRunningNumber.containsKey(test.getRunningNumber())
-                        || !Boolean.TRUE.equals(passedByRunningNumber.get(test.getRunningNumber()))) {
+                if (!passedRunningNumbers.contains(test.getRunningNumber())) {
                     nextTest = test.getTitle();
                     break;
                 }
@@ -411,9 +428,9 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
-                boolean hasPassForThisTest = Boolean.TRUE.equals(passedByRunningNumber.getOrDefault(test.getRunningNumber(), false));
-                boolean hasFailForThisTest = passedByRunningNumber.containsKey(test.getRunningNumber())
-                        && !Boolean.TRUE.equals(passedByRunningNumber.get(test.getRunningNumber()));
+                boolean hasPassForThisTest = passedRunningNumbers.contains(test.getRunningNumber());
+                boolean hasFailForThisTest = failedRunningNumbers.contains(test.getRunningNumber())
+                        && !passedRunningNumbers.contains(test.getRunningNumber());
                 boolean isRegistered = registeredRunningNumbers.contains(test.getRunningNumber());
 
                 TestStatus testStatus;
@@ -422,10 +439,8 @@ public class ProgressService {
                 } else if (hasFailForThisTest) {
                     testStatus = TestStatus.FAILED;
                 } else if (isRegistered) {
-                    // Registered but no result yet — check overdue
-                    boolean overdue = testSchedule.containsKey(test.getId())
-                            && now.isAfter(testSchedule.get(test.getId()));
-                    testStatus = overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
+                    // Registered but no pass/fail recorded yet — awaiting grade, never overdue
+                    testStatus = TestStatus.PENDING_GRADE;
                 } else {
                     // Not registered at all
                     boolean overdue = testSchedule.containsKey(test.getId())
