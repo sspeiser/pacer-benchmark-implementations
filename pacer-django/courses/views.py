@@ -491,28 +491,25 @@ def course_tests(
     )
 
     # Build per-test aggregated result across all runs:
-    # For each test, determine best outcome across all registrations.
+    # For each test, track the "best" registration for showing score/notes.
+    # Status display is delegated to test_status_map (ProgressCalculator).
     test_best_result: dict[int, dict] = {}
     for test in tests:
         regs = getattr(test, "user_registrations", [])
-        has_passed = False
-        has_failed = False
         best_reg = None
+        has_passed = False
         for reg in regs:
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
+                if reg.result.passed is True:
                     has_passed = True
                     best_reg = reg
-                elif not reg.result.passed:
-                    has_failed = True
-                    if best_reg is None:
-                        best_reg = reg
+                elif best_reg is None:
+                    best_reg = reg
             elif best_reg is None:
                 best_reg = reg
 
         test_best_result[test.id] = {
             "has_passed": has_passed,
-            "has_failed": has_failed,
             "best_reg": best_reg,
         }
 
