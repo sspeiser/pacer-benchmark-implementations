@@ -432,21 +432,25 @@ public class CourseController {
         }
 
         // User's test registrations — aggregate by running_number across all enrolled runs.
-        // For each test number, take the best result: pass > fail > registered (no result).
+        // For each test number, take the best result: pass > attended+fail > registered (no result).
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
 
-        // Build per-running-number aggregation: did any registration pass? did any have a result?
+        // Build per-running-number aggregation: did any registration pass?
+        // Track attended+fail separately — only an attended-and-graded-fail is "failed" (requirement 1)
         Map<Integer, Boolean> passedByRunningNumber = new HashMap<>();
         Map<Integer, TestRegistration> firstRegByRunningNumber = new HashMap<>();
+        Map<Integer, Boolean> attendedAndFailedByRunningNumber = new HashMap<>();
         for (TestRegistration tr : registrations) {
             int rn = tr.getTest().getRunningNumber();
             firstRegByRunningNumber.computeIfAbsent(rn, k -> tr);
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
             if (result.isPresent()) {
-                if (Boolean.TRUE.equals(result.get().getPassed())) {
+                TestResult r = result.get();
+                if (Boolean.TRUE.equals(r.getPassed())) {
                     passedByRunningNumber.put(rn, true);  // pass overrides everything
-                } else if (!passedByRunningNumber.containsKey(rn)) {
-                    passedByRunningNumber.put(rn, false); // fail only if no pass yet
+                } else if (!passedByRunningNumber.containsKey(rn) && r.isAttended()
+                        && Boolean.FALSE.equals(r.getPassed())) {
+                    attendedAndFailedByRunningNumber.put(rn, true);
                 }
             }
         }
@@ -459,13 +463,13 @@ public class CourseController {
             int rn = test.getRunningNumber();
             TestRegistration reg = firstRegByRunningNumber.get(rn);
             boolean hasPassForThisTest = Boolean.TRUE.equals(passedByRunningNumber.get(rn));
-            boolean hasFailForThisTest = passedByRunningNumber.containsKey(rn)
+            boolean hasAttendedFail = attendedAndFailedByRunningNumber.containsKey(rn)
                     && !Boolean.TRUE.equals(passedByRunningNumber.get(rn));
 
             // Pick the "best" registration+result to display
             TestRegistration bestReg = reg;
             TestResult bestResult = null;
-            if (hasPassForThisTest || hasFailForThisTest) {
+            if (hasPassForThisTest || hasAttendedFail) {
                 // Find a registration that has the corresponding result type
                 for (TestRegistration tr : registrations) {
                     if (tr.getTest().getRunningNumber() != rn) continue;
@@ -475,11 +479,25 @@ public class CourseController {
                             bestReg = tr;
                             bestResult = res.get();
                             break;
-                        } else if (!hasPassForThisTest && Boolean.FALSE.equals(res.get().getPassed())) {
+                        } else if (hasAttendedFail && res.get().isAttended()
+                                && Boolean.FALSE.equals(res.get().getPassed())) {
                             bestReg = tr;
                             bestResult = res.get();
                             break;
                         }
+                    }
+                }
+            }
+            // If still no result, look for any result (e.g., absent or ungraded) — attendance is
+            // authoritative per requirement 2, so we need the actual TestResult to determine status.
+            if (bestResult == null && reg != null) {
+                for (TestRegistration tr : registrations) {
+                    if (tr.getTest().getRunningNumber() != rn) continue;
+                    Optional<TestResult> res = testResultRepository.findByTestRegistration(tr);
+                    if (res.isPresent()) {
+                        bestReg = tr;
+                        bestResult = res.get();
+                        break;
                     }
                 }
             }
