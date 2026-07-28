@@ -88,6 +88,16 @@ public class InstructorController {
         }
     }
 
+    private static final String ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE = "Only instructors can change enrollments.";
+
+    // Viewing a run's pages only requires course access; mutating enrollments,
+    // and creating/editing a course run, additionally requires canInstruct().
+    private void requireAccess(CourseContext ctx) {
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -380,13 +390,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = new CourseRun();
         run.setWeeks(12);
         run.setTestDateCount(6);
         run.setStatus("active");
         populateCourseRunForm(model, course, ctx, user, run, false);
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+        }
         return "courses/course_run_form";
     }
 
@@ -409,7 +422,12 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
+
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/";
+        }
 
         CourseRun run = new CourseRun();
         run.setCourse(course);
@@ -446,13 +464,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseAndInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         populateCourseRunForm(model, course, ctx, user, run, true);
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+        }
         return "courses/course_run_form";
     }
 
@@ -476,11 +497,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseAndInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/";
+        }
 
         String newSemester = blankToNull(semester);
         if (!"demo".equalsIgnoreCase(status) && newSemester != null && !SEMESTER_PATTERN.matcher(newSemester).matches()) {
@@ -651,11 +677,15 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseAndInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+        }
 
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
         Set<Long> enrolledUserIds = new HashSet<>();
@@ -695,11 +725,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseUser participant = courseUserRepository.findByIdWithUser(courseUserId)
                 .filter(c -> c.getCourse().getId().equals(course.getId()))
@@ -731,11 +766,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUser(enrollmentId)
                 .filter(e -> e.getCourseRun().getId().equals(run.getId()))
@@ -759,11 +799,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUser(enrollmentId)
                 .filter(e -> e.getCourseRun().getId().equals(run.getId()))

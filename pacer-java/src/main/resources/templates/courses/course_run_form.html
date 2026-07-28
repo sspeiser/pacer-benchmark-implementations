@@ -101,7 +101,7 @@
                            th:value="${run.testDateCount}"/>
                 </div>
 
-                <button type="submit" class="btn btn-primary" th:text="${isEdit} ? 'Save changes' : 'Create course run'">Save</button>
+                <button th:if="${ctx.canInstruct()}" type="submit" class="btn btn-primary" th:text="${isEdit} ? 'Save changes' : 'Create course run'">Save</button>
             </form>
         </div>
     </main>
