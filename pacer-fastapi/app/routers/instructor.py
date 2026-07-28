@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    get_course_context,
+    get_current_user,
+    require_course_access,
+    require_instructor,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -39,6 +45,12 @@ COURSE_RUN_STATUS_LABELS = {"active": "Active", "completed": "Completed", "demo"
 STUDY_PROGRAMS = ["BIF", "BWI"]
 COURSE_LEVELS = ["PRO-1", "PRO-2"]
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+ENROLLMENT_CHANGE_DENIED = "Only instructors can change enrollments."
+
+
+def _can_manage_enrollments(ctx: CourseContext, user: User) -> bool:
+    return ctx.is_instructor or user.is_staff
 
 
 def _instructor_candidates(
@@ -110,6 +122,25 @@ def _instructor_base_ctx(
         "messages": messages,
         "csrf_token": csrf_token,
     }
+
+
+def _enrollment_manage_ctx(
+    request: Request,
+    response: Response,
+    ctx: CourseContext,
+    current_user: User,
+    db: Session,
+) -> dict:
+    """Base template context for pages that allow viewing by any course
+    member but restrict enroll/move/remove/create/edit controls to
+    instructors and staff.
+    """
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    can_manage = _can_manage_enrollments(ctx, current_user)
+    base["can_manage"] = can_manage
+    if not can_manage:
+        base["messages"].append({"type": "error", "message": ENROLLMENT_CHANGE_DENIED})
+    return base
 
 
 # ---- Instructor dashboard ----
@@ -436,11 +467,11 @@ def course_run_list(
 def course_run_create_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base = _enrollment_manage_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": None,
@@ -473,12 +504,17 @@ async def course_run_create_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_CHANGE_DENIED, "error")
+        return redirect
 
     status_norm = status.lower() if status.lower() in COURSE_RUN_STATUSES else "active"
     semester = semester.strip()
@@ -518,11 +554,11 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base = _enrollment_manage_ctx(request, response, ctx, current_user, db)
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
@@ -565,7 +601,7 @@ async def course_run_edit_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -575,6 +611,13 @@ async def course_run_edit_post(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302
+        )
+        add_flash(redirect, request, ENROLLMENT_CHANGE_DENIED, "error")
+        return redirect
 
     status_norm = status.lower() if status.lower() in COURSE_RUN_STATUSES else "active"
     semester = semester.strip()
@@ -684,7 +727,7 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -736,7 +779,7 @@ def course_run_enrollments_get(
         for e in enrollments
     }
 
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base = _enrollment_manage_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
@@ -755,7 +798,7 @@ async def course_run_enrollments_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -766,11 +809,16 @@ async def course_run_enrollments_enroll(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, ENROLLMENT_CHANGE_DENIED, "error")
+        return redirect
+
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
-
-    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
 
     existing = (
         db.query(CourseRunEnrollment)
@@ -814,7 +862,7 @@ async def course_run_enrollments_remove(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -825,6 +873,13 @@ async def course_run_enrollments_remove(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, ENROLLMENT_CHANGE_DENIED, "error")
+        return redirect
+
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
@@ -833,9 +888,7 @@ async def course_run_enrollments_remove(
     db.delete(enrollment)
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
-    )
+    redirect = RedirectResponse(url=redirect_url, status_code=302)
     add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
     return redirect
 
@@ -848,7 +901,7 @@ async def course_run_enrollments_move(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -859,6 +912,13 @@ async def course_run_enrollments_move(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, ENROLLMENT_CHANGE_DENIED, "error")
+        return redirect
+
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
@@ -866,8 +926,6 @@ async def course_run_enrollments_move(
     target_run = db.get(CourseRun, target_run_id)
     if not target_run or target_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
-
-    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
 
     if target_run.id == course_run.id:
         redirect = RedirectResponse(url=redirect_url, status_code=302)

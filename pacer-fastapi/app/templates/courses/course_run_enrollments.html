@@ -21,6 +21,7 @@
           <td>{{ e.user.full_name }}</td>
           <td>{{ e.user.email }}</td>
           <td>
+            {% if can_manage %}
             <div class="flex" style="gap:0.5rem">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -38,6 +39,7 @@
                 </form>
               {% endif %}
             </div>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
@@ -47,6 +49,7 @@
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
 
+{% if can_manage %}
 <div class="card mt" style="max-width:600px">
   <h2>Enroll participant</h2>
   {% if available_course_users %}
@@ -63,6 +66,7 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
   {% endif %}
 </div>
+{% endif %}
 
 <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 {% endblock %}

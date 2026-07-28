@@ -79,3 +79,11 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def require_course_access(
+    ctx: CourseContext = Depends(get_course_context),
+) -> CourseContext:
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+    return ctx
