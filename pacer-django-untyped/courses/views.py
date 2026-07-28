@@ -37,17 +37,25 @@ from .services import ProgressCalculator, log_activity
 
 
 def _result_priority(reg):
-    """Return a priority value for a registration's result. Higher = better."""
+    """Return a priority value for a registration's result. Higher = better.
+
+    Attended registrations are always preferred over non-attended ones
+    because they represent actual participation in the test.
+    """
     if reg is None:
         return 0
     if hasattr(reg, "result") and reg.result:
-        if reg.result.passed:
-            return 3
-        elif reg.result.passed is False:
-            return 2
+        result = reg.result
+        if result.attended:
+            if result.passed:
+                return 3
+            elif result.passed is False:
+                return 2
+            else:
+                return 2  # attended but ungraded — still better than absent
         else:
-            return 1
-    return 1
+            return 1  # absent — like not having taken it
+    return 1  # registered, no result yet
 
 
 @login_required
