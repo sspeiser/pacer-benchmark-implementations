@@ -497,14 +497,24 @@ def course_tests(
         regs = getattr(test, "user_registrations", [])
         has_passed = False
         has_failed = False
+        is_absent = False
         best_reg = None
         for reg in regs:
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
+                if not reg.result.attended:
+                    # Absent — treated as "not taken"
+                    is_absent = True
+                    if best_reg is None:
+                        best_reg = reg
+                elif reg.result.passed is True:
                     has_passed = True
                     best_reg = reg
-                elif not reg.result.passed:
+                elif reg.result.passed is False:
                     has_failed = True
+                    if best_reg is None:
+                        best_reg = reg
+                else:
+                    # passed is None — no pass/fail recorded; awaiting grade
                     if best_reg is None:
                         best_reg = reg
             elif best_reg is None:
@@ -513,6 +523,7 @@ def course_tests(
         test_best_result[test.id] = {
             "has_passed": has_passed,
             "has_failed": has_failed,
+            "is_absent": is_absent,
             "best_reg": best_reg,
         }
 
