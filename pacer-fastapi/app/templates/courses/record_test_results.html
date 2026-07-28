@@ -14,55 +14,111 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
-{% if registrations %}
-  <form method="post">
+{# Add a walk-in: registers a course participant for a chosen test on this date. #}
+<div class="card mb">
+  <h2>Add participant</h2>
+  <form method="post"
+        action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/add-participant">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <table>
-      <thead>
-        <tr>
-          <th>Participant</th>
-          <th>Email</th>
-          <th>Attended</th>
-          <th>Percentage</th>
-          <th>Passed</th>
-          <th>Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for reg in registrations %}
-          <tr>
-            <td>{{ reg.user.full_name }}</td>
-            <td>{{ reg.user.email }}</td>
-            <td style="text-align:center">
-              <input type="checkbox" name="attended_{{ reg.id }}"
-                {% if reg.result and reg.result.attended %}checked{% endif %}>
-            </td>
-            <td>
-              <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
-                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
-              <span class="muted small">%</span>
-            </td>
-            <td>
-              <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
-                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
-                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
-              </select>
-            </td>
-            <td>
-              <input type="text" name="notes_{{ reg.id }}"
-                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-
-    <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
-      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
+    <div class="flex">
+      <label>
+        Participant
+        <select name="user_id">
+          {% for participant in add_participants %}
+            <option value="{{ participant.id }}">{{ participant.username or participant.email }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        Test
+        <select name="test_id">
+          <option value="">Next not-yet-passed test</option>
+          {% for test in course_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary" aria-label="Add participant">Add participant</button>
     </div>
   </form>
+</div>
+
+{% if registrations %}
+  {# Per-row "change test" forms live outside the grade form; their controls sit
+     in the table cells and are associated back by the form= attribute. #}
+  {% for reg in registrations %}
+    <form method="post" id="change-form-{{ reg.id }}"
+          action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/registrations/{{ reg.id }}/change-test">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
+  {% endfor %}
+
+  <form method="post" id="grade-form"
+        action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Email</th>
+        <th>Test</th>
+        <th>Attended</th>
+        <th>Percentage</th>
+        <th>Passed</th>
+        <th>Notes</th>
+        <th>Change test</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for reg in registrations %}
+        <tr>
+          <td>{{ reg.user.username or reg.user.email }}</td>
+          <td>{{ reg.user.email }}</td>
+          <td>{{ reg.test.title }}</td>
+          <td style="text-align:center">
+            <input type="checkbox" form="grade-form" name="attended_{{ reg.id }}"
+              {% if reg.result and reg.result.attended %}checked{% endif %}>
+          </td>
+          <td>
+            <input type="number" form="grade-form" name="percentage_{{ reg.id }}"
+              min="0" max="100" step="any" style="width:80px"
+              value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
+            <span class="muted small">%</span>
+          </td>
+          <td>
+            <select form="grade-form" name="passed_{{ reg.id }}" style="width:100px">
+              <option value="">—</option>
+              <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
+              <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+            </select>
+          </td>
+          <td>
+            <input type="text" form="grade-form" name="notes_{{ reg.id }}"
+              value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+          </td>
+          <td>
+            <select form="change-form-{{ reg.id }}" name="test_id">
+              {% for test in course_tests %}
+                <option value="{{ test.id }}"
+                  {% if next_test_by_user.get(reg.user_id) == test.id %}selected{% endif %}>
+                  {{ test.title }}
+                </option>
+              {% endfor %}
+            </select>
+            <button type="submit" form="change-form-{{ reg.id }}" class="btn"
+              aria-label="Change test">Change test</button>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="flex mt">
+    <button type="submit" form="grade-form" class="btn btn-primary">Save Results</button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
+  </div>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
