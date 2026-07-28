@@ -493,26 +493,49 @@ def course_tests(
     # Build per-test aggregated result across all runs:
     # For each test, determine best outcome across all registrations.
     test_best_result: dict[int, dict] = {}
+    now_for_tests = timezone.now()
     for test in tests:
         regs = getattr(test, "user_registrations", [])
         has_passed = False
         has_failed = False
+        has_no_grade = False  # registered/attended but no pass/fail recorded
+        is_absent = False  # recorded as absent
+        registered_for_future = False  # test date is in the future, no result yet
         best_reg = None
         for reg in regs:
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
+                result = reg.result
+                if not result.attended:
+                    # Student was absent — treat as "not taken"
+                    is_absent = True
+                    if best_reg is None:
+                        best_reg = reg
+                elif result.passed is True:
                     has_passed = True
                     best_reg = reg
-                elif not reg.result.passed:
+                elif result.passed is False:
                     has_failed = True
                     if best_reg is None:
                         best_reg = reg
+                else:
+                    # passed is None — no pass/fail recorded (awaiting grade)
+                    has_no_grade = True
+                    if best_reg is None:
+                        best_reg = reg
+            elif reg.test_date.scheduled_at >= now_for_tests:
+                # No result and test date in the future
+                registered_for_future = True
+                if best_reg is None:
+                    best_reg = reg
             elif best_reg is None:
                 best_reg = reg
 
         test_best_result[test.id] = {
             "has_passed": has_passed,
             "has_failed": has_failed,
+            "has_no_grade": has_no_grade,
+            "is_absent": is_absent,
+            "registered_for_future": registered_for_future,
             "best_reg": best_reg,
         }
 
