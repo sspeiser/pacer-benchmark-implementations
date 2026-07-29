@@ -243,15 +243,28 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+        // If a result was recorded but student was absent, treat as not taken
+        if (result != null && !result.isAttended()) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
+
+        // If a result was recorded and student attended
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail recorded yet
+            return TestStatus.REGISTERED;
         }
-        return TestStatus.REGISTERED;
+
+        // If registered but no result yet
+        if (registration != null) {
+            return TestStatus.REGISTERED;
+        }
+
+        // Never registered and no result
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
     }
 
     // =========================================================================
@@ -329,10 +342,12 @@ public class ProgressService {
             Set<Integer> passedTestSet = new HashSet<>(passedTestNumbers);
             List<Integer> testNumbersWithResult = testResultRepository.findTestNumbersWithResultByUserAndCourse(user, course.getId());
             Set<Integer> testNumbersWithResultSet = new HashSet<>(testNumbersWithResult);
+            List<Integer> failedTestNumbers = testResultRepository.findFailedTestNumbersByUserAndCourse(user, course.getId());
+            Set<Integer> failedTestSet = new HashSet<>(failedTestNumbers);
 
             int registered = testNumbersWithResultSet.size();
             int passed = passedTestSet.size();
-            int failed = testNumbersWithResultSet.size() - passed;
+            int failed = failedTestSet.size();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -360,17 +375,40 @@ public class ProgressService {
                 if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
             }
 
+            // Load all results and registrations for status calculation
+            List<TestResult> allResults = testResultRepository.findByUserAndCourseWithDetails(user, course.getId());
+            Map<Integer, TestResult> resultByTestNumber = new HashMap<>();
+            for (TestResult tr : allResults) {
+                Integer testNumber = tr.getTestRegistration().getTest().getRunningNumber();
+                TestResult existing = resultByTestNumber.get(testNumber);
+                if (existing == null) {
+                    resultByTestNumber.put(testNumber, tr);
+                } else {
+                    // Choose best result: prefer passed, then attended, otherwise either
+                    boolean trPassed = Boolean.TRUE.equals(tr.getPassed());
+                    boolean existingPassed = Boolean.TRUE.equals(existing.getPassed());
+                    if (trPassed && !existingPassed) {
+                        resultByTestNumber.put(testNumber, tr);
+                    } else if (!trPassed && !existingPassed && tr.isAttended() && !existing.isAttended()) {
+                        resultByTestNumber.put(testNumber, tr);
+                    }
+                }
+            }
+
+            List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            Map<Integer, TestRegistration> registrationByTestNumber = new HashMap<>();
+            for (TestRegistration reg : allRegistrations) {
+                registrationByTestNumber.put(reg.getTest().getRunningNumber(), reg);
+            }
+
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
                 Integer testNumber = test.getRunningNumber();
-                boolean passedThis = passedTestSet.contains(testNumber);
-                TestStatus status;
-                if (!testNumbersWithResultSet.contains(testNumber)) {
-                    status = calculateTestStatus(null, null, testSchedule.get(test.getId()), now);
-                } else {
-                    status = passedThis ? TestStatus.PASSED : TestStatus.FAILED;
-                }
+                TestRegistration reg = registrationByTestNumber.get(testNumber);
+                TestResult result = resultByTestNumber.get(testNumber);
+                LocalDateTime due = testSchedule.get(test.getId());
+                TestStatus status = calculateTestStatus(reg, result, due, now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
 
