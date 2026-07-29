@@ -15,14 +15,49 @@
     {% endfor %}
 {% endif %}
 
+{# ---- Add walk-in ---- #}
+<h2>Add participant</h2>
+<form method="post" action="{% url 'courses:add_participant_to_test_date' course.slug test_date.id %}" id="walkin-form">
+    {% csrf_token %}
+    <div class="flex" style="gap: 1rem; flex-wrap: wrap;">
+        <div>
+            <label for="walkin-user-select">Participant</label>
+            <select name="walkin_user_id" id="walkin-user-select">
+                <option value="">-- select --</option>
+                {% for cu in available_participants %}
+                <option value="{{ cu.user_id }}">
+                    {{ cu.user.username }}
+                </option>
+                {% empty %}
+                <option disabled>All participants are registered</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="walkin-test-select">Test</label>
+            <select name="walkin_test_id" id="walkin-test-select">
+                <option value="">-- select (defaults to next not-yet-passed) --</option>
+                {% for t in all_tests %}
+                <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="align-self: flex-end;">
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </div>
+</form>
+
 {% if registrations %}
-<form method="post">
+
+<form method="post" id="grade-form">
     {% csrf_token %}
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -31,11 +66,24 @@
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
+            <tr data-reg-id="{{ reg.id }}">
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+                <td class="test-title" data-reg-id="{{ reg.id }}">{{ reg.test.title }}</td>
                 <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
+                    {% with nxt=reg.next_test %}
+                    <select id="ct-select-{{ reg.id }}"
+                            data-action="{% url 'courses:change_registration_test' course.slug reg.id %}">
+                        {% for t in all_tests %}
+                        <option value="{{ t.id }}"
+                                {% if nxt and t.id == nxt.id %}selected{% endif %}
+                                {% if not nxt and t.id == reg.test.id %}selected{% endif %}>
+                            {{ t.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-primary" data-select-id="ct-select-{{ reg.id }}">Change test</button>
+                    {% endwith %}
                 </td>
-                <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -69,9 +117,22 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+(function() {
+    document.querySelectorAll('[data-select-id]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var select = document.getElementById(this.getAttribute('data-select-id'));
+            if (!select) return;
+            var base = select.getAttribute('data-action');
+            window.location.href = base + '?new_test_id=' + encodeURIComponent(select.value);
+        });
+    });
+})();
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
-
 {% endblock %}
