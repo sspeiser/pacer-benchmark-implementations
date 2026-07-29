@@ -17,8 +17,37 @@
 </div>
 {% endif %}
 
+{# -- Add walk-in form -------------------------------------------------- #}
+<form method="post" id="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <div class="flex mb" style="gap: 0.5rem; align-items: end;">
+        <div>
+            <label for="add_user_id">Participant</label><br>
+            <select name="add_user_id" id="add_user_id">
+                <option value="">-- Select participant --</option>
+                {% for cu in participants %}
+                <option value="{{ cu.user.id }}">
+                    {{ cu.user.username }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="add_test_id">Test</label><br>
+            <select name="add_test_id" id="add_test_id">
+                <option value="">-- auto (next not-yet-passed) --</option>
+                {% for t in tests %}
+                <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </div>
+</form>
+
 {% if registrations %}
-<form method="post">
+<form method="post" id="grade-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -29,6 +58,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -62,6 +92,18 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select name="change_test_id" id="change_test_{{ reg.id }}">
+                        <option value="">-- auto (next not-yet-passed) --</option>
+                        {% for t in tests %}
+                        <option value="{{ t.id }}">{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button"
+                            onclick="changeTest({{ reg.id }})">
+                        Change test
+                    </button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -75,5 +117,78 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+{# -- Data blob for JS defaults ---------------------------------------- #}
+<script>
+(function () {
+    // Per-registration next-not-yet-passed test id (for change-test default)
+    var regDefaults = {{ reg_next_test_json|safe }};
+    // Per-participant next-not-yet-passed test id (for add-form default)
+    var participantDefaults = {{ next_test_map_json|safe }};
+
+    // Set change-test select defaults on each row
+    {% for reg in registrations %}
+    (function () {
+        var sel = document.getElementById('change_test_{{ reg.id }}');
+        if (sel && regDefaults[{{ reg.id }}]) {
+            sel.value = String(regDefaults[{{ reg.id }}]);
+        }
+    })();
+    {% endfor %}
+
+    // Update add-form test dropdown when participant is chosen
+    var addUserSelect = document.getElementById('add_user_id');
+    var addTestSelect = document.getElementById('add_test_id');
+    if (addUserSelect && addTestSelect) {
+        addUserSelect.addEventListener('change', function () {
+            var uid = this.value;
+            if (uid && participantDefaults[uid]) {
+                addTestSelect.value = String(participantDefaults[uid]);
+            } else {
+                addTestSelect.selectedIndex = 0;
+            }
+        });
+    }
+})();
+
+// Change-test submitter -- creates a hidden form and submits it so we
+// don't need nested <form> elements (which are invalid HTML).
+function changeTest(regId) {
+    var sel = document.getElementById('change_test_' + regId);
+    if (!sel || !sel.value) return;  // nothing to change
+
+    var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '';  // same URL
+
+    var csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = csrfToken;
+    form.appendChild(csrfInput);
+
+    var actionInput = document.createElement('input');
+    actionInput.type = 'hidden';
+    actionInput.name = 'action';
+    actionInput.value = 'change_test';
+    form.appendChild(actionInput);
+
+    var regIdInput = document.createElement('input');
+    regIdInput.type = 'hidden';
+    regIdInput.name = 'change_reg_id';
+    regIdInput.value = String(regId);
+    form.appendChild(regIdInput);
+
+    var testIdInput = document.createElement('input');
+    testIdInput.type = 'hidden';
+    testIdInput.name = 'change_test_id';
+    testIdInput.value = sel.value;
+    form.appendChild(testIdInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 
 {% endblock %}
