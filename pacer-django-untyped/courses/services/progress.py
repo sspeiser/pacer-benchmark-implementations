@@ -78,7 +78,7 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "status-grey",
             TestStatus.OVERDUE: "status-red",
-            TestStatus.REGISTERED_NOT_GRADED: "status-pending",
+            TestStatus.REGISTERED_NOT_GRADED: "status-registered",
             TestStatus.PASSED_ON_TIME: "status-green",
             TestStatus.PASSED_LATE: "status-green",
             TestStatus.FAILED: "status-red",
@@ -90,7 +90,7 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "Not yet due",
             TestStatus.OVERDUE: "Overdue",
-            TestStatus.REGISTERED_NOT_GRADED: "Pending grade",
+            TestStatus.REGISTERED_NOT_GRADED: "Registered",
             TestStatus.PASSED_ON_TIME: "Passed",
             TestStatus.PASSED_LATE: "Passed (late)",
             TestStatus.FAILED: "Failed",
@@ -634,16 +634,19 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data, aggregated by test number (not test_id)
-        # {user_id: {test_running_number: bool}} - True if passed, False if failed, None if no result
+        # {user_id: {test_running_number: (attended, passed)}} - tuple of (attended bool, passed bool or None)
         test_results_by_number = {}
         for reg in all_registrations:
             if reg.user_id not in test_results_by_number:
                 test_results_by_number[reg.user_id] = {}
 
             test_number = reg.test.running_number
-            # Only set result if we have a graded result and we haven't already recorded one
+            # Only set result if we have a recorded result and we haven't already recorded one
             if hasattr(reg, "result") and reg.result:
-                test_results_by_number[reg.user_id][test_number] = reg.result.passed
+                test_results_by_number[reg.user_id][test_number] = (
+                    reg.result.attended,
+                    reg.result.passed,
+                )
 
         # Build schedules cache
         schedule_cache = {}
@@ -707,8 +710,16 @@ class ProgressCalculator:
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 # Look up result by test number (aggregated across runs)
-                is_passed = user_test_results.get(test.running_number) is True
-                is_failed = user_test_results.get(test.running_number) is False
+                result_tuple = user_test_results.get(test.running_number)
+
+                if result_tuple:
+                    attended, passed = result_tuple
+                    # A test is failed only if attended AND graded as fail
+                    is_failed = attended and passed is False
+                    is_passed = attended and passed is True
+                else:
+                    is_failed = False
+                    is_passed = False
 
                 if is_failed:
                     tests_failed += 1
@@ -1108,14 +1119,25 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
+            # If not attended, treat as not taken (similar to not registered)
+            if not result.attended:
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            # Attended - check if graded
+            if result.passed is True:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            elif result.passed is False:
+                # Failed (attended and graded as fail)
+                return TestStatus.FAILED
+            else:
+                # Attended but not yet graded (passed is None)
+                return TestStatus.REGISTERED_NOT_GRADED
 
         # Registered but not graded yet
         # Check if registration was on time
