@@ -8,24 +8,54 @@
     <h1>Record Test Results</h1>
     <p class="muted">{{ test_date.scheduled_at | format_datetime }}</p>
     {% if test_date.test %}
-      <p class="muted small">Test: {{ test_date.test.title }}</p>
+      <p class="muted small">Test date for: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# ---- Add walk-in form ---- #}
+<form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/add-participant/" class="mb card p">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <h2>Add Walk-in</h2>
+  <div style="display:flex;gap:0.5em;align-items:end;flex-wrap:wrap">
+    <div>
+      <label for="add_user_id">Participant</label><br>
+      <select name="user_id" id="add_user_id" onchange="this.form.elements['add_test_selection'].value=''">
+        <option value="">— choose participant —</option>
+        {% for cu in available_participants %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username or cu.user.email }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="add_test_selection">Test</label><br>
+      <select name="test_selection" id="add_test_selection">
+        <option value="">— next not-yet-passed (default) —</option>
+        {% for t in course_tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </div>
+</form>
+
+{# ---- Grade grid ---- #}
 {% if registrations %}
-  <form method="post">
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +63,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,14 +75,34 @@
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
-                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
-                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+                {% set current_passed = reg.result.passed if reg.result else None %}
+                <option value="" {% if current_passed is none %}selected{% endif %}>Unset</option>
+                <option value="true" {% if current_passed == true %}selected{% endif %}>Passed</option>
+                <option value="false" {% if current_passed == false %}selected{% endif %}>Failed</option>
               </select>
             </td>
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/change-test/" style="display:inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                <select name="test_selection">
+                  {% set next_nyt = next_test_map.get(reg.user_id) %}
+                  {% if next_nyt is not none %}
+                    {% set nxt_test = course_tests|selectattr('id', 'equalto', next_nyt)|first %}
+                    <option value="">— next not-yet-passed ({{ nxt_test.title if nxt_test else '?' }}) —</option>
+                  {% else %}
+                    <option value="">— no default —</option>
+                  {% endif %}
+                  {% for t in course_tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit">Change test</button>
+              </form>
             </td>
           </tr>
         {% endfor %}
