@@ -18,6 +18,33 @@
             </div>
         </div>
 
+        <!-- Add walk-in participant -->
+        <div class="card mb">
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="form-row">
+                    <label for="participant_user_id">Participant:</label>
+                    <select id="participant_user_id" name="participant_user_id">
+                        <option value="">— Select participant —</option>
+                        <option th:each="cu : ${participants}"
+                                th:value="${cu.user.id}"
+                                th:text="${cu.user.username}">participant</option>
+                    </select>
+
+                    <label for="add_test_id">Test:</label>
+                    <select id="add_test_id" name="testIdStr">
+                        <option value="">— Select test —</option>
+                        <option th:each="t : ${allTests}"
+                                th:value="${t.id}"
+                                th:text="${t.title}">test</option>
+                    </select>
+
+                    <button type="submit" class="btn btn-primary" name="_add_participant" value="true">Add participant</button>
+                </div>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
@@ -35,6 +62,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -69,6 +97,25 @@
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
                         </td>
+                        <td>
+                            <th:block th:with="nextTest=${nextNotYetPassedByUserId[reg.user.id]}">
+                                <select th:id="|change_test_${reg.id}|"
+                                        th:data-base-url="'/courses/' + ${course.slug} + '/instructor/test-dates/' + ${testDate.id} + '/registrations/' + ${reg.id} + '/change-test'"
+                                        th:data-csrf-param="${_csrf.parameterName}"
+                                        th:data-csrf-token="${_csrf.token}"
+                                        style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                    <option th:each="t : ${allTests}"
+                                            th:value="${t.id}"
+                                            th:text="${t.title}"
+                                            th:selected="${(nextTest != null and t.id == nextTest.id) or (nextTest == null and t.id == reg.test.id)}">
+                                        test
+                                    </option>
+                                </select>
+                                <button type="button" class="btn btn-sm"
+                                        th:attr="data-reg-id=${reg.id}"
+                                        onclick="changeTest(this)">Change test</button>
+                            </th:block>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -82,5 +129,35 @@
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+<script>
+function changeTest(button) {
+    var regId = button.getAttribute('data-reg-id');
+    var select = document.getElementById('change_test_' + regId);
+    var newTestId = select.value;
+    var baseUrl = select.getAttribute('data-base-url');
+    var csrfParam = select.getAttribute('data-csrf-param');
+    var csrfToken = select.getAttribute('data-csrf-token');
+
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = baseUrl;
+    form.style.display = 'none';
+
+    var hiddenCsrf = document.createElement('input');
+    hiddenCsrf.type = 'hidden';
+    hiddenCsrf.name = csrfParam;
+    hiddenCsrf.value = csrfToken;
+    form.appendChild(hiddenCsrf);
+
+    var hiddenTestId = document.createElement('input');
+    hiddenTestId.type = 'hidden';
+    hiddenTestId.name = 'new_test_id';
+    hiddenTestId.value = newTestId;
+    form.appendChild(hiddenTestId);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 </body>
 </html>
