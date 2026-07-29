@@ -905,6 +905,32 @@ def course_run_schedule(
     )
 
 
+def get_next_not_yet_passed_test(
+    user: Any, course: Course
+) -> Test | None:
+    """
+    Get a user's next not-yet-passed test in a course.
+
+    A test is not-yet-passed if it has no passing result (attended and graded as passed).
+    Returns the lowest-numbered test without a passing result, or None if all tests are passed.
+    """
+    from accounts.models import User
+
+    tests = Test.objects.filter(course=course).order_by("running_number").prefetch_related(
+        "registrations__result"
+    )
+
+    for test in tests:
+        registration = test.registrations.filter(user=user).first()
+        if registration is None:
+            return test
+        result = getattr(registration, "result", None)
+        if result is None or not (result.attended and result.passed):
+            return test
+
+    return None
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -927,13 +953,154 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
+    action = request.POST.get("action") if request.method == "POST" else None
+
+    if request.method == "POST" and action == "add_participant":
+        user_id = request.POST.get("participant_id")
+        test_id = request.POST.get("test_id", "").strip()
+
+        if not user_id:
+            messages.error(request, "Please select a participant.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        try:
+            user = CourseUser.objects.get(
+                id=user_id, course=course, is_participant=True
+            ).user
+        except CourseUser.DoesNotExist:
+            messages.error(request, "Participant not found.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        if not test_id:
+            next_test = get_next_not_yet_passed_test(user, course)
+            if not next_test:
+                messages.error(
+                    request,
+                    "No test selected and no next test available for this participant.",
+                )
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+            test = next_test
+        else:
+            try:
+                test = Test.objects.get(id=test_id, course=course)
+            except Test.DoesNotExist:
+                messages.error(request, "Test not found.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+        if TestRegistration.objects.filter(
+            user=user, test=test, test_date=test_date
+        ).exists():
+            messages.error(
+                request,
+                f"{user.username} is already registered for {test.title} on this date.",
+            )
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        TestRegistration.objects.create(
+            user=user, test=test, test_date=test_date
+        )
+        messages.success(
+            request,
+            f"{user.username} has been registered for {test.title}.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    if request.method == "POST" and action == "change_test":
+        reg_id = request.POST.get("reg_id")
+        test_id = request.POST.get("test_id", "").strip()
+
+        try:
+            reg = TestRegistration.objects.get(
+                id=reg_id, test_date=test_date
+            )
+        except TestRegistration.DoesNotExist:
+            messages.error(request, "Registration not found.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        if not test_id:
+            next_test = get_next_not_yet_passed_test(reg.user, course)
+            if not next_test:
+                messages.error(
+                    request,
+                    "No test selected and no next test available for this participant.",
+                )
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+            test = next_test
+        else:
+            try:
+                test = Test.objects.get(id=test_id, course=course)
+            except Test.DoesNotExist:
+                messages.error(request, "Test not found.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+        if TestRegistration.objects.filter(
+            user=reg.user, test=test, test_date=test_date
+        ).exists():
+            messages.error(
+                request,
+                f"{reg.user.username} is already registered for {test.title} on this date.",
+            )
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        reg.test = test
+        reg.save()
+        messages.success(
+            request,
+            f"Registration moved to {test.title}.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
-    if request.method == "POST":
+    if request.method == "POST" and (not action or action == "save_results"):
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 
@@ -1004,6 +1171,12 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    all_course_users = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).select_related("user").order_by("user__username")
+
+    all_tests = Test.objects.filter(course=course).order_by("running_number")
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1013,6 +1186,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "all_course_users": all_course_users,
+            "all_tests": all_tests,
         },
     )
 

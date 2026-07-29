@@ -17,9 +17,39 @@
 </div>
 {% endif %}
 
+<div class="mt mb">
+    <form method="post" class="add-participant-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_participant">
+        <fieldset>
+            <legend>Add participant</legend>
+            <div>
+                <label for="participant_id">Participant:</label>
+                <select name="participant_id" id="participant_id">
+                    <option value="">— Select a participant —</option>
+                    {% for cu in all_course_users %}
+                        <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="test_id">Test:</label>
+                <select name="test_id" id="test_id">
+                    <option value="">— Use participant's next test —</option>
+                    {% for test in all_tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </fieldset>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+    <input type="hidden" name="action" value="save_results">
     <table>
         <thead>
             <tr>
@@ -29,6 +59,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -41,6 +72,7 @@
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
+                           value="on"
                            {% if reg.result and reg.result.attended %}checked{% endif %}>
                 </td>
                 <td>
@@ -61,6 +93,20 @@
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    <form method="post" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="reg_id" value="{{ reg.id }}">
+                        <select name="test_id" style="width: 100%;">
+                            <option value="">— Next test —</option>
+                            {% for test in all_tests %}
+                                <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-small">Change test</button>
+                    </form>
                 </td>
             </tr>
             {% endfor %}
