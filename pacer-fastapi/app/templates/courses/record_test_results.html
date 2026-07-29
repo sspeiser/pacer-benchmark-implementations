@@ -14,14 +14,59 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# ---- Add walk-in participant form ---- #}
+<div class="card mb">
+  <h3>Add Participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" style="display:flex;gap:0.5rem;align-items:end;flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <label for="walkin_user">Participant</label>
+      <select id="walkin_user" name="user_id" onchange="__update_walkin_test_default()">
+        <option value="">— Select participant —</option>
+        {% for cu in available_participants %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username or cu.user.email }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="walkin_test">Test</label>
+      <select id="walkin_test" name="test_id">
+        {% for t in tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary" aria-label="Add participant">Add participant</button>
+  </form>
+</div>
+
+{# JS: set test default when a walk-in participant is selected #}
+<script>
+  var __walkinNextTestMap = {{ next_test_map | tojson }};
+  function __update_walkin_test_default() {
+    var userId = document.getElementById('walkin_user').value;
+    var testSelect = document.getElementById('walkin_test');
+    if (!userId) {
+      return;
+    }
+    var nextTestId = __walkinNextTestMap[userId];
+    if (nextTestId !== undefined && nextTestId !== null) {
+      testSelect.value = String(nextTestId);
+    } else {
+      testSelect.selectedIndex = 0;
+    }
+  }
+</script>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -33,6 +78,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,7 +90,7 @@
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
+                <option value="">Unset</option>
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
@@ -63,6 +109,24 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# ---- Change test forms (outside main form) ---- #}
+  {% for reg in registrations %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test/">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% set default_test_id = reg_next_test_map.get(reg.id) %}
+      <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.5rem;">
+        <label for="change_test_select_{{ reg.id }}" class="small muted">Change {{ reg.user.username or reg.user.email }} test:</label>
+        <select name="test_id" id="change_test_select_{{ reg.id }}">
+          {% for t in tests %}
+            <option value="{{ t.id }}" {% if default_test_id is not none and t.id == default_test_id %}selected{% endif %}>{{ t.title }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" aria-label="Change test" class="btn btn-small">Change test</button>
+      </div>
+    </form>
+  {% endfor %}
+
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
