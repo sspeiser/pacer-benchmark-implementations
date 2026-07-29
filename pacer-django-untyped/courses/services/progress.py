@@ -634,7 +634,8 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data, aggregated by test number (not test_id)
-        # {user_id: {test_running_number: bool}} - True if passed, False if failed, None if no result
+        # Structure: {user_id: {test_running_number: {'passed': bool/None, 'attended': bool}}}
+        # This allows us to distinguish between different result states
         test_results_by_number = {}
         for reg in all_registrations:
             if reg.user_id not in test_results_by_number:
@@ -643,7 +644,10 @@ class ProgressCalculator:
             test_number = reg.test.running_number
             # Only set result if we have a graded result and we haven't already recorded one
             if hasattr(reg, "result") and reg.result:
-                test_results_by_number[reg.user_id][test_number] = reg.result.passed
+                test_results_by_number[reg.user_id][test_number] = {
+                    'passed': reg.result.passed,
+                    'attended': reg.result.attended,
+                }
 
         # Build schedules cache
         schedule_cache = {}
@@ -707,8 +711,13 @@ class ProgressCalculator:
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 # Look up result by test number (aggregated across runs)
-                is_passed = user_test_results.get(test.running_number) is True
-                is_failed = user_test_results.get(test.running_number) is False
+                test_result_data = user_test_results.get(test.running_number)
+
+                # Determine test status
+                is_passed = test_result_data and test_result_data['passed'] is True
+                # Failed only if attended=True AND passed=False
+                is_failed = test_result_data and test_result_data['attended'] is True and test_result_data['passed'] is False
+                has_result = test_result_data is not None
 
                 if is_failed:
                     tests_failed += 1
@@ -718,11 +727,11 @@ class ProgressCalculator:
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
-                    elif test.running_number not in user_test_results:
+                    elif not has_result:
                         # Not registered and overdue
                         overdue_tests += 1
 
-                # Track next unpassed test
+                # Track next unpassed test (only if not yet graded as passed)
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
@@ -1108,14 +1117,26 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
+            # If student was marked absent, treat as not taken
+            if not result.attended:
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            # Student attended
             # Test was graded
-            if result.passed:
+            if result.passed is True:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            elif result.passed is False:
+                # Failed (attended and explicitly marked as failing)
+                return TestStatus.FAILED
+            else:
+                # Attended but no pass/fail recorded yet
+                return TestStatus.REGISTERED_NOT_GRADED
 
         # Registered but not graded yet
         # Check if registration was on time
