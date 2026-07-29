@@ -31,6 +31,15 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
            "WHERE treg.user = :user AND cr.course.id = :courseId AND cr.status != 'demo'")
     List<Integer> findTestNumbersWithResultByUserAndCourse(@Param("user") User user, @Param("courseId") Long courseId);
 
+    @Query("SELECT DISTINCT t.runningNumber FROM TestResult tr " +
+           "JOIN tr.testRegistration treg " +
+           "JOIN treg.test t " +
+           "JOIN treg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE treg.user = :user AND cr.course.id = :courseId AND cr.status != 'demo' " +
+           "AND tr.attended = true AND tr.passed = false")
+    List<Integer> findFailedTestNumbersByUserAndCourse(@Param("user") User user, @Param("courseId") Long courseId);
+
     @Query("SELECT tr FROM TestResult tr " +
            "JOIN tr.testRegistration treg " +
            "JOIN treg.test t " +
