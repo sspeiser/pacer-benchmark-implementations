@@ -15,6 +15,35 @@
     {% endfor %}
 {% endif %}
 
+<div class="mb-lg">
+    <h2 style="margin-top: 0; margin-bottom: 0.5rem;">Add participant</h2>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_walk_in">
+        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; align-items: end;">
+            <div>
+                <label for="participant_select">Participant:</label>
+                <select id="participant_select" name="participant_user_id" required>
+                    <option value="">— Select participant —</option>
+                    {% for participant in course_participants %}
+                    <option value="{{ participant.user_id }}">{{ participant.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="test_select">Test:</label>
+                <select id="test_select" name="test_id">
+                    <option value="">— Default (next not-yet-passed) —</option>
+                    {% for test in tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -23,6 +52,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change Test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -36,6 +66,21 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <select id="test_id_{{ reg.id }}" data-reg-id="{{ reg.id }}" style="flex: 1;">
+                            {% if reg.next_not_yet_passed_test %}
+                            <option value="">— {{ reg.next_not_yet_passed_test.title }} —</option>
+                            {% else %}
+                            <option value="">— Select test —</option>
+                            {% endif %}
+                            {% for test in tests %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" class="btn-small" onclick="changeTest('{{ reg.id }}')">Change test</button>
+                    </div>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -69,6 +114,24 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+function changeTest(regId) {
+    const selectElement = document.getElementById('test_id_' + regId);
+    let testId = selectElement.value;
+
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.innerHTML = `
+        {% csrf_token %}
+        <input type="hidden" name="action" value="change_test">
+        <input type="hidden" name="registration_id" value="${regId}">
+        <input type="hidden" name="test_id" value="${testId}">
+    `;
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
