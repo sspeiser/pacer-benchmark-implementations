@@ -247,6 +247,10 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        if (result != null && !result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
         if (result != null) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
@@ -329,10 +333,12 @@ public class ProgressService {
             Set<Integer> passedTestSet = new HashSet<>(passedTestNumbers);
             List<Integer> testNumbersWithResult = testResultRepository.findTestNumbersWithResultByUserAndCourse(user, course.getId());
             Set<Integer> testNumbersWithResultSet = new HashSet<>(testNumbersWithResult);
+            List<Integer> failedTestNumbers = testResultRepository.findFailedTestNumbersByUserAndCourse(user, course.getId());
+            Set<Integer> failedTestSet = new HashSet<>(failedTestNumbers);
 
             int registered = testNumbersWithResultSet.size();
             int passed = passedTestSet.size();
-            int failed = testNumbersWithResultSet.size() - passed;
+            int failed = failedTestSet.size();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
