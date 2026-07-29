@@ -615,3 +615,19 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Return the participant's next not-yet-passed test.
+
+        A "next not-yet-passed test" is the lowest-numbered test for which the
+        participant has NO recorded passing result. A passing result requires
+        both attended=True and passed=True. A test that was failed, missed, is
+        merely registered-for, or is ungraded does not count as passed.
+        """
+        test_infos = self.get_test_progress_for_user(user_id)
+        for ti in test_infos:
+            # A test is passed if and only if: attended and passed == True
+            is_passed = ti.result and ti.result.attended and ti.result.passed is True
+            if not is_passed:
+                return ti.test
+        return None
