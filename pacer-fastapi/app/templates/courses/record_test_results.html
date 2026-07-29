@@ -22,6 +22,7 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -31,8 +32,12 @@
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username or reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td class="current-test">{{ reg.test.title if reg.test else '—' }}</td>
+            <!-- Hidden input to track current test for change detection -->
+            <input type="hidden" name="original_test_id_{{ reg.id }}" value="{{ reg.test.id if reg.test else '' }}">
+            <input type="hidden" name="change_new_test_id_{{ reg.id }}" value="">
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,7 +49,7 @@
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
+                <option value="">Unset</option>
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
@@ -63,8 +68,118 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  <!-- Change test controls per registration -->
+  {% for reg in registrations %}
+  <div style="margin:0.2rem 0; padding:0.3rem 0.5rem; background:var(--surface-1, #f9f9f9); border-radius:4px;">
+    <span class="muted small">Change {{ reg.user.username or reg.user.full_name }}'s test:</span>
+    <select id="change_test_select_{{ reg.id }}">
+      {% for t in tests %}
+        <option value="{{ t.id }}"
+          {% if reg_next_test_id_map.get(reg.id) == t.id %}selected{% endif %}>
+          {{ t.title }}
+        </option>
+      {% endfor %}
+    </select>
+    <button type="button" class="btn btn-sm change-test-btn" data-reg-id="{{ reg.id }}">Change test</button>
+  </div>
+  {% endfor %}
+
+  <!-- Add participant (walk-in) form -->
+  <h2>Add Participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="add_course_user_id">Participant:</label>
+    <select name="course_user_id" id="add_course_user_id">
+      <option value="">— Select participant —</option>
+      {% for cu in participants %}
+        {% if cu.user_id not in registered_user_ids %}
+          <option value="{{ cu.id }}">{{ cu.user.username or cu.user.full_name }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+
+    <label for="add_test_id">Test:</label>
+    <select name="test_id" id="add_test_id">
+      <option value="">— Default (next not-yet-passed) —</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
+
+  <h2>Add Participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="add_course_user_id">Participant:</label>
+    <select name="course_user_id" id="add_course_user_id">
+      <option value="">— Select participant —</option>
+      {% for cu in participants %}
+        <option value="{{ cu.id }}">{{ cu.user.username or cu.user.full_name }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="add_test_id">Test:</label>
+    <select name="test_id" id="add_test_id">
+      <option value="">— Default (next not-yet-passed) —</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+(function() {
+  // When "Change test" is clicked, populate the hidden input in the main form
+  // so that when Save Results is clicked, the change gets applied.
+  document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var regId = this.getAttribute('data-reg-id');
+      var select = document.getElementById('change_test_select_' + regId);
+      // Find and populate the hidden input in the main form
+      var hiddenInput = document.querySelector('input[name="change_new_test_id_' + regId + '"]');
+      if (hiddenInput) {
+        hiddenInput.value = select.value;
+      }
+      // Also update the Test column display
+      var testLabel = null;
+      var options = select.options;
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].value === select.value) {
+          testLabel = options[i].text;
+          break;
+        }
+      }
+      // Flash message simulation - update the current-test display
+      var rows = document.querySelectorAll('tr td.current-test');
+      for (var j = 0; j < rows.length; j++) {
+        if (rows[j].id === 'test-label-' + regId ||
+            (rows[j].parentElement.id && rows[j].parentElement.id === 'reg-row-' + regId)) {
+          rows[j].textContent = testLabel;
+          break;
+        }
+      }
+      // Find current-test cell by row proximity
+      var changeRow = this.closest('div');
+      var allCurrentTests = document.querySelectorAll('td.current-test');
+      for (var k = 0; k < allCurrentTests.length; k++) {
+        if (allCurrentTests[k].getAttribute('id') === 'test-label-' + regId) {
+          allCurrentTests[k].textContent = testLabel;
+          break;
+        }
+      }
+    });
+  });
+})();
+</script>
 {% endblock %}
