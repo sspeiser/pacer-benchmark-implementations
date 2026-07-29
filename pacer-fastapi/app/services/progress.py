@@ -60,7 +60,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -70,7 +70,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,13 +266,19 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            if result.passed is None:
+                return TestStatus.PENDING_GRADE
             if result.passed:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
             return TestStatus.FAILED
         if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            return TestStatus.PENDING_GRADE
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -456,7 +462,7 @@ class ProgressCalculator:
 
             next_test = None
             for ti in test_infos:
-                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.REGISTERED_NOT_GRADED):
+                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.PENDING_GRADE):
                     next_test = ti.test
                     break
 
@@ -562,7 +568,7 @@ class ProgressCalculator:
 
             next_test = None
             for ti in test_infos:
-                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.REGISTERED_NOT_GRADED):
+                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.PENDING_GRADE):
                     next_test = ti.test
                     break
 
