@@ -899,22 +899,24 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				p.User.ID, course.ID).Scan(&p.UnitsDone)
 
 			// Count passed tests (aggregated by test number, excluding demo runs)
+			// Passed means: attended AND graded as pass
 			db.QueryRow(`
 				SELECT COUNT(DISTINCT t.running_number) FROM test_registrations tr
 				JOIN test_results tres ON tres.test_registration_id = tr.id
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_dates td ON td.id = tr.test_date_id
 				JOIN course_runs cr ON cr.id = td.course_run_id
-				WHERE tr.user_id = ? AND t.course_id = ? AND tres.passed = 1 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsDone)
+				WHERE tr.user_id = ? AND t.course_id = ? AND tres.attended = 1 AND tres.passed = 1 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsDone)
 
 			// Count failed tests (aggregated by test number, excluding demo runs)
+			// Failed means: attended AND graded as fail
 			db.QueryRow(`
 				SELECT COUNT(DISTINCT t.running_number) FROM test_registrations tr
 				JOIN test_results tres ON tres.test_registration_id = tr.id
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_dates td ON td.id = tr.test_date_id
 				JOIN course_runs cr ON cr.id = td.course_run_id
-				WHERE tr.user_id = ? AND t.course_id = ? AND tres.passed = 0 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsFailed)
+				WHERE tr.user_id = ? AND t.course_id = ? AND tres.attended = 1 AND tres.passed = 0 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsFailed)
 
 			// Count non-demo runs the user is enrolled in
 			db.QueryRow(`
