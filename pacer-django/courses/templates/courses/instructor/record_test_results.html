@@ -17,9 +17,32 @@
 </div>
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+{# --- Add participant (walk-in) form --- #}
+<form method="post" class="add-participant-form mb">
     {% csrf_token %}
+    <input type="hidden" name="action" value="add_walkin">
+    <label for="id_walkin_user_id">Add participant</label>
+    <select name="walkin_user_id" id="id_walkin_user_id">
+        <option value="">-- Select participant --</option>
+        {% for p in available_participants %}
+        <option value="{{ p.id }}">{{ p.user.username }}</option>
+        {% endfor %}
+    </select>
+    <select name="walkin_test_id" id="id_walkin_test_id">
+        <option value="">-- Select test (default: next not-yet-passed) --</option>
+        {% for t in course_tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+
+{% if registrations %}
+<form method="post" id="grade-form">
+    {% csrf_token %}
+    {# Ensure Enter key in text fields submits Save Results, not Change test #}
+    <input type="hidden" name="save_results_btn" value="1"
+           id="default-action-btn">
     <table>
         <thead>
             <tr>
@@ -29,14 +52,13 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
@@ -62,12 +84,22 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td class="change-test-cell">
+                    <select name="reg_{{ reg.id }}_change_test_select">
+                        <option value="">-- Select test --</option>
+                        {% for t in course_tests %}
+                        <option value="{{ t.id }}"
+                                {% if reg.default_change_test and reg.default_change_test.pk == t.pk %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_test_btn" value="{{ reg.id }}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="save_results_btn" value="1" id="save-results-btn">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
