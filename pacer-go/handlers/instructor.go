@@ -907,14 +907,14 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				JOIN course_runs cr ON cr.id = td.course_run_id
 				WHERE tr.user_id = ? AND t.course_id = ? AND tres.passed = 1 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsDone)
 
-			// Count failed tests (aggregated by test number, excluding demo runs)
+			// Count failed tests (attended AND graded as fail, aggregated by test number, excluding demo runs)
 			db.QueryRow(`
 				SELECT COUNT(DISTINCT t.running_number) FROM test_registrations tr
 				JOIN test_results tres ON tres.test_registration_id = tr.id
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_dates td ON td.id = tr.test_date_id
 				JOIN course_runs cr ON cr.id = td.course_run_id
-				WHERE tr.user_id = ? AND t.course_id = ? AND tres.passed = 0 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsFailed)
+				WHERE tr.user_id = ? AND t.course_id = ? AND tres.attended = 1 AND tres.passed = 0 AND cr.status != 'demo'`, p.User.ID, course.ID).Scan(&p.TestsFailed)
 
 			// Count non-demo runs the user is enrolled in
 			db.QueryRow(`
