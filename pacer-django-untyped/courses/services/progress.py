@@ -557,6 +557,48 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
+    def get_next_not_yet_passed_test(self, user):
+        """
+        Get the next test the user has not yet passed.
+
+        A test is considered "passed" only if there is a test result with
+        passed=True. Tests that are failed, ungraded, or have no result
+        are all considered "not yet passed".
+
+        Args:
+            user: User instance
+
+        Returns:
+            Test object for the first test not yet passed, or None if all
+            tests have been passed or no tests exist.
+        """
+        from courses.models import Test, TestRegistration
+
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        if not tests:
+            return None
+
+        test_registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("result", "test")
+
+        registrations_by_test_id = {
+            reg.test_id: reg for reg in test_registrations
+        }
+
+        for test in tests:
+            reg = registrations_by_test_id.get(test.id)
+            if not reg:
+                return test
+            result = getattr(reg, "result", None)
+            if not result or result.passed is not True:
+                return test
+
+        return None
+
     def get_instructor_overview(self):
         """
         Get comprehensive overview data for all participants.
