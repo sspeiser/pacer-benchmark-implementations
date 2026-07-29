@@ -709,3 +709,33 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	}
 	return weeks, nil
 }
+
+// NextNotYetPassedTest returns the ID of the participant's next not-yet-passed test.
+// A passing result requires: attended=true AND passed=true.
+// Returns 0 if the participant has passing results for all tests.
+func (p *ProgressCalculator) NextNotYetPassedTest(userID int64) (int64, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return 0, err
+	}
+
+	for _, test := range tests {
+		// Check if user has a passing result for this test
+		var passed int
+		err := p.db.QueryRow(`
+			SELECT COUNT(*) FROM test_registrations tr
+			JOIN test_results tres ON tres.test_registration_id = tr.id
+			JOIN tests t ON t.id = tr.test_id
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN course_runs cr ON cr.id = td.course_run_id
+			WHERE tr.user_id = ? AND t.id = ? AND tres.attended = 1 AND tres.passed = 1 AND cr.status != 'demo'
+		`, userID, test.ID).Scan(&passed)
+		if err != nil {
+			continue
+		}
+		if passed == 0 {
+			return test.ID, nil
+		}
+	}
+	return 0, nil
+}
