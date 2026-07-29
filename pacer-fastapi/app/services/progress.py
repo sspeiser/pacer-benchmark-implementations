@@ -60,7 +60,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -70,10 +70,10 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-grey",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
-            "failed": "status-failed",
+            "failed": "status-red",
         }[self.value]
 
     @property
@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -265,14 +265,23 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
+        # Attended and graded as passing
+        if result and result.attended and result.passed is True:
+            if due_date and registration and registration.test_date.scheduled_at > due_date:
+                return TestStatus.PASSED_LATE
+            return TestStatus.PASSED_ON_TIME
+
+        # Attended and graded as failing
+        if result and result.attended and result.passed is False:
             return TestStatus.FAILED
-        if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+
+        # Attended or registered but not yet graded (no pass/fail recorded)
+        if (result and result.attended and result.passed is None) or (registration and not result):
+            return TestStatus.PENDING_GRADE
+
+        # Never registered or absent (result.attended=False)
+        # Due date in future or no due date: NOT_YET_DUE
+        # Due date in past: OVERDUE
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -456,7 +465,7 @@ class ProgressCalculator:
 
             next_test = None
             for ti in test_infos:
-                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.REGISTERED_NOT_GRADED):
+                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.PENDING_GRADE):
                     next_test = ti.test
                     break
 
@@ -562,7 +571,7 @@ class ProgressCalculator:
 
             next_test = None
             for ti in test_infos:
-                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.REGISTERED_NOT_GRADED):
+                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.PENDING_GRADE):
                     next_test = ti.test
                     break
 
