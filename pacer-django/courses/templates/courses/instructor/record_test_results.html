@@ -17,6 +17,33 @@
 </div>
 {% endif %}
 
+<div class="mb">
+    <h2>Add participant</h2>
+    <form method="post" style="display: flex; gap: 1rem; align-items: flex-end;">
+        {% csrf_token %}
+        <div>
+            <label for="participant_id">Participant:</label>
+            <select name="participant_id" id="participant_id" required>
+                <option value="">— Select —</option>
+                {% for participant in participants %}
+                <option value="{{ participant.user_id }}">{{ participant.user.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="test_id_add">Test:</label>
+            <select name="test_id" id="test_id_add">
+                <option value="">— Use next not-yet-passed test —</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <input type="hidden" name="action" value="add_walkIn">
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -29,6 +56,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -62,11 +90,34 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <form method="post" style="display: flex; gap: 0.5rem; align-items: center;">
+                        {% csrf_token %}
+                        <select name="test_id" style="max-width: 10rem;">
+                            {% with next_test=reg.user_next_test %}
+                            {% if next_test %}
+                            <option value="">— {{ next_test.title }} —</option>
+                            {% else %}
+                            <option value="">— No next test —</option>
+                            {% endif %}
+                            {% endwith %}
+                            {% for test in tests %}
+                            {% if test.id != reg.test.id %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                        <button type="submit" class="btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Change test</button>
+                    </form>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
+        <input type="hidden" name="action" value="save_results">
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>

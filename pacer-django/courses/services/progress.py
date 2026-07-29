@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -1051,6 +1052,44 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_next_not_yet_passed_test(self, user: User) -> Any | None:
+        """
+        Get the participant's next not-yet-passed test.
+
+        A passing result requires attendance and a recorded pass.
+        Returns the lowest-numbered test for which the participant has
+        no recorded passing result.
+
+        Args:
+            user: The user to get the next test for
+
+        Returns:
+            Test object or None if all tests are passed
+        """
+        from courses.models import Test, TestRegistration
+
+        # Get all tests ordered by number
+        tests = Test.objects.filter(course=self.course).order_by("running_number")
+
+        # Get all registrations for this user with results
+        registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("result")
+
+        # Build a set of passed test IDs (attended + passed=True)
+        passed_test_ids = set()
+        for reg in registrations:
+            if (hasattr(reg, "result") and reg.result and
+                reg.result.attended and reg.result.passed is True):
+                passed_test_ids.add(reg.test_id)
+
+        # Find first test not in passed set
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+
+        return None
 
     def _build_test_schedule(
         self,
