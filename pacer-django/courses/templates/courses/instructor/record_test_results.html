@@ -17,6 +17,33 @@
 </div>
 {% endif %}
 
+<!-- Add walk-in section -->
+<div style="margin-bottom: 2rem; padding: 1rem; background: #f5f5f5; border: 1px solid #ccc;">
+    <h2>Add Participant</h2>
+    <form method="post" action="{% url 'courses:add_walk_in' course.slug test_date.id %}" style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+        {% csrf_token %}
+        <div>
+            <label for="participant_id">Participant:</label>
+            <select id="participant_id" name="participant_id" required>
+                <option value="">— Select a participant —</option>
+                {% for cu in available_participants %}
+                <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="test_id">Test:</label>
+            <select id="test_id" name="test_id">
+                <option value="">— Default to next not-yet-passed test —</option>
+                {% for test in all_tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add Participant</button>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -37,7 +64,21 @@
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
-                <td>{{ reg.test.title }}</td>
+                <td>
+                    {{ reg.test.title }}
+                    <div style="margin-top: 0.5rem; font-size: 0.85rem;">
+                        <form method="post" action="{% url 'courses:change_registration_test' course.slug test_date.id reg.id %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <select name="test_id" style="font-size: 0.85rem; padding: 0.25rem;">
+                                <option value="">— Next not-yet-passed —</option>
+                                {% for test in all_tests %}
+                                <option value="{{ test.id }}">{{ test.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary" style="font-size: 0.85rem; padding: 0.25rem 0.5rem;">Change</button>
+                        </form>
+                    </div>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
