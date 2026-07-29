@@ -510,6 +510,18 @@ class ProgressCalculator:
 
         return participants
 
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Return the next not-yet-passed test for a user.
+
+        The next not-yet-passed test is the lowest-numbered test for which the user
+        does not have a recorded passing result (attended AND passed=True).
+        """
+        test_infos = self.get_test_progress_for_user(user_id)
+        for ti in test_infos:
+            if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                return ti.test
+        return None
+
     def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
         """Return overview of participants enrolled in a specific course run.
         Excludes staff-role users and enrollments in demo runs.
