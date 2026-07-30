@@ -89,13 +89,21 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+
+	// Course Run Management
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new/", handlers.CreateCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule/", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+
+	// Test Dates (now moved under run)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/export/", handlers.ExportTestDateCSV(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/results/", handlers.RecordTestResultsForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/results/", handlers.RecordTestResultsPost(database))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -107,7 +115,6 @@ func main() {
 }
 
 // authMiddleware checks for a valid session and redirects to login if not found.
-// Exempt paths: /accounts/, /logout, /legal/, /static/
 func authMiddleware(database *sql.DB, next http.Handler) http.Handler {
 	exemptPrefixes := []string{
 		"/accounts/",
@@ -137,7 +144,6 @@ func authMiddleware(database *sql.DB, next http.Handler) http.Handler {
 }
 
 // privacyConsentMiddleware checks that the user has accepted the privacy policy.
-// Exempt paths: /accounts/, /logout, /legal/
 func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler {
 	exemptPrefixes := []string{
 		"/accounts/",
@@ -174,10 +180,6 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 
 // slashTerminatedRoutes lists the routes that are intentionally registered
 // with a literal trailing slash (matching Django's URLs), keyed by method.
-// stripTrailingSlash must leave these untouched. We can't detect this via
-// mux.Handler: "/courses/" is registered as a subtree pattern that matches
-// (and thus shadows) every nested path ending in "/", so it always reports
-// a match even for paths that have no specific slash-terminated route.
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
@@ -187,8 +189,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/export/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/testdates/results/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -217,8 +219,6 @@ func stripTrailingSlash(next http.Handler) http.Handler {
 }
 
 // parseTemplates parses the base template for use by DefaultRenderer.
-// Page templates are cloned from the base and parsed individually per request
-// to prevent {{define "content"}} blocks from colliding across pages.
 func parseTemplates() (*template.Template, error) {
 	funcMap := template.FuncMap{
 		"formatDate": func(t time.Time) string {
@@ -317,6 +317,9 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
+		},
+		"trimSuffix": func(s, suffix string) string {
+			return strings.TrimSuffix(s, suffix)
 		},
 		"modelUser": func(u *models.User) *models.User { return u },
 		"deref": func(t *time.Time) time.Time {
