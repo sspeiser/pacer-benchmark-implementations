@@ -535,11 +535,18 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double perc = Double.parseDouble(percentageStr.trim());
+                    if (perc < 0 || perc > 100) {
+                        redirectAttributes.addFlashAttribute("error", "Score must be between 0 and 100%.");
+                    } else {
+                        result.setPercentage(perc);
+                    }
+                } catch (NumberFormatException ignored) {
+                    redirectAttributes.addFlashAttribute("error", "Invalid number format for score.");
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
