@@ -24,7 +24,8 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
+
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -320,23 +321,41 @@ def manage_course_runs(
     Lists all course runs with test date counts and allows CSV export.
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+    # Filters
+    status_filter = request.GET.get("status", "all")
+    scope_filter = request.GET.get("scope", "all")
+
+    queryset = CourseRun.objects.filter(course=course).annotate(
+        num_test_dates=Count("test_dates"),
+        num_enrolled=Count("enrollments"),
     )
+
+    if status_filter != "all":
+        queryset = queryset.filter(status=status_filter)
+
+    if scope_filter == "my":
+        queryset = queryset.filter(instructor=request.user)
+
+    # Sorting: semester DESC, study program ASC, course level ASC. Unset semester last.
+    from django.db.models import F
+    queryset = queryset.order_by(F("semester").desc(nulls_last=True), "study_program", "course_level")
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": queryset,
+            "status_filter": status_filter,
+            "scope_filter": scope_filter,
         },
     )
+
 
 
 @login_required
@@ -727,26 +746,26 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
 def course_run_schedule(
     request,
-    slug,
     course_run_id,
     ctx = None,
 ):
     """
     Display a schedule overview showing what's due each week for each pace level.
-
-    Shows a grid with:
-    - Rows: weeks (including excluded weeks marked)
-    - Columns: Normal Run 1, Normal Run 2, Sprint, Marathon Run 1/2/3
-    - Cells: units and tests due that week
     """
-    assert ctx is not None
-    course = ctx.course
-    assert course is not None
+    course_run = get_object_or_404(CourseRun, id=course_run_id)
+    course = course_run.course
 
-    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    # Permission check: Must be instructor or staff
+    from .models import CourseUser
+    is_instructor = CourseUser.objects.filter(
+        course=course, user=request.user, is_instructor=True
+    ).exists()
+    if not (is_instructor or request.user.is_staff):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+
     weeks, columns = _build_schedule_grid(course, course_run)
 
     return render(
@@ -761,6 +780,7 @@ def course_run_schedule(
             "course_run": course_run,
         },
     )
+
 
 
 @login_required
@@ -848,3 +868,92 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(request, slug, ctx = None):
+    """
+    Create a new course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "action": "create",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(request, slug, course_run_id, ctx = None):
+    """
+    Edit an existing course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, course=course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "action": "edit",
+            "course_run": course_run,
+        },
+    )
+
+
+@login_required
+def course_run_test_dates(request, course_run_id, ctx = None):
+    """
+    List test dates for a specific course run.
+    """
+    course_run = get_object_or_404(CourseRun, id=course_run_id)
+    course = course_run.course
+    test_dates = course_run.test_dates.all().order_by("scheduled_at")
+
+    return render(
+        request,
+        "courses/course_run_test_dates.html",
+        {
+            "course": course,
+            "course_run": course_run,
+            "test_dates": test_dates,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
