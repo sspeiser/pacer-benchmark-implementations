@@ -40,6 +40,7 @@ class CourseContext:
         # Course-specific (populated when course_slug is provided)
         self.course = course
         self.course_user = course_user
+        self.active_runs = []
 
     @property
     def is_instructor(self):
@@ -92,4 +93,8 @@ class CourseContext:
                 course=ctx.course,
             ).first()
 
+            from .models import CourseRun
+            ctx.active_runs = CourseRun.objects.filter(
+                course=ctx.course, instructor=user, status="active"
+            ).order_by("start_date")
         return ctx
