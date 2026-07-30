@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"strings"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -62,9 +64,57 @@ func Open(path string) (*sql.DB, error) {
 
 	database.SetMaxOpenConns(10)
 
+	// Migrate course_runs to add identity columns and status.
+	if err := migrateCourseRuns(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
+
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRuns adds identity columns and status to course_runs if they don't exist.
+// It sets Completed on runs whose end_date has passed, Active otherwise.
+// Safe to run repeatedly — idempotent.
+func migrateCourseRuns(db *sql.DB) error {
+	// Add semester column if missing.
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`); err != nil && !isDuplicateColumn(err) {
+		return fmt.Errorf("add semester: %w", err)
+	}
+
+	// Add study_program column if missing.
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`); err != nil && !isDuplicateColumn(err) {
+		return fmt.Errorf("add study_program: %w", err)
+	}
+
+	// Add course_level column if missing.
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`); err != nil && !isDuplicateColumn(err) {
+		return fmt.Errorf("add course_level: %w", err)
+	}
+
+	// Add instructor_id column if missing.
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil && !isDuplicateColumn(err) {
+		return fmt.Errorf("add instructor_id: %w", err)
+	}
+
+	// Add status column if missing — only set non-NULL rows.
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT DEFAULT 'active'`); err != nil && !isDuplicateColumn(err) {
+		return fmt.Errorf("add status: %w", err)
+	}
+
+	// Set status for existing rows based on whether the offering period has ended.
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	today := time.Now().In(berlin).Format("2006-01-02")
+	db.Exec(`UPDATE course_runs SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL OR status = ''`, today)
+
+	return nil
+}
+
+// isDuplicateColumn reports whether err means the column already exists.
+func isDuplicateColumn(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "duplicate")
 }
 
 // migratePointsToPercentage converts rows that still have a points value but no

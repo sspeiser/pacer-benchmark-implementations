@@ -1,0 +1,34 @@
+{{define "courses/create_test_dates_inline.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Create Test Dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Create test dates</h1>
+<h2 style="font-weight:400;color:var(--muted);">for {{$run.Title}}</h2>
+
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates-inline/">
+    <div class="grid grid-2">
+        <div class="field">
+            <label for="first_date">First date</label>
+            <input type="date" id="first_date" name="first_date" required>
+        </div>
+        <div class="field">
+            <label for="first_time">First time</label>
+            <input type="time" id="first_time" name="first_time" value="10:00" required>
+        </div>
+        <div class="field">
+            <label for="interval">Interval (weeks between generated test dates)</label>
+            <input type="number" id="interval" name="interval" min="1" max="52" value="2" required>
+        </div>
+        <div class="field">
+            <label for="number_of_tests">Number of test dates to generate</label>
+            <input type="number" id="number_of_tests" name="number_of_tests" min="1" max="52" value="6" required>
+        </div>
+    </div>
+    <button type="submit" class="btn-primary">Create test dates</button>
+</form>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}

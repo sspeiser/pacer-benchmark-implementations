@@ -37,6 +37,9 @@ func main() {
 	}
 	renderer := handlers.NewRenderer(tmpl)
 
+	// Set the global DB reference used by POST-only handlers.
+	handlers.DBPool = database
+
 	// Router
 	mux := http.NewServeMux()
 
@@ -88,10 +91,11 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+	// Course run management — one handler covers all paths under /courseruns/.
+	// Subtree pattern (with trailing slash) matches all nested paths.
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.CourseRunHandler(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/", handlers.CourseRunHandler(database, renderer))
+	// Test date results/export (per run)
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -188,6 +192,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	// catch-all for all course run paths to avoid trailing-slash stripping on any nested route
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns(/.*)?$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
