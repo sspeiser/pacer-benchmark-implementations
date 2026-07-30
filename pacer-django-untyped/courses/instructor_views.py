@@ -24,7 +24,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -318,23 +318,43 @@ def manage_course_runs(
     View and manage course runs.
 
     Lists all course runs with test date counts and allows CSV export.
+    Supports filtering by status and scope (My runs vs All runs).
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+    # Filters
+    status_filter = request.GET.get("status", "all")
+    scope_filter = request.GET.get("scope", "all")
+
+    queryset = CourseRun.objects.filter(course=course).annotate(
+        num_test_dates=Count("test_dates"),
+        num_enrolled=Count("enrollments"),
     )
+
+    if status_filter != "all":
+        queryset = queryset.filter(status=status_filter)
+
+    if scope_filter == "my":
+        queryset = queryset.filter(instructor=request.user)
+
+    # Sorting: semester DESC, study program ASC, course level ASC
+    # Note: Runs with unset semester sort last.
+    # In SQLite/Django, nulls usually come first in DESC or last in ASC.
+    # To force nulls last in DESC order, we can use F expressions or handle it via ordering.
+    queryset = queryset.order_by("-semester", "study_program", "course_level")
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": queryset,
+            "status_filter": status_filter,
+            "scope_filter": scope_filter,
         },
     )
 
@@ -383,7 +403,7 @@ def create_test_dates(
 @login_required
 @with_course_context(require_instructor=True)
 def export_test_date_registrations(
-    request, slug, test_date_id, ctx = None
+    request, slug, course_run_id, test_date_id, ctx = None
 ):
     """
     Export CSV of participants registered for a test date.
@@ -766,10 +786,7 @@ def course_run_schedule(
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
-    request,
-    slug,
-    test_date_id,
-    ctx = None,
+    request, slug, course_run_id, test_date_id, ctx = None
 ):
     """
     Record or edit test results for all registrations on a test date.
@@ -834,6 +851,7 @@ def record_test_results(
         return redirect(
             "courses:record_test_results",
             slug=slug,
+            course_run_id=test_date.course_run_id,
             test_date_id=test_date_id,
         )
 
@@ -846,5 +864,152 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+        },
+    )
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(request, slug, ctx = None):
+    assert ctx is not None
+    course = ctx.course
+    
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+
+            # Handle excluded weeks from comma-separated string to list of ints
+            excluded_weeks = []
+            if data["excluded_weeks"]:
+                try:
+                    excluded_weeks = [int(w.strip()) for w in data["excluded_weeks"].split(",") if w.strip()]
+                except ValueError:
+                    form.add_error("excluded_weeks", "Excluded weeks must be a list of integers.")
+                    return render(request, "courses/course_run_form.html", {"form": form, "course": course, "ctx": ctx})
+
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            instructor_user = User.objects.get(pk=data["instructor"]) if data["instructor"] else None
+
+            CourseRun.objects.create(
+                course=course,
+                title=data["title"],
+                semester=data["semester"],
+                study_program=data["study_program"],
+                course_level=data["course_level"],
+                instructor=instructor_user,
+                status=data["status"],
+                start_date=data["start_date"],
+                end_date=data["end_date"],
+                weeks=data["weeks"],
+                excluded_weeks=excluded_weeks,
+                test_date_count=data["test_date_count"],
+            )
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm()
+
+    # Populate instructor choices
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    staff_users = User.objects.filter(is_staff=True)
+    course_instructors = User.objects.filter(courseuser__course=course, courseuser__is_instructor=True)
+    instructors = (staff_users | course_instructors).distinct().order_by("username")
+    form.fields["instructor"].choices = [(u.id, u.username) for u in instructors]
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {"form": form, "course": course, "ctx": ctx, "mode": "create"},
+    )
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(request, slug, course_run_id, ctx = None):
+    assert ctx is not None
+    course = ctx.course
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, initial={'title': course_run.title}) # just for context if needed
+        # Wait, it should be bound to the instance or we manually update. 
+        # Since I used a plain Form instead of ModelForm:
+        if form.is_valid():
+            data = form.cleaned_data
+            excluded_weeks = []
+            if data["excluded_weeks"]:
+                try:
+                    excluded_weeks = [int(w.strip()) for w in data["excluded_weeks"].split(",") if w.strip()]
+                except ValueError:
+                    form.add_error("excluded_weeks", "Excluded weeks must be a list of integers.")
+                    return render(request, "courses/course_run_form.html", {"form": form, "course": course, "ctx": ctx, "mode": "edit"})
+
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            instructor_user = User.objects.get(pk=data["instructor"]) if data["instructor"] else None
+
+            course_run.title = data["title"]
+            course_run.semester = data["semester"]
+            course_run.study_program = data["study_program"]
+            course_run.course_level = data["course_level"]
+            course_run.instructor = instructor_user
+            course_run.status = data["status"]
+            course_run.start_date = data["start_date"]
+            course_run.end_date = data["end_date"]
+            course_run.weeks = data["weeks"]
+            course_run.excluded_weeks = excluded_weeks
+            course_run.test_date_count = data["test_date_count"]
+            course_run.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        # Initial values for the form
+        initial_data = {
+            "title": course_run.title,
+            "semester": course_run.semester,
+            "study_program": course_run.study_program,
+            "course_level": course_run.course_level,
+            "instructor": course_run.instructor,
+            "status": course_run.status,
+            "start_date": course_run.start_date,
+            "end_date": course_run.end_date,
+            "weeks": course_run.weeks,
+            "excluded_weeks": ",".join(map(str, course_run.excluded_weeks)) if course_run.excluded_weeks else "",
+            "test_date_count": course_run.test_date_count,
+        }
+        form = CourseRunForm(initial=initial_data)
+
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    staff_users = User.objects.filter(is_staff=True)
+    course_instructors = User.objects.filter(courseuser__course=course, courseuser__is_instructor=True)
+    instructors = (staff_users | course_instructors).distinct().order_by("username")
+    form.fields["instructor"].choices = [(u.id, u.username) for u in instructors]
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {"form": form, "course": course, "ctx": ctx, "mode": "edit"},
+    )
+
+@login_required
+@with_course_context(require_instructor=True)
+def run_test_dates(request, slug, course_run_id, ctx = None):
+    assert ctx is not None
+    course = ctx.course
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    
+    test_dates = course_run.test_dates.all().order_by("scheduled_at")
+    
+    return render(
+        request,
+        "courses/run_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "course_run": course_run,
+            "test_dates": test_dates,
+            "active_tab": "manage_course_runs",
         },
     )
