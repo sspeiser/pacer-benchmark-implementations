@@ -1,0 +1,75 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>{{ heading }}</h1>
+
+<form method="post" action="{{ action_url }}">
+    {% csrf_token %}
+
+    <div class="field">
+        <label for="id_title">Title</label>
+        {{ form.title }}
+        {% if form.title.errors %}<p class="alert-error">{{ form.title.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="field">
+        <label for="id_semester">Semester</label>
+        {{ form.semester }}
+        {% if form.semester.errors %}<p class="alert-error">{{ form.semester.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="field">
+        <label for="id_study_program">Study program</label>
+        {{ form.study_program }}
+    </div>
+
+    <div class="field">
+        <label for="id_course_level">Course level</label>
+        {{ form.course_level }}
+    </div>
+
+    <div class="field">
+        <label for="id_instructor">Instructor</label>
+        {{ form.instructor }}
+    </div>
+
+    <div class="field">
+        <label for="id_status">Status</label>
+        {{ form.status }}
+    </div>
+
+    <div class="field">
+        <label for="id_start_date">Start date</label>
+        {{ form.start_date }}
+    </div>
+
+    <div class="field">
+        <label for="id_end_date">End date</label>
+        {{ form.end_date }}
+    </div>
+
+    <div class="field">
+        <label for="id_weeks">Weeks</label>
+        {{ form.weeks }}
+    </div>
+
+    <div class="field">
+        <label for="id_excluded_weeks">Excluded weeks</label>
+        {{ form.excluded_weeks }}
+    </div>
+
+    <div class="field">
+        <label for="id_test_date_count">Test date count</label>
+        {{ form.test_date_count }}
+    </div>
+
+    {% if form.non_field_errors %}
+        <div class="alert-error mb">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>
+    {% endif %}
+
+    <button type="submit" class="btn-primary">Save</button>
+    <a href="{% url 'courses:list_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+</form>
+
+{% endblock %}

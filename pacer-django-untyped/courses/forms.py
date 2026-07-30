@@ -5,9 +5,113 @@ This module contains Django forms for handling user input
 in course management views.
 """
 
-
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+
+User = get_user_model()
+
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.Form):
+    """
+    Form for creating and editing a course run's identity attributes.
+
+    Fields: title, semester, study_program, course_level, status, instructor,
+    start_date, end_date, weeks, test_date_count.
+    """
+
+    title = forms.CharField(
+        max_length=255,
+        widget=forms.TextInput(attrs={"type": "text"}),
+    )
+    semester = forms.CharField(
+        max_length=10,
+        required=False,
+        widget=forms.TextInput(attrs={"type": "text"}),
+    )
+    study_program = forms.ChoiceField(
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        required=False,
+        widget=forms.Select(),
+    )
+    course_level = forms.ChoiceField(
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        required=False,
+        widget=forms.Select(),
+    )
+    instructor = forms.ModelChoiceField(
+        queryset=User.objects.all(),
+        required=False,
+        empty_label="—",
+        widget=forms.Select(),
+    )
+    status = forms.ChoiceField(
+        choices=[
+            ("active", "Active"),
+            ("completed", "Completed"),
+            ("demo", "Demo"),
+        ],
+        initial="active",
+        widget=forms.Select(),
+    )
+    start_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    end_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    weeks = forms.IntegerField(
+        initial=12,
+        widget=forms.NumberInput(attrs={"min": 1}),
+    )
+    excluded_weeks = forms.CharField(
+        required=False,
+        widget=forms.TextInput(
+            attrs={"type": "text", "placeholder": "comma-separated week numbers"}
+        ),
+    )
+    test_date_count = forms.IntegerField(
+        initial=6,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+
+    def clean_semester(self):
+        value = self.cleaned_data["semester"]
+        if value == "":
+            return value
+        if not SEMESTER_RE.match(value):
+            raise ValidationError("Semester must look like 2026-WS or 2026-SS.")
+        return value
+
+
+class TestDatesForm(forms.Form):
+    """
+    Form for generating new test dates.
+
+    Fields: first_date, first_time, interval, number_of_tests.
+    """
+
+    first_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    first_time = forms.TimeField(
+        widget=forms.TimeInput(attrs={"type": "time"}),
+    )
+    interval = forms.IntegerField(
+        min_value=1,
+        max_value=30,
+        widget=forms.NumberInput(attrs={"min": 1}),
+    )
+    number_of_tests = forms.IntegerField(
+        min_value=1,
+        max_value=30,
+        widget=forms.NumberInput(attrs={"min": 1}),
+    )
 
 
 class CreateTestDatesForm(forms.Form):

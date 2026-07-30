@@ -10,7 +10,6 @@ This module defines the core domain models:
 - ActivityLog - Activity tracking
 """
 
-
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
@@ -192,9 +191,7 @@ class Unit(models.Model):
     by all participants regardless of pace level.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="units"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="units")
     running_number = models.IntegerField(
         help_text="Sequential number of this unit within the course"
     )
@@ -287,9 +284,7 @@ class Material(models.Model):
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
         EXPERT = "EXPERT", "Expert"
 
-    unit = models.ForeignKey(
-        "Unit", on_delete=models.CASCADE, related_name="materials"
-    )
+    unit = models.ForeignKey("Unit", on_delete=models.CASCADE, related_name="materials")
     title = models.CharField(max_length=255)
     link = models.URLField(blank=True, help_text="URL to the material")
     category = models.CharField(max_length=20, choices=Category.choices)
@@ -318,9 +313,7 @@ class Test(models.Model):
     They must be completed after a certain unit.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="tests"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="tests")
     running_number = models.IntegerField(
         help_text="Sequential number of this test within the course"
     )
@@ -365,7 +358,9 @@ class Test(models.Model):
                     return reg.result
             return None
         # Fallback to query
-        registration = self.registrations.filter(user=user).select_related("result").first()
+        registration = (
+            self.registrations.filter(user=user).select_related("result").first()
+        )
         if registration is None:
             return None
         return getattr(registration, "result", None)
@@ -393,10 +388,48 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(
+        max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"'
+    )
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Four-digit year + hyphen + SS/WS (e.g. 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Study program code",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Course level (PRO-1, PRO-2)",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructor_runs",
+        help_text="Assigned instructor for this course run",
+    )
+
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -437,8 +470,8 @@ class CourseRun(models.Model):
         first_time,
         interval_weeks,
         number_of_tests,
-        skip_dates = None,
-        remove_existing = False,
+        skip_dates=None,
+        remove_existing=False,
     ):
         """
         Generate test dates based on scheduling parameters.
@@ -672,7 +705,9 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    score = models.FloatField(null=True, blank=True, help_text="Score as a percentage (0-100)")
+    score = models.FloatField(
+        null=True, blank=True, help_text="Score as a percentage (0-100)"
+    )
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
@@ -725,7 +760,9 @@ class ActivityLog(models.Model):
         "Course", on_delete=models.CASCADE, related_name="activity_logs"
     )
     activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
-    entity_type = models.CharField(max_length=20, choices=EntityType.choices, blank=True)
+    entity_type = models.CharField(
+        max_length=20, choices=EntityType.choices, blank=True
+    )
     entity_id = models.IntegerField(null=True, blank=True)
     metadata = models.JSONField(
         null=True, blank=True, help_text="Additional data in JSON format"
