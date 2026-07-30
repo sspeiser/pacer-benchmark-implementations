@@ -110,12 +110,37 @@ def instructor_overview(
     participants = calc.get_participant_overview()
 
     if format == "csv":
+        # Build a lookup of participant test results for the percentage column
+        participant_percentages: dict[int, list[float]] = {}
+        from app.models import TestRegistration
+
+        for cu in (
+            db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == ctx.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .all()
+        ):
+            regs = (
+                db.query(TestRegistration)
+                .join(TestRegistration.result)
+                .filter(
+                    TestRegistration.user_id == cu.user_id,
+                    TestResult.percentage.isnot(None),
+                )
+                .all()
+            )
+            participant_percentages[cu.user_id] = [r.result.percentage for r in regs if r.result.percentage is not None]
+
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
+            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Percentage", "Status"]
         )
         for p in participants:
+            pcts = participant_percentages.get(p.user_id, [])
+            avg_pct = round(sum(pcts) / len(pcts), 2) if pcts else None
             writer.writerow(
                 [
                     p.full_name,
@@ -125,6 +150,7 @@ def instructor_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
+                    avg_pct,
                     p.status.value,
                 ]
             )
@@ -504,14 +530,16 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)"])
     for reg in registrations:
+        score = reg.result.percentage if reg.result and reg.result.percentage is not None else ""
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score,
             ]
         )
 
@@ -577,23 +605,34 @@ async def test_results_post(
         .all()
     )
 
+    # Collect all data first, then validate in bulk before any DB writes
+    errors: list[str] = []
+    result_data: list[tuple[TestRegistration, dict]] = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = form.get(percentage_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        error_msg: str | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                percentage = float(percentage_str)
+                if percentage < 0 or percentage > 100:
+                    error_msg = f"Score must be between 0 and 100. '{percentage_str}' was rejected."
             except ValueError:
-                pass
+                error_msg = f"'{percentage_str}' is not a valid number."
+
+        if error_msg:
+            errors.append(error_msg)
+            break
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,20 +640,35 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        result_data.append((reg, {
+            "attended": attended,
+            "percentage": percentage,
+            "passed": passed,
+            "notes": notes,
+        }))
+
+    if errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(redirect, request, "; ".join(errors), "error")
+        return redirect
+
+    for reg, data in result_data:
         if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
+            reg.result.attended = data["attended"]
+            reg.result.percentage = data["percentage"]
+            reg.result.passed = data["passed"]
+            reg.result.notes = data["notes"]
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
             result = TestResult(
                 test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
+                attended=data["attended"],
+                percentage=data["percentage"],
+                passed=data["passed"],
+                notes=data["notes"],
                 recorded_at=datetime.utcnow(),
                 recorded_by_id=current_user.id,
             )
