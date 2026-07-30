@@ -34,6 +34,11 @@
             {% endif %}
           </td>
           <td>
+            {% if ti.result and ti.result.score is not none %}
+              <span class="score-value">{{ ti.result.score }}%</span>
+            {% elif ti.result %}
+              <span class="muted small">—</span>
+            {% endif %}
             {% if ti.registration and not ti.result %}
               <form method="post" action="/courses/{{ course.slug }}/tests/unregister/{{ ti.registration.id }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

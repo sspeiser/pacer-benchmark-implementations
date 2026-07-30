@@ -504,14 +504,18 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score"])
     for reg in registrations:
+        score_val = ""
+        if reg.result and reg.result.score is not None:
+            score_val = f"{reg.result.score}"
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score_val,
             ]
         )
 
@@ -577,21 +581,29 @@ async def test_results_post(
         .all()
     )
 
+    scores: dict[str, float | None] = {}
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
-        passed_str = form.get(passed_key, "")
+        score_raw = form.get(score_key)
+        score_str: str = str(score_raw) if score_raw and isinstance(score_raw, str) else ""
+        passed_raw = form.get(passed_key)
+        passed_str: str = str(passed_raw) if isinstance(passed_raw, str) else ""
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                val = float(score_str)
+                if 0 <= val <= 100:
+                    score = val
+                else:
+                    raise ValueError("out of range")
             except ValueError:
                 pass
 
@@ -603,7 +615,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +624,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -620,10 +632,28 @@ async def test_results_post(
             )
             db.add(result)
 
+        scores[score_key] = score
+
     db.commit()
+
+    # Check for out-of-range values and add flash message
+    has_invalid = False
+    for reg in registrations:
+        score_key = f"score_{reg.id}"
+        sv_raw = form.get(score_key)
+        if isinstance(sv_raw, str) and sv_raw.strip():
+            try:
+                val = float(sv_raw)
+                if val < 0 or val > 100:
+                    has_invalid = True
+            except ValueError:
+                has_invalid = True
 
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+    if has_invalid:
+        add_flash(redirect, request, "One or more scores must be between 0 and 100. Those values were not saved.", "error")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect

@@ -16,6 +16,12 @@ from app.models import Base, PrivacyConsent
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
 
+# Run any post-migration data conversions (handles cases where the
+# migration might not have run or needs to re-apply).
+from app.migration import run as run_migration
+_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./pacer.db")
+run_migration(_DATABASE_URL)
+
 BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)

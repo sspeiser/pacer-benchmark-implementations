@@ -15,7 +15,7 @@
 </div>
 
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
@@ -23,23 +23,29 @@
           <th>Participant</th>
           <th>Email</th>
           <th>Attended</th>
-          <th>Points</th>
+          <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
-          <tr>
+          <tr id="row-{{ reg.id }}">
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
             </td>
-            <td>
-              <input type="number" name="points_{{ reg.id }}" style="width:80px"
-                value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+            <td class="score-cell">
+              {% if reg.result and reg.result.score is not none %}
+                <span class="score-display">{{ reg.result.score }}%</span>
+              {% else %}
+                <span class="score-display">—</span>
+              {% endif %}
+              <input type="number" step="any" name="score_{{ reg.id }}" style="width:80px;margin-top:4px"
+                min="0" max="100"
+                value="{{ reg.result.score if reg.result and reg.result.score is not none else '' }}">
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
@@ -62,6 +68,34 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  <script>
+    document.getElementById('results-form').addEventListener('submit', function(e) {
+      var inputs = this.querySelectorAll('input[name^="score_"]');
+      var bad = [];
+      for (var i = 0; i < inputs.length; i++) {
+        var v = inputs[i].value.trim();
+        if (v === '') continue;
+        var n = parseFloat(v);
+        if (isNaN(n) || n < 0 || n > 100) {
+          bad.push(inputs[i].name + ': value must be between 0 and 100');
+          inputs[i].style.borderColor = 'var(--danger)';
+        } else {
+          inputs[i].style.borderColor = '';
+        }
+      }
+      if (bad.length > 0) {
+        e.preventDefault();
+        alert('Please fix the following:\\n' + bad.join('\\n'));
+      }
+    });
+  </script>
+
+  {% if messages.error %}
+  <div class="alert alert-error mt">
+    {{ messages.error }}
+  </div>
+  {% endif %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
