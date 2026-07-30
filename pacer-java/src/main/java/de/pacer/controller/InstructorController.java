@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.io.PrintWriter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -535,10 +536,15 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    BigDecimal val = new BigDecimal(percentageStr.trim());
+                    if (val.compareTo(BigDecimal.ZERO) < 0 || val.compareTo(new BigDecimal("100")) > 0) {
+                        redirectAttributes.addFlashAttribute("errorMessage", "Score must be between 0 and 100.");
+                    } else {
+                        result.setPercentage(val);
+                    }
                 } catch (NumberFormatException ignored) {}
             }
 
