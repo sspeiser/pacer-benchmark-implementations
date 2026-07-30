@@ -173,10 +173,7 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 
 // slashTerminatedRoutes lists the routes that are intentionally registered
 // with a literal trailing slash (matching Django's URLs), keyed by method.
-// stripTrailingSlash must leave these untouched. We can't detect this via
-// mux.Handler: "/courses/" is registered as a subtree pattern that matches
-// (and thus shadows) every nested path ending in "/", so it always reports
-// a match even for paths that have no specific slash-terminated route.
+// stripTrailingSlash must leave these untouched.
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
@@ -303,6 +300,12 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"derefFloatPtr": func(f *float64) float64 {
+			if f == nil {
+				return 0.0
+			}
+			return *f
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
