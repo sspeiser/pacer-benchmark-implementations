@@ -126,3 +126,40 @@ func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	}
 	return false, rows.Err()
 }
+
+func migrateCourseRunIdentity(database *sql.DB) error {
+	columns := []struct {
+		name string
+		typ  string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id)"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	anyAdded := false
+	for _, col := range columns {
+		exists, err := hasColumn(database, "course_runs", col.name)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := database.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", col.name, col.typ)); err != nil {
+				return fmt.Errorf("add column %s: %w", col.name, err)
+			}
+			anyAdded = true
+		}
+	}
+
+	if anyAdded {
+		now := time.Now().Format("2006-01-02")
+		_, err := database.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < ?`, now)
+		if err != nil {
+			return fmt.Errorf("update initial status: %w", err)
+		}
+	}
+
+	return nil
+}

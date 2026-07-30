@@ -1,20 +1,300 @@
-package handlers
-
-import (
-	"database/sql"
-	"encoding/csv"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"strconv"
-	"strings"
-	"time"
-
+// ... existing imports ...
 	"pacer/models"
 	"pacer/services"
 )
 
+// GetInstructorCandidates returns a list of candidates for the CourseRun instructor field.
+// Candidates include every staff user and every instructor of the course.
+func GetInstructorCandidates(db *sql.DB, courseID int64) ([]models.User, error) {
+	rows, err := db.Query(`
+		SELECT DISTINCT u.id, u.email, u.username, u.first_name, u.last_name
+		FROM users u
+		LEFT JOIN course_users cu ON cu.user_id = u.id
+		WHERE u.is_staff = 1 OR (cu.course_id = ? AND cu.is_instructor = 1)
+		ORDER BY u.last_name, u.first_name`, courseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var candidates []models.User
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName); err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, u)
+	}
+	return candidates, nil
+}
+
+
+func GetInstructorCandidates(db *sql.DB, courseID int64) ([]models.User, error) {
+	rows, err := db.Query(`
+		SELECT DISTINCT u.id, u.email, u.username, u.first_name, u.last_name
+		FROM users u
+		LEFT JOIN course_users cu ON cu.user_id = u.id
+		WHERE u.is_staff = 1 OR (cu.course_id = ? AND cu.is_instructor = 1)
+		ORDER BY u.last_name, u.first_name`, courseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var candidates []models.User
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName); err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, u)
+	}
+	return candidates, nil
+}
+
+var semesterRegex = regexp.MustCompile(`^\d{4}-(SS|WS)$`)
+
+// CourseRunCreateGet shows the create form.
+func CourseRunCreateGet(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		candidates, err := GetInstructorCandidates(db, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		tmpl.Render(w, "courses/course_run_create.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Candidates": candidates,
+			},
+		})
+	}
+}
+
+// CourseRunCreatePost handles creation.
+func CourseRunCreatePost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		title := r.FormValue("title")
+		semester := r.FormValue("semester")
+		studyProgram := r.FormValue("study_program")
+		courseLevel := r.FormValue("course_level")
+		instructorIDStr := r.FormValue("instructor")
+		status := r.FormValue("status")
+		startDate := r.FormValue("start_date")
+		endDate := r.FormValue("end_date")
+		weeks, _ := strconv.Atoi(r.FormValue("weeks"))
+		if weeks == 0 {
+			weeks = 12
+		}
+		excludedWeeksStr := r.FormValue("excluded_weeks")
+		testDateCount, _ := strconv.Atoi(r.FormValue("test_date_count"))
+		if testDateCount == 0 {
+			testDateCount = 6
+		}
+
+		if title == "" || startDate == "" || endDate == "" {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Title, start date and end date are required."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusFound)
+			return
+		}
+
+		if status != "demo" && !semesterRegex.MatchString(semester) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Semester must look like 2026-WS or 2026-SS."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusFound)
+			return
+		}
+
+		var instructorID *int64
+		if instructorIDStr != "" {
+			id, err := strconv.ParseInt(instructorIDStr, 10, 64)
+			if err == nil {
+				instructorID = &id
+			}
+		}
+
+		var excludedWeeks []int
+		if excludedWeeksStr != "" {
+			for _, s := range strings.Split(excludedWeeksStr, ",") {
+				if w, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+					excludedWeeks = append(excludedWeeks, w)
+				}
+			}
+		}
+		excludedJSON, _ := json.Marshal(excludedWeeks)
+
+		_, err := db.Exec(`
+			INSERT INTO course_runs (course_id, title, semester, study_program, course_level, instructor_id, status, start_date, end_date, weeks, excluded_weeks, test_date_count)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			course.ID, title, semester, studyProgram, courseLevel, instructorID, status, startDate, endDate, weeks, string(excludedJSON), testDateCount)
+
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Error creating course run."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusFound)
+			return
+		}
+
+		SetFlash(w, FlashMessage{Type: "success", Message: "Course run created."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+	}
+}
+
+// CourseRunEditGet shows the edit form.
+func CourseRunEditGet(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("tdID")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		var run models.CourseRun
+		var semester, studyProgram, courseLevel, status, excludedJSON string
+		var instructorID sql.NullInt64
+		err := db.QueryRow(`
+			SELECT id, course_id, title, semester, study_program, course_level, instructor_id, status, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open
+			FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(
+			&run.ID, &run.CourseID, &run.Title, &semester, &studyProgram, &courseLevel, &instructorID, &status, &run.StartDate, &run.EndDate, &run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		candidates, err := GetInstructorCandidates(db, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		tmpl.Render(w, "courses/course_run_edit.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Run":         run,
+				"Semester":    semester,
+				"StudyProgram": studyProgram,
+				"CourseLevel": courseLevel,
+				"Status":      status,
+				"InstructorID": instructorID,
+				"ExcludedWeeks": excludedJSON,
+				"Candidates":   candidates,
+			},
+		})
+	}
+}
+
+// CourseRunEditPost handles updating.
+func CourseRunEditPost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("tdID")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		title := r.FormValue("title")
+		semester := r.FormValue("semester")
+		studyProgram := r.FormValue("study_program")
+		courseLevel := r.FormValue("course_level")
+		instructorIDStr := r.FormValue("instructor")
+		status := r.FormValue("status")
+		startDate := r.FormValue("start_date")
+		endDate := r.FormValue("end_date")
+		weeks, _ := strconv.Atoi(r.FormValue("weeks"))
+		excludedWeeksStr := r.FormValue("excluded_weeks")
+		testDateCount, _ := strconv.Atoi(r.FormValue("test_date_count"))
+
+		if title == "" || startDate == "" || endDate == "" {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Title, start date and end date are required."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit", http.StatusFound)
+			return
+		}
+
+		if status != "demo" && !semesterRegex.MatchString(semester) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Semester must look like 2026-WS or 2026-SS."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit", http.StatusFound)
+			return
+		}
+
+		var instructorID *int64
+		if instructorIDStr != "" {
+			id, err := strconv.ParseInt(instructorIDStr, 10, 64)
+			if err == nil {
+				instructorID = &id
+			}
+		}
+
+		var excludedWeeks []int
+		if excludedWeeksStr != "" {
+			for _, s := range strings.Split(excludedWeeksStr, ",") {
+				if w, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+					excludedWeeks = append(excludedWeeks, w)
+				}
+			}
+		}
+		excludedJSON, _ := json.Marshal(excludedWeeks)
+
+		_, err := db.Exec(`
+			UPDATE course_runs SET title = ?, semester = ?, study_program = ?, course_level = ?, instructor_id = ?, status = ?, start_date = ?, end_date = ?, weeks = ?, excluded_weeks = ?, test_date_count = ?
+			WHERE id = ? AND course_id = ?`,
+			title, semester, studyProgram, courseLevel, instructorID, status, startDate, endDate, weeks, string(excludedJSON), testDateCount, runID, course.ID)
+
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Error updating course run."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit", http.StatusFound)
+			return
+		}
+
+		SetFlash(w, FlashMessage{Type: "success", Message: "Course run updated."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+	}
+}
+
 // requireInstructor checks that the current user is an instructor for the course.
+
 // Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
@@ -213,7 +493,7 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 func ApproveAccessRequest(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		reqIDStr := r.PathValue("id")
+		reqIDStr := r.PathValue("tdID")
 		reqID, _ := strconv.ParseInt(reqIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -267,7 +547,7 @@ func ApproveAccessRequest(db *sql.DB) http.HandlerFunc {
 func RejectAccessRequest(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		reqIDStr := r.PathValue("id")
+		reqIDStr := r.PathValue("tdID")
 		reqID, _ := strconv.ParseInt(reqIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -338,7 +618,7 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 func RemoveParticipant(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		userIDStr := r.PathValue("id")
+		userIDStr := r.PathValue("tdID")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -373,7 +653,7 @@ func RemoveParticipant(db *sql.DB) http.HandlerFunc {
 func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		userIDStr := r.PathValue("id")
+		userIDStr := r.PathValue("tdID")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -407,10 +687,32 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks,
-			       test_date_count, enrollment_open
-			FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
+		statusFilter := r.URL.Query().Get("status") // active, completed, demo, all (default: all)
+		scopeFilter := r.URL.Query().Get("scope")   // my, all (default: all)
+
+		query := `
+			SELECT cr.id, cr.course_id, cr.title, cr.semester, cr.study_program, cr.course_level,
+			       cr.instructor_id, cr.status, cr.start_date, cr.end_date, cr.weeks, cr.excluded_weeks,
+			       cr.test_date_count, cr.enrollment_open
+			FROM course_runs cr
+			WHERE cr.course_id = ?`
+
+		var args []any
+		args = append(args, course.ID)
+
+		if statusFilter != "" && statusFilter != "all" {
+			query += ` AND cr.status = ?`
+			args = append(args, statusFilter)
+		}
+
+		if scopeFilter == "my" {
+			query += ` AND cr.instructor_id = ?`
+			args = append(args, user.ID)
+		}
+
+		query += ` ORDER BY CASE WHEN cr.semester IS NULL THEN 1 ELSE 0 END ASC, cr.semester DESC, cr.study_program ASC, cr.course_level ASC`
+
+		rows, err := db.Query(query, args...)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
 			return
@@ -423,6 +725,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 		type RunItem struct {
 			Run             models.CourseRun
+			InstructorName  string
 			EnrollmentCount int
 			TestDates       []TestDateItem
 		}
@@ -430,14 +733,21 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var item RunItem
 			var excludedJSON string
+			var instID sql.NullInt64
 			if err := rows.Scan(
-				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
+				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.Semester, &item.Run.StudyProgram, &item.Run.CourseLevel,
+				&instID, &item.Run.Status, &item.Run.StartDate, &item.Run.EndDate,
 				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
 			); err != nil {
 				continue
 			}
+			item.Run.InstructorID = &instID.Int64 // simplified for now, should probably be handled better in models
+			if instID.Valid {
+				db.QueryRow(`SELECT username FROM users WHERE id = ?`, instID.Int64).Scan(&item.InstructorName)
+			}
 			json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
 			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, item.Run.ID).Scan(&item.EnrollmentCount)
+
 
 			tdRows, _ := db.Query(`SELECT id, course_run_id, scheduled_at, registration_deadline FROM test_dates WHERE course_run_id = ? ORDER BY scheduled_at ASC`, item.Run.ID)
 			if tdRows != nil {
@@ -460,7 +770,9 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"CourseRuns": runItems,
+				"CourseRuns":   runItems,
+				"StatusFilter": statusFilter,
+				"ScopeFilter":  scopeFilter,
 			},
 		})
 	}
@@ -471,7 +783,7 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		runIDStr := r.PathValue("id")
+		runIDStr := r.PathValue("tdID")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
@@ -531,7 +843,7 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		runIDStr := r.PathValue("id")
+		runIDStr := r.PathValue("tdID")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
@@ -578,7 +890,7 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 func CreateTestDatesPost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		runIDStr := r.PathValue("id")
+		runIDStr := r.PathValue("tdID")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -706,7 +1018,7 @@ func trimSpace(s string) string {
 func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		testDateIDStr := r.PathValue("id")
+		testDateIDStr := r.PathValue("tdID")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -773,7 +1085,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		testDateIDStr := r.PathValue("id")
+		testDateIDStr := r.PathValue("tdID")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
@@ -873,7 +1185,7 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		testDateIDStr := r.PathValue("id")
+		testDateIDStr := r.PathValue("tdID")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
