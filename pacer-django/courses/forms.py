@@ -7,9 +7,24 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import Any
 
 from django import forms
+from django.core.exceptions import ValidationError
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+STUDY_PROGRAM_CHOICES = [
+    ("BIF", "BIF"),
+    ("BWI", "BWI"),
+]
+
+COURSE_LEVEL_CHOICES = [
+    ("PRO-1", "PRO-1"),
+    ("PRO-2", "PRO-2"),
+]
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +87,77 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.Form):
+    """Form for creating and editing a course run."""
+
+    title = forms.CharField(max_length=255, label="Title")
+    semester = forms.CharField(
+        max_length=20,
+        label="Semester",
+        required=False,
+    )
+    study_program = forms.ChoiceField(
+        choices=STUDY_PROGRAM_CHOICES,
+        label="Study program",
+        required=False,
+    )
+    course_level = forms.ChoiceField(
+        choices=COURSE_LEVEL_CHOICES,
+        label="Course level",
+        required=False,
+    )
+    instructor = forms.ModelChoiceField(
+        queryset=None,  # set in __init__
+        label="Instructor",
+        required=False,
+        empty_label="— none —",
+    )
+    status = forms.ChoiceField(
+        choices=[
+            ("active", "Active"),
+            ("completed", "Completed"),
+            ("demo", "Demo"),
+        ],
+        label="Status",
+        initial="active",
+    )
+    start_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+        label="Start date",
+    )
+    end_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+        label="End date",
+    )
+    weeks = forms.IntegerField(
+        initial=12,
+        min_value=1,
+        label="Weeks",
+    )
+    excluded_weeks = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(),
+        label="Excluded weeks",
+    )
+    test_date_count = forms.IntegerField(
+        initial=6,
+        min_value=0,
+        label="Test date count",
+    )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        instructors_qs = kwargs.pop("instructors_queryset")
+        super().__init__(*args, **kwargs)
+        self.fields["instructor"].queryset = instructors_qs
+
+    def clean_semester(self) -> str:
+        value = self.cleaned_data.get("semester", "")
+        if not value:
+            return ""
+        if not SEMESTER_RE.match(value):
+            raise ValidationError(
+                "Semester must look like 2026-WS or 2026-SS."
+            )
+        return value

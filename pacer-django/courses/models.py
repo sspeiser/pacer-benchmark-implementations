@@ -396,14 +396,35 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    Each run carries a semester, study program, course level, assigned instructor,
+    and status to distinguish it from other runs.
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(
-        max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"'
+    title = models.CharField(max_length=255)
+    semester = models.CharField(max_length=20, blank=True)
+    study_program = models.CharField(max_length=10, blank=True)
+    course_level = models.CharField(max_length=10, blank=True)
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_course_runs",
     )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -429,7 +450,7 @@ class CourseRun(models.Model):
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-semester", "study_program", "course_level"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
