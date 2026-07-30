@@ -1,0 +1,14 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<h2>Create course run</h2>
+
+<form method="post" class="card">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="flex gap-sm">
+        <button type="submit" class="btn-primary">Create</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+    </div>
+</form>
+{% endblock %}
