@@ -24,10 +24,12 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    active_runs: list[CourseRun] = None
 
     @property
     def is_participant(self) -> bool:
         return self.course_user is not None and self.course_user.is_participant
+
 
     @property
     def is_instructor(self) -> bool:
@@ -57,7 +59,21 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+
+    active_runs = None
+    if course_user and course_user.is_instructor:
+        from app.models import CourseRun
+        active_runs = (
+            db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == course.id,
+                CourseRun.instructor_id == current_user.id,
+                CourseRun.status == "active",
+            )
+            .all()
+        )
+
+    return CourseContext(course=course, course_user=course_user, active_runs=active_runs)
 
 
 def require_instructor(

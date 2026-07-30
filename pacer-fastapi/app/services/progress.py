@@ -89,9 +89,25 @@ class TestStatus(Enum):
 
 
 class ParticipantStatus(Enum):
-    GREEN = "green"
-    YELLOW = "yellow"
-    RED = "red"
+    ON_TRACK = "on_track"
+    BEHIND = "behind"
+    AT_RISK = "at_risk"
+
+    @property
+    def label(self) -> str:
+        return {
+            "on_track": "On track",
+            "behind": "Behind",
+            "at_risk": "At risk",
+        }[self.value]
+
+    @property
+    def css_class(self) -> str:
+        return {
+            "on_track": "status-green",
+            "behind": "status-yellow",
+            "at_risk": "status-red",
+        }[self.value]
 
 
 @dataclass
@@ -125,6 +141,9 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit: str | None = None
+    next_test: str | None = None
 
 
 class ProgressCalculator:
@@ -408,6 +427,33 @@ class ProgressCalculator:
             .all()
         )
 
+        return self._calculate_overview_for_users(course_users)
+
+
+    def get_participant_overview_for_run(self, course_run: CourseRun) -> list[ParticipantInfo]:
+        """Return overview of participants enrolled in a specific run."""
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .all()
+        )
+
+        # Need CourseUser objects for the calculator to get pace etc.
+        from app.models import CourseUser
+        user_ids = [e.user_id for e in enrollments]
+        course_users = (
+            self.db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.user_id.in_(user_ids),
+            )
+            .all()
+        )
+
+        return self._calculate_overview_for_users(course_users)
+
+
+    def _calculate_overview_for_users(self, course_users: list[CourseUser]) -> list[ParticipantInfo]:
         participants = []
         for cu in course_users:
             user = cu.user
@@ -434,11 +480,16 @@ class ProgressCalculator:
             )
 
             if overdue_units >= 4 or overdue_tests >= 2:
-                status = ParticipantStatus.RED
+                status = ParticipantStatus.AT_RISK
             elif overdue_units >= 2 or overdue_tests >= 1:
-                status = ParticipantStatus.YELLOW
+                status = ParticipantStatus.BEHIND
             else:
-                status = ParticipantStatus.GREEN
+                status = ParticipantStatus.ON_TRACK
+
+            # Find next unit and test
+            next_unit = next((ui.unit.title for ui in unit_infos if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)), None)
+            next_test = next((ti.test.title for ti in test_infos if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)), None)
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             participants.append(
                 ParticipantInfo(
@@ -453,6 +504,9 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit,
+                    next_test=next_test,
                 )
             )
 

@@ -1,0 +1,61 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>Enrollments — {{ course_run.title }}</h1>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">&larr; Back to course run</a>
+</div>
+
+<div class="flex" style="gap:2rem">
+  <div style="flex:1">
+    <h2>Enrolled Participants</h2>
+    {% if enrolled_users %}
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for user in enrolled_users %}
+            <tr>
+              <td>{{ user.user.full_name }}</td>
+              <td>{{ user.user.email }}</td>
+              <td>
+                <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/remove" method="post" style="margin:0">
+                  <input type="hidden" name="user_id" value="{{ user.user.id }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" class="btn btn-danger" style="font-size:0.8rem">Remove from run</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+  </div>
+
+  <div style="width:300px; border-left:1px solid #ccc; padding-left:2rem">
+    <h2>Enroll Participant</h2>
+    <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll" method="post">
+      <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id" required>
+          <option value="">-- select --</option>
+          {% for u in not_enrolled_users %}
+            <option value="{{ u.id }}">{{ u.user.username }} ({{ u.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
