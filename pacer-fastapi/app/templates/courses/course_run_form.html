@@ -1,0 +1,97 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{% if course_run %}Edit course run{% else %}Create course run{% endif %} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{% if course_run %}Edit course run{% else %}Create course run{% endif %}</h1>
+{% if course_run %}
+<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+{% endif %}
+
+<!-- Error messages -->
+{% if errors %}
+  {% for err in errors %}
+    <div class="alert alert-error">{{ err }}</div>
+  {% endfor %}
+{% endif %}
+
+<form method="post" style="max-width:600px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" value="{{ course_run.title if course_run else '' }}" required>
+  </div>
+
+  <div class="field">
+    <label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester" value="{{ semester if semester else (course_run.semester if course_run and course_run.semester else '') }}" placeholder="e.g. 2026-WS">
+  </div>
+
+  <div class="field">
+    <label for="study_program">Study program</label>
+    <select id="study_program" name="study_program">
+      <option value="">—</option>
+      <option value="BIF"{% if study_program == 'BIF' or (course_run and course_run.study_program == 'BIF' and not study_program) %} selected{% endif %}>BIF</option>
+      <option value="BWI"{% if study_program == 'BWI' or (course_run and course_run.study_program == 'BWI' and not study_program) %} selected{% endif %}>BWI</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="course_level">Course level</label>
+    <select id="course_level" name="course_level">
+      <option value="">—</option>
+      <option value="PRO-1"{% if course_level == 'PRO-1' or (course_run and course_run.course_level == 'PRO-1' and not course_level) %} selected{% endif %}>PRO-1</option>
+      <option value="PRO-2"{% if course_level == 'PRO-2' or (course_run and course_run.course_level == 'PRO-2' and not course_level) %} selected{% endif %}>PRO-2</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="instructor">Instructor</label>
+    <select id="instructor" name="instructor">
+      <option value="">—</option>
+      {% for candidate in instructor_candidates %}
+        <option value="{{ candidate.username }}" {% if instructor_value == candidate.username or (instructor and course_run and course_run.instructor_id == candidate.id) %}selected{% endif %}>{{ candidate.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="active"{% if status == 'active' or (course_run and course_run.status == 'active' and not status) %} selected{% endif %}>Active</option>
+      <option value="completed"{% if status == 'completed' or (course_run and course_run.status == 'completed' and not status) %} selected{% endif %}>Completed</option>
+      <option value="demo"{% if status == 'demo' or (course_run and course_run.status == 'demo' and not status) %} selected{% endif %}>Demo</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="start_date">Start date</label>
+    <input type="date" id="start_date" name="start_date" value="{{ start_date if start_date else (course_run.start_date.isoformat() if course_run and course_run.start_date else '') }}" required>
+  </div>
+
+  <div class="field">
+    <label for="end_date">End date</label>
+    <input type="date" id="end_date" name="end_date" value="{{ end_date if end_date else (course_run.end_date.isoformat() if course_run and course_run.end_date else '') }}" required>
+  </div>
+
+  <div class="field">
+    <label for="weeks">Weeks</label>
+    <input type="number" id="weeks" name="weeks" value="{{ weeks if weeks != '' else (course_run.weeks if course_run and course_run.weeks else 12) }}" min="1">
+  </div>
+
+  <div class="field">
+    <label for="excluded_weeks">Excluded weeks (comma-separated)</label>
+    <input type="text" id="excluded_weeks" name="excluded_weeks" value="{{ excluded_weeks if excluded_weeks else (course_run.excluded_weeks if course_run and course_run.excluded_weeks else '') }}" placeholder="e.g. 1,2,3">
+  </div>
+
+  <div class="field">
+    <label for="test_date_count">Test date count</label>
+    <input type="number" id="test_date_count" name="test_date_count" value="{{ test_date_count if test_date_count != '' else (course_run.test_date_count if course_run and course_run.test_date_count else 6) }}" min="0">
+  </div>
+
+  <button type="submit" class="btn btn-primary">{% if course_run %}Save changes{% else %}Create course run{% endif %}</button>
+</form>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endblock %}
