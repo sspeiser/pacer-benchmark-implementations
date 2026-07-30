@@ -5,7 +5,12 @@
 {% block course_content %}
 
 <section>
-    <h2>Test dates: {{ course_run.title }}</h2>
+    <h2>Test dates &mdash; {{ course_run.title|default:"—" }}</h2>
+
+    <!-- Back to course run -->
+    <p class="mb">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">Back to course run</a>
+    </p>
 
     {% if messages %}
     <div class="messages">

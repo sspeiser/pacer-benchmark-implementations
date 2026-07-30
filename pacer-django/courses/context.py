@@ -8,12 +8,13 @@ user permissions and course information for views.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, List
 
+from django.db import models
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -84,6 +85,21 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def active_runs(self) -> List[CourseRun]:
+        """Active runs where this user is the assigned instructor, or runs without an assigned instructor."""
+        if not self.course:
+            return []
+        is_instructor = (self.is_staff or self.is_superuser) or (
+            self.course_user and self.course_user.is_instructor
+        )
+        if not is_instructor:
+            return []
+        qs = CourseRun.objects.filter(
+            course=self.course, status=CourseRun.Status.ACTIVE
+        ).filter(models.Q(instructor=self.user_id) | models.Q(instructor__isnull=True))
+        return list(qs.order_by("title"))
 
     @classmethod
     def from_request(
