@@ -1,0 +1,70 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>{{ heading }}</h1>
+
+<form method="post" class="container-md">
+    {% csrf_token %}
+
+    <div class="field">
+        {{ form.title.label_tag }}
+        {{ form.title }}
+        {% if form.title.errors %}<p class="alert-error">{{ form.title.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="field">
+        {{ form.semester.label_tag }}
+        {{ form.semester }}
+        {% if form.semester.errors %}<p class="alert-error">{{ form.semester.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="field">
+        {{ form.study_program.label_tag }}
+        {{ form.study_program }}
+    </div>
+
+    <div class="field">
+        {{ form.course_level.label_tag }}
+        {{ form.course_level }}
+    </div>
+
+    <div class="field">
+        {{ form.instructor.label_tag }}
+        {{ form.instructor }}
+    </div>
+
+    <div class="field">
+        {{ form.status.label_tag }}
+        {{ form.status }}
+    </div>
+
+    <div class="field">
+        {{ form.start_date.label_tag }}
+        {{ form.start_date }}
+    </div>
+
+    <div class="field">
+        {{ form.end_date.label_tag }}
+        {{ form.end_date }}
+    </div>
+
+    <div class="field">
+        {{ form.weeks.label_tag }}
+        {{ form.weeks }}
+    </div>
+
+    <div class="field">
+        {{ form.test_date_count.label_tag }}
+        {{ form.test_date_count }}
+    </div>
+
+    {% if form.semester.errors %}
+    <p class="alert-error">{{ form.semester.errors.0 }}</p>
+    {% endif %}
+
+    <button type="submit" class="btn-primary">Save</button>
+    <a href="{% url 'courses:courseruns_list' course.slug %}" class="btn-secondary">Cancel</a>
+</form>
+
+{% endblock %}

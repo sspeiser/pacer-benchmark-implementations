@@ -4,7 +4,6 @@ from .models import (
     ActivityLog,
     Course,
     CourseAccessRequest,
-    CourseRun,
     CourseRunEnrollment,
     CourseUser,
     LearningGoal,
@@ -195,48 +194,8 @@ class CourseRunEnrollmentInline(admin.TabularInline):
     autocomplete_fields = ["user"]
 
 
-@admin.register(CourseRun)
-class CourseRunAdmin(admin.ModelAdmin):
-    list_display = (
-        "course",
-        "title",
-        "start_date",
-        "end_date",
-        "weeks",
-        "enrollment_open",
-        "test_dates_count",
-    )
-    list_filter = ("course", "enrollment_open", "start_date")
-    search_fields = ("title", "course__title")
-    date_hierarchy = "start_date"
-    inlines = [TestDateInline, CourseRunEnrollmentInline]
-    actions = ["generate_test_dates"]
-
-    fieldsets = (
-        (None, {"fields": ("course", "title", "enrollment_open")}),
-        (
-            "Schedule",
-            {
-                "fields": ("start_date", "end_date", "weeks", "excluded_weeks"),
-                "description": "excluded_weeks is a JSON list of week numbers to skip (e.g., [3, 7] for holidays)",
-            },
-        ),
-        (
-            "Test Configuration",
-            {
-                "fields": ("test_date_count",),
-                "description": "Number of test dates to generate for this course run",
-            },
-        ),
-    )
-
-    def test_dates_count(self, obj):
-        return obj.test_dates.count()
-
-    test_dates_count.short_description = "Test Dates"
-
-
-@admin.register(CourseRunEnrollment)
+# CourseRun is managed through application pages, not Django admin.
+# Keep TestDateInline and CourseRunEnrollmentInline available for use on other models if needed.
 class CourseRunEnrollmentAdmin(admin.ModelAdmin):
     list_display = ("user", "course_run", "sequence", "enrolled_at")
     list_filter = ("course_run__course", "enrolled_at")

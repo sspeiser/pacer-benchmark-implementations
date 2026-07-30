@@ -29,7 +29,21 @@ urlpatterns = [
     path('<slug:slug>/tests/register/', views.register_for_test, name='register_for_test'),
     path('<slug:slug>/tests/unregister/<int:registration_id>/', views.unregister_from_test, name='unregister_from_test'),
 
-    # Instructor views
+    # Instructor — course runs (list/create)
+    path('<slug:slug>/instructor/courseruns/', instructor_views.courseruns_list, name='courseruns_list'),
+    path('<slug:slug>/instructor/courseruns/new/', instructor_views.courserun_create, name='courserun_create'),
+
+    # Instructor — single course run (edit, test-dates, schedule)
+    path('<slug:slug>/instructor/courseruns/<int:run_id>/edit/', instructor_views.courserun_edit, name='courserun_edit'),
+    path('<slug:slug>/instructor/courseruns/<int:run_id>/testdates/', instructor_views.courserun_test_dates, name='courserun_test_dates'),
+    path('<slug:slug>/instructor/courseruns/<int:run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
+
+    # Instructor — legacy course-run actions (keep for backwards compat)
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
+
+    # Instructor — other views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
     path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),
     path('<slug:slug>/instructor/requests/', instructor_views.manage_access_requests, name='manage_access_requests'),
@@ -38,10 +52,5 @@ urlpatterns = [
     path('<slug:slug>/instructor/participants/', instructor_views.manage_participants, name='manage_participants'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/remove/', instructor_views.remove_participant, name='remove_participant'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/change-pace/', instructor_views.change_participant_pace, name='change_participant_pace'),
-    path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
-    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
-    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
-    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
-    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
 
 ]

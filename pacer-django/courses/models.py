@@ -434,8 +434,62 @@ class CourseRun(models.Model):
             models.Index(fields=["course", "start_date"]),
         ]
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20, blank=True, default="",
+        help_text="Semester identifier (e.g., 2026-WS). Empty for Demo runs.",
+    )
+    study_program = models.CharField(
+        max_length=10, blank=True, default="", choices=StudyProgram.choices,
+        help_text="Study program",
+    )
+    course_level = models.CharField(
+        max_length=10, blank=True, default="", choices=CourseLevel.choices,
+        help_text="Course level",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="instructor_runs",
+        help_text="Assigned instructor / supervisor",
+    )
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.ACTIVE,
+        help_text="Status of this course run",
+    )
+
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def has_identity(self) -> bool:
+        """Check if the run has all required identity attributes set."""
+        return bool(self.semester and self.study_program and self.course_level)
+
+    @property
+    def needs_review_count(self) -> int:
+        """Count of missing identity attributes (0 = fully reviewed)."""
+        count = 0
+        if not self.semester:
+            count += 1
+        if not self.study_program:
+            count += 1
+        if not self.course_level:
+            count += 1
+        return count
 
     def generate_test_dates(
         self,
