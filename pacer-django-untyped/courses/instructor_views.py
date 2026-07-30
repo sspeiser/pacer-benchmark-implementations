@@ -23,10 +23,11 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -316,14 +317,38 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Lists all course runs in a table with filtering (status, scope), sorting,
+    identity attributes, and "Needs review" indicators.
     """
     assert ctx is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+    # Get every run of the course (all statuses)
+    status_filter = request.GET.get("status", "all")
+    scope_filter = request.GET.get("scope", "all")
+
+    query = CourseRun.objects.filter(course=ctx.course).annotate(
+        num_test_dates=Count("test_dates"),
+        enrolled_count=Count("enrollments", distinct=True),
+    )
+
+    # Apply status filter
+    if status_filter and status_filter != "all":
+        query = query.filter(status=status_filter)
+
+    # Apply scope narrow
+    if scope_filter == "my_runs":
+        query = query.filter(instructor=request.user)
+
+    # Sort: semester DESC (blank last), then study_program ASC, course_level ASC
+    query = query.order_by(
+        models.Case(
+            models.When(semester="", then=1),
+            default=0,
+            output_field=models.IntegerField(),
+        ),
+        "-semester",
+        "study_program",
+        "course_level",
     )
 
     return render(
@@ -333,7 +358,92 @@ def manage_course_runs(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": query,
+            "status_filter": status_filter,
+            "scope_filter": scope_filter,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request, slug, ctx = None
+):
+    """Create a new course run through an in-application form."""
+    assert ctx is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=ctx.course)
+        if form.is_valid():
+            course_run = CourseRun.objects.create(
+                course=ctx.course,
+                title=form.cleaned_data["title"],
+                semester=form.cleaned_data["semester"],
+                study_program=form.cleaned_data["study_program"],
+                course_level=form.cleaned_data["course_level"],
+                status=form.cleaned_data["status"],
+                instructor=form.cleaned_data["instructor"] or None,
+                start_date=form.cleaned_data["start_date"],
+                end_date=form.cleaned_data["end_date"],
+                weeks=form.cleaned_data["weeks"],
+                excluded_weeks=list(form.cleaned_data.get("excluded_weeks", [])),
+                test_date_count=form.cleaned_data["test_date_count"],
+            )
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=ctx.course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "title": "Create course run",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request, slug, course_run_id, ctx = None
+):
+    """Edit an existing course run through an in-application form."""
+    assert ctx is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=ctx.course, instance=course_run)
+        if form.is_valid():
+            for field in ("title", "semester", "study_program", "course_level",
+                          "status", "instructor", "start_date", "end_date",
+                          "weeks", "test_date_count"):
+                setattr(course_run, field, form.cleaned_data[field])
+            # Handle excluded_weeks as a list of ints
+            raw_ew = form.cleaned_data.get("excluded_weeks") or []
+            course_run.excluded_weeks = [int(w) for w in raw_ew if w]
+            course_run.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=ctx.course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "title": "Edit course run",
+            "course_run": course_run,
         },
     )
 
@@ -788,10 +898,16 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Build a dict of submitted data keyed by registration id
+    submitted = {}
     if request.method == "POST":
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
+            if not attended:
+                # Nothing to record — leave as-is
+                continue
+
             score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
@@ -799,28 +915,9 @@ def record_test_results(
             score = None
             if score_str:
                 try:
-                    score_val = float(score_str)
+                    score = float(score_str)
                 except ValueError:
-                    messages.error(
-                        request,
-                        f"Score for {reg.user.get_full_name() or reg.user.username} must be a number.",
-                    )
-                    return redirect(
-                        "courses:record_test_results",
-                        slug=slug,
-                        test_date_id=test_date_id,
-                    )
-                if score_val < 0 or score_val > 100:
-                    messages.error(
-                        request,
-                        f"Score for {reg.user.get_full_name() or reg.user.username} must be between 0 and 100.",
-                    )
-                    return redirect(
-                        "courses:record_test_results",
-                        slug=slug,
-                        test_date_id=test_date_id,
-                    )
-                score = score_val
+                    pass  # leave as None
 
             passed = None
             if passed_str == "true":
@@ -828,13 +925,25 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            submitted[reg.id] = {
+                "attended": attended,
+                "score": score,
+                "passed": passed,
+                "notes": notes,
+            }
+
+        for reg in registrations:
+            if reg.id not in submitted:
+                continue
+
+            data = submitted[reg.id]
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
-                    "attended": attended,
-                    "score": score,
-                    "passed": passed,
-                    "notes": notes,
+                    "attended": data["attended"],
+                    "score": data["score"],
+                    "passed": data["passed"],
+                    "notes": data["notes"],
                     "recorded_by": request.user,
                 },
             )

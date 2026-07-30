@@ -1,13 +1,10 @@
-"""
-Forms for the courses app.
-
-This module contains Django forms for handling user input
-in course management views.
-"""
-
 
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db import models
+
+from .models import CourseUser
 
 
 class CreateTestDatesForm(forms.Form):
@@ -65,3 +62,111 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.Form):
+    """
+    Form for creating and editing course runs.
+
+    Exposes identity attributes, scheduling parameters, and enrollment
+    settings via standard form controls.
+    """
+
+    title = forms.CharField(
+        widget=forms.TextInput(attrs={"type": "text"}),
+        label="Title",
+    )
+    semester = forms.CharField(
+        widget=forms.TextInput(attrs={"type": "text"}),
+        label="Semester",
+        required=False,
+    )
+    study_program = forms.ChoiceField(
+        choices=[("", ""), ("BIF", "BIF"), ("BWI", "BWI")],
+        label="Study program",
+        required=False,
+    )
+    course_level = forms.ChoiceField(
+        choices=[("", ""), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        label="Course level",
+        required=False,
+    )
+    instructor = forms.ModelChoiceField(
+        queryset=get_user_model().objects.none(),
+        label="Instructor",
+        required=False,
+    )
+    status = forms.ChoiceField(
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        label="Status",
+        initial="active",
+    )
+    start_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+        label="Start date",
+    )
+    end_date = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "date"}),
+        label="End date",
+    )
+    weeks = forms.IntegerField(
+        initial=12,
+        label="Weeks",
+    )
+    excluded_weeks = forms.CharField(
+        required=False,
+        label="Excluded weeks",
+        widget=forms.TextInput(),
+    )
+    test_date_count = forms.IntegerField(
+        initial=6,
+        label="Test date count",
+    )
+
+    def __init__(self, *args, **kwargs):
+        self._course = kwargs.pop("course", None)
+        instance = kwargs.pop("instance", None)
+        super().__init__(*args, **kwargs)
+        if self._course is not None:
+            self.fields["instructor"].queryset = self._get_instructor_choices()
+        # Pre-populate form fields from instance (editing)
+        if instance is not None and not self.data:
+            self.initial["title"] = instance.title or ""
+            self.initial["semester"] = instance.semester or ""
+            self.initial["study_program"] = instance.study_program or ""
+            self.initial["course_level"] = instance.course_level or ""
+            if instance.instructor:
+                self.initial["instructor"] = instance.instructor_id
+            self.initial["status"] = instance.status
+            self.initial["start_date"] = instance.start_date
+            self.initial["end_date"] = instance.end_date
+            self.initial["weeks"] = instance.weeks
+            # excluded_weeks as comma-separated string for display
+            ew = instance.excluded_weeks or []
+            self.initial["excluded_weeks"] = ",".join(str(w) for w in ew) if ew else ""
+            self.initial["test_date_count"] = instance.test_date_count
+
+    def _get_instructor_choices(self):
+        """Combine all staff users with course instructors."""
+        User = get_user_model()
+        staff_pks = CourseUser.objects.filter(
+            course=self._course, is_instructor=True
+        ).values_list("user_id", flat=True)
+        return User.objects.filter(
+            models.Q(is_staff=True) | models.Q(pk__in=staff_pks)
+        ).distinct().order_by("username")
+
+    def clean_semester(self):
+        semester = self.cleaned_data.get("semester", "").strip()
+        if not semester:
+            return semester
+        status = self.data.get("status", "")
+        if status == "demo":
+            return semester
+        import re
+        pattern = r"^\d{4}-(SS|WS)$"
+        if not re.match(pattern, semester):
+            raise forms.ValidationError(
+                "Semester must look like 2026-WS or 2026-SS."
+            )
+        return semester

@@ -1,0 +1,86 @@
+
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ title }}</h2>
+
+    <form method="post">
+        {% csrf_token %}
+        <table class="form-table">
+            <tr>
+                <th><label for="id_title">Title</label></th>
+                <td>{{ form.title }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_semester">Semester</label></th>
+                <td>{{ form.semester }}<br><small>Format: 2026-WS or 2026-SS</small></td>
+            </tr>
+            <tr>
+                <th><label for="id_study_program">Study program</label></th>
+                <td>{{ form.study_program }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_course_level">Course level</label></th>
+                <td>{{ form.course_level }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_instructor">Instructor</label></th>
+                <td>{{ form.instructor }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_status">Status</label></th>
+                <td>{{ form.status }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_start_date">Start date</label></th>
+                <td>{{ form.start_date }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_end_date">End date</label></th>
+                <td>{{ form.end_date }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_weeks">Weeks</label></th>
+                <td>{{ form.weeks }}</td>
+            </tr>
+            <tr>
+                <th><label for="id_excluded_weeks">Excluded weeks</label></th>
+                <td>{{ form.excluded_weeks }}<br><small>Comma-separated week numbers (e.g. 1,7,15)</small></td>
+            </tr>
+            <tr>
+                <th><label for="id_test_date_count">Test date count</label></th>
+                <td>{{ form.test_date_count }}</td>
+            </tr>
+        </table>
+
+        {% if form.errors %}
+            <div class="alert" style="margin-top: 1rem;">
+                {{ form.non_field_errors }}
+                <ul>
+                    {% for field, errors in form.errors.items %}
+                        {% for error in errors %}<li>{{ field }}: {{ error }}</li>{% endfor %}
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        <button type="submit" class="btn btn-primary">Save</button>
+    </form>
+</section>
+
+<style>
+.form-table th {
+    padding-right: 1rem;
+    white-space: nowrap;
+}
+.form-table td input,
+.form-table td select {
+    margin-top: 0.25rem;
+    display: block;
+    max-width: 300px;
+}
+</style>
+
+{% endblock %}
