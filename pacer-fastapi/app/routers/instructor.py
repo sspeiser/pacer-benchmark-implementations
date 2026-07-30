@@ -504,14 +504,16 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
     for reg in registrations:
+        pct = reg.result.percentage if reg.result and reg.result.percentage is not None else ""
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                pct,
             ]
         )
 
@@ -579,21 +581,25 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = form.get(percentage_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Validate percentage: must be a number in [0, 100].
+        percentage: float | None = None
+        if percentage_str.strip():
             try:
-                points = int(points_str)
+                pct_value = float(percentage_str)
             except ValueError:
                 pass
+            else:
+                if 0 <= pct_value <= 100:
+                    percentage = pct_value
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +609,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +618,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
