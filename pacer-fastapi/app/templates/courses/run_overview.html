@@ -1,0 +1,69 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+
+<div class="card mb">
+  <p><strong>Instructor:</strong> {{ course_run.instructor.username if course_run.instructor else "Needs review" }}</p>
+  <p><strong>Status:</strong> <span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize_first }}</span></p>
+</div>
+
+<div class="flex mb" style="gap:0.5rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/schedule/">View schedule</a> &middot;
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">Test dates</a> &middot;
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">Enrollments</a>
+</div>
+
+{% if format != "csv" %}
+<div class="flex flex-between mb">
+  <h2>Participants</h2>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+</div>
+
+{% if run_participants %}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Pace</th>
+      <th>Units</th>
+      <th>Tests</th>
+      <th>Failed</th>
+      <th>Next Unit</th>
+      <th>Next Test</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in run_participants %}
+    {% set status_label = "On track" if p.p_status == "green" else ("Behind" if p.p_status == "yellow" else "At risk") %}
+    <tr>
+      <td>{{ p.full_name }}</td>
+      <td>{{ p.email }}</td>
+      <td>{{ p.pace }}</td>
+      <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+      <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+      <td><strong>{{ p.failed_tests }}</strong></td>
+      <td>{{ p.next_unit if p.next_unit else "—" }}</td>
+      <td>{{ p.next_test if p.next_test else "—" }}</td>
+      <td><span class="status status-{{ p.p_status }}">{{ status_label }}</span></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<div class="mt flex" style="gap:1rem">
+  <span><span class="status status-green">Green</span> On track</span>
+  <span><span class="status status-yellow">Yellow</span> Behind</span>
+  <span><span class="status status-red">Red</span> At risk</span>
+</div>
+{% endif %}
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}

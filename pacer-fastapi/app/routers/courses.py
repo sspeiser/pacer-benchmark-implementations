@@ -37,6 +37,19 @@ def _templates() -> Jinja2Templates:
     return get_templates()
 
 
+def _active_runs_for_sidebar(db: Session, course_id: int, user_id: int) -> list[CourseRun]:
+    """Return active runs where this user is the assigned instructor (for sidebar nav)."""
+    return (
+        db.query(CourseRun)
+        .filter(
+            CourseRun.course_id == course_id,
+            CourseRun.status == "active",
+            CourseRun.instructor_id == user_id,
+        )
+        .all()
+    )
+
+
 # ---- Course list ----
 
 @router.get("/", response_class=HTMLResponse)
@@ -89,6 +102,7 @@ def course_overview(
 ):
     messages = get_and_clear_flash(request, response)
     csrf_token = get_csrf_token(request)
+    active_runs_instructor = _active_runs_for_sidebar(db, ctx.course.id, current_user.id)
 
     if not ctx.has_course_access:
         # Check if already requested
@@ -129,6 +143,7 @@ def course_overview(
             "test_infos": test_infos,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs_instructor": active_runs_instructor,
         },
     )
 
@@ -225,6 +240,7 @@ def course_units(
             "ctx": ctx,
             "unit_infos": unit_infos,
             "messages": messages,
+            "active_runs_instructor": _active_runs_for_sidebar(db, ctx.course.id, current_user.id),
         },
     )
 
@@ -312,6 +328,7 @@ def unit_detail(
             "next_unit": next_unit,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs_instructor": _active_runs_for_sidebar(db, ctx.course.id, current_user.id),
         },
     )
 
@@ -547,6 +564,7 @@ def course_tests(
             "open_runs": open_runs,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs_instructor": _active_runs_for_sidebar(db, ctx.course.id, current_user.id),
         },
     )
 
@@ -830,5 +848,6 @@ def course_run_schedule(
             "ctx": ctx,
             "enrollments": enrollments,
             "messages": messages,
+            "active_runs_instructor": _active_runs_for_sidebar(db, ctx.course.id, current_user.id),
         },
     )

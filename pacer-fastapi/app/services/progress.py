@@ -457,3 +457,151 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_run_participants(self, course_run_id: int) -> list[dict]:
+        """Return participant data scoped to a single course run's enrolled roster.
+
+        Each item is a dict with keys matching what the overview template expects.
+        """
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .all()
+        )
+
+        if not enrollments:
+            return []
+
+        now = datetime.now(tz=BERLIN_TZ)
+
+        results: list[dict] = []
+        for enr in enrollments:
+            user = enr.user
+            pace = "normal"  # placeholder — pace is per-course, not per-run
+
+            # Run-scoped schedule using only this run's weeks (single run).
+            try:
+                excluded_set: set[int] = set(json.loads(enr.course_run.excluded_weeks))
+            except (json.JSONDecodeError, TypeError):
+                excluded_set = set()
+
+            run_start = enr.course_run.start_date
+            week_start = run_start - timedelta(days=run_start.weekday())
+            overall_week_sundays: list[date] = []
+            idx = 0
+            for _ in range(enr.course_run.weeks + len(excluded_set) + 5):
+                idx += 1
+                if idx in excluded_set:
+                    week_start += timedelta(weeks=1)
+                    continue
+                sunday = week_start + timedelta(days=6)
+                overall_week_sundays.append(sunday)
+                week_start += timedelta(weeks=1)
+                if idx >= enr.course_run.weeks:
+                    break
+
+            projected_total = len(overall_week_sundays)
+            schedule: dict[int, datetime] = {}
+            if projected_total > 0 and self.course.units:
+                n = len(self.course.units)
+                for i, unit in enumerate(self.course.units):
+                    due_week = math.floor(i * projected_total / n) + 1
+                    due_week = min(due_week, projected_total)
+                    if due_week < 1:
+                        due_week = 1
+                    sunday = overall_week_sundays[due_week - 1]
+                    schedule[unit.id] = datetime(
+                        sunday.year, sunday.month, sunday.day, 23, 59, 59, tzinfo=BERLIN_TZ
+                    )
+
+            # Unit progress
+            unit_ids = [u.id for u in self.course.units]
+            unit_records: dict[int, UnitProgress] = {}
+            if unit_ids:
+                records = (
+                    self.db.query(UnitProgress)
+                    .filter(UnitProgress.user_id == user.id, UnitProgress.unit_id.in_(unit_ids))
+                    .all()
+                )
+                unit_records = {r.unit_id: r for r in records}
+
+            completed_units = 0
+            total_units = len(self.course.units)
+            next_unit_title = None
+            for unit in self.course.units:
+                prog = unit_records.get(unit.id)
+                if prog and prog.finished_at:
+                    completed_units += 1
+                elif prog is None and next_unit_title is None:
+                    next_unit_title = f"Unit {unit.running_number}"
+
+            # Test progress
+            test_ids = [t.id for t in self.course.tests]
+            regs = (
+                self.db.query(TestRegistration)
+                .filter(TestRegistration.user_id == user.id, TestRegistration.test_id.in_(test_ids))
+                .all()
+            )
+            reg_by_test: dict[int, TestRegistration] = {}
+            for r in regs:
+                if r.test_id not in reg_by_test or r.registered_at > reg_by_test[r.test_id].registered_at:
+                    reg_by_test[r.test_id] = r
+
+            passed_tests = 0
+            failed_tests = 0
+            total_tests = len(self.course.tests)
+            next_test_title = None
+            for test in self.course.tests:
+                reg = reg_by_test.get(test.id)
+                if not reg or not reg.result:
+                    # Not yet taken — this is a candidate for "next test"
+                    if next_test_title is None:
+                        next_test_title = f"Test {test.running_number}"
+                elif reg.result.passed:
+                    passed_tests += 1
+                else:
+                    failed_tests += 1
+
+            # Status determination (same thresholds as get_participant_overview)
+            overdue_units = 0
+            overdue_tests = 0
+            for unit in self.course.units:
+                prog = unit_records.get(unit.id)
+                due = schedule.get(unit.id)
+                if due and now > due:
+                    if prog is None or not prog.finished_at:
+                        overdue_units += 1
+            for test in self.course.tests:
+                reg = reg_by_test.get(test.id)
+                td = reg.test_date if reg else None
+                if td:
+                    sched = td.scheduled_at
+                    if sched.tzinfo is None:
+                        sched = sched.replace(tzinfo=BERLIN_TZ)
+                    if now > sched and (not reg or not reg.result):
+                        overdue_tests += 1
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                p_status = "red"
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                p_status = "yellow"
+            else:
+                p_status = "green"
+
+            results.append({
+                "user_id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "full_name": user.full_name,
+                "pace": pace,
+                "completed_units": completed_units,
+                "total_units": total_units,
+                "passed_tests": passed_tests,
+                "failed_tests": failed_tests,
+                "total_tests": total_tests,
+                "next_unit": next_unit_title,
+                "next_test": next_test_title,
+                "p_status": p_status,
+            })
+
+        return results

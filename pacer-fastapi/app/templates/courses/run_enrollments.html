@@ -1,0 +1,62 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<div class="mb">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a>
+</div>
+
+{% if enrolled_users %}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in enrolled_users %}
+    <tr>
+      <td>{{ u.full_name }}</td>
+      <td>{{ u.email }}</td>
+      <td>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="remove_user_id" value="{{ u.id }}">
+          <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;" aria-label="Remove from run">Remove from run</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<div class="mt" style="max-width:600px;">
+  <h2>Enroll participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="grid grid-2 mb">
+      <div class="field">
+        <select name="course_user_id" required>
+          <option value="">— Select participant —</option>
+          {% for cu in available_participants %}
+          <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <button type="submit" class="btn btn-primary" aria-label="Enroll participant">Enroll</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}

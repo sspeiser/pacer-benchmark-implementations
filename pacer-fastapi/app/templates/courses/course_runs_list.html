@@ -56,6 +56,7 @@
       <td>{{ enrolled_counts.get(run.id, 0) }}</td>
       <td>
         <div class="flex" style="gap:0.5rem; flex-wrap:wrap;">
+          <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;">View</a>
           <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;">Create test dates</a>
           <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;">Edit</a>
         </div>
