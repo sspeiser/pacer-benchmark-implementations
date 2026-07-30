@@ -8,8 +8,10 @@ in course management views.
 from __future__ import annotations
 
 from datetime import date
+import re
 
 from django import forms
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +74,47 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing a course run.
+    """
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title", "semester", "study_program", "course_level",
+            "instructor", "status", "start_date", "end_date",
+            "weeks", "excluded_weeks", "test_date_count"
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.Textarea(attrs={"placeholder": "Comma-separated week numbers, e.g. 3,7"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Set choice fields to match spec values
+        self.fields["study_program"].choices = CourseRun.StudyProgram.choices
+        self.fields["course_level"].choices = CourseRun.CourseLevel.choices
+        self.fields["status"].choices = CourseRun.RunStatus.choices
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        if status != "demo":
+            if not semester or not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+
+        # Handle excluded_weeks as a list of ints if it's a string from the textarea
+        excluded = cleaned_data.get("excluded_weeks")
+        if isinstance(excluded, str) and excluded:
+            try:
+                cleaned_data["excluded_weeks"] = [int(x.strip()) for x in excluded.split(",") if x.strip()]
+            except ValueError:
+                self.add_error("excluded_weeks", "Excluded weeks must be a list of integers.")
+
+        return cleaned_data
+

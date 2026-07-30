@@ -1,0 +1,50 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<div class="form-container">
+    <h2>{{ title }}</h2>
+
+    <form method="post" class="flex-column" style="gap: 1rem; max-width: 600px;">
+        {% csrf_token %}
+
+        {% for field in form %}
+            <div class="field-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}
+                    <div class="error">{{ field.errors|striptags }}</div>
+                {% endif %}
+                {% if field.help_text %}
+                    <div class="muted" style="font-size: 0.8rem;">{{ field.help_text }}</div>
+                {% endif %}
+            </div>
+        {% endfor %}
+
+        {% if form.non_field_errors %}
+            <div class="error">{{ form.non_field_errors|striptags }}</div>
+        {% endif %}
+
+        <div class="flex" style="gap: 1rem; margin-top: 1rem;">
+            <button type="submit" class="btn-primary">Save</button>
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<style>
+    .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+    .error {
+        color: #d32f2f;
+        font-size: 0.85rem;
+        font-weight: bold;
+    }
+    .flex-column {
+        display: flex;
+        flex-direction: column;
+    }
+</style>
+{% endblock %}
