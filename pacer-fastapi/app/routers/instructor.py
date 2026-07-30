@@ -557,6 +557,7 @@ async def test_results_post(
     slug: str,
     test_date_id: int,
     request: Request,
+    response: Response,
     csrf_token: str = Form(...),
     ctx: CourseContext = Depends(require_instructor),
     current_user: User = Depends(get_current_user),
@@ -579,21 +580,25 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = form.get(percentage_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                val = float(percentage_str)
+                if 0 <= val <= 100:
+                    percentage = val
+                else:
+                    add_flash(response, f"Score for {reg.user.full_name} must be between 0 and 100.", "error")
             except ValueError:
-                pass
+                add_flash(response, f"Invalid score for {reg.user.full_name}.", "error")
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +608,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage if (percentage is not None or not percentage_str) else reg.result.percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +617,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
