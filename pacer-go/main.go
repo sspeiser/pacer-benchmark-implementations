@@ -88,7 +88,14 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+
+	// Course run management routes.
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.CourseRunList(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreate(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEdit(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/test-dates/", handlers.RunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -323,6 +330,30 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
+		},
+		"courseRunStatusLabel": func(s string) string {
+			switch s {
+			case "active":
+				return "Active"
+			case "completed":
+				return "Completed"
+			case "demo":
+				return "Demo"
+			default:
+				return s
+			}
+		},
+		"courseRunStatusClass": func(s string) string {
+			switch s {
+			case "active":
+				return "status-blue"
+			case "completed":
+				return "status-green"
+			case "demo":
+				return "status-yellow"
+			default:
+				return ""
+			}
 		},
 		"modelUser": func(u *models.User) *models.User { return u },
 		"deref": func(t *time.Time) time.Time {

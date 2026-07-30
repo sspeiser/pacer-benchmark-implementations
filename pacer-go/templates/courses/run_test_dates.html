@@ -1,0 +1,46 @@
+{{define "courses/run_test_dates.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Test dates for {{index .Data "Run" "Title"}}</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="card mb">
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range index .Data "TestDates"}}
+        <tr>
+            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+            <td>{{.RegistrationCount}}</td>
+            <td>
+                <a href="/courses/{{$.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-secondary" style="font-size:0.8rem;">Record results</a>
+                <a href="/courses/{{$.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    <div class="mt">
+        <a href="/courses/{{$.Slug}}/instructor/courseruns/{{$.RunID}}/create-test-dates/" class="btn-primary">Create test dates</a>
+    </div>
+</div>
+
+<div class="card mb">
+    <h3>Schedule</h3>
+    <a href="/courses/{{$.Slug}}/instructor/courseruns/{{$.RunID}}/schedule" class="btn-secondary">View full schedule ({{(index .Data "Run").Weeks}} weeks)</a>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{$.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+</div>
+{{end}}

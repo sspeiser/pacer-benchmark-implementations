@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -60,7 +61,35 @@ func Open(path string) (*sql.DB, error) {
 		database.Exec(`INSERT INTO __pacer_migrations (__v) VALUES (1)`)
 	}
 
-	database.SetMaxOpenConns(10)
+	// Ensure identity columns exist on course_runs (idempotent).
+	for _, col := range []string{
+		"semester TEXT", "study_program TEXT", "course_level TEXT",
+		`status TEXT NOT NULL DEFAULT 'active'`,
+		"instructor_id INTEGER REFERENCES users(id)",
+	} {
+		if _, err2 := database.Exec(`ALTER TABLE course_runs ADD COLUMN ` + col); err2 != nil {
+			log.Println("migration: identity columns already present on course_runs")
+		}
+	}
+
+	// Migrate status for pre-existing runs if this migration hasn't run yet.
+	var doneId bool
+	if err := database.QueryRow(`SELECT COUNT(*) FROM __pacer_migrations WHERE __v = 2`).Scan(new(int)); err == nil {
+		// Already migrated in a previous startup; nothing to do.
+		doneId = true
+	}
+	if !doneId {
+		now := time.Now().Format("2006-01-02")
+		dbExec(database, `UPDATE course_runs SET status = 'completed' WHERE end_date IS NOT NULL AND end_date < ? AND status = 'active'`, now)
+		dbExec(database, `UPDATE course_runs SET status = 'active'   WHERE end_date IS NULL OR end_date >= ?`, now)
+
+		// Marker this migration has run.
+		if _, err := database.Exec(`INSERT INTO __pacer_migrations (__v) VALUES (2)`); err != nil {
+			// Already inserted — idempotent safety (rare).
+			log.Println("migration: identity status already migrated")
+		}
+	}
+
 
 	DB = database
 	log.Printf("Database opened: %s", path)
@@ -104,5 +133,12 @@ func migratePointsToPercentage(db *sql.DB) (migrated int, warn string) {
 		warn = fmt.Sprintf("unmigrated (%d): %s", len(warned), fmt.Sprint(warned))
 	}
 	return migrated, warn
+}
+
+// dbExec is a helper that runs an SQL statement and ignores errors.
+func dbExec(db *sql.DB, query string, args ...any) {
+	if _, err := db.Exec(query, args...); err != nil {
+		log.Println("migration:", err)
+	}
 }
 

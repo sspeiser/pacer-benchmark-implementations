@@ -1,0 +1,99 @@
+{{define "courses/course_run_list.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course Runs – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Course runs</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="mt mb">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new" class="btn-primary">Create course run</a>
+</div>
+
+{{if or .StatusFilter .ScopeFilter}}
+<div class="card mb">
+    <form method="get">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="status">Status</label>
+                <select name="status" id="status">
+                    <option value="all"{{if eq .StatusFilter "all"}} selected{{end}}>All</option>
+                    <option value="active"{{if eq .StatusFilter "active"}} selected{{end}}>Active</option>
+                    <option value="completed"{{if eq .StatusFilter "completed"}} selected{{end}}>Completed</option>
+                    <option value="demo"{{if eq .StatusFilter "demo"}} selected{{end}}>Demo</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="scope">Scope</label>
+                <select name="scope" id="scope">
+                    <option value="all"{{if eq .ScopeFilter "all"}} selected{{end}}>All runs</option>
+                    <option value="mine"{{if eq .ScopeFilter "mine"}} selected{{end}}>My runs</option>
+                </select>
+            </div>
+        </div>
+    </form>
+</div>
+{{else}}
+<div class="card mb">
+    <form method="get">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="status">Status</label>
+                <select name="status" id="status">
+                    <option value="all" selected>All</option>
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="demo">Demo</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="scope">Scope</label>
+                <select name="scope" id="scope">
+                    <option value="all" selected>All runs</option>
+                    <option value="mine">My runs</option>
+                </select>
+            </div>
+        </div>
+    </form>
+</div>
+{{end}}
+
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range index .Data "CourseRuns"}}
+    <tr>
+        <td>{{if .Run.Semester}}{{.Run.Semester}}{{else}}Needs review{{end}}</td>
+        <td>{{if .Run.StudyProgram}}{{.Run.StudyProgram}}{{else}}Needs review{{end}}</td>
+        <td>{{if .Run.CourseLevel}}{{.Run.CourseLevel}}{{else}}Needs review{{end}}</td>
+        <td>{{.Run.Title}}</td>
+        <td>{{if .InstructorName}}{{.InstructorName}}{{else}}—{{end}}</td>
+        <td><span class="{{courseRunStatusClass .Run.Status}} badge">{{courseRunStatusLabel .Run.Status}}</span></td>
+        <td>{{.TestDateCount}}</td>
+        <td>{{.EnrollmentCount}}</td>
+        <td>
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/test-dates/">Create test dates</a>
+            /
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit/">Edit</a>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}
