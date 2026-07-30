@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from alembic.config import Config
@@ -61,9 +62,13 @@ def format_datetime(dt: datetime | None) -> str:
 
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["capitalize_first"] = lambda s: s[:1].upper() + s[1:] if s else ""
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
+templates.env.globals["is_valid_semester"] = lambda s: bool(SEMESTER_RE.fullmatch(s)) if s else False
 
 
 # --- Middleware ---

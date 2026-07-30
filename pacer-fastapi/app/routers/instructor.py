@@ -3,7 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
@@ -26,6 +27,7 @@ from app.models import (
     TestResult,
     User,
 )
+from sqlalchemy import func
 from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
@@ -320,7 +322,98 @@ async def change_pace(
 
 # ---- Course runs ----
 
+# ---- Course runs list ----
+
+SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+def _get_instructor_candidates(db: Session, ctx: CourseContext) -> list[User]:
+    """Return every staff user union course instructors."""
+    # Staff users (active only)
+    staff = (
+        db.query(User)
+        .filter(User.is_staff == True, User.is_active == True)  # noqa: E712
+        .all()
+    )
+    # Course instructors
+    course_instructors = (
+        db.query(User)
+        .join(CourseUser, User.id == CourseUser.user_id)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_instructor == True,  # noqa: E712
+        )
+        .distinct()
+        .all()
+    )
+    # Union (deduplicate by id)
+    seen = set()
+    result: list[User] = []
+    for u in staff + course_instructors:
+        if u.id not in seen:
+            seen.add(u.id)
+            result.append(u)
+    return result
+
+
+def _build_courserun_list_ctx(
+    db: Session, ctx: CourseContext, status_filter: str = "all", scope_filter: str = "all", current_user: User | None = None
+) -> dict:
+    """Query and sort course runs according to the spec."""
+
+    query = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id)
+
+    if status_filter != "all":
+        query = query.filter(CourseRun.status == status_filter)
+
+    # Scope filter — "My runs" narrows by assigned instructor
+    if scope_filter == "my" and current_user:
+        query = query.filter(CourseRun.instructor_id == current_user.id)
+
+    runs = query.all()
+
+    # Sort: semester DESC (newer first), study_program ASC, course_level ASC; unset semester last
+    def sort_key(run):
+        sem = run.semester or ""
+        sp = run.study_program or ""
+        cl = run.course_level or ""
+        has_sem = 0 if sem else 1  # 1 pushes to bottom (sorts after 0)
+
+        if len(sem) >= 4 and sem[:4].isdigit():
+            year = int(sem[:4])
+            season = sem[5:] if len(sem) > 5 else ""
+            # SS=1, WS=2 so -2 < -1 means WS sorts before SS in DESC order
+            s_key = -2 if season == "WS" else (-1 if season == "SS" else 0)
+            return (has_sem, -year, s_key, sp, cl)
+        else:
+            # For invalid/unknown semesters, sort by the full string reversed (DESC)
+            negated = tuple(-ord(c) for c in sem)
+            return (has_sem, 0, 0, sp, cl) + negated
+
+    runs.sort(key=sort_key)
+
+    # Enrolled counts per run
+    enrolled_counts: dict[int, int] = {}
+    ids = [r.id for r in runs]
+    if ids:
+        rows = (
+            db.query(CourseRunEnrollment.course_run_id, func.count(CourseRunEnrollment.id))
+            .filter(CourseRunEnrollment.course_run_id.in_(ids))
+            .group_by(CourseRunEnrollment.course_run_id)
+            .all()
+        )
+        enrolled_counts = {row[0]: row[1] for row in rows}
+
+    return {
+        "course_runs": runs,
+        "enrolled_counts": enrolled_counts,
+        "status_filter": status_filter,
+        "scope_filter": scope_filter,
+    }
+
+
 @router.get("/{slug}/instructor/courseruns", response_class=HTMLResponse)
+@router.get("/{slug}/instructor/courseruns/", response_class=HTMLResponse)
 def manage_course_runs(
     request: Request,
     response: Response,
@@ -329,14 +422,278 @@ def manage_course_runs(
     db: Session = Depends(get_db),
 ):
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    course_runs = (
-        db.query(CourseRun)
-        .filter(CourseRun.course_id == ctx.course.id)
-        .order_by(CourseRun.start_date)
+
+    status_filter = request.query_params.get("status", "all")
+    scope_filter = request.query_params.get("scope", "all")
+
+    if status_filter not in ("all", "active", "completed", "demo"):
+        status_filter = "all"
+    if scope_filter not in ("all", "my"):
+        scope_filter = "all"
+
+    list_ctx = _build_courserun_list_ctx(db, ctx, status_filter, scope_filter, current_user)
+    instructors = _get_instructor_candidates(db, ctx)
+
+    base.update({**list_ctx, "instructors": instructors})
+    return _templates().TemplateResponse(request, "courses/course_runs_list.html", base)
+
+
+# ---- Create course run ----
+
+@router.get("/{slug}/instructor/courseruns/new/", response_class=HTMLResponse)
+def create_courserun_get(
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    instructors = _get_instructor_candidates(db, ctx)
+    base.update({"instructors": instructors})
+    return _templates().TemplateResponse(request, "courses/create_courserun.html", base)
+
+
+@router.post("/{slug}/instructor/courseruns/new/")
+async def create_courserun_post(
+    slug: str,
+    request: Request,
+    response: Response,
+    title: str = Form(...),
+    semester: str = Form(default=""),
+    study_program: str = Form(default=""),
+    course_level: str = Form(default=""),
+    instructor: str = Form(default=""),
+    status: str = Form("active"),
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    weeks: int = Form(12),
+    excluded_weeks: str = Form(default=""),
+    test_date_count: int = Form(6),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    messages = get_and_clear_flash(request, response)
+
+    # Parse start/end dates
+    try:
+        sd = datetime.strptime(start_date, "%Y-%m-%d").date()
+    except ValueError:
+        pass  # let form handle it
+    try:
+        ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+    except ValueError:
+        pass
+
+    # Validate semester format (except for Demo runs)
+    if status != "demo" and semester and not SEMESTER_PATTERN.fullmatch(semester):
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/new/", status_code=303)
+        add_flash(redirect, request, "Semester must look like 2026-WS or 2026-SS.", "error")
+        return redirect
+
+    # Parse instructor
+    instructor_id: int | None = None
+    if instructor.strip():
+        try:
+            instructor_id = int(instructor)
+            if db.get(User, instructor_id) is None:
+                instructor_id = None
+        except ValueError:
+            instructor_id = None
+
+    # Build excluded_weeks as JSON array
+    parsed_excluded: list[int] = []
+    if excluded_weeks.strip():
+        for part in excluded_weeks.split(","):
+            part = part.strip()
+            if part:
+                try:
+                    parsed_excluded.append(int(part))
+                except ValueError:
+                    pass
+
+    run = CourseRun(
+        course_id=ctx.course.id,
+        title=title,
+        semester=semester or None,
+        study_program=study_program or None,
+        course_level=course_level or None,
+        instructor_id=instructor_id,
+        status=status,
+        start_date=sd,
+        end_date=ed,
+        weeks=max(weeks, 1),
+        excluded_weeks=json.dumps(parsed_excluded),
+        test_date_count=max(test_date_count, 0),
+    )
+    db.add(run)
+    db.commit()
+
+    log_activity(db, current_user.id, ctx.course.id, "COURSERUN_CREATE", "course_run", run.id)
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/", status_code=303)
+    add_flash(redirect, request, "Course run created.", "success")
+    return redirect
+
+
+# ---- Edit course run ----
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/edit/", response_class=HTMLResponse)
+def edit_courserun_get(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    run = db.get(CourseRun, course_run_id)
+    if not run or run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    instructors = _get_instructor_candidates(db, ctx)
+
+    try:
+        excluded = json.loads(run.excluded_weeks)
+        if not isinstance(excluded, list):
+            excluded = []
+    except (json.JSONDecodeError, TypeError):
+        excluded = []
+
+    base.update({
+        "run": run,
+        "instructors": instructors,
+        "excluded_weeks": excluded,
+    })
+    return _templates().TemplateResponse(request, "courses/edit_courserun.html", base)
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/edit/")
+async def edit_courserun_post(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    title: str = Form(...),
+    semester: str = Form(default=""),
+    study_program: str = Form(default=""),
+    course_level: str = Form(default=""),
+    instructor: str = Form(default=""),
+    status: str = Form("active"),
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    weeks: int = Form(12),
+    excluded_weeks: str = Form(default=""),
+    test_date_count: int = Form(6),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    run = db.get(CourseRun, course_run_id)
+    if not run or run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Parse start/end dates
+    try:
+        sd = datetime.strptime(start_date, "%Y-%m-%d").date()
+    except ValueError:
+        sd = run.start_date
+
+    try:
+        ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+    except ValueError:
+        ed = run.end_date
+
+    # Validate semester format (except for Demo runs)
+    if status != "demo" and semester and not SEMESTER_PATTERN.fullmatch(semester):
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=303)
+        add_flash(redirect, request, "Semester must look like 2026-WS or 2026-SS.", "error")
+        return redirect
+
+    # Parse instructor
+    instructor_id: int | None = None
+    if instructor.strip():
+        try:
+            instructor_id = int(instructor)
+            if db.get(User, instructor_id) is None:
+                instructor_id = None
+        except ValueError:
+            instructor_id = None
+
+    # Build excluded_weeks as JSON array
+    parsed_excluded: list[int] = []
+    if excluded_weeks.strip():
+        for part in excluded_weeks.split(","):
+            part = part.strip()
+            if part:
+                try:
+                    parsed_excluded.append(int(part))
+                except ValueError:
+                    pass
+
+    run.title = title
+    run.semester = semester or None
+    run.study_program = study_program or None
+    run.course_level = course_level or None
+    run.instructor_id = instructor_id
+    run.status = status
+    run.start_date = sd
+    run.end_date = ed
+    run.weeks = max(weeks, 1)
+    run.excluded_weeks = json.dumps(parsed_excluded)
+    run.test_date_count = max(test_date_count, 0)
+
+    db.commit()
+
+    log_activity(db, current_user.id, ctx.course.id, "COURSERUN_UPDATE", "course_run", run.id)
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/", status_code=303)
+    add_flash(redirect, request, "Course run updated.", "success")
+    return redirect
+
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/testdates/", response_class=HTMLResponse)
+def courserun_test_dates_page(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Course run test dates page (under the run's own address)."""
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    run = db.get(CourseRun, course_run_id)
+    if not run or run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    test_dates = (
+        db.query(TestDate)
+        .filter(TestDate.course_run_id == course_run_id)
+        .order_by(TestDate.scheduled_at)
         .all()
     )
-    base["course_runs"] = course_runs
-    return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
+
+    base.update({
+        "course_run": run,
+        "test_dates": test_dates,
+        "tests": ctx.course.tests,
+    })
+    return _templates().TemplateResponse(request, "courses/course_run_testdates.html", base)
 
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/schedule", response_class=HTMLResponse)
