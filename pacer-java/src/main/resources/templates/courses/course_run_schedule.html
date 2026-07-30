@@ -33,13 +33,13 @@
         </div>
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/generate-test-dates(slug=${course.slug},id=${run.id})}"
+               class="btn btn-primary">Generate new test dates</a>
         </div>
 
         <h2>Test Dates</h2>
         <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}">Create test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/generate-test-dates(slug=${course.slug},id=${run.id})}">Generate new test dates</a>
         </div>
         <table th:unless="${testDates.isEmpty()}">
             <thead>
@@ -59,7 +59,7 @@
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>

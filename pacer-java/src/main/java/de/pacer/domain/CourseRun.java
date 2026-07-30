@@ -18,6 +18,22 @@ public class CourseRun {
     @Column(nullable = false)
     private String title;
 
+    @Column(name = "semester")
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    @Column(name = "status")
+    private String status = "active";
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
@@ -48,6 +64,21 @@ public class CourseRun {
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
 
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
 
@@ -65,4 +96,34 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    /** Returns true if any identity attribute (semester, studyProgram, courseLevel, instructor) is missing. */
+    public boolean hasReviewFlags() {
+        return (semester == null || semester.isBlank())
+                || (studyProgram == null || studyProgram.isBlank())
+                || (courseLevel == null || courseLevel.isBlank())
+                || (instructor == null);
+    }
+
+    /** Returns the status CSS class for this run. */
+    public String getStatusClass() {
+        if (status == null) return "";
+        switch (status.toLowerCase()) {
+            case "active": return "status-blue";
+            case "completed": return "status-green";
+            case "demo": return "status-yellow";
+            default: return "";
+        }
+    }
+
+    /** Returns the status label for display. */
+    public String getStatusLabel() {
+        if (status == null) return "";
+        switch (status.toLowerCase()) {
+            case "active": return "Active";
+            case "completed": return "Completed";
+            case "demo": return "Demo";
+            default: return status;
+        }
+    }
 }

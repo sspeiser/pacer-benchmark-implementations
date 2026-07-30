@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Generate Test Dates')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1>Generate Test Dates – <span th:text="${run.title}">Run</span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
+               class="btn">← Back to list</a>
+        </div>
+
+        <div class="card container-md">
+            <p class="muted small">
+                This will <strong>delete existing test dates</strong> for this run and generate new ones.
+            </p>
+
+            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/generate-test-dates(slug=${course.slug},id=${run.id})}"
+                  method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <div class="field">
+                    <label for="first_date">First date</label>
+                    <input type="date" id="first_date" name="first_date" required
+                           th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}"/>
+                </div>
+
+                <div class="field">
+                    <label for="first_time">First time</label>
+                    <input type="time" id="first_time" name="first_time" value="09:00" required/>
+                </div>
+
+                <div class="field">
+                    <label for="interval">Interval — weeks between generated test dates</label>
+                    <input type="number" id="interval" name="interval" value="2" min="1" max="12"/>
+                </div>
+
+                <div class="field">
+                    <label for="number_of_tests">Number of test dates to generate</label>
+                    <input type="number" id="number_of_tests" name="number_of_tests" value="${run.testDateCount}" min="1" max="52"/>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Generate test dates</button>
+            </form>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
