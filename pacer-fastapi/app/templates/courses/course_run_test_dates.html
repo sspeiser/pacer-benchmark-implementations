@@ -1,0 +1,42 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Test Dates – {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb">
+  <h1>Test dates for {{ course_run.title }}</h1>
+  <a href="/courses/{{ ctx.course.slug }}/instructor/courseruns/{{ course_run.id }}/create-test-dates/" class="btn btn-primary">Create test dates</a>
+</div>
+
+{% if test_dates %}
+  <table class="mt">
+    <thead>
+      <tr>
+        <th>Date &amp; Time</th>
+        <th>Registration Deadline</th>
+        <th>Registrations</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for td in test_dates %}
+      <tr>
+        <td>{{ td.scheduled_at | format_datetime }}</td>
+        <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
+        <td>{{ td.registrations | length }}</td>
+        <td class="flex gap-0.5rem">
+          <a href="/courses/{{ ctx.course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size: 0.8rem;">Record results</a>
+          <a href="/courses/{{ ctx.course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size: 0.8rem;">Export CSV</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No test dates created for this run yet.</p>
+{% endif %}
+
+<div class="mt">
+  <a href="/courses/{{ ctx.course.slug }}/instructor/courseruns" class="btn">Back to course runs</a>
+</div>
+{% endblock %}
