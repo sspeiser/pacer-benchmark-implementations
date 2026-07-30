@@ -1,0 +1,82 @@
+{{define "courses/courseruns_list.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course Runs – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Course runs</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new/" class="btn-primary">Create course run</a>
+</div>
+
+<form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns" style="display:flex;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+    <select name="status" class="form-control">
+        <option value="all"{{if eq .Data.StatusFilter "all"}} selected{{end}}>All</option>
+        <option value="active"{{if eq .Data.StatusFilter "active"}} selected{{end}}>Active</option>
+        <option value="completed"{{if eq .Data.StatusFilter "completed"}} selected{{end}}>Completed</option>
+        <option value="demo"{{if eq .Data.StatusFilter "demo"}} selected{{end}}>Demo</option>
+    </select>
+    <select name="scope" class="form-control">
+        <option value="all_runs"{{if eq .Data.Scope "all_runs"}} selected{{end}}>All runs</option>
+        <option value="my_runs"{{if eq .Data.Scope "my_runs"}} selected{{end}}>My runs</option>
+    </select>
+    <button type="submit" class="btn">Filter</button>
+</form>
+
+{{if not (index .Data "CourseRuns")}}
+<div class="alert alert-info">No course runs found.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range index .Data "CourseRuns"}}
+    <tr class="clickable" onclick="location.href='/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule'">
+        <td>{{if .Run.Semester}}{{.Run.Semester}}{{else}}Needs review{{end}}</td>
+        <td>{{if .Run.StudyProgram}}{{.Run.StudyProgram}}{{else}}Needs review{{end}}</td>
+        <td>{{if .Run.CourseLevel}}{{.Run.CourseLevel}}{{else}}Needs review{{end}}</td>
+        <td>{{.Run.Title}}</td>
+        <td>{{if .Instructor}}{{.Instructor.Username}}{{else}}Needs review{{end}}</td>
+        <td><span class="status status-{{statusFromRun .Run.Status}}">{{labelFromStatus .Run.Status}}</span></td>
+        <td>{{.TestDateCount}}</td>
+        <td>{{.EnrollmentCount}}</td>
+        <td style="white-space:nowrap;">
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/">Create test dates</a>
+            ·
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit/">Edit</a>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+
+<script>
+function statusFromRun(status) {
+    if (status === 'active') return 'blue';
+    if (status === 'completed') return 'green';
+    if (status === 'demo') return 'grey';
+    return '';
+}
+function labelFromStatus(status) {
+    var labels = { active: 'Active', completed: 'Completed', demo: 'Demo' };
+    return labels[status] || status;
+}
+</script>
+{{end}}

@@ -60,6 +60,26 @@ func Open(path string) (*sql.DB, error) {
 		database.Exec(`INSERT INTO __pacer_migrations (__v) VALUES (1)`)
 	}
 
+	// Ensure course_runs has the identity/status columns added by 002.
+	for _, col := range []string{"semester", "study_program", "course_level", "instructor_id", "status"} {
+		if _, err := database.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s TEXT`, col)); err != nil {
+			log.Printf("migration: column course_runs.%s already exists", col)
+		}
+	}
+
+	// Set status on existing runs: Completed if end_date is in the past, Active otherwise.
+	if _, err := database.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE status IS NULL OR status = ''
+		  AND datetime(end_date) < datetime('now')`); err != nil {
+		log.Printf("migration: could not set default status on existing runs: %v", err)
+	}
+	if _, err := database.Exec(`
+		UPDATE course_runs SET status = 'active'
+		WHERE status IS NULL OR status = ''`); err != nil {
+		log.Printf("migration: could not set default status on remaining runs: %v", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
