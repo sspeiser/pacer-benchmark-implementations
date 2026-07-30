@@ -19,6 +19,11 @@ public class TestResult {
     private boolean attended = false;
 
     @Column
+    private Double score;  // percentage 0-100, or null if not yet graded
+
+    /** @deprecated migrated to {@link #score} as a percentage. */
+    @Deprecated(since = "migration to percentages")
+    @Column
     private Integer points;
 
     @Column
@@ -45,7 +50,13 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    public Double getScore() { return score; }
+    public void setScore(Double score) { this.score = score; }
+
+    /** @deprecated migrated to {@link #getScore}. */
+    @Deprecated(since = "migration to percentages")
     public Integer getPoints() { return points; }
+    @Deprecated(since = "migration to percentages")
     public void setPoints(Integer points) { this.points = points; }
 
     public Boolean getPassed() { return passed; }
