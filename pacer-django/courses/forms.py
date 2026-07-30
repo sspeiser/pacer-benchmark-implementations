@@ -8,9 +8,10 @@ in course management views.
 from __future__ import annotations
 
 from datetime import date
+import re
 
 from django import forms
-
+from .models import CourseRun
 
 class CreateTestDatesForm(forms.Form):
     """
@@ -72,3 +73,50 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+    """
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title", "semester", "study_program", "course_level",
+            "instructor", "status", "start_date", "end_date",
+            "weeks", "excluded_weeks", "test_date_count"
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.TextInput(attrs={"placeholder": "e.g. 4,7"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        # Allow passing instructor queryset from the view
+        instructor_qs = kwargs.pop("instructor_qs", None)
+        super().__init__(*args, **kwargs)
+        if instructor_qs is not None:
+            self.fields["instructor"].queryset = instructor_qs
+
+    def clean_excluded_weeks(self):
+        data = self.cleaned_data.get("excluded_weeks")
+        if not data:
+            return []
+        if isinstance(data, list):
+            return data
+        # Convert comma-separated string to list of ints
+        try:
+            return [int(x.strip()) for x in data.split(",") if x.strip()]
+        except ValueError:
+            raise forms.ValidationError("Excluded weeks must be a list of numbers separated by commas.")
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        if status != "demo" and semester:
+            if not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+
+        return cleaned_data
