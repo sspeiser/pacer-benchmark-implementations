@@ -8,7 +8,7 @@ user permissions and course information for views.
 
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 
 class CourseContext:
@@ -93,3 +93,12 @@ class CourseContext:
             ).first()
 
         return ctx
+
+
+def instructor_run_links(user, course):
+    """Return the Active runs for which *user* is the assigned instructor."""
+    return list(
+        CourseRun.objects.filter(
+            course=course, status=CourseRun.Status.ACTIVE, instructor=user
+        ).order_by("-start_date")
+    )
