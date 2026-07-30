@@ -688,6 +688,13 @@ class TestResult(models.Model):
     )
     attended = models.BooleanField(default=False)
     points = models.IntegerField(null=True, blank=True)
+    percentage = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Test score as a percentage (0-100)",
+    )
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)

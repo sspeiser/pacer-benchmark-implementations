@@ -246,7 +246,7 @@ class Command(BaseCommand):
                 )
 
                 passed = False
-                points = 0
+                percentage = 0.0
                 if status == "green":
                     passed = True
                     points = random.randint(80, 100)
@@ -266,7 +266,7 @@ class Command(BaseCommand):
                     defaults={
                         "attended": True,
                         "passed": passed,
-                        "points": points,
+                        "percentage": percentage,
                         "recorded_by": user,
                     },
                 )
