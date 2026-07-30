@@ -1,0 +1,65 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{index .Data "RunTitle"}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+{{$instructor := index .Data "Instructor"}}
+
+<h1>{{$run.Title}}</h1>
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Instructor:</strong> {{$instructor}}</div>
+        <div><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></div>
+    </div>
+</div>
+
+<p class="mb">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/">View schedule</a> ·
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/">Test dates</a> ·
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a>
+</p>
+
+{{if $participants}}
+<div class="flex flex-between mb">
+    <h2>Participants ({{$participants | len}})</h2>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units Done</th>
+            <th>Tests Passed</th>
+            <th>Failed</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.Username}}</td>
+        <td>{{.Email}}</td>
+        <td>{{.UnitsDone}}</td>
+        <td>{{.TestsPassed}}</td>
+        <td>{{.Failed}}</td>
+        <td>{{if .NextUnit}}#{{.NextUnit}}{{else}}—{{end}}</td>
+        <td>{{if .NextTest}}#{{.NextTest}}{{else}}—{{end}}</td>
+        <td><span class="status {{statusClass .Status}}">{{.StatusLabel}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}

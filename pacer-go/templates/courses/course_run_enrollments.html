@@ -1,0 +1,66 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$candidates := index .Data "Candidates"}}
+{{$slug := .Course.Slug}}
+
+<h1>Enrollments – {{$run.Title}}</h1>
+
+<div class="card">
+    <h2>Current participants ({{$enrolled | len}})</h2>
+    {{if $enrolled}}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $enrolled}}
+        <tr>
+            <td>{{.Username}}</td>
+            <td>{{.Email}}</td>
+            <td>
+                <form method="post">
+                    <input type="hidden" name="remove_id" value="{{.UserID}}">
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No participants enrolled in this run yet.</p>
+    {{end}}
+</div>
+
+<div class="card mt">
+    <h2>Add participant</h2>
+    {{if $candidates}}
+    <form method="post" style="display:flex;gap:0.5rem;align-items:flex-end;">
+        <div class="field">
+            <label for="course_user_id">Select participant</label>
+            <select id="course_user_id" name="course_user_id">
+                {{range $candidates}}
+                <option value="{{.ID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+    {{else}}
+    <p class="muted">No course participants available to enroll.</p>
+    {{end}}
+</div>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">← Back to course run</a>
+</div>
+{{end}}

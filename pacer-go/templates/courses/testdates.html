@@ -7,8 +7,7 @@
 {{$testDates := index .Data "TestDates"}}
 {{$slug := .Course.Slug}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates – {{$run.Title}}</h1>
 
 <div class="card mb">
     <h3>Test dates</h3>
@@ -81,7 +80,7 @@
 </div>
 
 <div class="mt">
-    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
-    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">Schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">← Back to course run</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">→ Course runs</a>
 </div>
 {{end}}
