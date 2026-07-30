@@ -1,7 +1,9 @@
 package de.pacer.web;
 
 import de.pacer.domain.Course;
+import de.pacer.domain.CourseRun;
 import de.pacer.domain.CourseUser;
+import java.util.List;
 
 /**
  * DTO for course context: the course, user's role, and pace.
@@ -11,13 +13,14 @@ public record CourseContext(
         boolean isParticipant,
         boolean isInstructor,
         boolean isStaff,
-        String pace
+        String pace,
+        List<CourseRun> myActiveRuns
 ) {
-    public static CourseContext from(Course course, CourseUser cu, boolean userIsStaff) {
+    public static CourseContext from(Course course, CourseUser cu, boolean userIsStaff, List<CourseRun> activeRuns) {
         if (cu == null) {
-            return new CourseContext(course, false, false, userIsStaff, "normal");
+            return new CourseContext(course, false, false, userIsStaff, "normal", activeRuns);
         }
-        return new CourseContext(course, cu.isParticipant(), cu.isInstructor(), userIsStaff, cu.getPace());
+        return new CourseContext(course, cu.isParticipant(), cu.isInstructor(), userIsStaff, cu.getPace(), activeRuns);
     }
 
     public boolean canAccess() {

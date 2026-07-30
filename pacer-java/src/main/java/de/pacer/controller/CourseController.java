@@ -93,7 +93,11 @@ public class CourseController {
 
     private CourseContext buildContext(User user, Course course) {
         CourseUser cu = courseUserRepository.findByUserAndCourse(user, course).orElse(null);
-        return CourseContext.from(course, cu, user.isStaff());
+        List<CourseRun> activeRuns = courseRunRepository.findByCourseWithInstructor(course).stream()
+                .filter(r -> "active".equalsIgnoreCase(r.getStatus()))
+                .filter(r -> r.getInstructor() != null && r.getInstructor().getId().equals(user.getId()))
+                .toList();
+        return CourseContext.from(course, cu, user.isStaff(), activeRuns);
     }
 
     // =========================================================================

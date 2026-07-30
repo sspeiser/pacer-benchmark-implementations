@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Enrollments')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-run-enrollments')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <h1>Enrollments — <span th:text="${run.title}">Course Run</span></h1>
+
+        <div class="flex gap-1 mb">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug}, id=${run.id})}" class="btn btn-sm">Back to course run</a>
+        </div>
+
+        <div class="card">
+            <h3>Enroll participant</h3>
+            <form th:action="@{/courses/{slug}/tests/enroll(slug=${course.slug})}" method="post" class="flex gap-1">
+                <input type="hidden" name="course_run_id" th:value="${run.id}">
+                <select name="course_user_id" required>
+                    <option value="" disabled selected>Select participant...</option>
+                    <option th:each="cu : ${candidates}" th:value="${cu.id}" th:text="${cu.user.username + ' (' + cu.user.email + ')'}"></option>
+                </select>
+                <button type="submit" class="btn">Enroll</button>
+            </form>
+        </div>
+
+        <table class="mt">
+            <thead>
+                <tr>
+                    <th>Email</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="cu : ${enrolledParticipants}">
+                    <td th:text="${cu.user.email}">–</td>
+                    <td>
+                        <form th:action="@{/courses/{slug}/tests/unenroll/{id}(slug=${course.slug}, id=${userToEnrollmentId.get(cu.user.id)})}" method="post" style="display: inline;">
+                            <button type="submit" class="btn btn-sm btn-danger">Remove from run</button>
+                        </form>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
