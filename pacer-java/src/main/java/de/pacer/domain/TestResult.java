@@ -18,7 +18,13 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    /** Score as a percentage (0-100). */
+    @Column(name = "percentage")
+    private Double percentage;
+
+    /** Kept temporarily so Hibernate does not drop the `points` column at startup.
+     *  Data is migrated to {@link #percentage} by {@code TestResultMigration}. */
+    @Column(name = "points")
     private Integer points;
 
     @Column
@@ -45,7 +51,14 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    /** @return the score as a percentage (0-100), or null if not yet graded. */
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
+
+    /** @deprecated Use {@link #getPercentage()} instead. */
+    @Deprecated(since = "migration to percentage", forRemoval = true)
     public Integer getPoints() { return points; }
+    @Deprecated(since = "migration to percentage", forRemoval = true)
     public void setPoints(Integer points) { this.points = points; }
 
     public Boolean getPassed() { return passed; }
