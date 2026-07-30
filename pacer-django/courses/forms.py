@@ -7,9 +7,88 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import Any
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun
+
+SEMITER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    """Form for creating and editing course runs."""
+
+    study_program = forms.ChoiceField(
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+    )
+    course_level = forms.ChoiceField(
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+    )
+    instructor = forms.ModelChoiceField(  # type: ignore[type-arg]
+        queryset=get_user_model().objects.none(),
+        required=False,
+        empty_label="",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "title": forms.TextInput(),
+            "semester": forms.TextInput(),
+            "status": forms.Select(),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "weeks": forms.NumberInput(),
+            "test_date_count": forms.NumberInput(),
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+        if course is not None:
+            # Instructor candidates: every staff user + every instructor of the course
+            qs = (
+                get_user_model().objects.filter(is_staff=True)
+                .union(
+                    get_user_model().objects.filter(
+                        course_users__is_instructor=True,
+                        course_users__course=course,
+                    )
+                )
+                .distinct()
+            )
+            self.fields["instructor"].queryset = qs  # type: ignore[attr-defined]
+        if self.instance and self.instance.pk:
+            default_status = str(self.instance.status)
+        else:
+            default_status = "active"
+        self.fields["status"].initial = default_status
+
+    def clean_semester(self) -> str | None:
+        semester = self.cleaned_data["semester"]
+        if self.cleaned_data["status"] != "demo" and (
+            not semester or not SEMITER_RE.match(semester)
+        ):
+            raise forms.ValidationError(
+                "Semester must look like 2026-WS or 2026-SS."
+            )
+        return str(semester) if semester else None
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +151,25 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class GenerateTestDatesForm(forms.Form):
+    """
+    Form for generating test dates (used from the run list and test-dates page).
+
+    Fields use names that the acceptance suite locates by.
+    """
+
+    first_date = forms.DateField(
+        label="First date", widget=forms.DateInput(attrs={"type": "date"})
+    )
+    first_time = forms.TimeField(
+        label="First time", widget=forms.TimeInput(attrs={"type": "time"})
+    )
+    interval = forms.IntegerField(
+        label="Interval (weeks)", min_value=1, max_value=30
+    )
+    number_of_tests = forms.IntegerField(
+        label="Number of test dates to generate", min_value=1, max_value=30
+    )
+
