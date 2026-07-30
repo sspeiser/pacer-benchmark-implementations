@@ -44,7 +44,7 @@
                 </select>
             </td>
             <td>
-                <input type="number" name="points_{{$regID}}" min="0" max="100" style="width:5rem;"
+                <input type="number" name="percentage_{{$regID}}" step="0.01" min="0" max="100" style="width:5rem;"
                     value="{{if .Result}}{{if .Result.Points}}{{derefIntPtr .Result.Points}}{{end}}{{end}}">
             </td>
             <td>
