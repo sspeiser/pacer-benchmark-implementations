@@ -1,0 +1,85 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    <h2>{{ title }}</h2>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div class="form-group">
+            {{ form.title.label_tag }}
+            {{ form.title }}
+            {{ form.title.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.semester.label_tag }}
+            {{ form.semester }}
+            {{ form.semester.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.study_program.label_tag }}
+            {{ form.study_program }}
+            {{ form.study_program.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.course_level.label_tag }}
+            {{ form.course_level }}
+            {{ form.course_level.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.instructor.label_tag }}
+            {{ form.instructor }}
+            {{ form.instructor.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.status.label_tag }}
+            {{ form.status }}
+            {{ form.status.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.start_date.label_tag }}
+            {{ form.start_date }}
+            {{ form.start_date.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.end_date.label_tag }}
+            {{ form.end_date }}
+            {{ form.end_date.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.weeks.label_tag }}
+            {{ form.weeks }}
+            {{ form.weeks.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.excluded_weeks.label_tag }}
+            {{ form.excluded_weeks }}
+            <p class="muted" style="font-size: 0.8rem;">{{ form.excluded_weeks.help_text }}</p>
+            {{ form.excluded_weeks.errors }}
+        </div>
+
+        <div class="form-group">
+            {{ form.test_date_count.label_tag }}
+            {{ form.test_date_count }}
+            {{ form.test_date_count.errors }}
+        </div>
+
+        <div class="flex" style="gap: 1rem; margin-top: 2rem;">
+            <button type="submit" class="btn-primary">Save</button>
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}

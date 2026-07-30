@@ -24,7 +24,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -318,26 +318,219 @@ def manage_course_runs(
     View and manage course runs.
 
     Lists all course runs with test date counts and allows CSV export.
+    Supports filtering by status and scope (My runs / All runs).
+    Sorted by semester descending, study program ascending, course level ascending.
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
-    )
+    status_filter = request.GET.get("status", "all")
+    scope_filter = request.GET.get("scope", "all")
+
+    queryset = CourseRun.objects.filter(course=course)
+
+    # Filter by scope
+    if scope_filter == "my":
+        queryset = queryset.filter(instructor=request.user)
+
+    # Filter by status
+    if status_filter != "all":
+        queryset = queryset.filter(status=status_filter)
+
+    # Sorting logic: semester desc, study program asc, course level asc.
+    # Unset semester sorts last.
+    # Django doesn't support complex custom sorting with nulls easily in order_by.
+    # We can use Case/When or just sort in Python since number of runs is small.
+
+    runs = list(queryset.annotate(num_test_dates=Count("test_dates")).prefetch_related("enrollments"))
+
+    def sort_key(run):
+        semester = run.semester or "zzzz" # put unset at the end for desc sort?
+        # Wait, if semester is descending and we want unset last:
+        # If sorted DESC, '2026-WS' > '2025-WS'. Unset should be < '2025-WS'.
+        # But Python sorts strings. Let's use a tuple.
+        return (
+            0 if run.semester else 1, # 0 comes before 1 in ASC sort
+            run.semester or "",
+            run.study_program or "",
+            run.course_level or ""
+        )
+
+    # Actually, let's use Django ordering for the basics and a custom sort for semester nulls if needed.
+    # "Sorted by semester descending (newest first), then study program ascending, then course level ascending. A run whose semester is unset (Needs review) sorts last."
+
+    # Correct way in Python:
+    runs.sort(key=lambda r: (
+        1 if not r.semester else 0, #’unset’ runs go to the end
+        r.semester if r.semester else "", # then semester descending (we'll reverse this)
+        r.study_program or "",
+        r.course_level or ""
+    ))
+    # Wait, if I want semester DESC and others ASC:
+    # It's easier to sort by laest first.
+
+    def get_sort_val(run):
+        # For semester, we want DESC. Since we can't easily mix DESC/ASC in one key without transforming:
+        return (
+            1 if not run.semester else 0, # unset last
+            run.semester if run.semester else "", # will handle DESC separately or transform
+            run.study_program or "",
+            run.course_level or ""
+        )
+
+    # Let's just use a custom sort function.
+    from functools import cmp_to_key
+    def compare_runs(a, b):
+        if not a.semester and not b.semester:
+            # both unset, compare other fields
+            if a.study_program != b.study_program:
+                return (a.study_program or "").__lt__(b.study_program or "") * -1 if (a.study_program or "").__lt__(b.study_program or "") else 0 # wait this is confusing
+            # ...
+            return 0
+        if not a.semester: return 1  # a is unset, goes last
+        if not b.semester: return -1 # b is unset, goes last
+
+        # Semester DESC
+        if a.semester != b.semester:
+            return -1 if a.semester > b.semester else 1
+
+        # Study program ASC
+        sp_a = a.study_program or ""
+        sp_b = b.study_program or ""
+        if sp_a != sp_b:
+            return -1 if sp_a < sp_b else 1
+
+        # Course level ASC
+        cl_a = a.course_level or ""
+        cl_b = b.course_level or ""
+        if cl_a != cl_b:
+            return -1 if cl_a < cl_b else 1
+
+        return 0
+
+    runs.sort(key=cmp_to_key(compare_runs))
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": runs,
+            "status_filter": status_filter,
+            "scope_filter": scope_filter,
         },
     )
 
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(request, slug, ctx = None):
+    """
+    Create a new course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            excluded_str = form.cleaned_data.get("excluded_weeks")
+            if excluded_str:
+                try:
+                    run.excluded_weeks = [int(x.strip()) for x in excluded_str.split(",") if x.strip()]
+                except ValueError:
+                    form.add_error("excluded_weeks", "Excluded weeks must be a list of integers.")
+                    return render(request, "courses/course_run_form.html", {"form": form, "course": course, "ctx": ctx})
+
+            run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "title": "Create course run",
+        },
+    )
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(request, slug, course_run_id, ctx = None):
+    """
+    Edit an existing course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=run, course=course)
+        if form.is_valid():
+            excluded_str = form.cleaned_data.get("excluded_weeks")
+            if excluded_str is not None:
+                try:
+                    run.excluded_weeks = [int(x.strip()) for x in excluded_str.split(",") if x.strip()]
+                except ValueError:
+                    form.add_error("excluded_weeks", "Excluded weeks must be a list of integers.")
+                    return render(request, "courses/course_run_form.html", {"form": form, "course": course, "ctx": ctx})
+
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=run, course=course)
+        if run.excluded_weeks:
+            form.initial["excluded_weeks"] = ",".join(map(str, run.excluded_weeks))
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "title": "Edit course run",
+        },
+    )
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_test_dates(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    List test dates for a course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    test_dates = TestDate.objects.filter(course_run=course_run).order_by("scheduled_at")
+
+    return render(
+        request,
+        "courses/course_run_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "test_dates": test_dates,
+        },
+    )
 
 @login_required
 @with_course_context(require_instructor=True)
@@ -364,7 +557,7 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect("courses:course_run_test_dates", slug=slug, course_run_id=course_run_id)
     else:
         form = CreateTestDatesForm()
 
@@ -383,7 +576,7 @@ def create_test_dates(
 @login_required
 @with_course_context(require_instructor=True)
 def export_test_date_registrations(
-    request, slug, test_date_id, ctx = None
+    request, slug, course_run_id, test_date_id, ctx = None
 ):
     """
     Export CSV of participants registered for a test date.
@@ -399,7 +592,107 @@ def export_test_date_registrations(
     assert course is not None
 
     test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
+        TestDate, id=test_date_id, course_run__id=course_run_id, course_run__course=course
+    )
+
+    # Get all registrations for this test date
+    registrations = TestRegistration.objects.filter(
+        test_date=test_date
+    ).select_related("user", "test", "test_date").order_by("user__username")
+
+    # Get all user IDs to fetch their past registrations
+    user_ids = [reg.user_id for reg in registrations]
+
+    # Fetch all past registrations for all users in a single query to avoid N+1
+    past_registrations_qs = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        test_date__scheduled_at__lt=test_date.scheduled_at,
+    ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
+
+    # Group past registrations by user_id
+    past_registrations_by_user = {}
+    for past_reg in past_registrations_qs:
+        if past_reg.user_id not in past_registrations_by_user:
+            past_registrations_by_user[past_reg.user_id] = []
+        past_registrations_by_user[past_reg.user_id].append(past_reg)
+
+    # Create CSV response
+    response = HttpResponse(content_type="text/csv")
+    filename = f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+    writer = csv.writer(response)
+
+    # Write header
+    writer.writerow([
+        "User ID",
+        "Username",
+        "Email",
+        "First Name",
+        "Last Name",
+        "Test Date",
+        "Test Number",
+        "Test Title",
+        "History (JSON)",
+    ])
+
+    # Write data rows
+    for reg in registrations:
+        user = reg.user
+
+        # Get user's test history from prefetched data
+        past_registrations = past_registrations_by_user.get(user.id, [])
+
+        history = []
+        for past_reg in past_registrations:
+            history_entry = {
+                "date": past_reg.test_date.scheduled_at.isoformat(),
+                "test_number": past_reg.test.running_number,
+                "test_title": past_reg.test.title,
+            }
+            if hasattr(past_reg, "result"):
+                history_entry["attended"] = past_reg.result.attended
+                history_entry["passed"] = past_reg.result.passed
+            history_entry["score (%)"] = past_reg.result.score
+            history.append(history_entry)
+
+        history_json = json.dumps(history)
+
+        writer.writerow([
+            user.id,
+            user.username,
+            user.email,
+            user.first_name,
+            user.last_name,
+            test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
+            reg.test.running_number,
+            reg.test.title,
+            history_json,
+        ])
+
+    return response
+
+@login_required
+@with_course_context(require_instructor=True)
+def export_test_date_registrations(
+    request, slug, course_run_id, test_date_id, ctx = None
+):
+    """
+    Export CSV of participants registered for a test date.
+
+    CSV includes:
+    - Participant data (id, username, email, first_name, last_name)
+    - Test date
+    - Test number
+    - JSON field with user's test history (past dates and tests)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__id=course_run_id, course_run__course=course
     )
 
     # Get all registrations for this test date
@@ -765,9 +1058,110 @@ def course_run_schedule(
 
 @login_required
 @with_course_context(require_instructor=True)
+def export_test_date_registrations(
+    request, slug, course_run_id, test_date_id, ctx = None
+):
+    """
+    Export CSV of participants registered for a test date.
+
+    CSV includes:
+    - Participant data (id, username, email, first_name, last_name)
+    - Test date
+    - Test number
+    - JSON field with user's test history (past dates and tests)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__id=course_run_id, course_run__course=course
+    )
+
+    # Get all registrations for this test date
+    registrations = TestRegistration.objects.filter(
+        test_date=test_date
+    ).select_related("user", "test", "test_date").order_by("user__username")
+
+    # Get all user IDs to fetch their past registrations
+    user_ids = [reg.user_id for reg in registrations]
+
+    # Fetch all past registrations for all users in a single query to avoid N+1
+    past_registrations_qs = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        test_date__scheduled_at__lt=test_date.scheduled_at,
+    ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
+
+    # Group past registrations by user_id
+    past_registrations_by_user = {}
+    for past_reg in past_registrations_qs:
+        if past_reg.user_id not in past_registrations_by_user:
+            past_registrations_by_user[past_reg.user_id] = []
+        past_registrations_by_user[past_reg.user_id].append(past_reg)
+
+    # Create CSV response
+    response = HttpResponse(content_type="text/csv")
+    filename = f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+    writer = csv.writer(response)
+
+    # Write header
+    writer.writerow([
+        "User ID",
+        "Username",
+        "Email",
+        "First Name",
+        "Last Name",
+        "Test Date",
+        "Test Number",
+        "Test Title",
+        "History (JSON)",
+    ])
+
+    # Write data rows
+    for reg in registrations:
+        user = reg.user
+
+        # Get user's test history from prefetched data
+        past_registrations = past_registrations_by_user.get(user.id, [])
+
+        history = []
+        for past_reg in past_registrations:
+            history_entry = {
+                "date": past_reg.test_date.scheduled_at.isoformat(),
+                "test_number": past_reg.test.running_number,
+                "test_title": past_reg.test.title,
+            }
+            if hasattr(past_reg, "result"):
+                history_entry["attended"] = past_reg.result.attended
+                history_entry["passed"] = past_reg.result.passed
+            history_entry["score (%)"] = past_reg.result.score
+            history.append(history_entry)
+
+        history_json = json.dumps(history)
+
+        writer.writerow([
+            user.id,
+            user.username,
+            user.email,
+            user.first_name,
+            user.last_name,
+            test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
+            reg.test.running_number,
+            reg.test.title,
+            history_json,
+        ])
+
+    return response
+
+@login_required
+@with_course_context(require_instructor=True)
 def record_test_results(
     request,
     slug,
+    course_run_id,
     test_date_id,
     ctx = None,
 ):
@@ -780,7 +1174,7 @@ def record_test_results(
     assert course is not None
 
     test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
+        TestDate, id=test_date_id, course_run__id=course_run_id, course_run__course=course
     )
 
     registrations = (
@@ -832,9 +1226,9 @@ def record_test_results(
 
         messages.success(request, "Test results saved successfully.")
         return redirect(
-            "courses:record_test_results",
+            "courses:course_run_test_dates",
             slug=slug,
-            test_date_id=test_date_id,
+            course_run_id=course_run_id,
         )
 
     return render(

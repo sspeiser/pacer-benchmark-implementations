@@ -397,6 +397,31 @@ class CourseRun(models.Model):
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    semester = models.CharField(max_length=20, null=True, blank=True)
+    study_program = models.CharField(
+        max_length=10,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        null=True,
+        blank=True,
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        null=True,
+        blank=True,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructed_course_runs",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        default="active",
+    )
     start_date = models.DateField()
     end_date = models.DateField()
 
