@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course Run Test Dates')}"></head>
+<body>
+    <header th:replace="~{base :: header}"></header>
+    <div class="app-layout">
+        <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+        <main class="app-main">
+            <div th:replace="~{base :: flash}"></div>
+            <h1 th:text="'Test dates for ' + ${run.title}">Test Dates</h1>
+
+            <div class="flex flex-between mb">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}(slug=${course.slug}, id=${run.id})}" class="btn">← Back to runs list</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug}, id=${run.id})}" class="btn btn-primary">Create test dates</a>
+            </div>
+
+            <table class="table-main">
+                <thead>
+                    <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Registration Deadline</th>
+                        <th>Registrations</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="td : ${testDates}">
+                        <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}"></td>
+                        <td>
+                            <span th:if="${td.registrationDeadline != null}"
+                                  th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></span>
+                            <span th:unless="${td.registrationDeadline != null}" class="muted">—</span>
+                        </td>
+                        <td th:text="${registrationsByDate[td.id]?.size() ?: 0}"></td>
+                        <td>
+                            <div class="flex gap-small">
+                                <a th:href="@{/courseruns/{id}/testdates/{testDateId}/results(id=${run.id}, testDateId=${td.id})}"
+                                   class="btn btn-sm">Record results</a>
+                                <a th:href="@{/courseruns/{id}/testdates/{testDateId}/export(id=${run.id}, testDateId=${td.id})}"
+                                   class="btn btn-sm">Export CSV</a>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <p th:if="${#lists.isEmpty(testDates)}" class="muted">No test dates scheduled for this run.</p>
+        </main>
+    </div>
+    <footer th:replace="~{base :: footer}"></footer>
+    <script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

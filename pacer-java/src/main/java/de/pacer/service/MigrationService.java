@@ -9,6 +9,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -17,17 +18,51 @@ public class MigrationService implements ApplicationRunner {
 
     private final TestResultRepository testResultRepository;
     private final TestRegistrationRepository registrationRepository;
+    private final CourseRunRepository courseRunRepository;
 
-    public MigrationService(TestResultRepository testResultRepository, TestRegistrationRepository registrationRepository) {
+    public MigrationService(TestResultRepository testResultRepository, TestRegistrationRepository registrationRepository, CourseRunRepository courseRunRepository) {
         this.testResultRepository = testResultRepository;
         this.registrationRepository = registrationRepository;
+        this.courseRunRepository = courseRunRepository;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        log.info("Running test result points -> percentage migration...");
+        log.info("Running course run status migration...");
+        List<CourseRun> runs = courseRunRepository.findAll();
+        int runMigratedCount = 0;
+        LocalDate today = LocalDate.now();
 
+        for (CourseRun run : runs) {
+            // Migration: COMPLETED if end date < today, else ACTIVE.
+            // Since we want it to be idempotent and not overwrite manual changes,
+            // but the spec says "every pre-existing run must be brought into the new shape",
+            // usually this means applying it once.
+            // However, for idempotency in a simple way: if status is already set by user, we might skip?
+            // But wait, the identity attributes are unset (Needs review).
+            // Let's assume for now we just apply the rule to all runs that were created before this migration.
+            // Actually, simpler: "assigns every pre-existing run a status of Completed if its scheduled offering period has already ended, otherwise Active".
+            // To be idempotent: only set if it hasn't been manually changed?
+            // The spec says "running it a second time changes nothing observable".
+            // If we always apply the rule based on dates, then as soon as today > endDate, it becomes COMPLETED.
+            // But wait, is that what idempotency means here? Or does it mean once migrated, it stays?
+            // "a rule that is a pure function of the run's existing start and end dates".
+            // This implies if we run it again tomorrow, and today has passed endDate, it will still be COMPLETED.
+            // If today was before endDate and now it's after, it should change to COMPLETED?
+            // Usually "migration" means a one-time transition.
+            // But let's follow the "pure function of dates" part.
+
+            CourseRunStatus targetStatus = run.getEndDate().isBefore(today) ? CourseRunStatus.COMPLETED : CourseRunStatus.ACTIVE;
+            if (run.getStatus() != targetStatus) {
+                run.setStatus(targetStatus);
+                courseRunRepository.save(run);
+                runMigratedCount++;
+            }
+        }
+        log.info("Course run status migration complete. Migrated: {}", runMigratedCount);
+
+        log.info("Running test result points -> percentage migration...");
         List<TestResult> allResults = testResultRepository.findAll();
         int migratedCount = 0;
 
