@@ -504,13 +504,15 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Score (%)", "Registered At"])
     for reg in registrations:
+        score = reg.result.score_percentage if reg.result else ""
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
+                score,
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
             ]
         )
@@ -577,53 +579,77 @@ async def test_results_post(
         .all()
     )
 
+    # Create the redirect response early so we can attach flash messages to it
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+    )
+
+    # Collect all inputs first and validate them
+    valid = True
+    updates = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        score: float | None = reg.result.score_percentage if reg.result else None
+        if score_str:
             try:
-                points = int(points_str)
+                val = float(score_str)
+                if 0 <= val <= 100:
+                    score = val
+                else:
+                    add_flash(redirect, request, f"Invalid score for {reg.user.full_name}: must be between 0 and 100.", "error")
+                    valid = False
             except ValueError:
-                pass
+                add_flash(redirect, request, f"Invalid score format for {reg.user.full_name}.", "error")
+                valid = False
 
-        passed: bool | None = None
+        passed: bool | None = reg.result.passed if reg.result else None
         if passed_str == "true":
             passed = True
         elif passed_str == "false":
             passed = False
 
-        if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
-            reg.result.recorded_at = datetime.utcnow()
-            reg.result.recorded_by_id = current_user.id
-        else:
-            result = TestResult(
-                test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
-                recorded_at=datetime.utcnow(),
-                recorded_by_id=current_user.id,
-            )
-            db.add(result)
+        updates.append({
+            "reg": reg,
+            "attended": attended,
+            "score": score,
+            "passed": passed,
+            "notes": notes
+        })
 
-    db.commit()
+    if valid:
+        for up in updates:
+            reg = up["reg"]
+            if reg.result:
+                reg.result.attended = up["attended"]
+                reg.result.score_percentage = up["score"]
+                reg.result.passed = up["passed"]
+                reg.result.notes = up["notes"]
+                reg.result.recorded_at = datetime.utcnow()
+                reg.result.recorded_by_id = current_user.id
+            else:
+                result = TestResult(
+                    test_registration_id=reg.id,
+                    attended=up["attended"],
+                    score_percentage=up["score"],
+                    passed=up["passed"],
+                    notes=up["notes"],
+                    recorded_at=datetime.utcnow(),
+                    recorded_by_id=current_user.id,
+                )
+                db.add(result)
+        db.commit()
+        add_flash(redirect, request, "Test results saved.", "success")
+    else:
+        add_flash(redirect, request, "Some results were not saved due to invalid input.", "warning")
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-    )
-    add_flash(redirect, request, "Test results saved.", "success")
     return redirect
