@@ -139,11 +139,17 @@ CREATE TABLE IF NOT EXISTS test_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
-  points INTEGER,
+  points REAL,
   passed INTEGER,
   notes TEXT NOT NULL DEFAULT '',
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   recorded_by_id INTEGER NOT NULL REFERENCES users(id)
+);
+
+-- Schema version tracking: starts at 1 (original), bumped to 2 after percentage migration.
+CREATE TABLE IF NOT EXISTS schema_version (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS activity_log (

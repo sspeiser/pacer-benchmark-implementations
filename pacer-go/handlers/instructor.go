@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -743,14 +744,14 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Percentage", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
 			var testNum int
 			var registeredAt time.Time
 			var attended sql.NullInt64
-			var points sql.NullInt64
+			var points sql.NullFloat64
 			var passed sql.NullInt64
 			var notes sql.NullString
 			rows.Scan(&email, &firstName, &lastName, &testTitle, &testNum,
@@ -759,7 +760,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 			cw.Write([]string{
 				email, firstName, lastName, testTitle, strconv.Itoa(testNum),
 				registeredAt.Format("2006-01-02 15:04"),
-				nullIntToStr(attended), nullIntToStr(points),
+				nullIntToStr(attended), nullFloatToStr(points),
 				nullIntToBool(passed), notes.String,
 			})
 		}
@@ -825,13 +826,13 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var row RegistrationRow
 			var resID, resAttended, resPassed sql.NullInt64
-			var resPoints sql.NullInt64
+			var resPercentage sql.NullFloat64
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
 				&row.User.Email, &row.User.FirstName, &row.User.LastName,
 				&row.Test.ID, &row.Test.RunningNumber, &row.Test.Title,
-				&resID, &resAttended, &resPoints, &resPassed, &resNotes,
+				&resID, &resAttended, &resPercentage, &resPassed, &resNotes,
 			)
 			if resID.Valid {
 				res := &models.TestResult{
@@ -840,14 +841,15 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					Attended:           resAttended.Int64 == 1,
 					Notes:              resNotes.String,
 				}
-				if resPoints.Valid {
-					pts := int(resPoints.Int64)
-					res.Points = &pts
+				if resPercentage.Valid {
+					pct := resPercentage.Float64
+					res.Percentage = &pct
 				}
 				if resPassed.Valid {
 					passed := resPassed.Int64 == 1
 					res.Passed = &passed
 				}
+				res.IsMigrated = isInKnownScale(int(row.Test.RunningNumber))
 				row.Result = res
 			}
 			registrations = append(registrations, row)
@@ -916,11 +918,15 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			passedStr := r.FormValue("passed_"+key)
 			notes := r.FormValue("notes_"+key)
 
-			var points *int
+			var percentage *float64
 			if pointsStr != "" {
-				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
-					points = &p
+				p, err := strconv.ParseFloat(pointsStr, 64)
+				if err == nil && p >= 0 && p <= 100 {
+					percentage = &p
+				} else if err == nil {
+					SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Score %s is not a valid percentage. Enter a value between 0 and 100.", pointsStr)})
+					http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+					return
 				}
 			}
 			var passed *bool
@@ -942,7 +948,7 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 					notes = excluded.notes,
 					recorded_at = CURRENT_TIMESTAMP,
 					recorded_by_id = excluded.recorded_by_id`,
-				regID, boolToInt(attended), points, passed, notes, user.ID)
+				regID, boolToInt(attended), percentage, passed, notes, user.ID)
 			if err != nil {
 				// Log but continue
 				_ = err
@@ -969,6 +975,21 @@ func nullIntToBool(n sql.NullInt64) string {
 		return "Yes"
 	}
 	return "No"
+}
+
+func nullFloatToStr(n sql.NullFloat64) string {
+	if !n.Valid {
+		return ""
+	}
+	f := n.Float64
+	if f == math.Trunc(f) {
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return strconv.FormatFloat(f, 'f', 2, 64)
+}
+
+func isInKnownScale(runningNumber int) bool {
+	return runningNumber >= 1 && runningNumber <= 6
 }
 
 func boolToInt(b bool) int {

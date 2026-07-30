@@ -208,11 +208,15 @@ type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Percentage         *float64
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
 	RecordedByID       int64
+	// IsMigrated indicates whether this percentage was converted from points.
+	// For tests outside 1-6 (no known scale), Percentage contains the raw
+	// value and IsMigrated is false so callers can surface it clearly.
+	IsMigrated bool
 }
 
 // ActivityLog records user actions within a course.

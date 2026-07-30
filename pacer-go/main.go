@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"context"
 	"fmt"
 	"html/template"
 	"log"
@@ -29,6 +30,11 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 	defer database.Close()
+
+	// Run schema migrations
+	if err := db.RunMigrations(context.Background(), database); err != nil {
+		log.Printf("migration warning: %v", err)
+	}
 
 	// Templates
 	tmpl, err := parseTemplates()
