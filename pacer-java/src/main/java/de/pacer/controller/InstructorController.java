@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.io.PrintWriter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -523,6 +524,9 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> errors = new ArrayList<>();
+        List<TestResult> resultsToSave = new ArrayList<>();
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +539,18 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    BigDecimal score = new BigDecimal(scoreStr.trim());
+                    if (score.compareTo(BigDecimal.ZERO) < 0 || score.compareTo(new BigDecimal("100")) > 0) {
+                        errors.add(reg.getUser().getDisplayName() + ": score must be between 0 and 100");
+                    } else {
+                        result.setScore(score);
+                    }
+                } catch (NumberFormatException e) {
+                    errors.add(reg.getUser().getDisplayName() + ": invalid number format");
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -550,9 +561,15 @@ public class InstructorController {
             String notes = params.get(prefix + "notes");
             result.setNotes(notes);
 
-            testResultRepository.save(result);
+            resultsToSave.add(result);
         }
 
+        if (!errors.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Some results were not saved: " + String.join(", ", errors));
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
+        testResultRepository.saveAll(resultsToSave);
         redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
