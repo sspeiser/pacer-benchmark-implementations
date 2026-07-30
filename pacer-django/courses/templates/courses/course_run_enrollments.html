@@ -1,0 +1,64 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Course Runs / {{ course_run.title }} / Enrollments{% endblock %}
+
+{% block course_content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">Back to course run</a>
+
+<div class="card mb">
+    <h3>Enroll Participant</h3>
+    <form method="POST" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">
+        {% csrf_token %}
+        <div class="flex" style="gap: 1rem; align-items: flex-end;">
+            <div style="flex: 1;">
+                <label for="course_user_id" class="muted small">Select Participant</label>
+                <select name="course_user_id" id="course_user_id" style="width: 100%;" required>
+                    <option value="">-- Select --</option>
+                    {% for p in eligible_participants %}
+                        <option value="{{ p.id }}">{{ p.user.username }} ({{ p.user.email }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" name="enroll" class="btn">Enroll</button>
+        </div>
+    </form>
+</div>
+
+<h3>Enrolled Participants</h3>
+<table id="enrollment-table">
+    <thead>
+        <tr>
+            <th>Username</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for e in enrolled_participants %}
+        <tr>
+            <td>{{ e.user.username }}</td>
+            <td>{{ e.user.email }}</td>
+            <td>
+                <form method="POST" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" style="display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="enrollment_id" value="{{ e.id }}">
+                    <button type="submit" name="remove" class="btn btn-outline btn-small">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+    {% empty %}
+        <tr>
+            <td colspan="3" class="muted">No participants enrolled in this run.</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<style>
+#enrollment-table { width: 100%; border-collapse: collapse; }
+#enrollment-table th, #enrollment-table td { text-align: left; padding: 0.75rem; border-bottom: 1px solid var(--border); }
+</style>
+
+{% endblock %}
