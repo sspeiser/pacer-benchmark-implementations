@@ -393,6 +393,11 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
@@ -413,6 +418,23 @@ class CourseRun(models.Model):
     test_date_count = models.IntegerField(
         default=6,
         help_text="Number of test dates in this course run (default: 6)",
+    )
+
+    # Identity attributes
+    semester = models.CharField(max_length=100, blank=True)
+    study_program = models.CharField(max_length=20, choices=(("BIF", "BIF"), ("BWI", "BWI")), blank=True)
+    course_level = models.CharField(max_length=20, choices=(("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")), blank=True)
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructor_runs",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
     )
 
     # Enrollment settings

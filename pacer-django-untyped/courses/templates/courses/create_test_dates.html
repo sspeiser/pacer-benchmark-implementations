@@ -3,14 +3,37 @@
 {% block course_content %}
 
 <section>
-    <h2>Test dates</h2>
+    <h2>Create test dates for {{ course_run.title }}</h2>
+
     <form method="post">
         {% csrf_token %}
-        <table>
-            {{ form.as_table }}
-        </table>
-        <button type="submit" class="btn btn-primary">Save Test Dates</button>
+
+        <div class="field">
+            {{ form.first_date.label_tag }}
+            {{ form.first_date }}
+        </div>
+
+        <div class="field">
+            {{ form.first_time.label_tag }}
+            {{ form.first_time }}
+        </div>
+
+        <div class="field">
+            {{ form.interval.label_tag }}
+            {{ form.interval }}
+        </div>
+
+        <div class="field">
+            {{ form.number_of_tests.label_tag }}
+            {{ form.number_of_tests }}
+        </div>
+
+        <button type="submit" class="btn-primary">Create test dates</button>
     </form>
+
+    <p class="mt">
+        <a href="{% url 'courses:manage_course_runs' course.slug %}">Back to Course runs</a>
+    </p>
 </section>
 
 {% endblock %}
