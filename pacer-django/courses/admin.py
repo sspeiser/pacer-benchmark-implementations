@@ -226,9 +226,22 @@ class TestRegistrationAdmin(admin.ModelAdmin):
     autocomplete_fields = ['user', 'test', 'test_date']
 
 
+# Known test scale divisors for anomaly detection in admin display
+_DIVISORS = {1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30}
+
+
+def _format_score(score, test_num):
+    """Format score with anomaly indicator for out-of-range values."""
+    if score is None:
+        return "—"
+    if test_num not in _DIVISORS or score < 0 or score > 100:
+        return f"{score}*"
+    return f"{score}"
+
+
 @admin.register(TestResult)
 class TestResultAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'get_test', 'attended', 'points', 'passed', 'recorded_at', 'recorded_by')
+    list_display = ('get_user', 'get_test', 'attended', 'score_with_anomaly', 'passed', 'recorded_at', 'recorded_by')
     list_filter = ('attended', 'passed', 'recorded_at')
     search_fields = ('test_registration__user__username', 'test_registration__test__title')
     autocomplete_fields = ['test_registration', 'recorded_by']
@@ -243,6 +256,12 @@ class TestResultAdmin(admin.ModelAdmin):
         return obj.test_registration.test.title
     get_test.short_description = 'Test'
     get_test.admin_order_field = 'test_registration__test__title'
+
+    def score_with_anomaly(self, obj):
+        if not obj.score_percent:
+            return "—"
+        return _format_score(obj.score_percent, obj.test_registration.test.running_number)
+    score_with_anomaly.short_description = 'Score'
 
 
 @admin.register(ActivityLog)

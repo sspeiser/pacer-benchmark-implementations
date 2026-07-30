@@ -414,6 +414,9 @@ def export_test_date_registrations(
         test_date=test_date
     ).select_related("user", "test", "test_date").order_by("user__username")
 
+    # Known test scale divisors for the course
+    known_divisors: dict[int, int] = {1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30}
+
     # Get all user IDs to fetch their past registrations
     user_ids = [reg.user_id for reg in registrations]
     
@@ -465,10 +468,17 @@ def export_test_date_registrations(
                 "test_number": past_reg.test.running_number,
                 "test_title": past_reg.test.title,
             }
-            if hasattr(past_reg, "result"):
+            if hasattr(past_reg, "result") and past_reg.result.score_percent is not None:
+                score = past_reg.result.score_percent
+                test_num = past_reg.test.running_number
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                # Mark unconverted/anomalous scores with * suffix for visibility in CSV
+                if test_num not in known_divisors or score < 0 or score > 100:
+                    history_entry["score_percent"] = f"{score}*"
+                    history_entry["unconverted"] = True
+                else:
+                    history_entry["score_percent"] = score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +811,34 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        has_error = False
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score_percent", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score_percent: float | None = None
+            if score_str:
+                try:
+                    score_percent = float(score_str)
+                except ValueError:
+                    messages.error(
+                        request,
+                        f"Invalid score for {reg.user.get_full_name() or reg.user.username}: "
+                        "score must be a number.",
+                    )
+                    has_error = True
+                    continue
+                if not (0 <= score_percent <= 100):
+                    messages.error(
+                        request,
+                        f"Score out of range for {reg.user.get_full_name() or reg.user.username}: "
+                        "score must be between 0 and 100.",
+                    )
+                    has_error = True
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,19 +850,44 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score_percent": score_percent,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if not has_error:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
             test_date_id=test_date_id,
         )
+
+    # Flag anomalous scores (outside 0-100 or from tests with no known scale)
+    for reg in registrations:
+        if not reg.result or reg.result.score_percent is None:
+            continue
+        score = reg.result.score_percent
+        if score < 0 or score > 100:
+            messages.warning(
+                request,
+                f"Anomalous score on {reg.test.title} for "
+                f"{reg.user.get_full_name() or reg.user.username}: "
+                f"{score}% (this value was not converted — original scale unknown)",
+            )
+        # Also flag scores from tests outside the known numbering range.
+        divisor_map = {1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30}
+        test_num = reg.test.running_number
+        if test_num not in divisor_map and 0 <= score <= 100:
+            # Could be a valid percentage or unconverted points — mark for review.
+            messages.warning(
+                request,
+                f"Unverified score on {reg.test.title} for "
+                f"{reg.user.get_full_name() or reg.user.username}: "
+                f"{score}% (test #{test_num}, no known scale — not converted)",
+            )
 
     return render(
         request,
