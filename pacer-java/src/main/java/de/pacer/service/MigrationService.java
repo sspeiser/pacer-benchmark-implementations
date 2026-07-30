@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalDate;
 
 @Service
 public class MigrationService implements ApplicationRunner {
@@ -17,20 +18,22 @@ public class MigrationService implements ApplicationRunner {
 
     private final TestResultRepository testResultRepository;
     private final TestRegistrationRepository registrationRepository;
+    private final CourseRunRepository courseRunRepository;
 
-    public MigrationService(TestResultRepository testResultRepository, TestRegistrationRepository registrationRepository) {
+    public MigrationService(TestResultRepository testResultRepository, TestRegistrationRepository registrationRepository, CourseRunRepository courseRunRepository) {
         this.testResultRepository = testResultRepository;
         this.registrationRepository = registrationRepository;
+        this.courseRunRepository = courseRunRepository;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        log.info("Running test result points -> percentage migration...");
+        migrateCourseRunStatuses();
 
+        log.info("Running test result points -> percentage migration...");
         List<TestResult> allResults = testResultRepository.findAll();
         int migratedCount = 0;
-
         for (TestResult result : allResults) {
             if (result.getPercentage() == null && result.getPoints() != null) {
                 if (migrateResult(result)) {
@@ -38,8 +41,31 @@ public class MigrationService implements ApplicationRunner {
                 }
             }
         }
-
         log.info("Migration complete. Migrated: {}", migratedCount);
+    }
+
+    private void migrateCourseRunStatuses() {
+        log.info("Migrating course run statuses...");
+        List<CourseRun> runs = courseRunRepository.findAll();
+        int updatedCount = 0;
+        LocalDate now = LocalDate.now();
+
+        for (CourseRun run : runs) {
+            // Only migrate if the status is not one of our new explicit values,
+            // or if it's null (which might happen for existing data).
+            // Since we have a default "active", we need to be careful.
+            // The spec says "assigns every pre-existing run a status...".
+            // We can assume that if semester/studyProgram are null, it's an old run.
+            if (run.getSemester() == null) {
+                String newStatus = run.getEndDate().isBefore(now) ? "completed" : "active";
+                if (!newStatus.equals(run.getStatus())) {
+                    run.setStatus(newStatus);
+                    updatedCount++;
+                }
+            }
+        }
+        courseRunRepository.saveAll(runs);
+        log.info("Course run status migration complete. Updated: {}", updatedCount);
     }
 
     private boolean migrateResult(TestResult result) {
