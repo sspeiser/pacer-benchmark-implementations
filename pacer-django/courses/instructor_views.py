@@ -702,6 +702,56 @@ def course_run_overview(
 
 @login_required
 @with_course_context(require_instructor=True)
+def move_participant_run(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """Move a participant from one course run to another."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "No target run selected.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    # Validate targets
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+    source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if target_run_id == source_run.id:
+        messages.error(request, "Cannot move participant to the same run.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_user = get_object_or_404(CourseUser, id=course_user_id, course=course, is_participant=True)
+    user = course_user.user
+
+    # Check if already enrolled in target run
+    if CourseRunEnrollment.objects.filter(user=user, course_run=target_run).exists():
+        messages.error(request, f"Participant is already enrolled in {target_run.title}.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    # Move participant (create new enrollment, delete old one)
+    CourseRunEnrollment.objects.create(user=user, course_run=target_run)
+
+    # We remove the source enrollment only if it's a "move" as requested by spec.
+    # Spec says: "Moving a participant from one run to another...".
+    # This implies removal from source.
+    CourseRunEnrollment.objects.filter(user=user, course_run=source_run).delete()
+
+    messages.success(request, f"Moved {user.username} to {target_run.title}.")
+
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+@login_required
+@with_course_context(require_instructor=True)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -746,6 +796,9 @@ def course_run_enrollments(
         )
     )
 
+    # Get all course runs for this course to identify candidates for movement
+    all_runs = CourseRun.objects.filter(course=course).order_by("start_date")
+
     enrolled = (
         CourseUser.objects.filter(
             course=course, is_participant=True, user_id__in=enrolled_user_ids
@@ -753,6 +806,23 @@ def course_run_enrollments(
         .select_related("user")
         .order_by("user__username")
     )
+
+    # Attach a list of candidate runs for moving each enrolled participant
+    participants_with_candidates = []
+    for cu in enrolled:
+        user_enrollments = CourseRunEnrollment.objects.filter(
+            user=cu.user, course_run__course=course
+        ).values_list("course_run_id", flat=True)
+
+        # Candidates are runs the user is NOT already enrolled in, and not this run
+        candidates = [
+            run for run in all_runs
+            if run.id not in user_enrollments and run.id != course_run.id
+        ]
+        participants_with_candidates.append({
+            "course_user": cu,
+            "candidates": candidates
+        })
 
     available = (
         CourseUser.objects.filter(course=course, is_participant=True)
@@ -769,7 +839,7 @@ def course_run_enrollments(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
-            "enrolled": enrolled,
+            "enrolled_with_candidates": participants_with_candidates,
             "available": available,
         },
     )

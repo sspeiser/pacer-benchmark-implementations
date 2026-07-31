@@ -177,6 +177,7 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
+    num_runs: int
     earliest_course_run: str | None
     units_completed: int
     units_due: int
@@ -362,6 +363,8 @@ class ProgressCalculator:
             test__course=self.course,
             user_id__in=participant_ids,
             test_date__course_run__course=self.course,
+        ).exclude(
+            test_date__course_run__status="demo"
         ).select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup: dict[tuple[int, int], bool | None] = {}
@@ -587,6 +590,10 @@ class ProgressCalculator:
         # Get participants — either all of them, or only those enrolled in the run
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
+        ).exclude(
+            user__is_staff=True
+        ).exclude(
+            user__is_superuser=True
         )
         if course_run is not None:
             enrolled_user_ids = list(
@@ -752,6 +759,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    num_runs=len(runs),
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,
@@ -1011,7 +1019,7 @@ class ProgressCalculator:
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result", "test_date"
-                ),
+                ).order_by("test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         ).order_by("running_number")
@@ -1021,7 +1029,8 @@ class ProgressCalculator:
 
         for test in tests:
             registrations: list[TestRegistration] = getattr(test, "user_registrations", [])
-            registration = registrations[0] if registrations else None
+            # Aggregate results by taking the most recent registration
+            registration = registrations[-1] if registrations else None
             due_date = test_schedule.get(test.id)
 
             status = self._calculate_test_status(
