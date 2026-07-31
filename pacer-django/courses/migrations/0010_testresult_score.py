@@ -58,7 +58,7 @@ def convert_points_to_percentage(apps: Any, schema_editor: Any) -> None:
             )
             continue
 
-        new_score = (result.points / divisor) * 100.0
+        new_score = round((result.points / divisor) * 100.0, 2)
         result.score = new_score
         result.points = None  # Clear old field; it will be dropped by the schema migration
         result.save(update_fields=["score", "points"])

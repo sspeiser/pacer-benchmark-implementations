@@ -46,8 +46,6 @@
                     <input type="number"
                            name="reg_{{ reg.id }}_score"
                            value="{% if reg.result and reg.result.score is not None %}{{ reg.result.score }}{% endif %}"
-                           min="0"
-                           max="100"
                            step="any"
                            style="width: 5rem;">
                     {% if reg.id in reg_errors %}
