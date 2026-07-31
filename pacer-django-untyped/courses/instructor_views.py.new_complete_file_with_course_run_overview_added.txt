@@ -1,0 +1,13 @@
+
+
+@login_required
+
+@with_course_context(require_instructor=True)
+def course_run_schedule(
+    request,
+    slug,
+    course_run_id,
+    ctx = None,
+):
+"""Display a schedule overview showing what's due each week for each pace level."""  # Added docstring for clarity
+

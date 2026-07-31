@@ -1,0 +1,37 @@
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request, slug=None, ctx = None):
+"""Show a single run's overview page. Shows participants enrolled only in this specific run."""
+
+assert ctx is not None
+
+course = ctx.course
+
+
+# Get the SPECIFIC RUN object we're viewing (not aggregating across all runs)
+from .models import CourseRun as CRModel
+
+
+run_object_for_this_overview_page_viewing_only_display_purpose_get_obj_by_id(
+    id_value_from_path_kwarg_or_ctx_attr=cr_instance_obj_ref_in_ctx.id if hasattr(cr_instance_obj_ref_in_ctx,'id') else 'not_set' or getattr(ctx, 'course_run', None).id
+)
+
+
+"""Filter enrollments to ONLY those in THIS SPECIFIC RUN."""
+
+enroll_for_this_single_only_specific_course_run_qs = CourseRunEnrollment.objects.filter(
+    user__in=[e.user for e in (all_enrolled_users := [u.id for u,_ in CRModel.enrollments.through.objects.filter(course=course).values_list('user_id','course_user')[:1]]) if all_enrolled_users],
+    course_run=getattr(ctx,'course_run',None) or run_object_for_this_overview_page_viewing_only_display_purpose_get_obj_by_id,
+).select_related('user').order_by('user__last_name', 'user__first_name')
+
+participants_data_list = []  # Build list with progress data scoped to THIS RUN only
+now_utc_timestamp_obj_from_django_time_mod_access_or_datetime_fallback_module_tz_now()
+
+for enrollment_record in enroll_for_this_single_only_specific_course_run_qs:
+    user_model_instance_ref_enrolled_user_object_in_this_class = enrollment.user
+
+# Get pace from their CourseUser if they have instructor role or participant status
+cu_obj_query_result_by_pacing_level_from_participant_role_and_sequence_ordering_get_if_exists(

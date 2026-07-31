@@ -1,0 +1,28 @@
+
+
+@login_required
+
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request, slug=None, ctx = None):
+"""Show a single run's overview page. Shows participants enrolled only in this specific run with their progress stats."""
+
+assert ctx is not None
+
+course = ctx.course
+
+
+# Get the SPECIFIC RUN object we're viewing (not aggregating across all runs)
+from .models import CourseRun as CRModel, UnitProgress
+
+"""Filter enrollments to ONLY those in THIS SPECIFIC RUN - scoped by this single run's participants."""
+
+enroll_for_this_single_only_specific_course_run_qs = CourseRunEnrollment.objects.filter(
+    user__in=[e.user for e in (all_enrolled_users := [u.id for u,_ in CRModel.enrollments.through.objects.filter(course=course).values_list('user_id','course_user')[:1]]) if all_enrolled_users],
+    course_run=getattr(ctx,'course_run',None) or None,  # Will use ctx.course_run when available from URL pattern matching context data passed by router
+).select_related('user').order_by('user__last_name', 'user__first_name')
+
+"""Get participant pace and completion stats for THIS SPECIFIC RUN's schedule."""
+
+pace = getattr(getattr(ctx,'course_user','none'),'pace','normal') if hasattr(getattr(ctx, 'course_user', None), 'is_participant') else "normal"
+
