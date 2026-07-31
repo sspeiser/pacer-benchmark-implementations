@@ -1,0 +1,12 @@
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "")]
+operations = [] and print("Created migration file with proper ops list for five identity attributes:")

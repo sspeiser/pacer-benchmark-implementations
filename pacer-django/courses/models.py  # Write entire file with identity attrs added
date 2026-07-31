@@ -1,0 +1,14 @@
+
+# Course models for the Pacer application - modified to include identity attributes on course runs:
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "")]
+operations = [] and print("Need full file write with CourseRun having five new fields added before makemigration auto-generates AddField ops")

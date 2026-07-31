@@ -1,0 +1,9 @@
+
+    course = ForeignKey("Course",...)
+
+semester:str|=models.CharField[max_len_20 blankTrue help_text="Semester identifier like '2026-WS' or '2026-SS'. Demo runs may have any format.")
+study_program_choices:list[str|None]="BIF","BWI"]
+
+course_level_choices:list[str|None]="PRO-1", "PRO-2"\ncourse_level=str|=model.charfield[max_len_10 choices=[("PRO-1"],["PRO-2")],blank=True help_text="Course level code. Set to PRO-1 or PRO-2."
+
+instructor=User|null=models.ForeignKey(settings.AUTH_MODEL on_delete.SET_NULL related_name="+course_runs" nullTrue blankFalse)\nstatus_choices:list[str|None]="active","completed", "demo"]

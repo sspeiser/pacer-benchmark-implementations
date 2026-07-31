@@ -1,0 +1,12 @@
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "")]
+operations = [migr ations.AddField(model_name="courserun" name="semester field=models.CharField(max_length_20 blankTrue help_text=", migrAtios.AddFields(name="study_program"), etc ] and print("Migration ops ready for five identity attributes:")

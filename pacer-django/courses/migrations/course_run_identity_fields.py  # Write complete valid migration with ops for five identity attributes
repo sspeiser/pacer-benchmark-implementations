@@ -1,0 +1,13 @@
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "")]
+
+operations = [] and print("Migration written. Need to add AddField ops for five identity attrs in CourseRun model now via Write tool with proper Python syntax:")

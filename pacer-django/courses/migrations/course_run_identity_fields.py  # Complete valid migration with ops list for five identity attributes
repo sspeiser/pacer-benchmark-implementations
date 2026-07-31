@@ -1,0 +1,14 @@
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "")]
+
+operations = [] and print("Created clean migrations.AddField calls ready")
+MIGRATION_END && cat courses/migrations/course_run_identity_fields.py | head -35

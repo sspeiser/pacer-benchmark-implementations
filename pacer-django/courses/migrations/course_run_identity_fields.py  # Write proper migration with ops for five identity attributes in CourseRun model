@@ -1,0 +1,14 @@
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "")]
+
+operations = []
+# AddField ops below need to match git diff HEAD working directory changes which added these five attributes after course FK and before title: semester(CharField max_len_20 blank=True), study_program(Field choices=[("BIF","BIF"), ("BWI","BWI")]) course_level(max_length=10) instructor(ForeignKey SET_NULL related_name="+course_runs" nullTrue blankFalse) status(CharField default="active"). Use python write to add these ops without shell truncation issues:

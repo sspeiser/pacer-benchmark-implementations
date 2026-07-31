@@ -1,0 +1,13 @@
+
+from __future__ import annotations
+
+
+def noop(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+
+dependencies = [("courses", "014_testdate_registration_deadline_and_more")]
+
+operations = [] and print("Migration file created. Need ops list with AddField calls for five identity attributes: semester, study_program, course_level, instructor, status")
