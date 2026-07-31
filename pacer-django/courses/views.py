@@ -599,6 +599,10 @@ def unenroll_from_course_run(
     assert ctx is not None
     user = request.user
 
+    if not (ctx.is_instructor or ctx.is_staff):
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:tests", slug=slug)
+
     enrollment = get_object_or_404(
         CourseRunEnrollment,
         id=enrollment_id,
