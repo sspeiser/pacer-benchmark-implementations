@@ -1094,37 +1094,64 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
-        # Check which action to take (Enroll or Remove)
-        # We check for presence of 'course_user_id' for enrollment
-        # and 'remove_enrollment_id' for removal.
-
-        if "course_user_id" in request.POST:
-            user_id = request.POST.get("course_user_id")
-            if user_id:
-                course_user = get_object_or_404(CourseUser, id=user_id, course=course, is_participant=True)
-                # Enroll in run if not already enrolled
-                enrollment, created = CourseRunEnrollment.objects.get_or_create(
-                    user=course_user.user, course_run=course_run
-                )
-                if created:
-                    messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
-                else:
-                    messages.info(request, f"{course_user.user.username} is already enrolled in {course_run.title}.")
+        # Enroll
+        user_id = request.POST.get("course_user_id")
+        if user_id:
+            course_user = get_object_or_404(CourseUser, id=user_id, course=course, is_participant=True)
+            enrollment, created = CourseRunEnrollment.objects.get_or_create(
+                user=course_user.user, course_run=course_run
+            )
+            if created:
+                messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
+            else:
+                messages.info(request, f"{course_user.user.username} is already enrolled in {course_run.title}.")
             return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
-        if "remove_enrollment_id" in request.POST:
-            enrollment_id = request.POST.get("remove_enrollment_id")
-            if enrollment_id:
-                enrollment = get_object_or_404(CourseRunEnrollment, id=enrollment_id, course_run=course_run)
-                username = enrollment.user.username
+        # Remove
+        remove_id = request.POST.get("remove_enrollment_id")
+        if remove_id:
+            enrollment = get_object_or_404(CourseRunEnrollment, id=remove_id, course_run=course_run)
+            username = enrollment.user.username
+            enrollment.delete()
+            messages.success(request, f"Removed {username} from {course_run.title}.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+        # Move
+        move_id = request.POST.get("move_enrollment_id")
+        target_id = request.POST.get("target_run_id")
+        if move_id and target_id:
+            enrollment = get_object_or_404(CourseRunEnrollment, id=move_id, course_run=course_run)
+            user = enrollment.user
+            target_run = get_object_or_404(CourseRun, id=target_id, course=course)
+
+            if target_run.id == course_run.id:
+                messages.error(request, "Cannot move participant to the same run.")
+            elif CourseRunEnrollment.objects.filter(user=user, course_run=target_run).exists():
+                messages.error(request, f"Participant is already enrolled in {target_run.title}.")
+            else:
+                CourseRunEnrollment.objects.create(user=user, course_run=target_run)
+                username = user.username
                 enrollment.delete()
-                messages.success(request, f"Removed {username} from {course_run.title}.")
+                messages.success(request, f"Moved {username} to {target_run.title}.")
             return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     # List participants currently enrolled in this run
     enrolled_participants = CourseRunEnrollment.objects.filter(
         course_run=course_run
     ).select_related("user").order_by("user__username")
+
+    # Pre-calculate candidate runs for each participant to move them
+    participant_move_options = {}
+    all_runs = CourseRun.objects.filter(course=course).order_by("start_date")
+    for enrollment in enrolled_participants:
+        user = enrollment.user
+        # Get runs this user is NOT already enrolled in, and exclude the current run
+        user_enrolled_run_ids = CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course
+        ).values_list("course_run_id", flat=True)
+
+        candidates = [r for r in all_runs if r.id not in user_enrolled_run_ids]
+        participant_move_options[enrollment.id] = candidates
 
     # List course participants NOT yet enrolled in this run (for the select)
     enrolled_ids = enrolled_participants.values_list("user_id", flat=True)
@@ -1144,5 +1171,6 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_participants": enrolled_participants,
             "available_participants": available_participants,
+            "participant_move_options": participant_move_options,
         },
     )

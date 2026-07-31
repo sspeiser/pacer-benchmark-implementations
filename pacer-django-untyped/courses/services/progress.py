@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=1,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -616,12 +618,17 @@ class ProgressCalculator:
 
         for enrollment in enrollments:
             user = enrollment.user
+            if user.is_staff:
+                continue
             pace = pace_by_user.get(user.id, "normal")
 
             all_user_runs = CourseRunEnrollment.objects.filter(
                 user=user, course_run__course=self.course
             ).select_related("course_run").order_by("sequence")
             actual_runs = [e.course_run for e in all_user_runs]
+
+            # Count real course runs (excluding Demo)
+            real_runs_count = len([r for r in actual_runs if r.status != "demo"])
 
             unit_schedule = self._build_schedule(pace, runs=actual_runs)
             test_schedule = self._build_test_schedule(pace, runs=actual_runs)
@@ -704,6 +711,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=real_runs_count,
                 )
             )
 
@@ -793,10 +801,13 @@ class ProgressCalculator:
 
         for participant in participants:
             user = participant.user
+            if user.is_staff:
+                continue
             pace = participant.pace or "normal"
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
+            real_runs_count = len([r for r in runs if r.status != "demo"])
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
@@ -902,6 +913,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=real_runs_count,
                 )
             )
 
