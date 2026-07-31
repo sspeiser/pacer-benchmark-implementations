@@ -17,6 +17,7 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}" class="flex" style="gap: 0.5rem;">
         {% csrf_token %}
@@ -68,6 +69,9 @@
     </table>
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+    {% else %}
+    <p class="muted">No enrollment controls available — only instructors can manage enrollments.</p>
     {% endif %}
 </section>
 

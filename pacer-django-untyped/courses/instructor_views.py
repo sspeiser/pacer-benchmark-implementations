@@ -1,12 +1,15 @@
 """
 Instructor-specific views for course management.
 
-All views in this file require instructor role, enforced by
-@with_course_context(require_instructor=True).
+Most views require instructor role, enforced by
+@with_course_context(require_instructor=True). A few views (enrollments page,
+enrollment mutating actions) accept any logged-in user but silently refuse to
+perform instructor-only operations, so non-instructors see them without controls
+and with an explanatory message.
 
 The ctx object provides:
 - ctx.course: The course being managed
-- ctx.is_instructor: Always True in this file
+- ctx.is_instructor: Always True in this file (or when the decorator is dropped)
 - ctx.is_staff, ctx.is_superuser: Global permissions
 """
 
@@ -36,6 +39,8 @@ from .models import (
     Unit,
 )
 from .services import ProgressCalculator
+
+_INSTRUCTORS_ONLY_MESSAGE = "Only instructors can change enrollments."
 
 
 @login_required
@@ -551,13 +556,16 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Non-instructors can view the page (roster + "Back to course run") but do
+    not see the enroll / move / remove controls; an info message explains why.
     """
     assert ctx is not None
     course = ctx.course
@@ -613,6 +621,9 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    if not ctx.is_instructor:
+        messages.info(request, _INSTRUCTORS_ONLY_MESSAGE)
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -629,12 +640,16 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
     """Enroll a course participant in this run."""
     assert ctx is not None
+    if not ctx.is_instructor:
+        messages.info(request, _INSTRUCTORS_ONLY_MESSAGE)
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     course = ctx.course
     assert course is not None
 
@@ -671,12 +686,16 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
     """Remove a participant from this run."""
     assert ctx is not None
+    if not ctx.is_instructor:
+        messages.info(request, _INSTRUCTORS_ONLY_MESSAGE)
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     course = ctx.course
     assert course is not None
 
@@ -706,7 +725,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_another_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
@@ -717,6 +736,10 @@ def move_to_another_run(
     read the same after the move.
     """
     assert ctx is not None
+    if not ctx.is_instructor:
+        messages.info(request, _INSTRUCTORS_ONLY_MESSAGE)
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     course = ctx.course
     assert course is not None
 
