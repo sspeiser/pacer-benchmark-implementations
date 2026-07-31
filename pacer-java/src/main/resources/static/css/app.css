@@ -32,6 +32,10 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+/* Course run status badges */
+.status-active { background: #dcfce7; color: var(--success); }
+.status-completed-badge { background: #e2e8f0; color: var(--muted); }
+.status-demo { background: #fef3c7; color: var(--warning); }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); } .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }
@@ -42,4 +46,4 @@ button:hover, .btn:hover { background: var(--bg); }
 .mb { margin-bottom: 1rem; } .mb-2 { margin-bottom: 2rem; } .mt { margin-top: 1rem; }
 .container-sm { max-width: 400px; margin: 2rem auto; } .container-md { max-width: 600px; margin: 0 auto; }
 body.sidebar-collapsed .app-layout { grid-template-columns: 1fr; } body.sidebar-collapsed .app-sidebar { display: none; }
-@media (max-width: 768px) { .app-layout { grid-template-columns: 1fr; } .app-sidebar { position: fixed; inset: var(--header-height) auto 0 0; width: var(--sidebar-width); transform: translateX(-100%); transition: transform 0.15s; z-index: 10; } body.sidebar-open .app-sidebar { transform: translateX(0); } .grid-2 { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .app-layout { grid-template-columns: 1fr; } .app-sidebar { position: fixed; inset: var(--header-height) auto 0 0; width: var(--sidebar-width); transform: translateX(-100%); transition: transform 0.15s; z-index: 10; } body.sidebar-open .app-sidebar { transform: translate(0); } .grid-2 { grid-template-columns: 1fr; } }

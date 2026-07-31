@@ -11,9 +11,9 @@
         <div class="flex flex-between mb">
             <h1>Test Results – <span th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">Date</span></h1>
             <div>
-                <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
-                   class="btn">Export CSV</a>
-                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${testDate.courseRun.id})}"
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{runId}/testdates/{testDateId}/export(slug=${course.slug},runId=${testDate.courseRun.id},testDateId=${testDate.id})}"
+                   class="btn" name="Export CSV">Export CSV</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${testDate.courseRun.id})}"
                    class="btn">← Back</a>
             </div>
         </div>
@@ -21,8 +21,8 @@
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
-              th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              th:action="@{/courses/{slug}/instructor/courseruns/{runId}/testdates/{testDateId}/results(slug=${course.slug},runId=${testDate.courseRun.id},testDateId=${testDate.id})}"
+              method="post" name="Record results">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -44,18 +44,18 @@
                         <td th:text="${reg.test.title}">–</td>
                         <td>
                             <input type="checkbox"
-                                   th:name="|reg_${reg.id}_attended|"
+                                   th:name="'|reg_' + ${reg.id} + '_attended|'"
                                    th:checked="${results[reg.id] != null and results[reg.id].attended}"
                                    style="width: auto;"/>
                         </td>
                         <td style="width: 100px;">
                             <input type="number"
-                                   th:name="|reg_${reg.id}_percentage|"
+                                   th:name="'|reg_' + ${reg.id} + '_percentage|'"
                                    th:value="${results[reg.id] != null ? results[reg.id].percentage : ''}"
                                    min="0" max="100" step="any" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>
-                            <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                            <select th:name="'|reg_' + ${reg.id} + '_passed|'" style="width:auto; padding:0.25rem; font-size:0.85rem;">
                                 <option value="">–</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
@@ -65,7 +65,7 @@
                         </td>
                         <td>
                             <input type="text"
-                                   th:name="|reg_${reg.id}_notes|"
+                                   th:name="'|reg_' + ${reg.id} + '_notes|'"
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
                         </td>

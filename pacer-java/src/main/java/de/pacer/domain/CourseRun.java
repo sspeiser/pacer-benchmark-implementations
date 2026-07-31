@@ -37,6 +37,24 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes (new)
+    @Column
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_user_id")
+    private User instructorUser;
+
+    // Status: active, completed, demo (nullable so SQLite can add the column to existing tables)
+    @Column
+    private String status = "active";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +83,37 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    // Identity attribute getters/setters
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructorUser() { return instructorUser; }
+    public void setInstructorUser(User instructorUser) { this.instructorUser = instructorUser; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    /** Human-readable label for the status badge */
+    public String getStatusLabel() {
+        if (status == null) return "Active";
+        return switch (status.toLowerCase()) {
+            case "active" -> "Active";
+            case "completed" -> "Completed";
+            case "demo" -> "Demo";
+            default -> status;
+        };
+    }
+
+    /** CSS class for the status badge */
+    public String getStatusCssClass() {
+        if (status == null) return "";
+        return "status-" + status.toLowerCase();
+    }
 }
