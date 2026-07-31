@@ -163,6 +163,7 @@ class ParticipantOverviewRow:
         last_name,
         email,
         pace,
+        course_runs_count,
         earliest_course_run,
         units_completed,
         units_due,
@@ -183,6 +184,8 @@ class ParticipantOverviewRow:
         self.last_name = last_name
         self.email = email
         self.pace = pace
+        self.course_runs_count = course_runs_count
+        self.course_runs_count = course_runs_count
         self.earliest_course_run = earliest_course_run
         self.units_completed = units_completed
         self.units_due = units_due
@@ -600,6 +603,8 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+        ).exclude(
+            test_date__course_run__status="demo"
         ).select_related("result", "test", "test_date")
 
         registration_lookup = {}
@@ -616,12 +621,18 @@ class ProgressCalculator:
 
         for enrollment in enrollments:
             user = enrollment.user
+
+            # Exclude staff users (Requirement 6)
+            if user.is_staff:
+                continue
+
             pace = pace_by_user.get(user.id, "normal")
 
             all_user_runs = CourseRunEnrollment.objects.filter(
                 user=user, course_run__course=self.course
             ).select_related("course_run").order_by("sequence")
-            actual_runs = [e.course_run for e in all_user_runs]
+            actual_runs = [e.course_run for e in all_user_runs if e.course_run.status != "demo"]
+            course_runs_count = len(actual_runs)
 
             unit_schedule = self._build_schedule(pace, runs=actual_runs)
             test_schedule = self._build_test_schedule(pace, runs=actual_runs)
@@ -691,6 +702,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    course_runs_count=course_runs_count,
                     earliest_course_run=None,
                     units_completed=units_completed,
                     units_due=units_due,
@@ -770,6 +782,8 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+        ).exclude(
+            test_date__course_run__status="demo"
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -793,11 +807,16 @@ class ProgressCalculator:
 
         for participant in participants:
             user = participant.user
+            if user.is_staff:
+                continue
+
             pace = participant.pace or "normal"
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
-            run_ids = tuple(r.id for r in runs)
+            actual_runs = [r for r in runs if r.status != "demo"]
+            course_runs_count = len(actual_runs)
+            run_ids = tuple(r.id for r in actual_runs)
             cache_key = (pace, run_ids)
 
             # Get or build schedules for this configuration
@@ -889,6 +908,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    course_runs_count=course_runs_count,
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,

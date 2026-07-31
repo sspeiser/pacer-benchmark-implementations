@@ -1126,6 +1126,20 @@ def course_run_enrollments(
         course_run=course_run
     ).select_related("user").order_by("user__username")
 
+    participant_move_options = {}
+    if enrolled_participants:
+        all_runs = CourseRun.objects.filter(course=course).order_by("title")
+        for enrollment in enrolled_participants:
+            user = enrollment.user
+            user_run_ids = CourseRunEnrollment.objects.filter(
+                user=user, course_run__course=course
+            ).values_list("course_run_id", flat=True)
+
+            participant_move_options[enrollment.id] = [
+                run for run in all_runs
+                if run.id not in user_run_ids and run.id != course_run.id
+            ]
+
     # List course participants NOT yet enrolled in this run (for the select)
     enrolled_ids = enrolled_participants.values_list("user_id", flat=True)
     available_participants = CourseUser.objects.filter(
@@ -1144,5 +1158,53 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_participants": enrolled_participants,
             "available_participants": available_participants,
+            "participant_move_options": participant_move_options,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant(
+    request, slug, enrollment_id, ctx = None
+):
+    """
+    Move a participant from one course run to another.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    if request.method != "POST":
+        # Redirect to a reasonable default or the dashboard if no run is specified
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "Target run not specified.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    enrollment = get_object_or_404(CourseRunEnrollment, id=enrollment_id)
+    source_run = enrollment.course_run
+    user = enrollment.user
+
+    try:
+        target_run = CourseRun.objects.get(id=target_run_id, course=course)
+    except CourseRun.DoesNotExist:
+        messages.error(request, "Target run not found.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=source_run.id)
+
+    if target_run.id == source_run.id:
+        messages.error(request, "Cannot move a participant to the same run.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=source_run.id)
+
+    # Check if already enrolled in target run (Requirement 4)
+    if CourseRunEnrollment.objects.filter(user=user, course_run=target_run).exists():
+        messages.error(request, f"Participant is already enrolled in {target_run.title}.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=source_run.id)
+
+    # Perform the move (Requirement 3: leaves results intact)
+    enrollment.delete()
+    CourseRunEnrollment.objects.create(user=user, course_run=target_run)
+
+    messages.success(request, f"Moved {user.username} to {target_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=source_run.id)

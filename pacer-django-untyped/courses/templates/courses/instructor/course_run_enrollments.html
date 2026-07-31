@@ -48,10 +48,20 @@
             <tr>
                 <td>{{ enrollment.user.email }}</td>
                 <td>
-                    <form method="post" style="display: inline;">
+                    <form method="post" action="{% url 'courses:move_participant' course.slug enrollment.id %}" style="display: inline;">
                         {% csrf_token %}
+                        {% if participant_move_options.get(enrollment.id) %}
+                            <select name="target_run_id" required>
+                                <option value="">Move to...</option>
+                                {% for run in participant_move_options.get(enrollment.id) %}
+                                    <option value="{{ run.id }}">{{ run.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary">Move to another run</button>
+                        {% endif %}
+
                         <input type="hidden" name="remove_enrollment_id" value="{{ enrollment.id }}">
-                        <button type="submit" class="btn-secondary">Remove from run</button>
+                        <button type="submit" class="btn-secondary" formaction="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Remove from run</button>
                     </form>
                 </td>
             </tr>
