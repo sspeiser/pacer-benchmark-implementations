@@ -19,9 +19,18 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
-    op.create_table(
-        "users",
+def _table_exists(table_name: str) -> bool:
+    """Check if a table exists in the database."""
+    conn = op.get_bind()
+    result = conn.execute(
+        sa.text("SELECT name FROM sqlite_master WHERE type='table' AND name=:name"),
+        {"name": table_name},
+    ).fetchone()
+    return result is not None
+
+
+TABLES = [
+    ("users", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("email", sa.String(255), nullable=False),
         sa.Column("username", sa.String(150), nullable=False, server_default=""),
@@ -34,10 +43,8 @@ def upgrade() -> None:
         sa.Column("date_joined", sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("email"),
-    )
-
-    op.create_table(
-        "courses",
+    ]),
+    ("courses", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(255), nullable=False),
         sa.Column("description", sa.Text(), nullable=False, server_default=""),
@@ -49,10 +56,8 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("slug"),
-    )
-
-    op.create_table(
-        "course_users",
+    ]),
+    ("course_users", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("course_id", sa.Integer(), nullable=False),
@@ -65,10 +70,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "course_id"),
-    )
-
-    op.create_table(
-        "course_access_requests",
+    ]),
+    ("course_access_requests", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("course_id", sa.Integer(), nullable=False),
@@ -77,10 +80,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "course_id"),
-    )
-
-    op.create_table(
-        "units",
+    ]),
+    ("units", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("course_id", sa.Integer(), nullable=False),
         sa.Column("running_number", sa.Integer(), nullable=False),
@@ -90,20 +91,16 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["course_id"], ["courses.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("course_id", "running_number"),
-    )
-
-    op.create_table(
-        "learning_goals",
+    ]),
+    ("learning_goals", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("unit_id", sa.Integer(), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("display_order", sa.Integer(), nullable=False, server_default="0"),
         sa.ForeignKeyConstraint(["unit_id"], ["units.id"]),
         sa.PrimaryKeyConstraint("id"),
-    )
-
-    op.create_table(
-        "materials",
+    ]),
+    ("materials", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("unit_id", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(255), nullable=False),
@@ -114,10 +111,8 @@ def upgrade() -> None:
         sa.Column("display_order", sa.Integer(), nullable=False, server_default="0"),
         sa.ForeignKeyConstraint(["unit_id"], ["units.id"]),
         sa.PrimaryKeyConstraint("id"),
-    )
-
-    op.create_table(
-        "tests",
+    ]),
+    ("tests", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("course_id", sa.Integer(), nullable=False),
         sa.Column("running_number", sa.Integer(), nullable=False),
@@ -128,10 +123,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["course_id"], ["courses.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("course_id", "running_number"),
-    )
-
-    op.create_table(
-        "course_runs",
+    ]),
+    ("course_runs", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("course_id", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(255), nullable=False),
@@ -143,10 +136,8 @@ def upgrade() -> None:
         sa.Column("enrollment_open", sa.Boolean(), nullable=False, server_default="1"),
         sa.ForeignKeyConstraint(["course_id"], ["courses.id"]),
         sa.PrimaryKeyConstraint("id"),
-    )
-
-    op.create_table(
-        "course_run_enrollments",
+    ]),
+    ("course_run_enrollments", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("course_run_id", sa.Integer(), nullable=False),
@@ -156,10 +147,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "course_run_id"),
-    )
-
-    op.create_table(
-        "test_dates",
+    ]),
+    ("test_dates", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("course_run_id", sa.Integer(), nullable=False),
         sa.Column("test_id", sa.Integer(), nullable=True),
@@ -168,10 +157,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["course_run_id"], ["course_runs.id"]),
         sa.ForeignKeyConstraint(["test_id"], ["tests.id"]),
         sa.PrimaryKeyConstraint("id"),
-    )
-
-    op.create_table(
-        "unit_progress",
+    ]),
+    ("unit_progress", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("unit_id", sa.Integer(), nullable=False),
@@ -181,10 +168,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "unit_id"),
-    )
-
-    op.create_table(
-        "learning_goal_progress",
+    ]),
+    ("learning_goal_progress", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("learning_goal_id", sa.Integer(), nullable=False),
@@ -193,10 +178,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "learning_goal_id"),
-    )
-
-    op.create_table(
-        "test_registrations",
+    ]),
+    ("test_registrations", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("test_id", sa.Integer(), nullable=False),
@@ -207,10 +190,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id", "test_id", "test_date_id"),
-    )
-
-    op.create_table(
-        "test_results",
+    ]),
+    ("test_results", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("test_registration_id", sa.Integer(), nullable=False),
         sa.Column("attended", sa.Boolean(), nullable=False, server_default="0"),
@@ -223,10 +204,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["test_registration_id"], ["test_registrations.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("test_registration_id"),
-    )
-
-    op.create_table(
-        "activity_log",
+    ]),
+    ("activity_log", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("course_id", sa.Integer(), nullable=False),
@@ -238,10 +217,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["course_id"], ["courses.id"]),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
-    )
-
-    op.create_table(
-        "privacy_consents",
+    ]),
+    ("privacy_consents", [
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("consent_given_at", sa.DateTime(), nullable=False),
@@ -250,24 +227,17 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id"),
-    )
+    ]),
+]
+
+
+def upgrade() -> None:
+    for table_name, columns in TABLES:
+        if not _table_exists(table_name):
+            op.create_table(table_name, *columns)
 
 
 def downgrade() -> None:
-    op.drop_table("privacy_consents")
-    op.drop_table("activity_log")
-    op.drop_table("test_results")
-    op.drop_table("test_registrations")
-    op.drop_table("learning_goal_progress")
-    op.drop_table("unit_progress")
-    op.drop_table("test_dates")
-    op.drop_table("course_run_enrollments")
-    op.drop_table("course_runs")
-    op.drop_table("tests")
-    op.drop_table("materials")
-    op.drop_table("learning_goals")
-    op.drop_table("units")
-    op.drop_table("course_access_requests")
-    op.drop_table("course_users")
-    op.drop_table("courses")
-    op.drop_table("users")
+    for table_name, _ in reversed(TABLES):
+        if _table_exists(table_name):
+            op.drop_table(table_name)

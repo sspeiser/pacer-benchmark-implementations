@@ -17,6 +17,13 @@ branch_labels: str | list[str] | None = None
 depends_on: str | list[str] | None = None
 
 
+def _column_exists(table_name: str, column_name: str) -> bool:
+    """Check if a column exists in a table (SQLite)."""
+    conn = op.get_bind()
+    rows = conn.execute(sa.text(f"PRAGMA table_info({table_name})")).fetchall()
+    return any(row[1] == column_name for row in rows)
+
+
 # Divisors: test running_number -> max points scale
 _DIVISORS = {
     1: 60,
@@ -29,6 +36,10 @@ _DIVISORS = {
 
 
 def upgrade() -> None:
+    # Skip if score column already exists (idempotent)
+    if _column_exists("test_results", "score"):
+        return
+
     # --- Step 1: Add new score column ---
     with op.batch_alter_table("test_results") as batch:
         batch.add_column(sa.Column("score", sa.Float(), nullable=True))
@@ -80,12 +91,14 @@ def upgrade() -> None:
         for rid, val in out_of_range:
             print(f"WARNING: result id={rid} converted to score={val}, outside 0-100")
 
-    # --- Step 3: Drop old points column ---
-    with op.batch_alter_table("test_results") as batch:
-        batch.drop_column("points")
+    # --- Step 3: Drop old points column (if exists) ---
+    if _column_exists("test_results", "points"):
+        with op.batch_alter_table("test_results") as batch:
+            batch.drop_column("points")
 
 
 def downgrade() -> None:
     # Restore the points column (we cannot reverse the conversion losslessly)
-    with op.batch_alter_table("test_results") as batch:
-        batch.add_column("points", sa.Column(sa.Integer(), nullable=True))
+    if not _column_exists("test_results", "points"):
+        with op.batch_alter_table("test_results") as batch:
+            batch.add_column("points", sa.Column(sa.Integer(), nullable=True))
