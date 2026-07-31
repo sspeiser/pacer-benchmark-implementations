@@ -1,0 +1,44 @@
+package de.pacer.domain;
+
+import jakarta.persistence.*;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "course_runs")
+public class CourseRun {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "course_id", nullable = false)
+    private Course course;
+
+    @Column(nullable = false)
+    private String title;
+
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate;
+
+    @Column(name = "end_date", nullable = false)
+    private LocalDate endDate;
+
+    @Column(nullable = false, columnDefinition = "INTEGER")
+    private int weeks = 12;
+
+    // JSON string for excluded weeks (e.g. "[]" or "[2,5]")
+    @Column(name = "excluded_weeks", columnDefinition = "TEXT")
+    private String excludedWeeks = "[]";
+
+    @Column(name = "test_date_count")
+    private int testDateCount = 6;
+
+    @Column(name = "enrollment_open")
+    private boolean enrollmentOpen = true;
+
+}
+
+
+// Enum types for identity attributes - same package visibility, extensible by future changes but no UI management per spec
+enum StudyProgram { BIF, BWI }
