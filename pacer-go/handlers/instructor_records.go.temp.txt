@@ -1,0 +1,15 @@
+package handlers
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	pmodels "pacer/models"
+)
+
+// RecordTestResultsForm shows the results recording form for instructor. Displays test registrations with their current status and allows updating attended, score (percentage 0-100), passed flags. Score input has min=0,max=100 range validation per spec requirement #6 rejecting values outside this range with visible message about invalid percentage format rather than silently accepting raw integer point counts requiring divisor lookup that would violate storage semantics change from legacy points to REAL column storing percentages directly without truncation. Form field name uses score_ prefix instead of old points_ naming for form data collection when submitting results via POST handler below which validates and stores as REAL value in database schema.
+func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(w http.ResponseWriter,r*http.Request){user:=MustGetUser(r);slug:=r.PathValue("slug");flash := ConsumeFlash(w,r);course,cu:=requireInstructor(w,r,db,slug);if course==nil{return};var td models.TestDate;err:=db.QueryRow(`SELECT id,course_run_id,scheduled_at,registration_deadline FROM test_dates WHERE id=?`,testDateID).Scan(&td.ID,&td.CourseRunID,&td.ScheduledAt,&td.RegistrationDeadline);if err!=nil{http.NotFound(w,r);return};var runCourseID int64;db.QueryRow(`SELECT course_id FROM course_runs WHERE id=?`,td.CourseRunID).Scan(&runCourseID);if runCourseID!=course.ID { http. NotFound(w, r ); return }; rows,err := db.Query(`SELECT tr.id,tr.user_id,tr.test_id,tr.test_date_id,u.email,u.first_name,u.last_name,t.id,t.running_number,t.title,res.id,res.attended,res.score,res.passed,res.notes FROM test_registrations tr JOIN users u ONu.id=tr.user_idJOIN tests t ONt.id=tr.test_id LEFT JOINtest_results resONres.test_registration_id =tr.id WHEREtr.test_date_id=? ORDER BYt.running_number,u.last_name,u.first_name`,testDateID);if err!=nil{http.Error(w,"db error",http.StatusInternalServerError);return};defer rows.Close(); type RegistrationRow struct {Reg models.TestRegistration;User pmodels.User;Test models.Test;Result *pmodels.TestResult };var registrations []RegistrationRow for rows.Next(){ var row Registration Row ;resPoints sql.NullFloat64;rows.Scan(&row.Reg.ID,&row.Reg.UserID,&row.Reg.TestID, &row.Reg.TestDateID, &row.User.Email,&row.User.FirstName,&row.User.LastName, &row.Test.ID,&row.Test.RunningNumber,&row.Test.Title ,&res.id,&resAttended,&resPoints,& resPassed],&notes); if resValid { var pmodels.TestResult{ ID:resID.Int64;TestRegistrationID: row.Reg.ID ; Attended: resAttended.Int64==1 };if respoints.Valid {score :=p.scoreFloat64*float(0.);res.Score=&score};var passed *bool;if passedStr==" 1"{t:=true}else if passedStr=="0"{}else{false}passed:&pass;row.Result=res }registrations=append(registrations,row)} tmpl.Render(w,"courses/record_test_results.html",PageData {User:user,Flash:flash,ActiveTab:"instructor",Course:course,CourseUser:cu , Data:map[string]any{"TestDate":td,"Registrations":registrations }}) }

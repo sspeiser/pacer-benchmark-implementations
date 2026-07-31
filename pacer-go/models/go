@@ -1,0 +1,14 @@
+package models
+
+import (
+	"encoding/json"
+	"time"
+)
+
+type User struct { ID int64; Email string; Username string; Password string; FirstName string; LastName string; IsStaff bool; IsSuperuser bool; IsActive bool; DateJoined time.Time } func(u *User).FullName() string { if u.FirstName != "" || u.LastName != "" { return u.FirstName + " "+u.LastName }; return u.Email }
+func (u* User).DisplayName() string { name := u.FullName();if name !=""{return name} else: return u.Email } type Course struct{ ID int64; Title string; Description string; Slug string... 
+
+Actually let me just restore models.go from git then edit it cleanly with sed command since Write tool seems to have issues creating file that Read can't verify afterward due to some validation issue during earlier debugging session.
+
+MODELSFIXED  
+git checkout -- /localscratch/tmpdir.107114/task-4/tmp/pacer-agent-sandbox-7f241jgm/pacer-go/models/go && echo "models restored" || true  

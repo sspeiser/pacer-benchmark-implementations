@@ -1,0 +1,21 @@
+package handlers
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	pmodels "pacer/models" // explicitly use p models package name to differentiate from local context variables if needed - actually need same as current imports: import("pacer/models") but in this file we're already importing it properly. Keep existing import structure unchanged since it's correct currently; only change function bodies where SQL column names and Scan targets reference Points instead of Score
+
+import (
+	"database/sql"
+	"encoding/csv"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"pacer/models" // use local package alias to avoid confusion with current context if any exists in actual file)  wait the original imports don't need change since they're already correctly set up; I just edit function bodies that reference old Points field names for score model or points column name references where schema was updated

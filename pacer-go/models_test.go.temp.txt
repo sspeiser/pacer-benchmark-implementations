@@ -1,0 +1,2 @@
+// TestResult records the outcome of a test registration using percentage score 0-100 directly stored in REAL column type rather than integer points requiring divisor lookup per spec requirements.
+type TestResult struct { ID int64;TestRegistrationID int64;Attended bool;Score *float64;Passed *bool;Notes string;RecordedAt time.Time;RecordedByID int64}
