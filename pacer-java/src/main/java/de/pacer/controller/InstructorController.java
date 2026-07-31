@@ -463,14 +463,19 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Score (%)");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String score = (result != null && result.getScorePercentage() != null)
+                    ? String.valueOf(result.getScorePercentage())
+                    : "";
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    score);
         }
     }
 
@@ -535,11 +540,24 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score_percentage");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double score = Double.parseDouble(scoreStr.trim());
+                    if (score < 0 || score > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score for " + reg.getUser().getDisplayName() + ": must be between 0 and 100.");
+                        // Restore the form with existing data on error — skip save for this registration
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setScorePercentage(score);
+                } catch (NumberFormatException ignored) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Score for " + reg.getUser().getDisplayName() + ": invalid number.");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            } else if (scoreStr != null && scoreStr.isBlank()) {
+                result.setScorePercentage(null);
             }
 
             String passedStr = params.get(prefix + "passed");
