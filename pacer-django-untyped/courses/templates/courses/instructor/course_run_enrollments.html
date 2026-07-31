@@ -44,14 +44,26 @@
             </tr>
         </thead>
         <tbody>
-            {% for enrollment in enrolled_participants %}
-            <tr>
-                <td>{{ enrollment.user.email }}</td>
-                <td>
+            {% for item in enrolled_with_options %}
+            <tr style="border-bottom: 1px solid var(--border);">
+                <td>{{ item.enrollment.user.email }}</td>
+                <td class="flex" style="gap: 1rem; align-items: center;">
                     <form method="post" style="display: inline;">
                         {% csrf_token %}
-                        <input type="hidden" name="remove_enrollment_id" value="{{ enrollment.id }}">
+                        <input type="hidden" name="remove_enrollment_id" value="{{ item.enrollment.id }}">
                         <button type="submit" class="btn-secondary">Remove from run</button>
+                    </form>
+
+                    <form method="post" style="display: inline; gap: 0.5rem;" class="flex">
+                        {% csrf_token %}
+                        <input type="hidden" name="user_id" value="{{ item.enrollment.user.id }}">
+                        <select name="target_run_id" required>
+                            <option value="">Move to...</option>
+                            {% for run in item.move_options %}
+                                <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
                     </form>
                 </td>
             </tr>

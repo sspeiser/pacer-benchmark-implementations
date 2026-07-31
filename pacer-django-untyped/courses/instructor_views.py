@@ -1126,6 +1126,9 @@ def course_run_enrollments(
         course_run=course_run
     ).select_related("user").order_by("user__username")
 
+    # Get all runs of the course for the "Move" select
+    all_runs = CourseRun.objects.filter(course=course).order_by("start_date")
+
     # List course participants NOT yet enrolled in this run (for the select)
     enrolled_ids = enrolled_participants.values_list("user_id", flat=True)
     available_participants = CourseUser.objects.filter(
@@ -1133,6 +1136,20 @@ def course_run_enrollments(
     ).exclude(
         user_id__in=enrolled_ids
     ).select_related("user").order_by("user__username")
+
+    # Prepare a list of (enrollment, options) for the template to avoid dict lookup issues
+    enrolled_with_options = []
+    for ep in enrolled_participants:
+        u_id = ep.user_id
+        current_run_ids = CourseRunEnrollment.objects.filter(
+            user_id=u_id, course_run__course=course
+        ).values_list("course_run_id", flat=True)
+
+        options = [run for run in all_runs if run.id not in current_run_ids]
+        enrolled_with_options.append({
+            "enrollment": ep,
+            "move_options": options
+        })
 
     return render(
         request,
@@ -1142,7 +1159,57 @@ def course_run_enrollments(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
-            "enrolled_participants": enrolled_participants,
+            "enrolled_with_options": enrolled_with_options,
             "available_participants": available_participants,
         },
     )
+
+from django.db import transaction
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Move a participant from the current run to another run.
+
+    Removes them from the specified source run and enrolls them in the target run.
+    Preserves all test results across runs.
+    """
+    assert ctx is not None
+    course = ctx.course
+    from django.conf import settings
+
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    user_id = request.POST.get("user_id")
+    target_run_id = request.POST.get("target_run_id")
+
+    if not user_id or not target_run_id:
+        messages.error(request, "Missing user or target run ID.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    # Validate target run
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+    user = get_object_or_404(settings.AUTH_USER_MODEL, id=user_id)
+
+    # Check if already enrolled in target run (Requirement 4)
+    if CourseRunEnrollment.objects.filter(user=user, course_run=target_run).exists():
+        messages.error(request, f"Participant is already enrolled in {target_run.title}.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    # Use transaction to ensure atomic move
+    with transaction.atomic():
+        source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+        enrollment = CourseRunEnrollment.objects.filter(user=user, course_run=source_run).first()
+
+        if enrollment:
+            enrollment.delete()
+
+        CourseRunEnrollment.objects.get_or_create(user=user, course_run=target_run)
+
+    messages.success(request, f"Moved {user.username} to {target_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
