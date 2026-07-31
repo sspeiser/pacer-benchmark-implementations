@@ -13,7 +13,11 @@
             <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 
-        <div class="card container-md">
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info mb">
+            Only instructors can change enrollments.
+        </div>
+
+        <div th:if="${ctx.canInstruct()}" class="card container-md">
             <form th:action="${formAction}" method="post">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 

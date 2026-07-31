@@ -61,21 +61,23 @@
 
             <div th:if="${userEnrollments.containsKey(run.id)}" class="flex" style="gap:0.5rem;align-items:center;">
                 <span class="status status-green">Enrolled</span>
-                <form th:action="@{/courses/{slug}/tests/unenroll/{id}/(slug=${course.slug},id=${userEnrollments[run.id].id})}"
+                <form th:if="${ctx.canInstruct()}" th:action="@{/courses/{slug}/tests/unenroll/{id}/(slug=${course.slug},id=${userEnrollments[run.id].id})}"
                       method="post" style="display:inline;">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                     <button type="submit" class="btn" style="font-size:0.8rem;">Unenroll</button>
                 </form>
             </div>
             <div th:unless="${userEnrollments.containsKey(run.id)}">
-                <form th:if="${run.enrollmentOpen}"
+                <form th:if="${run.enrollmentOpen and ctx.canInstruct()}"
                       th:action="@{/courses/{slug}/tests/enroll/(slug=${course.slug})}"
                       method="post" style="display:inline;">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                     <input type="hidden" name="course_run_id" th:value="${run.id}"/>
                     <button type="submit" class="btn btn-primary" style="font-size:0.8rem;">Enroll</button>
                 </form>
-                <span th:unless="${run.enrollmentOpen}" class="muted small">Closed</span>
+                <span th:if="${!run.enrollmentOpen}" class="muted small">Closed</span>
+                <span th:if="${run.enrollmentOpen and !ctx.canInstruct()}" class="muted small">Contact instructor to enroll</span>
+            </div>
             </div>
 
             <table th:if="${not #lists.isEmpty(testDatesByCourseRunId[run.id])}" style="margin-top:1rem;">
