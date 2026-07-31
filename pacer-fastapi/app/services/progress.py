@@ -414,23 +414,13 @@ class ProgressCalculator:
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
             completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
 
             if overdue_units >= 4 or overdue_tests >= 2:

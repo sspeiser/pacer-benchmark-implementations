@@ -100,12 +100,14 @@ app.include_router(legal.router)
 
 # --- Root redirect ---
 
+
 @app.get("/", include_in_schema=False)
 async def root():
     return RedirectResponse(url="/courses/", status_code=302)
 
 
 # --- Make templates and helpers available to routers ---
+
 
 def get_templates() -> Jinja2Templates:
     return templates

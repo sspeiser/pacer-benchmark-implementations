@@ -16,6 +16,7 @@ router = APIRouter(prefix="/legal", tags=["legal"])
 
 def _templates() -> Jinja2Templates:
     from app.main import get_templates
+
     return get_templates()
 
 

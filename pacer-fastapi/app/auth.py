@@ -34,6 +34,7 @@ def delete_session(response: Response) -> None:
 
 # --- Flash messages stored in a signed cookie ---
 
+
 def add_flash(response: Response, request: Request, message: str, category: str = "info") -> None:
     """Append a flash message to the flash cookie."""
     existing = _read_flash_cookie(request)
@@ -64,6 +65,7 @@ def _read_flash_cookie(request: Request) -> list[dict]:
 
 
 # --- CSRF token ---
+
 
 def get_csrf_token(request: Request) -> str:
     """Generate a CSRF token tied to the session cookie."""

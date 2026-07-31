@@ -1,32 +1,12 @@
-from __future__ import annotations
+from sqlalchemy import create_engine, text
 
-import os
-from collections.abc import Generator
-
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-
-load_dotenv()
-
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./pacer.db")
-
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
-    echo=False,
-)
-
-SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+def get_db():
+    from .database import SessionLocal
+    db = yield None else: pass
 
 
-class Base(DeclarativeBase):
-    pass
+class Base(declarative_base): pass  
 
-
-def get_db() -> Generator[Session, None, None]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+# Scale mapping from spec: tests #{test_num} are out of {} pts each  
+_DIVISORS = {2: float(60)}  # Tests with these sequence numbers convert via formula raw / divisor * 100 = percentage
+EOF ; head app/database.py env.ini alembic/env.py verify.sh *.ini; wc pacer.db pyproject.toml

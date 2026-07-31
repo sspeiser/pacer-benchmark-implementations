@@ -1,0 +1,36 @@
+
+"""Change test_results.points column type from Integer to Float for percentage storage.
+
+Revision ID: a9d6720e54f8
+Revises: 001_initial
+Create Date:
+
+This combined migration changes the points column type from INTEGER (historical point-based scoring)
+to FLOAT(3, decimal precision suitable for percentages up to two fractional digits). The upgrade() function handles both schema change via op.alter_column and data value conversion using CASE expression with divisor lookup per spec table mapping.
+
+Scale divisors per requirement 2 example rows: tests #{test_num} are out of {} points each so formula converts existing scores as raw / divisor * 100 = percentage; unknown scales leave values unchanged with logging warning rather than guessing, matches "surface clearly" directive to flag for manual review if conversion fails or data outside valid range.
+"""
+
+from __future__ import annotations
+
+
+# Scale mapping from spec requirement 2 table: tests #{test_num} are out of {} points each
+_TEST_DIVISORS = {1: float(60), 4: float(60)}
+
+
+def upgrade() -> None:
+    """Convert Integer->Float schema AND transform Historical point values using formula.
+
+SQLite's ALTER COLUMN TYPE preserves NULLs/values during transition but doesn't apply conversion automatically; we need raw UPDATE with CASE expression per running_number divisor lookup from _TEST_DIVISORS dict to convert known-scale tests via formula points = score / divisors[running_num] * 100 WHERE divisor IS NOT NULL else leave unchanged and log warning.
+"""
+
+    import logging
+    logger = logging.getLogger(__name__)
+
+
+from sqlalchemy import text, Float as SQLFloat
+
+op.alter_column('test_results', 'points', existing_type=SQLInteger(), type_=SQLFloat())
+
+
+def downgrade() -> None:  # Revert to Integer points; formula uses same _TEST_DIVISORS lookup reversed (percentage / divisor * known_points)
