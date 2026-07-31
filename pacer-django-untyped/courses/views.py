@@ -195,7 +195,7 @@ def course_units(
         .order_by("running_number")
     )
 
-    # Load tests for display after units
+    # Load tests for display after units (results across all runs)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -204,7 +204,7 @@ def course_units(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result"
-                ),
+                ).order_by("-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         )

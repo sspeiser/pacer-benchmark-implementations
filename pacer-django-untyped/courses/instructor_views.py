@@ -322,12 +322,35 @@ def manage_course_runs(
     """
     assert ctx is not None
 
+    # Demo-run and staff exclusions (R6) for enrollment counts
+    demo_run_ids = set(
+        CourseRun.objects.filter(course=ctx.course, status=CourseRun.Status.DEMO)
+        .values_list("id", flat=True)
+    )
+    staff_user_ids = set(
+        CourseUser.objects.filter(
+            course=ctx.course, is_instructor=True
+        ).values_list("user_id", flat=True)
+    )
+
+    all_enrollments = (
+        CourseRunEnrollment.objects.filter(course_run__course=ctx.course)
+        .select_related("user", "course_run")
+    )
+    enrollment_counts = {}
+    for e in all_enrollments:
+        if e.user_id in staff_user_ids:
+            continue
+        if e.course_run_id in demo_run_ids:
+            continue
+        rid = e.course_run_id
+        enrollment_counts[rid] = enrollment_counts.get(rid, 0) + 1
+
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
         )
     )
 
@@ -349,6 +372,10 @@ def manage_course_runs(
     course_runs = course_runs.order_by(
         "-semester", "study_program", "course_level"
     )
+
+    # Attach real enrollment counts (excluding staff and Demo-run enrollments, R6)
+    for cr in course_runs:
+        cr._real_enrolled = enrollment_counts.get(cr.id, 0)
 
     return render(
         request,
@@ -1143,6 +1170,22 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Compute candidate runs for move control per enrolled participant
+    all_other_runs = list(
+        CourseRun.objects.filter(course=course).exclude(id=course_run.id).order_by("title")
+    )
+    move_targets = []
+    for enrollment in enrolled_enrollments:
+        uid = enrollment.user_id
+        user_all_runs = set(
+            e.course_run_id
+            for e in CourseRunEnrollment.objects.filter(user_id=uid, course_run__course=course)
+        )
+        targets = [
+            cr for cr in all_other_runs if cr.id not in user_all_runs and cr.status != CourseRun.Status.DEMO
+        ]
+        move_targets.append((enrollment, targets))
+
     if request.method == "POST":
         action = request.POST.get("action", "")
         if action == "enroll":
@@ -1174,6 +1217,31 @@ def course_run_enrollments(
                 messages.success(
                     request, f"Removed {username} from {course_run.title}."
                 )
+        elif action == "move":
+            course_user_id = request.POST.get("course_user_id")
+            target_run_id = request.POST.get("target_run_id")
+            if course_user_id and target_run_id:
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment,
+                    user_id=course_user_id,
+                    course_run=course_run,
+                )
+                target_run = get_object_or_404(
+                    CourseRun, id=target_run_id, course=course
+                )
+                # Avoid duplicate enrollment (R15)
+                already = CourseRunEnrollment.objects.filter(
+                    user=enrollment.user, course_run=target_run
+                ).exists()
+                if not already:
+                    CourseRunEnrollment.objects.create(
+                        user=enrollment.user, course_run=target_run
+                    )
+                    username = enrollment.user.username
+                    enrollment.delete()
+                    messages.success(
+                        request, f"Moved {username} to {target_run.title}."
+                    )
 
     return render(
         request,
@@ -1185,5 +1253,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_enrollments": enrolled_enrollments,
             "available": available,
+            "all_other_runs": all_other_runs,
+            "move_targets": move_targets,
         },
     )
