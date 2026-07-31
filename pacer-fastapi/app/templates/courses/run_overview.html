@@ -26,6 +26,7 @@
 <table>
   <thead>
     <tr>
+      <th>Course runs</th>
       <th>Name</th>
       <th>Email</th>
       <th>Pace</th>
@@ -41,6 +42,7 @@
     {% for p in run_participants %}
     {% set status_label = "On track" if p.p_status == "green" else ("Behind" if p.p_status == "yellow" else "At risk") %}
     <tr>
+      <td>{{ p.enrollment_count }}</td>
       <td>{{ p.full_name }}</td>
       <td>{{ p.email }}</td>
       <td>{{ p.pace }}</td>
