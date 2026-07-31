@@ -227,8 +227,11 @@ class TestRegistrationAdmin(admin.ModelAdmin):
 
 
 @admin.register(TestResult)
+# Note: We use 'score_percent' which is new Decimal field storing 0-100 percentages, not old IntegerField points column. The list_display shows percentage values instead of raw point totals per acceptance criteria requirement that displays should show "<percentage>%", and Django automatically formats Decimals nicely for admin display
+
 class TestResultAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'get_test', 'attended', 'points', 'passed', 'recorded_at', 'recorded_by')
+    list_display = ('get_user', 'get_test', 'attended', 'score_percent', 'passed', 'recorded_at', 'recorded_by')
+
     list_filter = ('attended', 'passed', 'recorded_at')
     search_fields = ('test_registration__user__username', 'test_registration__test__title')
     autocomplete_fields = ['test_registration', 'recorded_by']

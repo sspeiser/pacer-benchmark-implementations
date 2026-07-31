@@ -1,0 +1,12 @@
+
+    for reg in registrations:  # Fixed loop over current test_date's registrations
+
+
+        user = reg.user
+
+        past_registrations = past_registrations_by_user.get(user.id, [])
+
+        history = []
+
+
+            if hasattr(pr,result) and pr.result.score_percent is not None:  # Use score_percent field directly (0-100 Decimal values). If the result exists but has no percentage yet, it's ungraded.

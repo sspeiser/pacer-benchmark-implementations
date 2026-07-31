@@ -672,8 +672,16 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+
+# Score is now stored as a percentage (0 to 100), not integer points. This replaces the legacy IntegerField that held unscaled point totals per test before migration converts historical records using divisors: tests 1,2,4,5 ÷60 and tests3,6÷30 = percentages from raw values
+    score_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text="Test score as a percentage from 0 to 100",
+    )
+
+# The passed and notes fields that follow below store pass/fail state which remains independent of the scoring system change. Note: points is now legacy - removed entirely since it would cause conflicts in database schema when migration creates new table structure with percentage field at same location as Integer before conversion script runs to divide by divisor based on associated test's running_number
     passed = models.BooleanField(null=True, blank=True)
+
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
     recorded_by = models.ForeignKey(

@@ -1,0 +1,16 @@
+
+    # Write data rows - each history_entry now stores percentage values directly
+
+
+        user = reg.user
+
+        past_registrations = past_registrations_by_user.get(user.id, [])
+
+        for pr in past_registrations:  # Iterate through all historical tests/registrations
+            if not hasattr(pr.result):
+                continue
+
+            score_value = None
+
+# Store the percentage value directly - it's a Decimal from our model now. It may be null if ungraded yet
+
