@@ -489,7 +489,10 @@ public class CourseController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/tests";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(courseRunId)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -527,6 +530,11 @@ public class CourseController {
                            RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/tests";
+        }
 
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
                 .filter(e -> e.getUser().getId().equals(user.getId()))
