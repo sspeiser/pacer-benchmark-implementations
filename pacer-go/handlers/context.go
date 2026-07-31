@@ -31,6 +31,7 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	ActiveRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.

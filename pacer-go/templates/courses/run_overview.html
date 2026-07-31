@@ -1,0 +1,60 @@
+{{define "courses/run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Run Overview – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="card mb" style="max-width: 600px;">
+    <p><strong>Instructor:</strong> {{if $instructorName}}{{$instructorName}}{{else}}Needs review{{end}}</p>
+    <p><strong>Status:</strong>
+    <span class="status {{if eq $run.Status "completed"}}status-completed{{else if eq $run.Status "demo"}}status-grey{{else}}status-progress{{end}}">
+        {{$run.StatusLabel}}
+    </span></p>
+</div>
+
+<div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn">View schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn">Test dates</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn">Enrollments</a>
+</div>
+
+<table class="table-participants">
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Units</th>
+            <th>Tests</th>
+            <th>Failed</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{range $participants}}
+        <tr>
+            <td>
+                <strong>{{.User.Username}}</strong><br>
+                <span class="muted small">{{.User.Email}}</span>
+            </td>
+            <td>{{.UnitsDone}}/{{.TotalUnits}}</td>
+            <td>{{.TestsPassed}}</td>
+            <td>{{.TestsFailed}}</td>
+            <td>{{.NextUnit}}</td>
+            <td>{{.NextTest}}</td>
+            <td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
+        </tr>
+        {{end}}
+    </tbody>
+</table>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}

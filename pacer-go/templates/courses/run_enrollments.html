@@ -1,0 +1,56 @@
+{{define "courses/run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$candidates := index .Data "Candidates"}}
+{{$slug := .Course.Slug}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enroll/">
+        <div class="field">
+            <label for="course_user_id">Participant</label>
+            <select id="course_user_id" name="course_user_id" required>
+                <option value="">Select a participant...</option>
+                {{range $candidates}}
+                <option value="{{.ID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+
+<table class="table-participants">
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{range $enrolled}}
+        <tr style="border-bottom:1px solid var(--border);">
+            <td>
+                <strong>{{.Username}}</strong><br>
+                <span class="muted small">{{.Email}}</span>
+            </td>
+            <td>
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.ID}}/remove/" style="display:inline;">
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+    </tbody>
+</table>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
+</div>
+{{end}}
