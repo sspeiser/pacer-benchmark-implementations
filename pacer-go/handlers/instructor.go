@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -727,7 +728,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		rows, err := db.Query(`
 			SELECT u.email, u.first_name, u.last_name, t.title, t.running_number,
 			       tr.registered_at,
-			       res.attended, res.points, res.passed, res.notes
+			       res.attended, res.score, res.passed, res.notes
 			FROM test_registrations tr
 			JOIN users u ON u.id = tr.user_id
 			JOIN tests t ON t.id = tr.test_id
@@ -743,23 +744,23 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Score (%)", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
 			var testNum int
 			var registeredAt time.Time
 			var attended sql.NullInt64
-			var points sql.NullInt64
+			var score sql.NullFloat64
 			var passed sql.NullInt64
 			var notes sql.NullString
 			rows.Scan(&email, &firstName, &lastName, &testTitle, &testNum,
-				&registeredAt, &attended, &points, &passed, &notes)
+				&registeredAt, &attended, &score, &passed, &notes)
 
 			cw.Write([]string{
 				email, firstName, lastName, testTitle, strconv.Itoa(testNum),
 				registeredAt.Format("2006-01-02 15:04"),
-				nullIntToStr(attended), nullIntToStr(points),
+				nullIntToStr(attended), nullFloatToStr(score),
 				nullIntToBool(passed), notes.String,
 			})
 		}
@@ -808,7 +809,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id,
 			       u.email, u.first_name, u.last_name,
 			       t.id, t.running_number, t.title,
-			       res.id, res.attended, res.points, res.passed, res.notes
+			       res.id, res.attended, res.score, res.passed, res.notes
 			FROM test_registrations tr
 			JOIN users u ON u.id = tr.user_id
 			JOIN tests t ON t.id = tr.test_id
@@ -825,13 +826,13 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var row RegistrationRow
 			var resID, resAttended, resPassed sql.NullInt64
-			var resPoints sql.NullInt64
+			var resScore sql.NullFloat64
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
 				&row.User.Email, &row.User.FirstName, &row.User.LastName,
 				&row.Test.ID, &row.Test.RunningNumber, &row.Test.Title,
-				&resID, &resAttended, &resPoints, &resPassed, &resNotes,
+				&resID, &resAttended, &resScore, &resPassed, &resNotes,
 			)
 			if resID.Valid {
 				res := &models.TestResult{
@@ -840,10 +841,10 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					Attended:           resAttended.Int64 == 1,
 					Notes:              resNotes.String,
 				}
-				if resPoints.Valid {
-					pts := int(resPoints.Int64)
-					res.Points = &pts
-				}
+					if resScore.Valid {
+						s := resScore.Float64
+						res.Score = &s
+					}
 				if resPassed.Valid {
 					passed := resPassed.Int64 == 1
 					res.Passed = &passed
@@ -893,14 +894,21 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Parse form: reg_ID_attended, reg_ID_points, reg_ID_passed, reg_ID_notes
+		// Parse form: reg_ID_attended, reg_ID_score, reg_ID_passed, reg_ID_notes
+		type resultEntry struct {
+			regID    int64
+			attended bool
+			score    *float64
+			passed   *bool
+			notes    string
+		}
+
 		// Get all registration IDs for this test date
 		rows, err := db.Query(`SELECT id FROM test_registrations WHERE test_date_id = ?`, testDateID)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
 			return
 		}
-		defer rows.Close()
 
 		var regIDs []int64
 		for rows.Next() {
@@ -908,19 +916,27 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			rows.Scan(&id)
 			regIDs = append(regIDs, id)
 		}
+		rows.Close()
 
+		// Parse and validate all entries
+		entries := make([]resultEntry, 0, len(regIDs))
 		for _, regID := range regIDs {
 			key := strconv.FormatInt(regID, 10)
 			attended := r.FormValue("attended_"+key) == "1"
-			pointsStr := r.FormValue("points_"+key)
+			scoreStr := r.FormValue("score_"+key)
 			passedStr := r.FormValue("passed_"+key)
 			notes := r.FormValue("notes_"+key)
 
-			var points *int
-			if pointsStr != "" {
-				p, err := strconv.Atoi(pointsStr)
+			var score *float64
+			if scoreStr != "" {
+				s, err := strconv.ParseFloat(scoreStr, 64)
 				if err == nil {
-					points = &p
+					if s < 0 || s > 100 {
+						SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Score must be between 0 and 100. Got %s.", scoreStr)})
+						http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+						return
+					}
+					score = &s
 				}
 			}
 			var passed *bool
@@ -932,20 +948,29 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 				passed = &f
 			}
 
+			entries = append(entries, resultEntry{
+				regID:    regID,
+				attended: attended,
+				score:    score,
+				passed:   passed,
+				notes:    notes,
+			})
+		}
+
+		for _, e := range entries {
 			_, err = db.Exec(`
-				INSERT INTO test_results (test_registration_id, attended, points, passed, notes, recorded_by_id)
+				INSERT INTO test_results (test_registration_id, attended, score, passed, notes, recorded_by_id)
 				VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT(test_registration_id) DO UPDATE SET
 					attended = excluded.attended,
-					points = excluded.points,
+					score = excluded.score,
 					passed = excluded.passed,
 					notes = excluded.notes,
 					recorded_at = CURRENT_TIMESTAMP,
 					recorded_by_id = excluded.recorded_by_id`,
-				regID, boolToInt(attended), points, passed, notes, user.ID)
+				e.regID, boolToInt(e.attended), e.score, e.passed, e.notes, user.ID)
 			if err != nil {
-				// Log but continue
-				_ = err
+				log.Printf("error saving result regID=%d: %v", e.regID, err)
 			}
 		}
 
@@ -959,6 +984,39 @@ func nullIntToStr(n sql.NullInt64) string {
 		return ""
 	}
 	return strconv.FormatInt(n.Int64, 10)
+}
+
+func nullFloatToStr(n sql.NullFloat64) string {
+	if !n.Valid {
+		return ""
+	}
+	s := strconv.FormatFloat(n.Float64, 'f', -1, 64)
+	// Remove trailing zeros after decimal point for cleaner output
+	if dotIdx := indexOf(s, '.'); dotIdx >= 0 {
+		s = trimTrailingZeros(s)
+		// If only a bare decimal point remains (e.g. "75."), keep it clean
+		if len(s) > 0 && s[len(s)-1] == '.' {
+			s = s[:len(s)-1]
+		}
+	}
+	return s
+}
+
+func indexOf(s string, c byte) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == c {
+			return i
+		}
+	}
+	return -1
+}
+
+func trimTrailingZeros(s string) string {
+	i := len(s) - 1
+	for i >= 0 && s[i] == '0' {
+		i--
+	}
+	return s[:i+1]
 }
 
 func nullIntToBool(n sql.NullInt64) string {
