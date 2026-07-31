@@ -9,10 +9,12 @@
 {{$instructors := index .Data "Instructors"}}
 {{$studyPrograms := index .Data "StudyPrograms"}}
 {{$courseLevels := index .Data "CourseLevels"}}
+{{$canEdit := index .Data "CanEdit"}}
 
 <h1>{{$heading}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if $canEdit}}
 <div class="card">
 <form method="post" action="{{$action}}">
     <div class="grid grid-2">
@@ -83,6 +85,9 @@
     <button type="submit" class="btn-primary">Save course run</button>
 </form>
 </div>
+{{else}}
+<p class="alert alert-warning">Only instructors can change enrollments.</p>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
