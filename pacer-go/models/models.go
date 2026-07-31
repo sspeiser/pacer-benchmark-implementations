@@ -157,6 +157,7 @@ type CourseRun struct {
 	StudyProgram   string // "" means unset (Needs review)
 	CourseLevel    string // "" means unset (Needs review)
 	InstructorID   *int64 // nil means unset (Needs review)
+	Instructor     string // populated from users.username for display purposes
 	Status         string // active, completed, demo
 }
 

@@ -7,8 +7,11 @@
 {{$testDates := index .Data "TestDates"}}
 {{$slug := .Course.Slug}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates — {{if $run.Title}}{{$run.Title}}{{else}}Needs review{{end}}</h1>
+
+<div class="card mb">
+    <p><a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a></p>
+</div>
 
 <div class="card mb">
     <h3>Test dates</h3>

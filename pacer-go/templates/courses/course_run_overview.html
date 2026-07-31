@@ -1,0 +1,60 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{with index .Data "Run"}}{{if .Title}}{{.Title}}{{else}}Needs review{{end}} – Pacer{{else}}Course Overview – {{.Course.Title}} – Pacer{{end}}{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{if $run.Title}}{{$run.Title}}{{else}}Needs review{{end}}</h1>
+
+<div class="card mb">
+    <p><strong>Instructor:</strong> {{if $run.InstructorID}}{{if $run.Instructor}}{{$run.Instructor}}{{else}}Needs review{{end}}{{else}}Needs review{{end}}</p>
+    <p><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></p>
+</div>
+
+<div class="mb">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/">View schedule</a> &middot;
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/">Test dates</a> &middot;
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{else}}
+<div class="mb" style="display:flex;justify-content:flex-end;">
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>Name / Email</th>
+            <th>Units Done</th>
+            <th>Tests Done</th>
+            <th>Failed</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.Username}} ({{.Email}})</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsDone}}</td>
+        <td>{{.Failed}}</td>
+        <td>{{.NextUnit}}</td>
+        <td>{{.NextTest}}</td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}
