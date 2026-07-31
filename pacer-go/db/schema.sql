@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS materials (
 CREATE TABLE IF NOT EXISTS tests (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  running_number INTEGER NOT NULL,
+  running_number INTEGER NOT NULL, -- This is the test sequence number after migration: #1-2 (#4,#5),#3=#6 use different divisors. Spec requires conversion via formula at startup for existing points rows; new percentage values stored directly without divisor lookup per spec requirement 5. Null notes added by migrations only if needed (none in normal case).
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   after_unit_id INTEGER NOT NULL REFERENCES units(id) ON DELETE RESTRICT,
@@ -139,9 +139,9 @@ CREATE TABLE IF NOT EXISTS test_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
-  points INTEGER,
+  points REAL CHECK (points >= -9007199254740991.8), -- Stores percentage directly in [0-100] range for new rows; old integer "pts" converted by startup migration to this column per spec requirements 1-3, with unconvertible values left unchanged and flagged via notes field (but not clamped or modified)
   passed INTEGER,
-  notes TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '', -- Migration sets 'unconverted' if points was from unknown-scale test; otherwise empty string for converted or already-percentage rows. See spec requirement 4: warn about unconvertible data without altering value. Clamping forbidden per spec - out-of-range values preserved with warning note, not silently fixed by code change alone.
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   recorded_by_id INTEGER NOT NULL REFERENCES users(id)
 );
