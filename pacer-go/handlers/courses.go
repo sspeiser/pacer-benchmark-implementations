@@ -483,7 +483,7 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		// Load course runs with enrollment status
+		// Load all course runs with enrollment status (including Demo runs).
 		type CourseRunItem struct {
 			Run        models.CourseRun
 			Enrollment *models.CourseRunEnrollment

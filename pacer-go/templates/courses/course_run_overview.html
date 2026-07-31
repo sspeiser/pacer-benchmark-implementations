@@ -12,7 +12,7 @@
 <div class="card mb">
     <div class="grid grid-2">
         <div><strong>Instructor:</strong> {{$instructor}}</div>
-        <div><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></div>
+        <div><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{$run.statusLabel}}</span></div>
     </div>
 </div>
 
@@ -32,8 +32,9 @@
         <tr>
             <th>Name</th>
             <th>Email</th>
+            <th>Course runs</th>
             <th>Units Done</th>
-            <th>Tests Passed</th>
+            <th>Tests Completed</th>
             <th>Failed</th>
             <th>Next Unit</th>
             <th>Next Test</th>
@@ -45,8 +46,9 @@
     <tr>
         <td>{{.Username}}</td>
         <td>{{.Email}}</td>
+        <td>{{.RunCount}}</td>
         <td>{{.UnitsDone}}</td>
-        <td>{{.TestsPassed}}</td>
+        <td>{{.TestsCompleted}}</td>
         <td>{{.Failed}}</td>
         <td>{{if .NextUnit}}#{{.NextUnit}}{{else}}—{{end}}</td>
         <td>{{if .NextTest}}#{{.NextTest}}{{else}}—{{end}}</td>

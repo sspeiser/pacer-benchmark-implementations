@@ -71,8 +71,44 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 	return &ProgressCalculator{db: db, course: course}
 }
 
-// loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// loadEnrolledRuns returns enrolled (non-demo) course runs for a user, ordered by sequence.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
+	rows, err := p.db.Query(`
+		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+		       cre.sequence
+		FROM course_runs cr
+		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
+		ORDER BY cre.sequence ASC`, userID, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var runs []models.CourseRun
+	for rows.Next() {
+		var cr models.CourseRun
+		var excludedJSON string
+		var seq int
+		if err := rows.Scan(
+			&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+			&cr.Weeks, &excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
+			&seq,
+		); err != nil {
+			return nil, err
+		}
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		runs = append(runs, cr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return runs, nil
+}
+
+// loadAllEnrolledRuns returns ALL enrolled course runs for a user (including Demo), ordered by sequence.
+func (p *ProgressCalculator) loadAllEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
 		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
@@ -98,10 +134,13 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		); err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
 		runs = append(runs, cr)
 	}
-	return runs, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return runs, nil
 }
 
 // buildSchedule computes a map from overallWeek (1-indexed) to the Sunday date of that week.
@@ -637,6 +676,18 @@ type WeekEntry struct {
 	Date       time.Time
 	IsExcluded bool
 	TestDates  []models.TestDate
+}
+
+// StatusLabel returns the human-readable label for a participant status constant.
+func StatusLabel(status string) string {
+	switch status {
+	case ParticipantGreen:
+		return "On track"
+	case ParticipantYellow:
+		return "Behind"
+	default:
+		return "At risk"
+	}
 }
 
 // BuildCourseRunSchedule builds the week grid for a course run.
