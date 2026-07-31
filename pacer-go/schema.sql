@@ -1,0 +1,3 @@
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+(...) course_runs ( id INTEGER PRIMARY KEY AUTOINCREMENT, ...
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS study_program TEXT;

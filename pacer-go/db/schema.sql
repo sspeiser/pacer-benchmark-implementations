@@ -90,8 +90,37 @@ CREATE TABLE IF NOT EXISTS course_runs (
   weeks INTEGER NOT NULL DEFAULT 12,
   excluded_weeks TEXT NOT NULL DEFAULT '[]',
   test_date_count INTEGER NOT NULL DEFAULT 6,
-  enrollment_open INTEGER NOT NULL DEFAULT 1
+  enrollment_open INTEGER NOT NULL DEFAULT 1,
+  -- Identity attributes (may be unset for Demo runs or pre-migration data)
+  semester TEXT,                              -- e.g., "2026-WS"
+  study_program TEXT,                         -- e.g., "BIF", "BWI"
+  course_level TEXT,                          -- e.g., "PRO-1", "PRO-2"
+  instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,                       -- assigned supervisor/instructor
+  status TEXT NOT NULL DEFAULT 'Active',      -- one of: Active, Completed, Demo
+
+-- Migration for pre-existing data: set status based on existing start/end dates.
+-- Pre-existing runs get 'Completed' if their offering period has ended (end_date < today), otherwise 'Active'.
+-- Identity attributes are left unset - they will be filled in via UI edit form.
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS semester TEXT;
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS study_program TEXT;
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS course_level TEXT;
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS instructor_id INTEGER REFERENCES users(id);
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Active';
+
+-- Set status for pre-existing runs based on their end_date (pure function of dates, not dataset-specific)
+UPDATE course_runs SET
+  status = CASE
+    WHEN CAST(end_date AS DATE) < CAST(date('now', '-2 days') AS DATE) THEN 'Completed'
+    ELSE 'Active'
+  END
+WHERE status IS NULL OR status = '';
+
+-- Idempotent migration to initialize the schema. Running twice produces identical observable state:
+-- pre-existing runs have status based on dates, identity columns unset (Needs review in UI).
+
 );
+
+CREATE INDEX idx_course_runs_identity ON course_runs(semester DESC, study_program ASC, course_level ASC, status);
 
 CREATE TABLE IF NOT EXISTS course_run_enrollments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -164,3 +193,4 @@ CREATE TABLE IF NOT EXISTS privacy_consents (
   policy_version TEXT NOT NULL DEFAULT '2026-03-v1',
   ip_address TEXT
 );
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
