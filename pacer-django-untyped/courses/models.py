@@ -415,7 +415,41 @@ class CourseRun(models.Model):
         help_text="Number of test dates in this course run (default: 6)",
     )
 
-    # Enrollment settings
+    # Identity attributes - see migration 0011 for adding these fields to existing data
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Format: YYYY-WS (Winter Semester) or YYYY-SS (Summer Semester)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("BIF", "Bachelor of Integrated Studies"), ("BWI", "Bachelor of Applied Arts")],
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")],
+    )
+
+    # Identity attributes for runs - see migration 0011 for adding these fields to existing data
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        help_text="The instructor supervising this course run (staff user or course instructor)",
+    )
+
+    # Status: Active, Completed, Demo - see migration 0011 for defaulting existing runs as needed
+    status = models.CharField(
+        max_length=20,
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        blank=True,
+    )
+
+    # Enrollment settings - see migration 0011 for adding this field to existing data (renamed from enrollment_open)
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
     )
