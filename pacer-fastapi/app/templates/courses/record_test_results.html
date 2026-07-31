@@ -23,9 +23,10 @@
           <th>Participant</th>
           <th>Email</th>
           <th>Attended</th>
-          <th>Points</th>
+          <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -38,8 +39,13 @@
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
             </td>
             <td>
-              <input type="number" name="points_{{ reg.id }}" style="width:80px"
-                value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+              {% set prev_pct = submitted_values.get(reg.id) if submitted_values else none %}
+              {% set display_value = (prev_pct if prev_pct is not none else (reg.result.percentage if reg.result and reg.result.percentage is not none else '')) %}
+              <input type="number" name="percentage_{{ reg.id }}" style="width:80px" step="any" min="0" max="100"
+                value="{{ display_value }}">
+              {% if display_value != '' and not errors.get(reg.id) %}
+                <span class="muted small">%</span>
+              {% endif %}
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
@@ -51,6 +57,11 @@
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+            <td>
+              {% if errors.get(reg.id) %}
+                <span class="status status-red">{{ errors[reg.id] }}</span>
+              {% endif %}
             </td>
           </tr>
         {% endfor %}

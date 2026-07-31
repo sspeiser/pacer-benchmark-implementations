@@ -504,14 +504,27 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Attended", "Score (%)", "Passed", "Notes"])
     for reg in registrations:
+        result = reg.result
+        score_value: float | str = ""
+        if result and result.percentage is not None:
+            score_value = result.percentage
+        passed_value = ""
+        if result and result.passed is True:
+            passed_value = "Passed"
+        elif result and result.passed is False:
+            passed_value = "Failed"
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                "Yes" if (result and result.attended) else "No",
+                score_value,
+                passed_value,
+                result.notes if result else "",
             ]
         )
 
@@ -547,8 +560,21 @@ def test_results_get(
         .all()
     )
 
+    # Check for validation error re-render data
+    errors: dict[int, str] = {}
+    submitted_values: dict[int, float] = {}
+    try:
+        error_data = json.loads(request.query_params.get("_errors", "{}"))
+        if isinstance(error_data, dict) and error_data:
+            # Convert string keys back to int
+            errors = {int(k): v for k, v in error_data.get("errors", {}).items()}
+            submitted_values = {int(k): float(v) for k, v in error_data.get("values", {}).items()}
+    except (json.JSONDecodeError, ValueError, TypeError):
+        pass
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update({"test_date": test_date, "registrations": registrations,
+                 "errors": errors, "submitted_values": submitted_values})
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 
@@ -577,23 +603,51 @@ async def test_results_post(
         .all()
     )
 
+    # Validate all percentage values first
+    percentage_values: dict[int, float | None] = {}
+    errors: dict[int, str] = {}
+
+    for reg in registrations:
+        percentage_key = f"percentage_{reg.id}"
+        percentage_str = form.get(percentage_key, "")
+
+        value: float | None = None
+        if percentage_str:
+            try:
+                value = float(str(percentage_str))
+            except ValueError:
+                errors[reg.id] = "Enter a valid number"
+                continue
+
+            if value < 0 or value > 100:
+                errors[reg.id] = "Score must be between 0 and 100"
+
+        percentage_values[reg.id] = value
+
+    # If validation errors, redirect back with submitted values for re-render
+    if errors:
+        error_payload = json.dumps({
+            "errors": {str(k): v for k, v in errors.items()},
+            "values": {str(k): v for k, v in percentage_values.items() if v is not None},
+        })
+        redirect_url = (
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/"
+            f"?_errors={error_payload}"
+        )
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, "Please fix the errors above and try again.", "error")
+        return redirect
+
+    # All valid — save results
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage = percentage_values.get(reg.id)
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
-
-        points: int | None = None
-        if points_str:
-            try:
-                points = int(points_str)
-            except ValueError:
-                pass
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +657,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +666,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),

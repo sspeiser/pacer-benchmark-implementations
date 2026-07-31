@@ -7,11 +7,86 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
+
+
+def _migrate_points_to_percentage() -> None:
+    """One-time startup migration: convert old points column to percentage.
+
+    This handles the case where the database has been restored with an older
+    schema that still carries ``points`` (integer) but our model now expects
+    ``percentage`` (float).  The function is fully idempotent — safe to run on
+    every startup and also safe to co-exist with the Alembic migration.
+    """
+    # Divisors: maps test running_number -> max points for that test
+    POINT_DIVISORS = {1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30}
+
+    db = SessionLocal()
+    try:
+        # Check if old `points` column exists
+        columns = [row[0] for row in db.execute(
+            text("PRAGMA table_info(test_results)")
+        ).fetchall()]
+
+        if "points" not in columns:
+            return  # Nothing to do — either already migrated or clean DB
+
+        # Ensure the `percentage` column exists
+        if "percentage" not in columns:
+            db.execute(text(
+                "ALTER TABLE test_results ADD COLUMN percentage REAL"
+            ))
+            db.commit()
+
+        # Convert existing data
+        rows = db.execute(text("""
+            SELECT tr.id, tr.points, t.running_number
+            FROM test_results tr
+            JOIN test_registrations reg ON reg.id = tr.test_registration_id
+            JOIN tests t ON t.id = reg.test_id
+            WHERE tr.points IS NOT NULL
+        """)).fetchall()
+
+        for row in rows:
+            result_id, points, running_number = row
+            if running_number not in POINT_DIVISORS:
+                print(
+                    f"WARNING: test_result id={result_id} has test number "
+                    f"{running_number} (outside 1-6) — leaving unconverted"
+                )
+                continue
+
+            divisor = POINT_DIVISORS[running_number]
+            percentage = (points / divisor) * 100.0
+
+            if percentage < 0 or percentage > 100:
+                print(
+                    f"WARNING: test_result id={result_id} points={points} "
+                    f"(test #{running_number}, divisor {divisor}) converts to "
+                    f"{percentage}% — outside 0-100 range"
+                )
+
+            db.execute(
+                text("UPDATE test_results SET percentage = :pct WHERE id = :id"),
+                {"pct": percentage, "id": result_id},
+            )
+
+        db.commit()
+        print(f"Migrated {len(rows)} test result(s) from points to percentage")
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+# Run startup migration before creating tables
+_migrate_points_to_percentage()
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
