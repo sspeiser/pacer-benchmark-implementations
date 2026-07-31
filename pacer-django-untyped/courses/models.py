@@ -393,6 +393,11 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class StatusChoices:
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
@@ -420,15 +425,70 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity attributes (added for distinguishing runs)
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text="Semester identifier like '2026-WS' or '2025-SS'",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("BIF", "Bachelor of Informatics"), ("BWI", "Bachelor of Web and Media Engineering")],
+        help_text="Study program: BIF or BWI",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")],
+        help_text="Course level: PRO-1 or PRO-2",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="course_runs_instructor",
+        help_text="Assigned supervisor/instructor for this run (staff users and course instructors)",
+    )
+
+    status = models.CharField(
+        max_length=15, choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")], default="active"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-semester", "study_program", "course_level", "-start_date"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["course", "-semester"]),
+            models.Index(fields=["status"]),
+            models.Index(fields=["instructor"]),
         ]
 
     def __str__(self):
         return f"{self.course.title} - {self.title}"
+
+    def save(self, *args, **kwargs):
+        """Save with automatic status assignment and semester format validation."""
+        # For Demo runs, allow any semester format (or blank)
+        if self.status == "demo":
+            pass  # Skip semantic for demo
+
+        elif not self.semester:
+            raise ValueError("Semester is required unless run type.")
+
+        else:
+            import re
+
+            # Validate that it matches ^\d{4}-(SS|WS)$ format
+            if not re.match(r'^\d{4}-(?:SS|WS)$', self.semester):
+                raise ValueError("Semester must look like 2026-WS or 2025-SS.")
+
+        super().save(*args, **kwargs)
 
     def generate_test_dates(
         self,

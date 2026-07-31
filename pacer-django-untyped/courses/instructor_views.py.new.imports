@@ -1,0 +1,10 @@
+
+from .decorators import with_course_context
+from .forms import CreateTestDatesForm, CourseRunForm
+
+
+import re as _re_module  # For semester validation regex in view logic
+
+
+def clean_semester(value, status):
+    """Validate semester format. Demo runs are exempt from pattern requirement."""
