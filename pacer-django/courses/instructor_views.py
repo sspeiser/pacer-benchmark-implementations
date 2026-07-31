@@ -740,24 +740,34 @@ def course_run_enrollments(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
 
-    enrolled_user_ids = list(
-        CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
-            "user_id", flat=True
-        )
-    )
+    # Get participants — either all of them, or only those enrolled in the run
+    participants_qs = CourseUser.objects.filter(
+        course=ctx.course, is_participant=True
+    ).select_related("user")
 
-    enrolled = (
-        CourseUser.objects.filter(
-            course=course, is_participant=True, user_id__in=enrolled_user_ids
+    # Prepare available runs for each participant
+    move_options: dict[int, list[CourseRun]] = {}
+    all_course_runs = CourseRun.objects.filter(course=ctx.course).order_by("title")
+    for cu in participants_qs:
+        user_enrolled_ids = set(
+            CourseRunEnrollment.objects.filter(user=cu.user).values_list("course_run_id", flat=True)
         )
-        .select_related("user")
+        move_options[cu.user_id] = [r for r in all_course_runs if r.id not in user_enrolled_ids]
+
+    # Filter for the run's current roster
+    enrolled_user_ids = list(
+        CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
+    )
+    enrolled = (
+        participants_qs.filter(user_id__in=enrolled_user_ids)
         .order_by("user__username")
     )
 
+    # Candidate runs for moving: all runs of the course except those the user is in
+    all_course_runs = CourseRun.objects.filter(course=ctx.course).order_by("title")
+
     available = (
-        CourseUser.objects.filter(course=course, is_participant=True)
-        .exclude(user_id__in=enrolled_user_ids)
-        .select_related("user")
+        participants_qs.exclude(user_id__in=enrolled_user_ids)
         .order_by("user__username")
     )
 
@@ -765,19 +775,60 @@ def course_run_enrollments(
         request,
         "courses/course_run_enrollments.html",
         {
-            "course": course,
+            "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "move_options": move_options,
         },
     )
 
 
 @login_required
 @with_course_context(require_instructor=True)
+def move_participant(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """Move a participant from one course run to another."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "Target run is required.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    target_run = get_object_or_404(CourseRun, id=int(target_run_id), course=course)
+    course_user = get_object_or_404(CourseUser, id=course_user_id, course=course, is_participant=True)
+
+    # Validation: Ensure participant is not already in target run
+    if CourseRunEnrollment.objects.filter(user=course_user.user, course_run=target_run).exists():
+        messages.error(request, f"Participant is already enrolled in {target_run.title}.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    # Execute move: Remove from source, add to target
+    CourseRunEnrollment.objects.filter(user=course_user.user, course_run=source_run).delete()
+    CourseRunEnrollment.objects.create(user=course_user.user, course_run=target_run)
+
+    messages.success(request, f"Moved {course_user.user.username} to {target_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
 def remove_from_run(
+
     request: HttpRequest,
     slug: str,
     course_run_id: int,

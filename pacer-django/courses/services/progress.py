@@ -177,6 +177,7 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
+    course_runs_count: int
     earliest_course_run: str | None
     units_completed: int
     units_due: int
@@ -587,7 +588,7 @@ class ProgressCalculator:
         # Get participants — either all of them, or only those enrolled in the run
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True)
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
@@ -595,6 +596,7 @@ class ProgressCalculator:
                 ).values_list("user_id", flat=True)
             )
             participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
+
 
         participants = participants_qs.select_related("user").order_by(
             "user__last_name", "user__first_name", "user__username"
@@ -639,13 +641,30 @@ class ProgressCalculator:
         # {user_id: {test_id: registration}}
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
         for reg in all_registrations:
+            # If this is a real run overview, ignore results from demo runs
+            if course_run and course_run.status != CourseRun.Status.DEMO:
+                if reg.test_date.course_run.status == CourseRun.Status.DEMO:
+                    continue
+
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
+
+            # Prioritize passed results over any other result
             existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
+            if existing is None:
                 registration_lookup[reg.user_id][reg.test_id] = reg
+            else:
+                current_passed = hasattr(reg, "result") and reg.result and reg.result.passed
+                existing_passed = hasattr(existing, "result") and existing.result and existing.result.passed
+
+                if current_passed and not existing_passed:
+                    registration_lookup[reg.user_id][reg.test_id] = reg
+                elif not current_passed and not existing_passed:
+                    # If neither passed, take the most recent one
+                    if reg.test_date and existing.test_date and \
+                       reg.test_date.scheduled_at > existing.test_date.scheduled_at:
+                        registration_lookup[reg.user_id][reg.test_id] = reg
+
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -752,6 +771,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    course_runs_count=len(runs),
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,
