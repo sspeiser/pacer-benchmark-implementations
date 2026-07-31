@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str | None = None
     next_test: str | None = None
+    course_run_count: int = 0
 
 
 class ProgressCalculator:
@@ -456,6 +457,20 @@ class ProgressCalculator:
         else:
             status = ParticipantStatus.GREEN
 
+        # Number of runs (excluding Demo runs) this participant is enrolled in.
+        # It is a property of the participant, not of any one run, so it reads
+        # the same regardless of which run's overview is open (Requirement 5).
+        course_run_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
@@ -471,6 +486,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_run_count=course_run_count,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -479,7 +495,12 @@ class ProgressCalculator:
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
@@ -489,12 +510,19 @@ class ProgressCalculator:
         """Return overview of the participants enrolled in a single course run."""
         from app.models import CourseUser
 
+        # A Demo run's enrollments never contribute to progression figures, so
+        # its overview shows no participants at all (Requirement 6).
+        if course_run.status == "demo":
+            return []
+
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run.id)
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
+        # Staff-role users never appear on any overview (Requirement 6).
+        enrollments = [e for e in enrollments if not e.user.is_staff]
 
         pace_by_user: dict[int, str] = {}
         user_ids = [e.user_id for e in enrollments]
