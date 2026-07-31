@@ -1,0 +1,57 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Overview – {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+
+<div class="mb">
+  <p><strong>Instructor:</strong> {{ instructor_name }}</p>
+  <p><strong>Status:</strong> <span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize_first }}</span></p>
+</div>
+
+<p>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/">View schedule</a> ·
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">Test dates</a> ·
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">Enrollments</a>
+</p>
+
+{% if participant_stats %}
+<p><a href="?format=csv" class="btn">Export CSV</a></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Completed Units</th>
+      <th>Total Units</th>
+      <th>Passed Tests</th>
+      <th>Failed Tests</th>
+      <th>Total Tests</th>
+      <th>Next Unit</th>
+      <th>Next Test</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in participant_stats %}
+    <tr>
+      <td>{{ p.full_name }}</td>
+      <td>{{ p.email }}</td>
+      <td>{{ p.completed_units }}</td>
+      <td>{{ p.total_units }}</td>
+      <td>{{ p.passed_tests }}</td>
+      <td>{{ p.failed_tests }}</td>
+      <td>{{ p.total_tests }}</td>
+      <td>{{ p.next_unit }}</td>
+      <td>{{ p.next_test }}</td>
+      <td><span class="status status-{{ p.css_class }}">{{ p.status_label }}</span></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}

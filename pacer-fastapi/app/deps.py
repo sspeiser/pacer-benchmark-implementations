@@ -1,13 +1,27 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, CourseRun, CourseUser, User
+
+
+def _active_runs_for_instructor(db: Session, course_id: int, instructor_id: int) -> list[CourseRun]:
+    """Return Active runs of *course* where *instructor_id* is the assigned instructor."""
+    return (
+        db.query(CourseRun)
+        .filter(
+            CourseRun.course_id == course_id,
+            CourseRun.instructor_id == instructor_id,
+            CourseRun.status == "active",
+        )
+        .order_by(CourseRun.start_date)
+        .all()
+    )
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -24,6 +38,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    active_runs: list[CourseRun] = field(default_factory=list)
 
     @property
     def is_participant(self) -> bool:
@@ -57,7 +72,12 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    # Active runs where the current user is the assigned instructor
+    active_runs: list[CourseRun] = []
+    if course_user and course_user.is_instructor:
+        active_runs = _active_runs_for_instructor(db, course.id, current_user.id)
+
+    return CourseContext(course=course, course_user=course_user, active_runs=active_runs)
 
 
 def require_instructor(
