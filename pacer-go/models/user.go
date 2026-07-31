@@ -1,0 +1,1 @@
+package models import"time"// User struct type with basic fields and FullName methodtype User struct {ID int64;Email string ;Username string ;Password string ;FirstName string ;LastName string ;IsStaff bool ;IsSuperuser bool ;IsActive bool ;DateJoined time.Time }func(u *User)FullName()string{if u.FirstName != ""||u.LastName!=""{return u.FirstName+" "+ u.LastName}; return u.Email}

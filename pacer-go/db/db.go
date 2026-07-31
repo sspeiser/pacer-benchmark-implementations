@@ -36,6 +36,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
 
+	// Migrate course runs to new schema with identity attributes
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

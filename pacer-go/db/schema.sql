@@ -85,6 +85,11 @@ CREATE TABLE IF NOT EXISTS course_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
+  semester TEXT, -- e.g. "2026-WS" or "2026-SS", nullable for Demo runs initially
+  study_program TEXT, -- BIF, BWI, etc.
+  course_level TEXT, -- PRO-1, PRO-2, etc.
+  instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'Active', -- active, completed, demo (stored lowercase), UNIQUE(course_id, status) won't apply
   start_date TEXT NOT NULL,
   end_date TEXT NOT NULL,
   weeks INTEGER NOT NULL DEFAULT 12,
