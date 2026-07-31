@@ -40,8 +40,8 @@
                     <td>
                         <span class="status" th:text="${row.status().label()}"
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
-                        <span th:if="${row.result() != null and row.result().points != null}" class="small muted"
-                              th:text="${row.result().points + ' pts'}"></span>
+                        <span th:if="${row.result() != null and row.result().score != null}" class="small muted"
+                              th:text="${#numbers.formatDecimal(row.result().score, 1, 'COMPUTED') + '%'}"></span>
                     </td>
                 </tr>
             </tbody>

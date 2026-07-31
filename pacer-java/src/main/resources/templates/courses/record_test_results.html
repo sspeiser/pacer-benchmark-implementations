@@ -32,7 +32,7 @@
                         <th>Email</th>
                         <th>Test</th>
                         <th>Attended</th>
-                        <th>Points</th>
+                        <th>Score (%)</th>
                         <th>Passed</th>
                         <th>Notes</th>
                     </tr>
@@ -45,28 +45,28 @@
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
-                                   th:checked="${results[reg.id] != null and results[reg.id].attended}"
+                                   th:checked="${params != null ? ('on'.equals(params['reg_' + reg.id + '_attended']) or 'true'.equals(params['reg_' + reg.id + '_attended'])) : ((results[reg.id] != null) and results[reg.id].attended)}"
                                    style="width: auto;"/>
                         </td>
                         <td style="width: 80px;">
-                            <input type="number"
-                                   th:name="|reg_${reg.id}_points|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].points : ''}"
+                            <input type="number" step="any"
+                                   th:name="|reg_${reg.id}_score|"
+                                   th:value="${params != null ? (params['reg_' + reg.id + '_score'] ?: '') : ((results[reg.id] != null) ? results[reg.id].score : '')}"
                                    min="0" max="100" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
                                 <option value="">–</option>
                                 <option value="true"
-                                        th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
+                                        th:selected="${params != null ? 'true'.equals(params['reg_' + reg.id + '_passed']) : ((results[reg.id] != null) and results[reg.id].passed == true)}">Passed</option>
                                 <option value="false"
-                                        th:selected="${results[reg.id] != null and results[reg.id].passed == false}">Failed</option>
+                                        th:selected="${params != null ? 'false'.equals(params['reg_' + reg.id + '_passed']) : ((results[reg.id] != null) and results[reg.id].passed == false)}">Failed</option>
                             </select>
                         </td>
                         <td>
                             <input type="text"
                                    th:name="|reg_${reg.id}_notes|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
+                                   th:value="${params != null ? (params['reg_' + reg.id + '_notes'] ?: '') : ((results[reg.id] != null) ? results[reg.id].notes : '')}"
                                    style="padding: 0.25rem;"/>
                         </td>
                     </tr>
