@@ -66,3 +66,17 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def has_enrollment_permission(current_user: User, db: Session) -> bool:
+    """Return True if the user may change enrollments (instructor of any course or staff)."""
+    if current_user.is_staff:
+        return True
+    return bool(
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == current_user.id,
+            CourseUser.is_instructor == True,  # noqa: E712
+        )
+        .count()
+    )

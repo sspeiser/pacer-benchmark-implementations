@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, has_enrollment_permission, get_course_context, get_current_user, require_instructor
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -61,6 +61,8 @@ def _instructor_base_ctx(
         .all()
     )
 
+    is_allowed = has_enrollment_permission(current_user, db)
+
     return {
         "request": request,
         "current_user": current_user,
@@ -69,6 +71,7 @@ def _instructor_base_ctx(
         "messages": messages,
         "csrf_token": csrf_token,
         "active_runs_instructor": active_runs,
+        "is_allowed": is_allowed,
     }
 
 
@@ -775,7 +778,7 @@ def run_enrollments_manage(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -784,6 +787,8 @@ def run_enrollments_manage(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    is_allowed = base["is_allowed"]
 
     # Enrolled enrollments with user + course info (for move targets).
     enrolled_enrs = [e for e in course_run.enrollments]
@@ -833,6 +838,10 @@ def run_enrollments_manage(
         "move_targets_by_user": move_targets_by_user,
         "available_participants": available_participants,
     })
+
+    if not is_allowed:
+        base["messages"] = [{"type": "warning", "message": "Only instructors can change enrollments."}]
+
     return _templates().TemplateResponse(request, "courses/run_enrollments.html", base)
 
 
@@ -845,7 +854,7 @@ async def run_enrollments_action(
     course_user_id: int = Form(default=0),
     remove_user_id: int = Form(default=0),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -855,6 +864,14 @@ async def run_enrollments_action(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    if not has_enrollment_permission(current_user, db):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=303,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "warning")
+        return redirect
 
     # Remove action
     if remove_user_id > 0:
@@ -935,12 +952,20 @@ async def move_enrollment(
     target_run_id: int = Form(...),
     remove_user_id: int = Form(default=0),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not has_enrollment_permission(current_user, db):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=303,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "warning")
+        return redirect
 
     src_run = db.get(CourseRun, course_run_id)
     dst_run = db.get(CourseRun, target_run_id)
