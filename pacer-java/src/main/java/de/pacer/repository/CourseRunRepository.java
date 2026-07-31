@@ -2,6 +2,7 @@ package de.pacer.repository;
 
 import de.pacer.domain.Course;
 import de.pacer.domain.CourseRun;
+import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +18,8 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // without open-in-view; instructor is otherwise LAZY.
     @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course")
     List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
+
+    List<CourseRun> findByCourseAndInstructorAndStatus(Course course, User instructor, String status);
 
     // Eagerly loads course (and the nullable instructor) so callers can read them
     // without open-in-view; both are otherwise LAZY and their session closes with findById.

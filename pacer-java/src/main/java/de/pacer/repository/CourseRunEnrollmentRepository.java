@@ -19,4 +19,6 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     long countByCourseRun(CourseRun courseRun);
 
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
+
+    Optional<CourseRunEnrollment> findByCourseRunAndUserId(CourseRun courseRun, Long userId);
 }
