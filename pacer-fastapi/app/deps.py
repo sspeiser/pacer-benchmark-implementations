@@ -76,9 +76,18 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user, active_runs=active_runs)
 
 
+def require_course_access(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    if not (ctx.has_course_access or current_user.is_staff):
+        raise HTTPException(status_code=403, detail="Course access required")
+    return ctx
+
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
 ) -> CourseContext:
-    if not ctx.is_instructor:
+    if not (ctx.is_instructor or current_user.is_staff):
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
