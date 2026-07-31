@@ -61,6 +61,59 @@ func runMigrations(db *sql.DB) error {
 	if err := migrateTestResultsPointsToScore(db); err != nil {
 		return fmt.Errorf("migrate points→score: %w", err)
 	}
+	if err := migrateCourseRunIdentity(db); err != nil {
+		return fmt.Errorf("migrate course run identity: %w", err)
+	}
+	return nil
+}
+
+// migrateCourseRunIdentity adds identity-bearing columns (semester, study_program,
+// course_level, instructor_id, status) to the course_runs table.
+// Existing runs get their status derived from end_date; identity attributes are left unset.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if migration already ran by looking for the "semester" column.
+	var semesterExists int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&semesterExists)
+	if err != nil || semesterExists > 0 {
+		return nil // Already migrated
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Add columns. SQLite ALTER TABLE does not support IF NOT EXISTS, but since we
+	// checked above and no concurrent runs can add them (single connection during init),
+	// this is safe.
+	cols := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+	for _, stmt := range cols {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("alter table: %w", err)
+		}
+	}
+
+	// Backfill status for existing runs based on end_date.
+	_, err = tx.Exec(`
+		UPDATE course_runs SET status =
+			CASE WHEN end_date < DATE('now') THEN 'completed' ELSE 'active' END
+		WHERE status = 'active' AND end_date < DATE('now')`)
+	if err != nil {
+		return fmt.Errorf("backfill status: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity columns added")
 	return nil
 }
 

@@ -1,0 +1,56 @@
+{{define "courses/run_test_dates.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test Dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$testDates := index .Data "TestDates"}}
+
+<h1>Test Dates</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+<div class="flex" style="justify-content:space-between;margin-bottom:1rem;">
+    <div>
+        <span class="status {{runStatusClass $run.Status}}">{{runStatusLabel $run.Status}}</span>
+        {{if $run.Semester.Valid}}<span class="muted small"> — {{$run.Semester.String}}</span>{{end}}
+    </div>
+    <div>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn-primary">Create test dates</a>
+    </div>
+</div>
+
+{{if not $testDates}}
+<div class="alert alert-info">No test dates configured for this run. Use "Create test dates" to generate some.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Results</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testDates}}
+    <tr>
+        <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+        <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+        <td>{{.RegistrationCount}}</td>
+        <td>{{.ResultCount}}</td>
+        <td class="actions-cell">
+            <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn" style="font-size:0.8rem;">Record results</a>
+            <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn" style="font-size:0.8rem;">Export CSV</a>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">← Course runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">View Schedule</a>
+</div>
+{{end}}

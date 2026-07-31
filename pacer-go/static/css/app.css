@@ -54,12 +54,20 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+/* Course run status badges */
+.status.status-active { background: #dcfce7; color: var(--success); }
+.status.status-completed { background: #e2e8f0; color: var(--muted); }
+.status.status-demo { background: #f3e8ff; color: #7c3aed; }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); }
 .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); }
 .alert-info { background: #dbeafe; color: var(--accent); }
 .muted { color: var(--muted); } .small { font-size: 0.85rem; } .inline { display: inline; }
+.needs-review { color: var(--warning); font-style: italic; font-size: 0.85rem; }
+.actions-cell { white-space: nowrap; }
+.filter-bar { display: flex; gap: 1rem; align-items: flex-end; margin-bottom: 1rem; flex-wrap: wrap; }
+.filter-bar .field { margin-bottom: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
 .grid { display: grid; gap: 1rem; } .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .flex { display: flex; gap: 0.5rem; align-items: center; } .flex-between { justify-content: space-between; }

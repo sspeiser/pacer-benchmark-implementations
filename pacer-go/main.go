@@ -88,6 +88,16 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Course run management (spec 002)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunForm(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditAction(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditAction(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.RunTestDatesAction(database, renderer))
+
+	// Legacy course run routes (backward compatible)
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
@@ -188,6 +198,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	// Spec 002: course-run management routes with trailing slash
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -225,6 +237,30 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"formatDateTime": func(t time.Time) string {
 			return t.Format("02.01.2006 15:04")
+		},
+		"runStatusLabel": func(status string) string {
+			switch status {
+			case "active":
+				return "Active"
+			case "completed":
+				return "Completed"
+			case "demo":
+				return "Demo"
+			default:
+				return status
+			}
+		},
+		"runStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-active"
+			case "completed":
+				return "status-completed"
+			case "demo":
+				return "status-demo"
+			default:
+				return ""
+			}
 		},
 		"formatDatePtr": func(t *time.Time) string {
 			if t == nil {

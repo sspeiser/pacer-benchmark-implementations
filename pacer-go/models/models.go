@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -151,11 +152,37 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity attributes (added by spec 002)
+	Semester      sql.NullString
+	StudyProgram  sql.NullString
+	CourseLevel   sql.NullString
+	InstructorID  sql.NullInt64
+	Status        string // "active", "completed", "demo"
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
+}
+
+// StatusLabel returns the display label for the run's status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// IsIdentityComplete returns true if all identity attributes are set.
+func (cr *CourseRun) IsIdentityComplete() bool {
+	return cr.Semester.Valid && cr.StudyProgram.Valid &&
+		cr.CourseLevel.Valid && cr.InstructorID.Valid
 }
 
 // CourseRunEnrollment links a user to a course run.
