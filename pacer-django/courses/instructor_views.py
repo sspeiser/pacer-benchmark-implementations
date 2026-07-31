@@ -346,14 +346,31 @@ def manage_course_runs(
     if scope == "mine":
         course_runs = course_runs.filter(instructor=user)
 
-    course_runs = (
+    # Exclude staff users and Demo-run enrollments from the enrolled count.
+    demo_run_ids: set[int] = set(
+        CourseRunEnrollment.objects.filter(
+            course_run__status=CourseRun.Status.DEMO
+        ).values_list("course_run_id", flat=True)
+    )
+
+    all_enrollments = (
+        CourseRunEnrollment.objects.select_related("course_run", "user")
+        .filter(course_run__in=course_runs)
+    )
+    enrolled_per_run: dict[int, int] = {}
+    for e in all_enrollments:
+        if not e.user.is_staff and e.course_run_id not in demo_run_ids:
+            enrolled_per_run[e.course_run_id] = enrolled_per_run.get(e.course_run_id, 0) + 1
+
+    course_runs_list = list(
         course_runs.select_related("instructor")
-        .annotate(
-            num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
-        )
+        .annotate(num_test_dates=Count("test_dates", distinct=True))
         .order_by("-semester", "study_program", "course_level")
     )
+
+    # Attach the filtered count to each run.
+    for cr in course_runs_list:
+        cr.num_enrolled = enrolled_per_run.get(cr.id, 0)
 
     return render(
         request,
@@ -1120,10 +1137,11 @@ def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
     """
-    Enroll / unenroll participants in a single course run.
+    Enroll / unenroll / move participants in a single course run.
 
-    GET shows the roster and an enroll form.  POST handles both enrolling a new
-    participant and removing one already enrolled.
+    GET shows the roster and an enroll form.  POST handles enrolling a new
+    participant, removing one already enrolled, or moving a participant to
+    another run.
     """
     assert ctx is not None
     course = ctx.course
@@ -1131,12 +1149,35 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Existing enrollments (scoped to this run)
+    # Build per-user set of enrolled run IDs (across ALL non-demo runs).
+    demo_course_runs: set[int] = set(
+        CourseRun.objects.filter(status=CourseRun.Status.DEMO)
+        .values_list("id", flat=True)
+    )
+    user_enrolled_runs: dict[int, set[int]] = {}
+    for e in (
+        CourseRunEnrollment.objects.filter(course_run__course=course)
+        .exclude(course_run__in=demo_course_runs or [0])
+        .select_related("user", "course_run")
+    ):
+        if e.user_id not in user_enrolled_runs:
+            user_enrolled_runs[e.user_id] = set()
+        user_enrolled_runs[e.user_id].add(e.course_run_id)
+
+    # Existing enrollments (scoped to this run), excluding staff-role users.
     enrolled = (
         CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user", "course_run")
+        .filter(user__is_staff=False)
         .order_by("user__last_name", "user__first_name", "user__username")
     )
+
+    # Attach the cross-run count and available move targets per enrollment.
+    all_other_ids = {r.id for r in other_runs}  # non-demo minus current run
+    for e in enrolled:
+        setattr(e, "run_count", len(user_enrolled_runs.get(e.user_id, set())))
+        already_held = user_enrolled_runs.get(e.user_id, set())
+        setattr(e, "available_move_targets", [r for r in other_runs if r.id not in already_held])
 
     # Participants of the course not yet in this run (for the enroll select).
     all_course_participants = (
@@ -1147,10 +1188,20 @@ def course_run_enrollments(
     already_enrolled_ids = {e.user_id for e in enrolled}
     available = [cu for cu in all_course_participants if cu.user_id not in already_enrolled_ids]
 
-    # Handle enrollment / removal POST actions
+    # All other non-demo runs of the course (for move targets, minus current run).
+    other_runs = list(
+        CourseRun.objects.exclude(status=CourseRun.Status.DEMO)
+        .filter(course=course)
+        .exclude(id=course_run_id)
+        .order_by("title")
+    )
+
+    # Handle enrollment / removal / move POST actions
     if request.method == "POST":
         course_user_id = request.POST.get("course_user_id")
         remove_id_str = request.POST.get("remove_id")
+        target_run_id_str = request.POST.get("target_run_id")
+        participant_id_str = request.POST.get("participant_id")
 
         if remove_id_str:
             remove_id = int(remove_id_str)
@@ -1160,6 +1211,24 @@ def course_run_enrollments(
             username = enrollment.user.username
             enrollment.delete()
             messages.success(request, f"Removed {username} from {course_run.title}.")
+        elif target_run_id_str and participant_id_str:
+            target_run_id = int(target_run_id_str)
+            target_run = get_object_or_404(
+                CourseRun.objects.exclude(status=CourseRun.Status.DEMO),
+                id=target_run_id,
+                course=course,
+            )
+            enrollment = get_object_or_404(
+                CourseRunEnrollment, id=int(participant_id_str), course_run=course_run
+            )
+            username = enrollment.user.username
+            # Create enrollment in target run if not already there.
+            if not CourseRunEnrollment.objects.filter(
+                user=enrollment.user, course_run=target_run
+            ).exists():
+                CourseRunEnrollment.objects.create(user=enrollment.user, course_run=target_run)
+            enrollment.delete()
+            messages.success(request, f"Moved {username} to {target_run.title}.")
         elif course_user_id:
             cu = get_object_or_404(
                 CourseUser.objects.select_related("user"),
@@ -1188,5 +1257,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "other_runs": other_runs,
+            "user_enrolled_runs": user_enrolled_runs,
         },
     )
