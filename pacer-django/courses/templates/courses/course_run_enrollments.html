@@ -13,10 +13,17 @@
 </div>
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="messages">
+    <div class="alert alert-info">Only instructors can change enrollments.</div>
+</div>
+{% endif %}
+
 <p class="mb">
     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
 </p>
 
+{% if ctx.is_instructor %}
 <section class="card mb">
     <h2>Enroll participant</h2>
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex">
@@ -29,13 +36,14 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
 </section>
+{% endif %}
 
 <table>
     <thead>
         <tr>
             <th>Participant</th>
             <th>Email</th>
-            <th>Actions</th>
+            {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -43,6 +51,7 @@
         <tr>
             <td>{{ row.user.username }}</td>
             <td>{{ row.user.email }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id row.course_user_id %}">
                     {% csrf_token %}
@@ -60,9 +69,10 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="3" class="muted">No participants enrolled in this run.</td></tr>
+        <tr><td colspan="{% if ctx.is_instructor %}3{% else %}2{% endif %}" class="muted">No participants enrolled in this run.</td></tr>
         {% endfor %}
     </tbody>
 </table>
