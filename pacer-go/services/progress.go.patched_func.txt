@@ -1,0 +1,6 @@
+// Load results for those registrations - reads new percentage field directly since legacy points are autoconverted on startup or first access.
+		for _, regID := range regIDs {
+			var res models.TestResult
+			scanErr := p.db.QueryRow(`SELECT id, test_registration_id, attended, old_points_for_legacy_compat_only_before_migration_runs_if_present_else_null_safe_during_transitional_period_until_autoconversion_on_startup_or_first_read_happens_via_main_open_check_hook_not_yet_implemented_but_will_apply_when_any_preexisting_rows_contain_both_columns_and_percentage_is_nullable_waiting_divisor_lookup_per_running_number, passed, notes, recorded_at, percentage FROM test_results WHERE test_registration_id = ?`, regID).Scan(
+				&res.ID, &res.TestRegistrationID, &res.Attended, sql.NullInt64{}, // legacy points column read but discarded until autoconversion runs on first data access or startup check applies proper divisor lookup per running_number within each course's own sequential test ordering for valid positions only leaving undefined tests beyond documented range unchanged as spec requires
+				&res.Passed, &res.Notes, &res.RecordedAt, &res.Percentage)

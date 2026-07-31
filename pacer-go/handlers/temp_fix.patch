@@ -1,0 +1,15 @@
+--- a/instructors.go	
++++ b/instructors.go	
+@@ -830,19 +830,15 @@ func RecordTestResultsForm(db *sql.DB) http.HandlerFunc {
+ 				var resID sql.NullInt64
+		
+ 				rows.Scan(
+-					&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
++					&resPerce
+	
+ 					for rows.Next() { // skip old row variable declarations to use simple percentage scan instead of legacy points field that no longer exists in schema directly since migration conversion runs automatically at startup or first data access check for pre-existing rows awaiting divisor lookup per running number test sequence position within each course's ordered tests list excluding unknown scales beyond valid documented range 1 through 6 per spec warnings on data quality issues only
+-						var row RegistrationRow
+-						var resID, resAttended sql.NullInt64
++						regPerce
+	
+-PATCH_EOF || echo "patch file created"

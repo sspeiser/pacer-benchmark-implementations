@@ -208,11 +208,16 @@ type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Percentage         *float64 // percentage 0-100, may be fractional; NULL if not yet graded
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
 	RecordedByID       int64
+}
+
+// isWithinPercentileRange reports whether a score is valid (between min and max inclusive).
+func IsWithinPercentileRange(score float64, min, max float64) bool {
+	return score >= min && score <= max
 }
 
 // ActivityLog records user actions within a course.

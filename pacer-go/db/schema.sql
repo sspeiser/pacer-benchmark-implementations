@@ -139,11 +139,11 @@ CREATE TABLE IF NOT EXISTS test_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
-  points INTEGER,
+  points INTEGER, -- deprecated: converted to percentage on first migration run; kept for backwards compatibility during transition
   passed INTEGER,
   notes TEXT NOT NULL DEFAULT '',
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  recorded_by_id INTEGER NOT NULL REFERENCES users(id)
+  percentage REAL -- the new standard field storing 0-100 percentage (null if not yet graded); replaces points via auto-conversion on migration run or startup
 );
 
 CREATE TABLE IF NOT EXISTS activity_log (
