@@ -1,0 +1,53 @@
+{{template "base.html" .}}
+{{define "title"}}{{.Data.Run.Title}} — Overview{{end}}
+
+{{define "content"}}
+<div class="page-header">
+    <h1>{{.Data.Run.Title}}</h1>
+    <div class="run-meta">
+        <span class="meta-item">Instructor: {{.Data.Instructor}}</span>
+        <span class="status-badge {{statusClass .Data.Run.Status}}">{{statusLabel .Data.Run.Status}}</span>
+    </div>
+    <nav class="run-nav">
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/schedule" class="btn btn-sm">View schedule</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/testdates" class="btn btn-sm">Test dates</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/enrollments" class="btn btn-sm">Enrollments</a>
+    </nav>
+</div>
+
+<div class="overview-container">
+    <div class="table-header">
+        <h2>Participants</h2>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/overview?format=csv" class="btn btn-sm btn-secondary">Export CSV</a>
+    </div>
+
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Units</th>
+                <th>Tests</th>
+                <th>Failed</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Data.Participants}}
+            <tr>
+                <td>{{.User.FirstName}} {{.User.LastName}}<br><small class="text-muted">{{.User.Email}}</small></td>
+                <td>{{.UnitsDone}}/{{.TotalUnits}}</td>
+                <td>{{.TestsDone}}/{{.TestsTotal}}</td>
+                <td><span class="{{if gt .TestsFailed 0}}text-red{{end}}">{{.TestsFailed}}</span></td>
+                <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
+                <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+                <td><span class="status-badge {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+            </tr>
+            {{else}}
+            <tr><td colspan="7" class="text-center">No participants enrolled in this run.</td></tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}

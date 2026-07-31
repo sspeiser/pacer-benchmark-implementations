@@ -508,6 +508,57 @@ func (p *ProgressCalculator) loadUnitProgressMap(userID int64) (map[int64]*model
 	return result, rows.Err()
 }
 
+// NextUnit returns the title of the first unit not yet completed by the user.
+func (p *ProgressCalculator) NextUnit(userID int64, pace string) (string, error) {
+	units, err := p.loadUnits()
+	if err != nil {
+		return "", err
+	}
+	progressMap, err := p.loadUnitProgressMap(userID)
+	if err != nil {
+		return "", err
+	}
+
+	for _, u := range units {
+		prog := progressMap[u.ID]
+		if prog == nil || prog.FinishedAt == nil {
+			return u.Title, nil
+		}
+	}
+	return "All units completed", nil
+}
+
+// NextTest returns the title of the first test not yet passed by the user.
+func (p *ProgressCalculator) NextTest(userID int64, pace string) (string, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return "", err
+	}
+
+	var passedIDs []int64
+	rows, err := p.db.Query(`SELECT test_id FROM test_results WHERE user_id = ? AND passed = 1`, userID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			rows.Scan(&id)
+			passedIDs = append(passedIDs, id)
+		}
+	}
+
+	passedMap := make(map[int64]bool)
+	for _, id := range passedIDs {
+		passedMap[id] = true
+	}
+
+	for _, t := range tests {
+		if !passedMap[t.ID] {
+			return t.Title, nil
+		}
+	}
+	return "All tests passed", nil
+}
+
 // loadGoalsWithStatus loads learning goals for a unit with achieved status for user.
 func (p *ProgressCalculator) loadGoalsWithStatus(userID, unitID int64) ([]LearningGoalWithStatus, error) {
 	rows, err := p.db.Query(`
