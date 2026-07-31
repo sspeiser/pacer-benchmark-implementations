@@ -1,0 +1,3 @@
+_EOF_ && printf 'type CourseRun struct {\n\tID             int64\n\tCourseID       int64\n\tTitle          string' >> task-4/models/main.go ; ls -la */task*/handlers/context* handlers/auth instructor context courses legal db/* template verify service.* activity.pac models/schema go.mod .gitignore 2>&1 | head
+ENDOFSCRIPT; printf '\tif err != nil { return nil, err }\n\tvar runs []models.CourseRun\n\tfor rows.Next() {\n\t\trun := models.CourseRun{}\n\t\terr = rows.Scan(&run.ID,&run.CourseID,&run.Title,&run.StartDate,&run.EndDate,'
+

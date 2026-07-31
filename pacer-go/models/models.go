@@ -151,6 +151,15 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	Semester           string // e.g. "2026-WS" or null for Demo runs without format
+	StudyProgram       string // BIF, BWI, etc.
+	CourseLevel        string // PRO-1, PRO-2, etc.
+	InstructorID       int64  // NULL if not assigned; references users(id)
+	Status             string // active, completed, demo
+
+	// Populated on load for instructor field (to avoid N+1 queries in template loops)
+	Instructor *User
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

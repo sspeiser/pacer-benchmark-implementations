@@ -84,13 +84,27 @@ CREATE TABLE IF NOT EXISTS tests (
 CREATE TABLE IF NOT EXISTS course_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  start_date TEXT NOT NULL,
-  end_date TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL DEFAULT '1900-01-01',
+  end_date TEXT NOT NULL DEFAULT '2099-12-31',
   weeks INTEGER NOT NULL DEFAULT 12,
-  excluded_weeks TEXT NOT NULL DEFAULT '[]',
+  excluded_weeks TEXT NOT NULL DEFAULT '[]' COMMENT 'JSON array of week numbers to omit from scheduling (1-indexed)',
   test_date_count INTEGER NOT NULL DEFAULT 6,
-  enrollment_open INTEGER NOT NULL DEFAULT 1
+  enrollment_open INTEGER NOT NULL DEFAULT 0,
+
+  -- Identity columns for addressable course runs
+  semester TEXT,           -- e.g., "2026-WS" or null/"" for Demo without format rule
+  study_program TEXT,      -- BIF, BWI (extensible)
+  course_level TEXT,       -- PRO-1, PRO-2 (extensible)
+
+  -- Instructor assignment; NULL if not yet assigned
+  instructor_id INTEGER REFERENCES users(id),
+
+  -- Status: active, completed, demo (lowercase for internal storage)
+  status TEXT NOT NULL DEFAULT 'active',
+
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS course_run_enrollments (
@@ -108,6 +122,9 @@ CREATE TABLE IF NOT EXISTS test_dates (
   scheduled_at DATETIME NOT NULL,
   registration_deadline DATETIME
 );
+
+CREATE INDEX idx_test_dates_course_run_scheduled
+ON test_dates(course_run_id, scheduled_at DESC);
 
 CREATE TABLE IF NOT EXISTS unit_progress (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,8 +156,8 @@ CREATE TABLE IF NOT EXISTS test_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
-  percentage REAL,
-  passed INTEGER,
+  percentage REAL CHECK(percentage IS NULL OR percentage >= 0 AND percentage <= 100),
+  passed INTEGER CHECK(passed IS NULL OR passed IN (0, 1)),
   notes TEXT NOT NULL DEFAULT '',
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   recorded_by_id INTEGER NOT NULL REFERENCES users(id)
@@ -150,7 +167,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  activity_type TEXT NOT NULL,
+  activity_type TEXT NOT NULL DEFAULT 'enrollment',
   entity_type TEXT NOT NULL DEFAULT '',
   entity_id INTEGER,
   metadata TEXT,
