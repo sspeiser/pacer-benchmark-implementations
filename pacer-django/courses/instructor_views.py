@@ -12,7 +12,6 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
@@ -468,7 +467,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +800,53 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Collect all per-registration validation errors before saving anything
+        parse_errors: list[str] = []
+
+        parsed_data: list[dict[str, object]] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage: float | None = None
+            if percentage_str:
+                try:
+                    percentage = float(percentage_str)
+                except ValueError:
+                    parse_errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username}: "
+                        f"score is not a valid number."
+                    )
+                    parsed_data.append({
+                        "reg": reg,
+                        "attended": attended,
+                        "percentage": None,
+                        "passed": None,
+                        "notes": notes,
+                    })
+                    continue
+
+                if percentage < 0 or percentage > 100:
+                    parse_errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username}: "
+                        f"score must be between 0 and 100 (got {percentage})."
+                    )
+                    # Keep the previously stored value — do not overwrite
+                    existing_result = getattr(reg, "result", None)
+                    old_percentage = (
+                        existing_result.percentage if existing_result else None
+                    )
+                    parsed_data.append({
+                        "reg": reg,
+                        "attended": attended,
+                        "percentage": old_percentage,
+                        "passed": None,
+                        "notes": notes,
+                    })
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,13 +854,37 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            parsed_data.append({
+                "reg": reg,
+                "attended": attended,
+                "percentage": percentage,
+                "passed": passed,
+                "notes": notes,
+            })
+
+        if parse_errors:
+            for err in parse_errors:
+                messages.error(request, err)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
+        for entry in parsed_data:
             TestResult.objects.update_or_create(
-                test_registration=reg,
+                test_registration=entry["reg"],
                 defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
+                    "attended": entry["attended"],
+                    "percentage": entry["percentage"],
+                    "passed": entry["passed"],
+                    "notes": entry["notes"],
                     "recorded_by": request.user,
                 },
             )
