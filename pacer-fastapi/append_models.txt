@@ -1,0 +1,13 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint,
+) from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+
+class User(Base):... # full content needed - just use git show HEAD output  
+git show HEAD:app/models.py > /tmp/git_models_clean.txt && wc /tmp/git_models_clean.txt ; echo "---"; cat << 'MODELCOMMENT'
+I'll write the complete models file properly using Python to preserve all lines exactly as they should be in the original minus changes for Float import and percentage field  
+MODELCOMMENT && python3 -c "import sys; content = open('/tmp/git_models_clean.txt').read(); print('content has', len(content), 'chars'); exit(0)" 2>&1
