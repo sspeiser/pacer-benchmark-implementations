@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    can_manage_enrollments,
+    check_enrollment_access,
+    get_course_context,
+    get_current_user,
+    require_instructor,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -775,10 +782,12 @@ def run_enrollments_manage(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.has_course_access:
+        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
 
     course_run = db.get(CourseRun, course_run_id)
@@ -832,6 +841,7 @@ def run_enrollments_manage(
         "all_other_runs": all_other_runs,
         "move_targets_by_user": move_targets_by_user,
         "available_participants": available_participants,
+        "can_manage_enrollments": can_manage_enrollments(ctx, current_user),
     })
     return _templates().TemplateResponse(request, "courses/run_enrollments.html", base)
 
@@ -845,7 +855,7 @@ async def run_enrollments_action(
     course_user_id: int = Form(default=0),
     remove_user_id: int = Form(default=0),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(check_enrollment_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -935,7 +945,7 @@ async def move_enrollment(
     target_run_id: int = Form(...),
     remove_user_id: int = Form(default=0),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(check_enrollment_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

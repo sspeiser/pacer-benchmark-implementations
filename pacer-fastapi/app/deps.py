@@ -66,3 +66,26 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def check_enrollment_access(
+    request: Request,
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Allow enrollment changes only for instructors of the course or staff users."""
+    if _can_manage_enrollments(ctx, current_user):
+        return
+    raise HTTPException(status_code=403, detail="Only instructors can change enrollments.")
+
+
+def can_manage_enrollments(ctx: CourseContext, current_user: User) -> bool:
+    """Return True when the user may manage course-run enrollments."""
+    return _can_manage_enrollments(ctx, current_user)
+
+
+def _can_manage_enrollments(ctx: CourseContext, current_user: User) -> bool:
+    if ctx.is_instructor or current_user.is_staff:
+        return True
+    return False
