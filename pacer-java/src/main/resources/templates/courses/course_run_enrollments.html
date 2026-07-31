@@ -14,7 +14,7 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <div class="card container-md mb" th:if="${instructorAllowed}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -30,6 +30,8 @@
                 <button type="submit" class="btn btn-primary">Enroll participant</button>
             </form>
         </div>
+
+        <div th:if="${not instructorAllowed}" class="alert alert-error mb">Only instructors can change enrollments.</div>
 
         <h2>Enrolled participants</h2>
         <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
@@ -48,7 +50,7 @@
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td th:text="${#lists.size(enrolledRuns ?: '')}">0</td>
-                    <td>
+                    <td th:if="${instructorAllowed}">
                         <!-- Move to another run (only if there are candidate runs) -->
                         <div th:if="${not #lists.isEmpty(allRuns)}" style="margin-bottom:0.5rem;">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
