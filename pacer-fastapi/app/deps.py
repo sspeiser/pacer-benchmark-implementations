@@ -79,3 +79,27 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def can_manage_course(ctx: CourseContext, current_user: User) -> bool:
+    """An instructor of the course, or a staff user, may create or edit a
+    course run and change enrollments on any run."""
+    return ctx.is_instructor or current_user.is_staff
+
+
+def require_course_manager(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    if not can_manage_course(ctx, current_user):
+        raise HTTPException(status_code=403, detail="Instructor access required")
+    return ctx
+
+
+def require_run_view(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    if not (ctx.has_course_access or current_user.is_staff):
+        raise HTTPException(status_code=403, detail="Course access required")
+    return ctx
