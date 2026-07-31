@@ -266,7 +266,7 @@ class Command(BaseCommand):
                     defaults={
                         "attended": True,
                         "passed": passed,
-                        "points": points,
+                        "score_percentage": points,
                         "recorded_by": user,
                     },
                 )
