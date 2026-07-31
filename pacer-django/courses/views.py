@@ -584,6 +584,32 @@ def enroll_in_course_run(
 
     return redirect("courses:tests", slug=slug)
 
+    if not ctx.is_participant:
+        messages.error(request, "Only participants can enroll in course runs.")
+        return redirect("courses:tests", slug=slug)
+
+    course_run_id = request.POST.get("course_run_id")
+    if not course_run_id:
+        messages.error(request, "No course run selected.")
+        return redirect("courses:tests", slug=slug)
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course, enrollment_open=True
+    )
+
+    # Check if already enrolled
+    existing = CourseRunEnrollment.objects.filter(
+        user=user, course_run=course_run
+    ).exists()
+
+    if existing:
+        messages.warning(request, f"You are already enrolled in {course_run.title}.")
+    else:
+        CourseRunEnrollment.objects.create(user=user, course_run=course_run)
+        messages.success(request, f"Enrolled in {course_run.title}.")
+
+    return redirect("courses:tests", slug=slug)
+
 
 @login_required
 @require_POST
