@@ -1,0 +1,16 @@
+
+            points_str = request.POST.get(f"{prefix}_points", "").strip()
+
+# Validate percentage score 0-100 (requirement #6).
+if not points_str:
+    pass  # leave as None for NULL - "not yet graded" state works via defaults["points"]=None in update_or_create
+else:
+    try:
+        new_points_val = float(points_str)
+    except ValueError:
+        messages.error(request, f"Invalid score '{points_str}' is not a number.")
+
+# Reject out-of-range values - don't store invalid scores (requirement #6). Check and warn but only update on valid input.)
+valid_range_check_needed_for_new_scores = True  # for newly created results or when existing has NULL points to override)
+if new_points_val := getattr(reg.result, 'points', None):
+        old_decimal_value_already_set_when_converting_from_migrated_integer_score))

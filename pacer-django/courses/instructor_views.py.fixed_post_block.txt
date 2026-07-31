@@ -1,0 +1,13 @@
+
+
+            points_str = request.POST.get(f"{prefix}_points", "").strip()
+
+            # Validate percentage score: must be numeric and in range [0, 100] (requirement#6).)
+            if points_str:
+                try:
+                    new_points_val = float(points_str.strip())
+                except ValueError:
+                    messages.error(request, f"Invalid score for {reg.user}: '{points_str}' is not a valid number.")
+                    continue
+
+                # Reject scores outside 0-100 range (requirement#6). Keep existing value if already set.)
