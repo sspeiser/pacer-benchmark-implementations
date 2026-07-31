@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -331,7 +331,14 @@ def manage_course_runs(
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            # Enrolled count excludes staff-role users and Demo-run
+            # enrollments, matching the progression figures.
+            num_enrolled=Count(
+                "enrollments",
+                filter=~Q(enrollments__user__is_staff=True)
+                & ~Q(enrollments__course_run__status=CourseRun.Status.DEMO),
+                distinct=True,
+            ),
         )
     )
 
@@ -549,7 +556,7 @@ def course_run_enrollments(
             course_run_id=course_run_id,
         )
 
-    enrollments = (
+    enrollments = list(
         CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user")
         .order_by("user__username")
@@ -562,6 +569,22 @@ def course_run_enrollments(
         .select_related("user")
         .order_by("user__username")
     )
+
+    # For each enrolled participant, the runs they can be moved to: this
+    # course's other runs that they are not already enrolled in (which
+    # excludes this run, since they are enrolled in it).
+    course_runs = list(
+        CourseRun.objects.filter(course=course).order_by("start_date")
+    )
+    runs_by_user = {}
+    for e in CourseRunEnrollment.objects.filter(
+        course_run__course=course, user_id__in=enrolled_user_ids
+    ):
+        runs_by_user.setdefault(e.user_id, set()).add(e.course_run_id)
+
+    for enrollment in enrollments:
+        held = runs_by_user.get(enrollment.user_id, set())
+        enrollment.candidate_runs = [r for r in course_runs if r.id not in held]
 
     return render(
         request,
@@ -603,6 +626,52 @@ def course_run_remove_enrollment(
             messages.success(
                 request, f"Removed {username} from {course_run.title}."
             )
+
+    return redirect(
+        "courses:course_run_enrollments",
+        slug=slug,
+        course_run_id=course_run_id,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_move_enrollment(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Move a participant from this run to another run of the same course.
+
+    Reassigning the enrollment leaves every recorded test result intact,
+    since results are tied to tests (by number) and test dates, not to the
+    enrollment itself.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        target_run = get_object_or_404(
+            CourseRun, id=request.POST.get("target_run_id"), course=course
+        )
+        enrollment = (
+            CourseRunEnrollment.objects.filter(
+                user_id=request.POST.get("user_id"), course_run=course_run
+            )
+            .select_related("user")
+            .first()
+        )
+        already_enrolled = CourseRunEnrollment.objects.filter(
+            user_id=request.POST.get("user_id"), course_run=target_run
+        ).exists()
+
+        if enrollment and target_run != course_run and not already_enrolled:
+            username = enrollment.user.username
+            enrollment.course_run = target_run
+            enrollment.save()
+            messages.success(request, f"Moved {username} to {target_run.title}.")
 
     return redirect(
         "courses:course_run_enrollments",
