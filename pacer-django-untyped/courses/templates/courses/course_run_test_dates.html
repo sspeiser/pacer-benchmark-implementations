@@ -13,6 +13,10 @@
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View Schedule</a>
     </div>
 
+    {% if not ctx.is_instructor %}
+        <div class="alert alert-warning">Only instructors can change enrollments.</div>
+    {% endif %}
+
     {% if test_dates %}
     <table>
         <thead>
@@ -36,8 +40,12 @@
                 </td>
                 <td>{{ test_date.registrations.all|length }}</td>
                 <td>
-                    <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
-                    <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                    {% if ctx.is_instructor %}
+                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
+                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                    {% else %}
+                        <span class="muted small">Read-only</span>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -47,6 +55,7 @@
     <p class="muted">No test dates yet.</p>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <h3>Create test dates</h3>
     <form method="post" action="{% url 'courses:create_test_dates' course.slug course_run.id %}">
         {% csrf_token %}
@@ -55,6 +64,7 @@
         </table>
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}

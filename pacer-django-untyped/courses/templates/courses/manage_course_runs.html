@@ -5,6 +5,10 @@
 <section>
     <h2>Course runs</h2>
 
+    {% if not ctx.is_instructor %}
+        <div class="alert alert-warning">Only instructors can change enrollments.</div>
+    {% endif %}
+
     {% if messages %}
         <div class="messages">
         {% for message in messages %}
@@ -13,9 +17,11 @@
         </div>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <p>
         <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
     </p>
+    {% endif %}
 
     <form method="get" class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
         <label>Status
@@ -62,8 +68,10 @@
                 <td>{{ course_run.num_enrolled }}</td>
                 <td>
                     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">View</a>
-                    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
-                    <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}" class="btn-secondary">Edit</a>
+                    {% if ctx.is_instructor %}
+                        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
+                        <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}" class="btn-secondary">Edit</a>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
