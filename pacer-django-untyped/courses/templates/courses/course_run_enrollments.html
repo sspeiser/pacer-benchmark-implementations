@@ -16,6 +16,7 @@
         </div>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">
         {% csrf_token %}
@@ -26,6 +27,7 @@
         </select>
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
+    {% endif %}
 
     {% if enrollments %}
     <table>
@@ -33,7 +35,7 @@
             <tr>
                 <th>Username</th>
                 <th>Email</th>
-                <th>Actions</th>
+                {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -41,6 +43,7 @@
             <tr>
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id %}">
                         {% csrf_token %}
@@ -60,6 +63,7 @@
                     </form>
                     {% endif %}
                 </td>
+                {% endif %}
             </tr>
         {% endfor %}
         </tbody>
