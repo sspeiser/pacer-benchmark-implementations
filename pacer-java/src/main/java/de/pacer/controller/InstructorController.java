@@ -295,6 +295,15 @@ public class InstructorController {
     // Course runs
     // =========================================================================
 
+
+    /** Get active course runs where user is assigned instructor for nav menu */
+    private List<CourseRun> getActiveRunsForInstructor(Course course, User user) {
+        return courseRunRepository.findByCourseOrderByStartDate(course).stream()
+                .filter(r -> !"completed".equalsIgnoreCase(r.getStatus()))  // Only show Active status per spec R1-R3: completed hidden from nav menu
+                .filter(r -> r.getInstructor() != null && r.getInstructor().getId().equals(user.getId()))
+                .toList();
+    }
+
     private static final Pattern SEMESTER_PATTERN = Pattern.compile("^\\d{4}-(SS|WS)$");
     private static final String SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS.";
 
