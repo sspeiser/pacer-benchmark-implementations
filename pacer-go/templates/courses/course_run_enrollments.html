@@ -18,6 +18,7 @@
             <tr>
                 <th>Name</th>
                 <th>Email</th>
+                <th>Course runs</th>
                 <th>Action</th>
             </tr>
         </thead>
@@ -26,11 +27,23 @@
         <tr>
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
+            <td>{{.CourseRuns}}</td>
             <td>
-                <form method="post">
+                <form method="post" style="display:inline-block;vertical-align:top;margin-right:0.5rem;">
                     <input type="hidden" name="remove_id" value="{{.UserID}}">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
+                {{if .TargetRuns}}
+                <form method="post" style="display:inline-block;vertical-align:top;">
+                    <input type="hidden" name="remove_id" value="{{.UserID}}">
+                    <select name="target_run_id">
+                        {{range .TargetRuns}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
+                </form>
+                {{end}}
             </td>
         </tr>
         {{end}}

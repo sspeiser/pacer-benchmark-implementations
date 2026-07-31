@@ -65,6 +65,19 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
+// ParticipantRunInfo carries per-participant data for a run's overview.
+type ParticipantRunInfo struct {
+	User           models.User
+	Pace           string
+	Status         string
+	Label          string
+	UnitsDone      int
+	TotalUnits     int
+	TestsCompleted int
+	TestsFailed    int
+	CourseRuns     int
+}
+
 // InstructorOverview shows participant progress table.
 func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -77,55 +90,139 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		// Load participants
-		rows, err := db.Query(`
-			SELECT u.id, u.email, u.first_name, u.last_name,
-			       cu2.pace, cu2.granted_at
-			FROM course_users cu2
-			JOIN users u ON u.id = cu2.user_id
-			WHERE cu2.course_id = ? AND cu2.is_participant = 1
-			ORDER BY u.last_name, u.first_name`, course.ID)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
-		}
-		defer rows.Close()
-
-		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
-			TotalUnits int
-		}
-
 		// Get total units count
 		var totalUnits int
 		db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
 
+		// Check if we're viewing a specific run's overview
+		runIDStr := r.PathValue("id")
+		var runID int64
+		if runIDStr != "" {
+			runID, _ = strconv.ParseInt(runIDStr, 10, 64)
+		}
+
 		pc := services.NewProgressCalculator(db, *course)
-		var participants []ParticipantRow
-		for rows.Next() {
-			var p ParticipantRow
-			if err := rows.Scan(&p.User.ID, &p.User.Email, &p.User.FirstName, &p.User.LastName,
-				&p.Pace, &p.GrantedAt); err != nil {
-				continue
+
+		var participants []ParticipantRunInfo
+
+		if runID > 0 {
+			// Run-specific overview: load from course_run_enrollments for this run.
+			// Exclude staff users. Only show participants with any non-demo enrollment in the course.
+			rows, err := db.Query(`
+				SELECT u.id, u.email, u.first_name, u.last_name, cu2.pace, cu2.granted_at,
+				       (SELECT COUNT(*) FROM course_run_enrollments cre2
+				        JOIN course_runs cr2 ON cr2.id = cre2.course_run_id
+				        WHERE cre2.user_id = u.id AND cr2.course_id = ? AND cr2.status != 'demo') AS course_runs
+				FROM course_run_enrollments cre
+				JOIN users u ON u.id = cre.user_id
+				JOIN course_users cu2 ON cu2.user_id = u.id AND cu2.course_id = ?
+				WHERE cre.course_run_id = ? AND cu2.is_participant = 1 AND u.is_staff = 0
+				  AND EXISTS (
+				    SELECT 1 FROM course_run_enrollments cre3
+				    JOIN course_runs cr3 ON cr3.id = cre3.course_run_id
+				    WHERE cre3.user_id = u.id AND cr3.course_id = ? AND cr3.status != 'demo'
+				  )
+				ORDER BY u.last_name, u.first_name`, course.ID, course.ID, runID, course.ID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
 			}
-			p.TotalUnits = totalUnits
+			defer rows.Close()
 
-			// Count completed units
-			db.QueryRow(`
-				SELECT COUNT(*) FROM unit_progress up
-				JOIN units u ON u.id = up.unit_id
-				WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
-				p.User.ID, course.ID).Scan(&p.UnitsDone)
+			for rows.Next() {
+				var p ParticipantRunInfo
+				var grantedAt time.Time
+				if err := rows.Scan(&p.User.ID, &p.User.Email, &p.User.FirstName, &p.User.LastName,
+					&p.Pace, &grantedAt, &p.CourseRuns); err != nil {
+					continue
+				}
 
-			// Compute RAG status
-			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
-			p.Status = status
+				p.TotalUnits = totalUnits
 
-			participants = append(participants, p)
+				// Count completed units (cross-course)
+				db.QueryRow(`
+					SELECT COUNT(*) FROM unit_progress up
+					JOIN units u ON u.id = up.unit_id
+					WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
+					p.User.ID, course.ID).Scan(&p.UnitsDone)
+
+				// Compute cross-run RAG status
+				status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
+				p.Status = status
+				switch status {
+				case "GREEN":
+					p.Label = "On Track"
+				case "YELLOW":
+					p.Label = "At Risk"
+				case "RED":
+					p.Label = "Behind"
+				default:
+					p.Label = status
+				}
+
+				participants = append(participants, p)
+			}
+
+			// Compute cross-run test stats per participant
+			for i := range participants {
+				completed, failed := computeCrossRunTestStats(db, course.ID, participants[i].User.ID)
+				participants[i].TestsCompleted = completed
+				participants[i].TestsFailed = failed
+			}
+		} else {
+			// Course-level overview: load from course_users directly.
+			rows, err := db.Query(`
+				SELECT u.id, u.email, u.first_name, u.last_name, cu2.pace, cu2.granted_at
+				FROM course_users cu2
+				JOIN users u ON u.id = cu2.user_id
+				WHERE cu2.course_id = ? AND cu2.is_participant = 1 AND u.is_staff = 0
+				ORDER BY u.last_name, u.first_name`, course.ID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
+			defer rows.Close()
+
+			for rows.Next() {
+				var p ParticipantRunInfo
+				var grantedAt time.Time
+				if err := rows.Scan(&p.User.ID, &p.User.Email, &p.User.FirstName, &p.User.LastName,
+					&p.Pace, &grantedAt); err != nil {
+					continue
+				}
+
+				p.TotalUnits = totalUnits
+
+				// Count completed units (cross-course)
+				db.QueryRow(`
+					SELECT COUNT(*) FROM unit_progress up
+					JOIN units u ON u.id = up.unit_id
+					WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
+					p.User.ID, course.ID).Scan(&p.UnitsDone)
+
+				// Compute cross-run RAG status
+				status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
+				p.Status = status
+				switch status {
+				case "GREEN":
+					p.Label = "On Track"
+				case "YELLOW":
+					p.Label = "At Risk"
+				case "RED":
+					p.Label = "Behind"
+				default:
+					p.Label = status
+				}
+
+				participants = append(participants, p)
+			}
+
+			// Compute cross-run test stats per participant
+			for i := range participants {
+				completed, failed := computeCrossRunTestStats(db, course.ID, participants[i].User.ID)
+				participants[i].TestsCompleted = completed
+				participants[i].TestsFailed = failed
+			}
 		}
 
 		// CSV export
@@ -158,6 +255,47 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			},
 		})
 	}
+}
+
+// computeCrossRunTestStats returns tests-completed and tests-failed across all non-demo runs for a participant.
+func computeCrossRunTestStats(db *sql.DB, courseID, userID int64) (completed, failed int) {
+	rows, err := db.Query(`
+		SELECT tr.id, res.passed, t.running_number
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'`, userID, courseID)
+	if err != nil {
+		return 0, 0
+	}
+	defer rows.Close()
+
+	type testKey struct {
+		testID int64
+	}
+	best := make(map[testKey]int) // 1=passed, -1=failed, 0=registered-not-graded
+	for rows.Next() {
+		var regID, runNum int64
+		var passed sql.NullInt64
+		rows.Scan(&regID, &passed, &runNum)
+		key := testKey{testID: runNum}
+		if passed.Valid && passed.Int64 == 1 {
+			best[key] = 1
+		} else if passed.Valid && passed.Int64 == 0 {
+			best[key] = -1
+		}
+	}
+
+	for _, v := range best {
+		switch v {
+		case 1:
+			completed++
+		case -1:
+			failed++
+		}
+	}
+	return completed, failed
 }
 
 // ManageAccessRequests shows pending access requests.
@@ -441,7 +579,9 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT cr.id, cr.title, cr.semester, cr.study_program, cr.course_level,
 			       cr.status,
 			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
-			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id),
+			       (SELECT COUNT(DISTINCT cre.user_id) FROM course_run_enrollments cre
+			        JOIN users u ON u.id = cre.user_id
+			        WHERE cre.course_run_id = cr.id AND u.is_staff = 0),
 			       u.username
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id

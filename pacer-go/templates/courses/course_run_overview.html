@@ -32,8 +32,9 @@
         <tr>
             <th>Name</th>
             <th>Email</th>
+            <th>Course runs</th>
             <th>Units Done</th>
-            <th>Tests Passed</th>
+            <th>Tests completed</th>
             <th>Failed</th>
             <th>Next Unit</th>
             <th>Next Test</th>
@@ -45,9 +46,10 @@
     <tr>
         <td>{{.Username}}</td>
         <td>{{.Email}}</td>
+        <td>{{.CourseRuns}}</td>
         <td>{{.UnitsDone}}</td>
-        <td>{{.TestsPassed}}</td>
-        <td>{{.Failed}}</td>
+        <td>{{.TestsCompleted}}</td>
+        <td>{{.TestsFailed}}</td>
         <td>{{if .NextUnit}}#{{.NextUnit}}{{else}}—{{end}}</td>
         <td>{{if .NextTest}}#{{.NextTest}}{{else}}—{{end}}</td>
         <td><span class="status {{statusClass .Status}}">{{.StatusLabel}}</span></td>

@@ -17,10 +17,12 @@
         <tr>
             <th>Name</th>
             <th>Email</th>
+            <th>Course runs</th>
             <th>Pace</th>
             <th>Units Done</th>
+            <th>Tests completed</th>
+            <th>Failed</th>
             <th>Status</th>
-            <th>Enrolled</th>
         </tr>
     </thead>
     <tbody>
@@ -28,10 +30,12 @@
     <tr>
         <td>{{.User.FirstName}} {{.User.LastName}}</td>
         <td>{{.User.Email}}</td>
+        <td>{{.CourseRuns}}</td>
         <td>{{.Pace}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
-        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
-        <td>{{formatDate .GrantedAt}}</td>
+        <td>{{.TestsCompleted}}</td>
+        <td>{{.TestsFailed}}</td>
+        <td><span class="status {{statusClass .Status}}">{{.Label}}</span></td>
     </tr>
     {{end}}
     </tbody>
