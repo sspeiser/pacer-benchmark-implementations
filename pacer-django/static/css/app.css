@@ -129,6 +129,8 @@ button, .btn {
 button:hover, .btn:hover { background: var(--bg); }
 .btn-primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-primary:hover, button.primary:hover { background: #0052a3; }
+.btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+.btn-secondary:hover { background: var(--bg); }
 
 /* Status badges */
 .status {
@@ -145,6 +147,9 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-completed { background: #dcfce7; color: var(--success); }
+.status.status-demo { background: #f3e8ff; color: #7c3aed; }
 
 /* Alerts */
 .alert {
@@ -161,6 +166,7 @@ button:hover, .btn:hover { background: var(--bg); }
 /* Utilities */
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
+.error { color: var(--danger); }
 .inline { display: inline; }
 .card {
     background: var(--surface);

@@ -1,7 +1,7 @@
 {% extends 'courses/course_base.html' %}
 {% load course_extras %}
 
-{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}">{{ test_date.course_run.title }}</a> / Record Results{% endblock %}
 
 {% block course_content %}
 <h1>Record Test Results</h1>
@@ -20,39 +20,18 @@
 <form method="post">
     {% csrf_token %}
     <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Score (%)</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
+        <thead><tr><th>Student</th><th>Test</th><th>Attended</th><th>Score (%)</th><th>Passed</th><th>Notes</th></tr></thead>
         <tbody>
             {% for reg in registrations %}
             <tr{% if reg.id in reg_errors %} class="error-row"{% endif %}>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
+                <td><input type="checkbox" name="reg_{{ reg.id }}_attended" {% if reg.result and reg.result.attended %}checked{% endif %}></td>
                 <td>
-                    <input type="checkbox"
-                           name="reg_{{ reg.id }}_attended"
-                           {% if reg.result and reg.result.attended %}checked{% endif %}>
-                </td>
-                <td>
-                    <input type="number"
-                           name="reg_{{ reg.id }}_score"
+                    <input type="number" name="reg_{{ reg.id }}_score"
                            value="{% if reg.result and reg.result.score is not None %}{{ reg.result.score }}{% endif %}"
-                           min="0"
-                           max="100"
-                           step="any"
-                           style="width: 5rem;">
-                    {% if reg.id in reg_errors %}
-                    <small class="error">{{ reg_errors|get_item:reg.id }}</small>
-                    {% endif %}
+                           min="0" max="100" step="any" style="width: 5rem;">
+                    {% if reg.id in reg_errors %}<small class="error">{{ reg_errors|get_item:reg.id }}</small>{% endif %}
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
@@ -61,23 +40,19 @@
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
                 </td>
-                <td>
-                    <textarea name="reg_{{ reg.id }}_notes"
-                              rows="1"
-                              style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
-                </td>
+                <td><textarea name="reg_{{ reg.id }}_notes" rows="1" style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea></td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
     </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+<a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
 {% endif %}
 
 {% endblock %}
