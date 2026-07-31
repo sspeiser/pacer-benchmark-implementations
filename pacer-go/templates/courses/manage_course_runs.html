@@ -3,7 +3,9 @@
 {{define "title"}}Course runs – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
+{{$canEdit := index .Data "CanEdit"}}
 <h1>Course runs</h1>
+{{if not $canEdit}}<div class="alert">Only instructors can manage course runs.</div>{{end}}
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
 {{$slug := .Course.Slug}}
@@ -11,7 +13,11 @@
 {{$scope := index .Data "Scope"}}
 {{$courseRuns := index .Data "CourseRuns"}}
 
+{{if $canEdit}}
 <p><a href="/courses/{{$slug}}/instructor/courseruns/new/" class="btn-primary">Create course run</a></p>
+{{else}}
+<p><span class="muted">You do not have permission to create course runs.</span></p>
+{{end}}
 
 <form method="get" class="flex" style="gap:0.5rem;margin-bottom:1rem;align-items:flex-end;">
     <div class="field">
