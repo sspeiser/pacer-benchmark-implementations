@@ -440,10 +440,160 @@ def edit_course_run(
 
 @login_required
 @with_course_context(require_instructor=True)
-def course_run_test_dates(
+def course_run_overview(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
     """
+    Instructor overview of a specific course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    calc = ProgressCalculator(course)
+    participants = calc.get_run_overview(course_run)
+
+    # Handle CSV export
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        filename = f"{course_run.title}_participants_overview.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Name", "Email", "Units Completed", "Units Due", "Units %",
+            "Tests Completed", "Tests Due", "Tests %", "Failed Tests",
+            "Next Unit", "Next Test", "Status"
+        ])
+
+        for p in participants:
+            writer.writerow([
+                p.display_name, p.email, p.units_completed, p.units_due, f"{p.units_percentage}%",
+                p.tests_completed, p.tests_due, f"{p.tests_percentage}%", p.tests_failed,
+                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.status.label
+            ])
+        return response
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "course_run": course_run,
+            "participants": participants,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_enrollments(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Manage participants enrolled in a specific course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    enrolled_participants = (
+        course_run.enrollments.select_related("user")
+        .order_by("user__username")
+    )
+
+    # Get course participants not already in this run for the enrollment select
+    all_course_participants = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).select_related("user")
+    enrolled_ids = {e.user_id for e in enrolled_participants}
+    eligible_participants = [p for p in all_course_participants if p.user_id not in enrolled_ids]
+
+    return render(
+        request,
+        "courses/course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "course_run": course_run,
+            "enrolled_participants": enrolled_participants,
+            "eligible_participants": eligible_participants,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def enroll_in_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Enroll a course participant in a specific run.
+    """
+    assert ctx is not None
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    course_user_id = request.POST.get("course_user_id")
+    if not course_user_id:
+        messages.error(request, "Please select a participant to enroll.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    try:
+        course_user = CourseUser.objects.get(id=course_user_id, course=ctx.course, is_participant=True)
+    except CourseUser.DoesNotExist:
+        messages.error(request, "Invalid participant selected.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    # Avoid duplicate enrollment
+    if CourseRunEnrollment.objects.filter(user=course_user.user, course_run=course_run).exists():
+        messages.error(request, f"{course_user.user.username} is already enrolled in this run.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    CourseRunEnrollment.objects.create(user=course_user.user, course_run=course_run)
+    messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
+
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def remove_from_run(
+    request: HttpRequest, slug: str, course_run_id: int, course_user_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Remove a participant from a specific run.
+    """
+    assert ctx is not None
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    try:
+        enrollment = CourseRunEnrollment.objects.get(
+            user__id=course_user_id, course_run=course_run
+        )
+        username = enrollment.user.username
+        enrollment.delete()
+        messages.success(request, f"Removed {username} from {course_run.title}.")
+    except CourseRunEnrollment.DoesNotExist:
+        messages.error(request, "Enrollment not found.")
+
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+@UNIQUE_MARKER_123
+@with_course_context(require_instructor=True)
+def course_run_test_dates(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
     Show a run's test dates, reached through the run's own address.
 
     Lists the run's test dates and offers recording results, exporting

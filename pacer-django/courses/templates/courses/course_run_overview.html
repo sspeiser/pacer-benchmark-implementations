@@ -1,0 +1,59 @@
+{% extends "courses/course_base.html" %}
+
+{% block content %}
+<div class="course-run-overview">
+    <h1>{{ course_run.title }}</h1>
+
+    <div class="run-meta">
+        <p><strong>Instructor:</strong> {{ course_run.instructor|default:"Needs review" }}</p>
+        <span class="status-badge status-{{ course_run.status }}">
+            {{ course_run.get_status_display }}
+        </span>
+    </div>
+
+    <div class="run-nav">
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn">View schedule</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn">Test dates</a>
+        <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn">Enrollments</a>
+    </div>
+
+    <section class="participants-section">
+        <h2>Participants</h2>
+        {% if participants %}
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Name & Email</th>
+                            <th>Units Completed</th>
+                            <th>Tests Completed</th>
+                            <th>Failed</th>
+                            <th>Next Unit</th>
+                            <th>Next Test</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in participants %}
+                        <tr>
+                            <td>{{ p.display_name }} ({{ p.email }})</td>
+                            <td>{{ p.units_completed }} / {{ p.units_due }}</td>
+                            <td>{{ p.tests_completed }} / {{ p.tests_due }}</td>
+                            <td class="text-center">{{ p.tests_failed }}</td>
+                            <td>{% if p.next_unit_number %}Unit {{ p.next_unit_number }}{% else %-{% endif %}</td>
+                            <td>{% if p.next_test_number %}Test {{ p.next_test_number }}{% else %-{% endif %}</td>
+                            <td><span class="status-badge {{ p.status.css_class }}">{{ p.status.label }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="export-actions">
+                <a href="?format=csv" class="btn btn-secondary">Export CSV</a>
+            </div>
+        {% else %}
+            <p>No participants enrolled in this run.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
