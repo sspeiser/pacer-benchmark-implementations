@@ -1,0 +1,62 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }} / Enrollments{% endblock %}
+
+{% block course_content %}
+<section>
+    <h2>Enrollments — {{ course_run.title }}</h2>
+
+    <div class="flex mb" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </div>
+
+    <div class="flex" style="gap: 2rem;">
+        <div style="flex: 1;">
+            <h3>Enrolled Participants</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for enrollment in enrolled %}
+                    <tr>
+                        <td>{{ enrollment.user.username }}</td>
+                        <td>{{ enrollment.user.email }}</td>
+                        <td>
+                            <form method="post" style="display: inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="remove_user_id" value="{{ enrollment.id }}">
+                                <button type="submit" class="btn-secondary">Remove from run</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="muted">No participants enrolled in this run yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="width: 300px;">
+            <h3>Enroll Participant</h3>
+            <form method="post">
+                {% csrf_token %}
+                <label>
+                    Participant
+                    <select name="course_user_id" required>
+                        <option value="">-- Select participant --</option>
+                        {% for candidate in candidates %}
+                        <option value="{{ candidate.id }}">{{ candidate.user.username }} ({{ candidate.user.email }})</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button type="submit" class="btn-primary">Enroll participant</button>
+            </form>
+        </div>
+    </div>
+</section>
+{% endblock %}

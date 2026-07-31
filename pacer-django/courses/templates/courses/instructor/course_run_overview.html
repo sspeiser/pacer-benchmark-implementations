@@ -1,0 +1,62 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }}{% endblock %}
+
+{% block course_content %}
+<section>
+    <h2>{{ course_run.title }}</h2>
+
+    <div class="flex mb" style="gap: 1rem; align-items: center;">
+        <span>Instructor: {% if course_run.instructor %}{{ course_run.instructor.get_full_name|default:course_run.instructor.username }}{% else %}Needs review{% endif %}</span>
+        <span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+    </div>
+
+    <div class="flex mb" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test dates</a>
+        <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
+    </div>
+
+    <h3>Participants</h3>
+    <div class="flex mb" style="justify-content: flex-end;">
+        <a href="?format=csv" class="btn-secondary">Export CSV</a>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Units %</th>
+                <th>Tests %</th>
+                <th>Failed</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in participants %}
+            <tr>
+                <td>{{ p.display_name }}</td>
+                <td>{{ p.email }}</td>
+                <td>{{ p.units_percentage }}%</td>
+                <td>{{ p.tests_percentage }}%</td>
+                <td>{{ p.tests_failed }}</td>
+                <td>{% if p.next_unit_number %}Unit {{ p.next_unit_number }}{% else %}—{% endif %}</td>
+                <td>{% if p.next_test_number %}Test {{ p.next_test_number }}{% else %}—{% endif %}</td>
+                <td><span class="badge {{ p.status.css_class }}">{{ p.status.label }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="muted">No participants enrolled in this run.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="flex mt" style="gap: 1rem;">
+        <span class="badge status-green">{{ stats.green }} On track</span>
+        <span class="badge status-yellow">{{ stats.yellow }} Behind</span>
+        <span class="badge status-red">{{ stats.red }} At risk</span>
+    </div>
+</section>
+{% endblock %}
