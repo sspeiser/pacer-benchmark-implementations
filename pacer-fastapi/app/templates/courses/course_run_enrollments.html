@@ -7,6 +7,11 @@
 
 <p class="mb"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not ctx.can_manage_enrollments %}
+  <div class="alert alert-error">Only instructors can change enrollments.</div>
+{% endif %}
+
+{% if ctx.can_manage_enrollments %}
 <div class="card mb" style="max-width:600px">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enroll/" class="flex" style="gap:0.5rem;align-items:flex-end">
@@ -22,6 +27,7 @@
     <button type="submit" class="btn btn-primary">Enroll</button>
   </form>
 </div>
+{% endif %}
 
 {% if enrollments %}
   <table>
@@ -29,7 +35,7 @@
       <tr>
         <th>Name</th>
         <th>Email</th>
-        <th>Actions</th>
+        {% if ctx.can_manage_enrollments %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -37,6 +43,7 @@
         <tr>
           <td>{{ e.user.username or e.user.full_name }}</td>
           <td>{{ e.user.email }}</td>
+          {% if ctx.can_manage_enrollments %}
           <td>
             <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove/">
@@ -57,6 +64,7 @@
               {% endif %}
             </div>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
