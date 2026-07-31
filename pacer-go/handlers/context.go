@@ -31,6 +31,9 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// CanManageEnrollments is true when the viewer may manage enrollments
+	// (instructor of the course or staff user).
+	CanManageEnrollments bool
 	// InstructorMenuRuns holds the Active runs the current user is the assigned
 	// instructor of, for the course menu. Populated automatically by the
 	// renderer when the viewer is an instructor of the course.
