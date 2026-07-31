@@ -1332,3 +1332,10 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+// CourseRunOverview shows a specific course run's overview page with only participants enrolled in that particular run.
+func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")

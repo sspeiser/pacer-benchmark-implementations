@@ -89,8 +89,9 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunNewForm(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))  // Course run list with View action linking to .../overview/, Create test dates and Edit actions; supports ?scope=mine filter for instructor-scoped view (active runs assigned) added later.
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}", handlers.ManageCourseRuns(database, renderer))  // Run index - acts as overview page showing only participants enrolled in that run; also supports ?scope=mine filter for active/incomplete instructor view (added by spec R7e.g.)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.ManageCourseRunEnrollments(database, renderer))  // Relocated enroll/remove controls from tests page here per this spec.
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/{$}", handlers.CourseRunCreate(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/{$}", handlers.CourseRunUpdate(database))
