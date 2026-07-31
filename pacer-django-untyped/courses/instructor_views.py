@@ -322,33 +322,52 @@ def manage_course_runs(
     """
     assert ctx is not None
 
-    course_runs = (
+    # Enrolled count: exclude staff users and Demo-run enrollments
+    non_demo_statuses = [s for s, _ in CourseRun.Status.choices if s != CourseRun.Status.DEMO]
+    non_demo_ids = set(
+        CourseRun.objects.filter(course=ctx.course, status__in=non_demo_statuses)
+        .values_list("id", flat=True)
+    )
+
+    run_enrollment_counts = {}
+    if non_demo_ids:
+        counts = (
+            CourseRunEnrollment.objects.filter(
+                course_run_id__in=non_demo_ids,
+                user__is_staff=False,
+            )
+            .values("course_run_id")
+            .annotate(count=Count("user"))
+        )
+        run_enrollment_counts = {c["course_run_id"]: c["count"] for c in counts}
+
+    course_runs_qs = (
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
         )
     )
 
-    status_choices = CourseRun.Status.choices
-    valid_statuses = {value for value, _ in status_choices}
+    valid_statuses = {value for value, _ in CourseRun.Status.choices}
 
     status_filter = request.GET.get("status", "all")
     if status_filter in valid_statuses:
-        course_runs = course_runs.filter(status=status_filter)
+        course_runs_qs = course_runs_qs.filter(status=status_filter)
     else:
         status_filter = "all"
 
     scope = request.GET.get("scope", "all")
     if scope == "mine":
-        course_runs = course_runs.filter(instructor_id=ctx.user_id)
+        course_runs_qs = course_runs_qs.filter(instructor_id=ctx.user_id)
     else:
         scope = "all"
 
-    course_runs = course_runs.order_by(
-        "-semester", "study_program", "course_level"
+    course_runs = list(
+        course_runs_qs.order_by("-semester", "study_program", "course_level")
     )
+    for cr in course_runs:
+        cr._enrolled_count = run_enrollment_counts.get(cr.id, 0)
 
     return render(
         request,
@@ -361,6 +380,7 @@ def manage_course_runs(
             "status_choices": status_choices,
             "status_filter": status_filter,
             "scope": scope,
+            "run_enrollment_counts": run_enrollment_counts,
         },
     )
 
@@ -1174,6 +1194,45 @@ def course_run_enrollments(
                 messages.success(
                     request, f"Removed {username} from {course_run.title}."
                 )
+        elif action == "move":
+            target_run_id = request.POST.get("target_run_id")
+            course_user_id = request.POST.get("course_user_id")
+            if target_run_id and course_user_id:
+                target_run = get_object_or_404(CourseRun, id=target_run_id)
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment,
+                    user_id=course_user_id,
+                    course_run=course_run,
+                )
+                username = enrollment.user.username
+                # Remove from current run and enroll in target
+                enrollment.delete()
+                CourseRunEnrollment.objects.create(user=enrollment.user, course_run=target_run)
+                messages.success(
+                    request, f"Moved {username} to {target_run.title}."
+                )
+
+    # Compute available runs for each enrolled participant (other non-demo runs not yet enrolled in)
+    all_course_runs = list(
+        CourseRun.objects.filter(course=course).exclude(status=CourseRun.Status.DEMO)
+    )
+    # Enrich enrollments with move options per user
+    enriched_enrollments = []
+    for enrollment in enrolled_enrollments:
+        already_in = set(
+            e.course_run_id
+            for e in CourseRunEnrollment.objects.filter(
+                user=enrollment.user
+            ).select_related("course_run").all()
+        )
+        eligible = [
+            r for r in all_course_runs
+            if r.id != course_run_id and r.id not in already_in
+        ]
+        enriched_enrollments.append({
+            "enrollment": enrollment,
+            "move_options": eligible,
+        })
 
     return render(
         request,
@@ -1185,5 +1244,6 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_enrollments": enrolled_enrollments,
             "available": available,
+            "enriched_enrollments": enriched_enrollments,
         },
     )

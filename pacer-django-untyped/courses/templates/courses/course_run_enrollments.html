@@ -23,21 +23,37 @@
 
     <h3>Enrolled participants</h3>
 
-    {% if enrolled_enrollments %}
+    {% if enriched_enrollments %}
     <table>
         <thead>
             <tr>
                 <th>Name</th>
+                <th>Course runs</th>
                 <th>Email</th>
                 <th>Action</th>
             </tr>
         </thead>
         <tbody>
-        {% for enrollment in enrolled_enrollments %}
+        {% for item in enriched_enrollments %}
+            {% with enrollment=item.enrollment %}
             <tr>
                 <td><strong>{{ enrollment.user.username }}</strong></td>
+                <td>{{ enrollment.user.course_run_enrollments.count }}</td>
                 <td>{{ enrollment.user.email }}</td>
                 <td>
+                    {% if item.move_options %}
+                        <form method="post" style="display:inline-flex;gap:0.3rem;align-items:center;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="move">
+                            <input type="hidden" name="course_user_id" value="{{ enrollment.user_id }}">
+                            <select name="target_run_id">
+                                {% for run in item.move_options %}
+                                <option value="{{ run.id }}">{{ run.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary">Move to another run</button>
+                        </form>
+                    {% endif %}
                     <form method="post">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="remove">
@@ -46,6 +62,7 @@
                     </form>
                 </td>
             </tr>
+            {% endwith %}
         {% endfor %}
         </tbody>
     </table>
