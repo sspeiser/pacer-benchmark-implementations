@@ -1135,15 +1135,16 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=False)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Enroll / unenroll participants in a single course run.
 
-    GET shows the roster and an enroll form.  POST handles both enrolling a new
-    participant and removing one already enrolled.
+    GET shows the roster to anyone with course access; controls are visible only
+    to instructors (or staff).  POST enrolls, removes, or moves participants —
+    these mutations require instructor role.
     """
     assert ctx is not None
     course = ctx.course
@@ -1185,8 +1186,14 @@ def course_run_enrollments(
     already_enrolled_ids = {e.user_id for e in enrolled}
     available = [cu for cu in all_course_participants if cu.user_id not in already_enrolled_ids]
 
-    # Handle enrollment / removal POST actions
+    # Handle enrollment / removal POST actions — instructors only.
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.warning(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         course_user_id = request.POST.get("course_user_id")
         remove_id_str = request.POST.get("remove_id")
         target_run_id_str = request.POST.get("target_run_id")
