@@ -10,8 +10,12 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1>Course runs</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
+            <a th:if="${ctx.canInstruct()}" th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
                class="btn btn-primary">Create course run</a>
+        </div>
+
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info mb">
+            Only instructors can change enrollments.
         </div>
 
         <form method="get" class="flex mb" style="gap:1rem;"
@@ -77,10 +81,12 @@
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">View</a>
-                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
-                           class="btn" style="font-size:0.8rem;">Create test dates</a>
-                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}"
-                           class="btn" style="font-size:0.8rem;">Edit</a>
+                        <th:block th:if="${ctx.canInstruct()}">
+                            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+                               class="btn" style="font-size:0.8rem;">Create test dates</a>
+                            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}"
+                               class="btn" style="font-size:0.8rem;">Edit</a>
+                        </th:block>
                     </td>
                 </tr>
             </tbody>

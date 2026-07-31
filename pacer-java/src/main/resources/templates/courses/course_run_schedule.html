@@ -14,6 +14,10 @@
                class="btn">Back to course run</a>
         </div>
 
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info mb">
+            Only instructors can change enrollments.
+        </div>
+
         <div class="grid grid-2 mb">
             <div class="card">
                 <label>Start Date</label>
@@ -33,14 +37,14 @@
             </div>
         </div>
 
-        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+        <div th:if="${ctx.canInstruct()}" class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
                class="btn btn-primary">Manage Test Dates</a>
         </div>
 
         <h2>Test Dates</h2>
         <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a>
+            <a th:if="${ctx.canInstruct()}" th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a>
         </div>
         <table th:unless="${testDates.isEmpty()}">
             <thead>
