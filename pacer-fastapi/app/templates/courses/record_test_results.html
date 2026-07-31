@@ -3,6 +3,10 @@
 {% block title %}Test Results – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not ctx.is_admin %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 <div class="flex flex-between mb">
   <div>
     <h1>Record Test Results</h1>
@@ -11,10 +15,13 @@
       <p class="muted small">Test: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
+  {% if ctx.is_admin %}
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
+  {% endif %}
 </div>
 
 {% if registrations %}
+  {% if ctx.is_admin %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
@@ -63,6 +70,10 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+  {% else %}
+  <div class="alert alert-info">You do not have permission to record results.</div>
+  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn mt">Back to Course Runs</a></p>
+  {% endif %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>

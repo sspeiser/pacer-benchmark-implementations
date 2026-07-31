@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, CourseRun, CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -24,7 +24,8 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
-    active_runs: list[CourseRun] = None
+    is_staff: bool = False
+    active_runs: list[CourseRun] | None = None
 
     @property
     def is_participant(self) -> bool:
@@ -34,6 +35,10 @@ class CourseContext:
     @property
     def is_instructor(self) -> bool:
         return self.course_user is not None and self.course_user.is_instructor
+
+    @property
+    def is_admin(self) -> bool:
+        return self.is_staff or self.is_instructor
 
     @property
     def has_course_access(self) -> bool:
@@ -62,7 +67,6 @@ def get_course_context(
 
     active_runs = None
     if course_user and course_user.is_instructor:
-        from app.models import CourseRun
         active_runs = (
             db.query(CourseRun)
             .filter(
@@ -73,12 +77,17 @@ def get_course_context(
             .all()
         )
 
-    return CourseContext(course=course, course_user=course_user, active_runs=active_runs)
+    return CourseContext(
+        course=course,
+        course_user=course_user,
+        is_staff=current_user.is_staff,
+        active_runs=active_runs
+    )
 
 
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
 ) -> CourseContext:
-    if not ctx.is_instructor:
+    if not ctx.is_admin:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx

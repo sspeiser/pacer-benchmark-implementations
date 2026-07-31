@@ -3,6 +3,10 @@
 {% block title %}{% if mode == 'edit' %}Edit course run{% else %}Create course run{% endif %} – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not ctx.is_admin %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 {% if mode == 'edit' %}
   <h1>Edit course run</h1>
 {% else %}
@@ -10,6 +14,7 @@
 {% endif %}
 
 <div class="card" style="max-width:640px">
+  {% if ctx.is_admin %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -97,5 +102,9 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
     </div>
   </form>
+  {% else %}
+  <p class="muted">You do not have permission to edit course runs.</p>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn mt">Back to list</a>
+  {% endif %}
 </div>
 {% endblock %}

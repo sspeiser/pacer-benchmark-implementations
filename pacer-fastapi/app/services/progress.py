@@ -13,6 +13,7 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
+    CourseUser,
     LearningGoal,
     LearningGoalProgress,
     Test,

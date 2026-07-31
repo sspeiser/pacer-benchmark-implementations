@@ -627,6 +627,11 @@ async def unenroll_from_run(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.is_admin:
+        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 

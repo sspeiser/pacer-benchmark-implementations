@@ -3,6 +3,10 @@
 {% block title %}Participants – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not ctx.is_admin %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 <h1>Participants</h1>
 
 {% if course_users %}
@@ -13,8 +17,8 @@
         <th>Email</th>
         <th>Pace</th>
         <th>Joined</th>
-        <th>Change Pace</th>
-        <th></th>
+        <th {% if not ctx.is_admin %}style="display:none"{% endif %}>Change Pace</th>
+        <th {% if not ctx.is_admin %}style="display:none"{% endif %}></th>
       </tr>
     </thead>
     <tbody>
@@ -24,7 +28,7 @@
           <td>{{ cu.user.email }}</td>
           <td>{{ cu.pace }}</td>
           <td class="muted small">{{ cu.granted_at | format_date }}</td>
-          <td>
+          <td {% if not ctx.is_admin %}style="display:none"{% endif %}>
             <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/change-pace" class="flex">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <select name="pace">
@@ -35,7 +39,7 @@
               <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Update</button>
             </form>
           </td>
-          <td>
+          <td {% if not ctx.is_admin %}style="display:none"{% endif %}>
             <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/remove/">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)"

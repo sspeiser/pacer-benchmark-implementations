@@ -3,6 +3,10 @@
 {% block title %}Test dates – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not ctx.is_admin %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 <div class="flex flex-between mb">
   <h1>Test dates — {{ course_run.title }}</h1>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">&larr; Back to course run</a>
@@ -18,7 +22,7 @@
         <th>Test</th>
         <th>Registration Deadline</th>
         <th>Registrations</th>
-        <th>Actions</th>
+        <th {% if not ctx.is_admin %}style="display:none"{% endif %}>Actions</th>
       </tr>
     </thead>
     <tbody>
@@ -28,7 +32,7 @@
           <td>{{ td.test.title if td.test else "—" }}</td>
           <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
           <td>{{ td.registrations | length }}</td>
-          <td>
+          <td {% if not ctx.is_admin %}style="display:none"{% endif %}>
             <div class="flex">
               <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Record results</a>
               <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Export CSV</a>
@@ -42,6 +46,7 @@
 
 <div class="card mt" style="max-width:600px">
   <h2>Generate new test dates</h2>
+  {% if ctx.is_admin %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -85,6 +90,9 @@
 
     <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
+  {% else %}
+  <p class="muted">Administrative access required to generate test dates.</p>
+  {% endif %}
 </div>
 {% endblock %}
 

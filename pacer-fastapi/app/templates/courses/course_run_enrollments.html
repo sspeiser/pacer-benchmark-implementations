@@ -3,6 +3,10 @@
 {% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not ctx.is_admin %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 <div class="flex flex-between mb">
   <h1>Enrollments — {{ course_run.title }}</h1>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">&larr; Back to course run</a>
@@ -17,7 +21,7 @@
           <tr>
             <th>Name</th>
             <th>Email</th>
-            <th>Actions</th>
+            <th {% if not ctx.is_admin %}style="display:none"{% endif %}>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -25,7 +29,7 @@
             <tr>
               <td>{{ user.user.full_name }}</td>
               <td>{{ user.user.email }}</td>
-              <td>
+              <td {% if not ctx.is_admin %}style="display:none"{% endif %}>
                 <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/remove" method="post" style="margin:0">
                   <input type="hidden" name="user_id" value="{{ user.user.id }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -59,6 +63,7 @@
 
   <div style="width:300px; border-left:1px solid #ccc; padding-left:2rem">
     <h2>Enroll Participant</h2>
+    {% if ctx.is_admin %}
     <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll" method="post">
       <div class="field">
         <label for="course_user_id">Participant</label>
@@ -72,6 +77,9 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn btn-primary">Enroll</button>
     </form>
+    {% else %}
+    <p class="muted">Administrative access required.</p>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
