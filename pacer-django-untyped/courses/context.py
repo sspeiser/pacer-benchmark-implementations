@@ -69,6 +69,13 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def can_manage_enrollments(self):
+        """Check if user may create/edit course runs or enroll/move/remove participants."""
+        return self.is_staff or self.is_superuser or (
+            self.course_user and self.course_user.is_instructor
+        )
+
     @classmethod
     def from_request(cls, request, course_slug=None):
         """
