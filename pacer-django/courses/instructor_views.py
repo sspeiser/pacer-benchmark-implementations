@@ -18,7 +18,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +801,19 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Parse and validate all rows first
+        parsed_rows: list[dict[str, Any]] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
+            percentage: float | None = None
+            if percentage_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    percentage = float(percentage_str)
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,13 +821,48 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            parsed_rows.append({
+                "reg": reg,
+                "attended": attended,
+                "percentage": percentage,
+                "passed": passed,
+                "notes": notes,
+            })
+
+        # Validate all percentages are in range before saving anything
+        for row in parsed_rows:
+            pct = row["percentage"]
+            if pct is not None and (pct < 0 or pct > 100):
+                reg = row["reg"]
+                name = reg.user.get_full_name() or reg.user.username
+                messages.error(
+                    request,
+                    f"Score for {name} ({reg.test.title}) is {pct}, which is outside "
+                    f"the allowed range (0-100). Please enter a percentage between 0 and 100.",
+                )
+                # Re-render with the submitted values so only the invalid row needs fixing
+                return render(
+                    request,
+                    "courses/instructor/record_test_results.html",
+                    {
+                        "course": course,
+                        "ctx": ctx,
+                        "active_tab": "manage_course_runs",
+                        "test_date": test_date,
+                        "registrations": registrations,
+                    },
+                )
+
+        # All valid — save everything
+        for row in parsed_rows:
+            reg = row["reg"]
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
+                    "attended": row["attended"],
+                    "percentage": row["percentage"],
+                    "passed": row["passed"],
+                    "notes": row["notes"],
                     "recorded_by": request.user,
                 },
             )
