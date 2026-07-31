@@ -79,6 +79,8 @@ def with_course_context(
                 return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
+            if ctx.course:
+                request.course = ctx.course
             return view_func(request, slug, *args, **kwargs)
 
         return wrapper
