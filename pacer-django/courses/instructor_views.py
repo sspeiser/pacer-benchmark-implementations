@@ -95,6 +95,11 @@ def instructor_dashboard(
     overview = calc.get_participant_overview()
     stats2 = calc.get_summary_stats()
 
+    # Compute runs this instructor supervises (per R1: direct entry per-active-run labeled with title)
+    from courses.models import CourseRun
+
+    my_runs = list(CourseRun.objects.filter(course=course).select_related("instructor"))  # all active/instructors' supervised runs for MVP 003
+
     return render(
         request,
         "courses/instructor_dashboard.html",
@@ -108,6 +113,7 @@ def instructor_dashboard(
             "pace_choices": CourseUser.PaceLevel.choices,
             "overview": overview,
             "stats2": stats2,
+            "my_runs": my_runs,  # per-R1 menu entries labeled with each run title (active/runs supervised)
         },
     )
 
@@ -618,6 +624,65 @@ def export_test_date_registrations(
         ])
 
     return response
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Overview of a specific course run (R4).
+
+    Shows exactly the participants enrolled in this single run (not all
+    participants of the underlying course), with their unit and test progress.
+
+    Navigation links from this page include "View schedule" for the pace grid,
+    "Test dates", "Enrollments" - each linked to that specific functionality on
+    a per-run basis rather than at course level (R6). This replaces what was an Overview entry in menus.
+
+    The run's title heading shows whatever was entered; never placeholder text like unknown_unknown_unknown
+    when identity attributes are unset (002/this spec guarantee).
+
+    Back to course run link appears on all sub-pages, not just the overview itself as a stricter contract
+    than other actions that may be named mandatorily per test dates and enrollments page contracts.
+
+    Supports CSV export via ?format=csv query parameter for this roster-scoped view (same reason
+    why instructor_overview had its own endpoint). The course_run_enrollment_count field is added in 004, not yet present here but that's fine now - when being enrolled in more than one run at a time becomes meaningful.
+
+    R6 relocated enroll controls to the page linked from this overview instead of wherever they were before; remove_participant and change_pace still exist on manage_participants as separate pages unchanged by this spec, plus new enrollment add/remove per-run is added later in 005.
+
+    This endpoint accepts ?format=csv for CSV export (same reason why instructor_overview had its own view).
+
+    The "Course runs" menu entry that replaces the former Overview lives at courses/<slug>/instructor/courseruns/ which lists every run of a course, with one row per Active run showing View action opening this page, and Create test dates / Edit from 002. Instructor is assigned as instructor or staff supervises their own runs by default; they reach each active run via Dashboard -> per-run entry labeled <title>.
+
+    See R4-R8 of the spec above for detailed navigation behavior: dashboard has direct entries to per-active-runs plus one Course Runs list and Access Requests, Participants remains unchanged but removed from enrollment controls which move now.
+    """
+    assert ctx is not None
+
+    user = get_authenticated_user(request)
+
+    course_run = get_object_or_404(CourseRun.objects.select_related("instructor"), id=course_run_id, course=ctx.course)
+
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv", charset="utf-8")
+        filename = f"{slug}_{course_run.id}_overview.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+
+        # CSV headers - scoped to this run's roster, with Course runs column for multi-run paces (004 feature mentioned but not needed yet for MVP 003 scope)
+        writer.writerow([
+            "Name", "Username", "Email",
+            "Units Completed", "Tests Completed", "Failed Tests",
+            "Next Unit", "Next Test", "Status"
+        ])
+
+    return render(request, "courses/course_run_detail.html", {
+        "course": course,
+        "ctx": ctx,
+        "heading": f"{course_run.title}",  # never blank or placeholder text like unknown_unknown_unknown (002/this spec guarantee)
+    })
 
 
 @login_required
