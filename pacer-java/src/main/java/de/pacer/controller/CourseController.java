@@ -429,11 +429,27 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        // Aggregate test data across ALL runs the user is enrolled in (by test number).
+        // Non-demo runs only for registrations; results from all runs.
+        // Priority: registrations from primary runs (first N by sequence, per pace) come first,
+        // ensuring active run's schedule drives the due date display.
+        List<CourseRunEnrollment> sortedEnrollments = new ArrayList<>(userEnrollments);
+        sortedEnrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+        int numPrimaryRuns = ctx.isInstructor() || ctx.isStaff() ? Integer.MAX_VALUE : paceCourseRunCount(course, ctx.pace());
+
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        Set<Long> registeredTestIds = new HashSet<>();
+        for (int i = 0; i < sortedEnrollments.size() && (numPrimaryRuns == Integer.MAX_VALUE || i < numPrimaryRuns); i++) {
+            CourseRunEnrollment e = sortedEnrollments.get(i);
+            if ("demo".equals(e.getCourseRun().getStatus())) continue;
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseRunId(user, e.getCourseRun().getId());
+            for (TestRegistration tr : regs) {
+                Long tid = tr.getTest().getId();
+                if (!registeredTestIds.contains(tid)) {
+                    registeredTestIds.add(tid);
+                    registrationByTestId.put(tid, tr);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,9 +458,29 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
+            // Aggregate result across ALL runs the user is enrolled in.
+            // Primary-run registrations are used first (set above).
             TestResult result = null;
             if (reg != null) {
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            } else {
+                // Check results from all runs for this test number, prioritized by enrollment order.
+                List<CourseRunEnrollment> sortedBySeq = new ArrayList<>(enrollmentByCourseRunId.values());
+                sortedBySeq.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+                for (CourseRunEnrollment e : sortedBySeq) {
+                    List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseRunId(user, e.getCourseRun().getId());
+                    for (TestRegistration tr : regs) {
+                        if (tr.getTest().getId().equals(test.getId())) {
+                            Optional<TestResult> r = testResultRepository.findByTestRegistration(tr);
+                            if (r.isPresent()) {
+                                result = r.get();
+                                reg = tr;
+                                break;
+                            }
+                        }
+                    }
+                    if (result != null) break;
+                }
             }
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
@@ -650,5 +686,14 @@ public class CourseController {
             return "redirect:/courses/" + slug;
         }
         return null;
+    }
+
+    // Returns the number of course runs required for a given pace.
+    private int paceCourseRunCount(Course course, String pace) {
+        return switch (pace) {
+            case "sprint" -> course.getSprintCourseRuns();
+            case "marathon" -> course.getMarathonCourseRuns();
+            default -> course.getNormalCourseRuns();
+        };
     }
 }

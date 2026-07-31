@@ -73,7 +73,7 @@
                               th:text="${run.statusLabel}">Active</span>
                     </td>
                     <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
-                    <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
+                    <td th:text="${enrollmentCounts[run.course.id] ?: 0}">0</td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">View</a>
