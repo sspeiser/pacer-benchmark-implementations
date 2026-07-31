@@ -20,8 +20,13 @@ from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
+
+import math
+from decimal import Decimal
+
 if TYPE_CHECKING:
     from accounts.models import User
+
 
 
 class Course(models.Model):
