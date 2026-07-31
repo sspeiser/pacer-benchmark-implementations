@@ -518,15 +518,16 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
     """
     A run's enrollments page.
 
-    Lists the participants enrolled in this run and lets an instructor enroll
-    a course participant who is not yet in the run.
+    Lists the participants enrolled in this run. Only an instructor of the
+    course (or a staff user) may enroll, move or remove a participant; other
+    viewers see the roster without those controls and are told why.
     """
     assert ctx is not None
     course = ctx.course
@@ -535,6 +536,12 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            # Refuse the change and send them back to the page, which explains
+            # why no enrollment controls are offered to them.
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
+            )
         course_user_id = request.POST.get("course_user_id")
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
@@ -616,7 +623,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request: HttpRequest,
     slug: str,
@@ -624,14 +631,14 @@ def course_run_remove_enrollment(
     course_user_id: int,
     ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
-    """Remove a participant from a run."""
+    """Remove a participant from a run (instructors and staff only)."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method != "POST":
+    if request.method != "POST" or not ctx.is_instructor:
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
         )
@@ -654,7 +661,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request: HttpRequest,
     slug: str,
@@ -664,8 +671,9 @@ def course_run_move_enrollment(
 ) -> HttpResponseRedirect:
     """Move a participant from this run to another run of the same course.
 
-    The participant's test results are tied to the course's tests, not to the
-    enrollment, so moving the enrollment leaves every recorded result intact.
+    Instructors and staff only. The participant's test results are tied to the
+    course's tests, not to the enrollment, so moving the enrollment leaves every
+    recorded result intact.
     """
     assert ctx is not None
     course = ctx.course
@@ -673,7 +681,7 @@ def course_run_move_enrollment(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method != "POST":
+    if request.method != "POST" or not ctx.is_instructor:
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
         )
