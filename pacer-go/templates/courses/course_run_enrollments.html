@@ -1,6 +1,6 @@
 {{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}{{$run := index .Data "Run"}}Enrollments – {{$run.Title}} – Pacer{{end}}
+{{define "title"}}{{$run := index .Data "Run"}}Enrollments — {{$run.Title}} — Pacer{{end}}
 
 {{define "content"}}
 {{$slug := .Course.Slug}}
@@ -10,6 +10,11 @@
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
+{{if not .CanChangeEnrollments}}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{{end}}
+
+{{if .CanChangeEnrollments}}
 <div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -28,6 +33,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="card">
     <h3>Enrolled participants</h3>
@@ -48,6 +54,7 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>
+                {{if $.CanChangeEnrollments}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
@@ -60,6 +67,7 @@
                     </select>
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
                 </form>
+                {{end}}
                 {{end}}
             </td>
         </tr>

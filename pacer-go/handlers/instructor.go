@@ -1029,10 +1029,13 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
+
+		canChange := IsInstructorOrStaff(user, course.ID, cu)
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1109,11 +1112,12 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:               user,
+			Course:             course,
+			CourseUser:         cu,
+			Flash:              flash,
+			ActiveTab:          "instructor",
+			CanChangeEnrollments: canChange,
 			Data: map[string]any{
 				"Run":        run,
 				"Enrolled":   enrolled,
@@ -1126,11 +1130,18 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 // CourseRunEnroll enrolls a course participant into a run.
 func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !IsInstructorOrStaff(user, course.ID, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1182,12 +1193,19 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 // CourseRunUnenroll removes a participant from a run.
 func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !IsInstructorOrStaff(user, course.ID, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1218,12 +1236,19 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 // enrollment leaves every recorded result intact (Requirement 3).
 func CourseRunMove(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !IsInstructorOrStaff(user, course.ID, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 

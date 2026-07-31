@@ -35,6 +35,10 @@ type PageData struct {
 	// instructor of, for the course menu. Populated automatically by the
 	// renderer when the viewer is an instructor of the course.
 	InstructorMenuRuns []MenuRun
+	// CanChangeEnrollments indicates whether the current user may create or edit
+	// a course run, or enroll, move, or remove participants on any run of the
+	// course (set by the handler before rendering).
+	CanChangeEnrollments bool
 }
 
 // MenuRun is a single course-run entry in the instructor course menu.
@@ -304,4 +308,16 @@ func LoadCourseAndCourseUser(db *sql.DB, slug string, userID int64) (*models.Cou
 		return &c, nil, err
 	}
 	return &c, &cu, nil
+}
+
+// IsInstructorOrStaff reports whether a logged-in user is a staff member of the
+// application or an instructor for the given course.
+func IsInstructorOrStaff(user *models.User, courseID int64, cu *models.CourseUser) bool {
+	if user.IsStaff {
+		return true
+	}
+	if cu != nil && cu.IsInstructor {
+		return true
+	}
+	return false
 }
