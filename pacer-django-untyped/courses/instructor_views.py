@@ -27,6 +27,7 @@ from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -995,4 +996,188 @@ def record_test_results(
             "test_date": test_date,
             "registrations": registrations,
         },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Course-run overview
+# ---------------------------------------------------------------------------
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(request, slug, course_run_id, ctx=None):
+    """
+    Show exactly the participants enrolled in this run with their progress.
+
+    Supports CSV export via ?format=csv.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course
+    )
+
+    calc = ProgressCalculator(course)
+    participants = calc.get_instructor_overview_for_run(course_run)
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "participants": participants,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Course-run enrollments (administer roster)
+# ---------------------------------------------------------------------------
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_enrollments(request, slug, course_run_id, ctx=None):
+    """
+    Enroll/remove participants from this specific run.
+
+    Lists current roster; provides a select of non-enrolled course
+    participants for enrollment; per-participant Remove controls.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course
+    )
+
+    current_enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user", "course_run")
+        .order_by("user__username")
+    )
+    enrolled_ids = {e.user_id for e in current_enrollments}
+
+    # All course participants NOT already enrolled in this run
+    all_course_participants = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).select_related("user")
+
+    # Filter out users who are not part of this course at all
+    available_to_enroll = [
+        cu for cu in all_course_participants if cu.user_id not in enrolled_ids
+    ]
+
+    return render(
+        request,
+        "courses/courserun_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "enrolled_participants": current_enrollments,
+            "available_to_enroll": available_to_enroll,
+            "enrolled_ids": enrolled_ids,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def enroll_in_courserun(request, slug, course_run_id, ctx=None):
+    """Enroll a course participant in this specific run (POST only)."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect(
+            "courses:courserun_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    course_user_id = request.POST.get("course_user_id")
+
+    if not course_user_id:
+        messages.error(request, "No participant selected.")
+        return redirect(
+            "courses:courserun_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    # Find the CourseUser record for this course and user
+    try:
+        cu = CourseUser.objects.get(
+            course=course,
+            user_id=course_user_id,
+            is_participant=True,
+        )
+    except (CourseUser.DoesNotExist, ValueError):
+        messages.error(request, "Participant not found.")
+        return redirect(
+            "courses:courserun_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    # Check if already enrolled in this run
+    already = CourseRunEnrollment.objects.filter(
+        user=cu.user, course_run=course_run
+    ).exists()
+
+    if already:
+        messages.warning(request, f"{cu.user.username} is already enrolled in {course_run.title}.")
+    else:
+        CourseRunEnrollment.objects.create(user=cu.user, course_run=course_run)
+        messages.success(
+            request, f"Enrolled {cu.user.username} in {course_run.title}."
+        )
+
+    return redirect(
+        "courses:courserun_enrollments",
+        slug=slug,
+        course_run_id=course_run_id,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def unenroll_from_courserun(request, slug, course_run_id, enrollment_id, ctx=None):
+    """Remove a participant from this specific run (POST only)."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect(
+            "courses:courserun_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    enrollment = get_object_or_404(
+        CourseRunEnrollment,
+        id=enrollment_id,
+        user__courses=course,
+        course_run=course_run,
+    )
+
+    username = enrollment.user.username
+    enrollment.delete()
+    messages.success(request, f"Removed {username} from {course_run.title}.")
+
+    return redirect(
+        "courses:courserun_enrollments",
+        slug=slug,
+        course_run_id=course_run_id,
     )
