@@ -1,0 +1,53 @@
+{% extends "courses/course_base.html" %}
+
+{% block content %}
+  <h1>{{ course_run.title }}</h1>
+
+  <div class="meta">
+    <p>Instructor: {{ course_run.instructor.full_name if course_run.instructor else "Needs review" }}</p>
+    <span class="badge status-{{ course_run.status }}">
+      {{ course_run.status | capitalize }}
+    </span>
+  </div>
+
+  <div class="actions" style="margin: 1rem 0">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn">View schedule</a>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn">Enrollments</a>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Units</th>
+        <th>Tests</th>
+        <th>Failed</th>
+        <th>Next Unit</th>
+        <th>Next Test</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+      <tr>
+        <td>{{ p.full_name }} <span class="muted">({{ p.email }})</span></td>
+        <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+        <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+        <td>{{ p.failed_tests }}</td>
+        <td>{{ p.next_unit.title if p.next_unit else "-" }}</td>
+        <td>{{ p.next_test.title if p.next_test else "-" }}</td>
+        <td>
+          <span class="badge status-{{ p.status.value }}">
+            {% if p.status.value == "green" %}On track{% elif p.status.value == "yellow" %}Behind{% elif p.status.value == "red" %}At risk{% endif %}
+          </span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div style="margin-top: 1rem">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="small muted">Export CSV</a>
+  </div>
+{% endblock %}
