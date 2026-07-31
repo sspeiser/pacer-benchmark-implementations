@@ -37,10 +37,49 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes for course run context (nullable)
+    @Column(name = "semester", nullable = false)
+    private String semester;
+
+    @Column(name = "study_program", nullable = false)
+    private String studyProgram;
+
+    @Column(name = "course_level", nullable = true)
+    private String courseLevel;
+
+    // Status field for form contract option (active/completed/demo as lowercase strings per spec)
+    @Column(nullable = false, updatable = false)
+    private String status = "active";
+
     public CourseRun() {}
 
+    @Override
+    public String toString() {
+        return "CourseRun{" +
+                "id=" + id + ", semester='" + semester + '\'' +
+                ", studyProgram='" + studyProgram + '\'' +
+                ", courseLevel='" + courseLevel + '\'' +
+                ", status='" + status + '\'' +
+                '}';
+    }
+
     public Long getId() { return id; }
+
+    @Override
     public void setId(Long id) { this.id = id; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public String getStatus() { return status; }
+
+    public void setStatus(String status) { this.status = status; }
 
     public Course getCourse() { return course; }
     public void setCourse(Course course) { this.course = course; }

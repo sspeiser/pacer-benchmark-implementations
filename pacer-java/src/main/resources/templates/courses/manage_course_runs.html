@@ -13,13 +13,12 @@
         <div th:if="${runs.isEmpty()}" class="card muted">No course runs configured.</div>
 
         <div th:each="run : ${runs}" class="card mb">
-            <div class="flex flex-between mb">
-                <strong th:text="${run.title}">Run</strong>
-                <span class="muted small">
-                    <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
-                    <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
-                </span>
-            </div>
+            <!-- Run title column, followed by semprog/level/instructor columns showing Needs review when empty -->
+<div style="display:flex;gap:.5rem;align-items:center"><strong>&lt;&lt;span text="${run.title}">&gt;</strong>
+                <span th:text="${run.semester ?: 'Needs Review'}"></span><span class="">${#temporals.format(run.startDate,'dd.MM.yyyy')}</span>-<span>${#temporals. format ( run.endDate' dd .MM yyyy')">-</ span></div>
+
+<div th:if="${not #lists.isEmpty(testDatesByCourseRunId[run.id])}">
+                <table><thead><tr><th>Date</th><th>Deadline</th><th>Registrations</th><th>Action</th></tr></thead>
             <p>
                 <span th:if="${run.enrollmentOpen}" class="status status-green">Open</span>
                 <span th:unless="${run.enrollmentOpen}" class="status status-grey">Closed</span>
