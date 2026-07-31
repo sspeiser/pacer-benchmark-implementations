@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            int courseRunsCount,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -291,6 +292,16 @@ public class ProgressService {
             String nextTest,
             ParticipantStatus status
     ) {}
+
+    // Aggregation rank for a test's outcome: passed (2) beats failed (1) beats
+    // registered-without-result (0). Used to fold several registrations for the same
+    // test number (e.g. a retake in a later run) into one per-test outcome.
+    private static int resultRank(TestResult result) {
+        if (result == null) return 0;
+        if (Boolean.TRUE.equals(result.getPassed())) return 2;
+        if (Boolean.FALSE.equals(result.getPassed())) return 1;
+        return 0;
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
@@ -307,10 +318,26 @@ public class ProgressService {
             totalGoals += count;
         }
 
+        // Runs marked Demo never contribute to progression figures (Requirement 6):
+        // a result recorded in a Demo run is left out of every aggregate below.
+        Set<Long> demoRunIds = new HashSet<>();
+        for (CourseRun run : courseRunRepository.findByCourseOrderByStartDate(course)) {
+            if ("demo".equalsIgnoreCase(run.getStatus())) demoRunIds.add(run.getId());
+        }
+
         List<ParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+            // Staff-role users never appear on any overview (Requirement 6).
+            if (user.isStaff()) continue;
             String pace = cu.getPace();
+
+            // Course runs the participant is enrolled in, excluding Demo runs (Requirement 5/6).
+            int courseRunsCount = 0;
+            for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())) {
+                if (!"demo".equalsIgnoreCase(e.getCourseRun().getStatus())) courseRunsCount++;
+            }
+
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
             int started = 0, completed = 0;
@@ -323,21 +350,33 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
+            // Aggregate test results by test number across every non-Demo run the
+            // participant has ever been enrolled in (Requirements 2, 3). Per test we
+            // keep the best outcome (passed beats failed beats registered), so a retake
+            // that passes in a later run counts the test as passed, not failed.
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+            Map<Long, TestResult> resultByTestId = new HashMap<>();
+            Map<Long, Integer> bestRankByTestId = new HashMap<>();
+            for (TestRegistration tr : registrations) {
+                if (demoRunIds.contains(tr.getTestDate().getCourseRun().getId())) continue;
+                Long testId = tr.getTest().getId();
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                int rank = resultRank(result);
+                Integer prev = bestRankByTestId.get(testId);
+                if (prev == null || rank > prev) {
+                    bestRankByTestId.put(testId, rank);
+                    registrationByTestId.put(testId, tr);
+                    resultByTestId.put(testId, result);
+                }
+            }
             Set<Long> passedTestIds = new HashSet<>();
-            int registered = registrations.size();
+            int registered = registrationByTestId.size();
             int passed = 0;
             int failed = 0;
-            for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
-                    passed++;
-                    passedTestIds.add(tr.getTest().getId());
-                } else if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) {
-                    failed++;
-                }
+            for (Map.Entry<Long, Integer> entry : bestRankByTestId.entrySet()) {
+                if (entry.getValue() == 2) { passed++; passedTestIds.add(entry.getKey()); }
+                else if (entry.getValue() == 1) failed++;
             }
 
             // Next unit: the first unit (in running order) the participant has not
@@ -369,7 +408,7 @@ public class ProgressService {
             int testsOverdue = 0;
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                TestResult result = resultByTestId.get(test.getId());
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
@@ -383,7 +422,7 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, pace, courseRunsCount, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;

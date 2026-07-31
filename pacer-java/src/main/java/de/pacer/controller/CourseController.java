@@ -429,11 +429,34 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // Demo-run enrollments never contribute to progress figures (Requirement 6),
+        // so results recorded in a Demo run are left out of the aggregated badges.
+        Set<Long> demoRunIds = new HashSet<>();
+        for (CourseRun run : runs) {
+            if ("demo".equalsIgnoreCase(run.getStatus())) demoRunIds.add(run.getId());
+        }
+
+        // User's test registrations, aggregated by test number across every non-Demo
+        // run they have been enrolled in (Requirement 2). Per test we keep the best
+        // outcome (passed beats failed beats registered) so the badge reads the same
+        // regardless of which run a result was recorded in, and survives a move.
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Long, TestResult> resultByTestId = new HashMap<>();
+        Map<Long, Integer> bestRankByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            if (demoRunIds.contains(tr.getTestDate().getCourseRun().getId())) continue;
+            Long testId = tr.getTest().getId();
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            int rank = result == null ? 0
+                    : (Boolean.TRUE.equals(result.getPassed()) ? 2
+                    : (Boolean.FALSE.equals(result.getPassed()) ? 1 : 0));
+            Integer prev = bestRankByTestId.get(testId);
+            if (prev == null || rank > prev) {
+                bestRankByTestId.put(testId, rank);
+                registrationByTestId.put(testId, tr);
+                resultByTestId.put(testId, result);
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,10 +465,7 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestResult result = resultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
