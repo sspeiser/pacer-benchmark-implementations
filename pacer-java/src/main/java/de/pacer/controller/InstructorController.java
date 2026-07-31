@@ -89,6 +89,27 @@ public class InstructorController {
         }
     }
 
+    private void requireAccess(CourseContext ctx) {
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+    }
+
+    /** The message shown to, and returned to, a non-instructor who tries to change enrollments. */
+    static final String ENROLLMENT_DENIED = "Only instructors can change enrollments.";
+
+    /**
+     * Guards an enrollment mutation: an instructor of the course (or a staff user) proceeds;
+     * anyone else is refused and redirected back to the enrollments page carrying
+     * {@link #ENROLLMENT_DENIED}. Returns the redirect view name, or {@code null} to proceed.
+     */
+    private String denyEnrollmentChange(CourseContext ctx, String slug, Long runId,
+                                        RedirectAttributes redirectAttributes) {
+        if (ctx.canInstruct()) return null;
+        redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_DENIED);
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments";
+    }
+
     /**
      * Exposes, to the left-hand instructor menu, the Active runs the signed-in user is
      * the assigned instructor of — each linking directly to that run's overview. Runs on
@@ -723,7 +744,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        // Viewing the roster is open to any participant (Non-Goals); only the enroll/move/
+        // remove controls are instructor-only, gated below via canManage.
+        requireAccess(ctx);
+        boolean canManage = ctx.canInstruct();
 
         CourseRun run = courseRunRepository.findWithInstructorAndCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -766,6 +790,8 @@ public class InstructorController {
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("candidates", candidates);
         model.addAttribute("moveCandidates", moveCandidates);
+        model.addAttribute("canManage", canManage);
+        model.addAttribute("enrollmentDeniedMessage", ENROLLMENT_DENIED);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -780,7 +806,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String denied = denyEnrollmentChange(ctx, slug, id, redirectAttributes);
+        if (denied != null) return denied;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -813,7 +840,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String denied = denyEnrollmentChange(ctx, slug, id, redirectAttributes);
+        if (denied != null) return denied;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -848,7 +876,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String denied = denyEnrollmentChange(ctx, slug, id, redirectAttributes);
+        if (denied != null) return denied;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
