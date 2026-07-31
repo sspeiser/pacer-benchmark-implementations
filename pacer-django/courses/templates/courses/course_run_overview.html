@@ -46,6 +46,7 @@
         <thead>
             <tr>
                 <th data-sort="string">Name</th>
+                <th data-sort="number">Course runs</th>
                 <th data-sort="string">Email</th>
                 <th data-sort="number">Pace</th>
                 <th data-sort="number">Units</th>
@@ -63,6 +64,7 @@
                     <strong>{{ p.display_name }}</strong>
                     <div class="muted small">{{ p.email }}</div>
                 </td>
+                <td class="muted" data-sort-value="{{ p.course_run_count }}">{{ p.course_run_count }}</td>
                 <td class="muted">{{ p.pace|title }}</td>
                 <td>
                     {{ p.units_completed }}/{{ p.units_due }}
