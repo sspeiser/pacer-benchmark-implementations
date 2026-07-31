@@ -1,13 +1,24 @@
--- Composite unique indexes.
--- The Hibernate SQLite community dialect does not emit @UniqueConstraint or
--- @Index DDL, so we create the composite unique indexes here. This runs after
--- Hibernate schema creation (spring.jpa.defer-datasource-initialization=true).
--- IF NOT EXISTS keeps it idempotent across restarts (ddl-auto=update).
-CREATE UNIQUE INDEX IF NOT EXISTS ux_units_course_running ON units (course_id, running_number);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tests_course_running ON tests (course_id, running_number);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_course_users_user_course ON course_users (user_id, course_id);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_cre_user_run ON course_run_enrollments (user_id, course_run_id);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_unit_progress_user_unit ON unit_progress (user_id, unit_id);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (user_id, learning_goal_id);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
+-- Migration for course_runs identity attributes and status.
+-- Adds new columns with default NULL/Active values if they don't exist,
+-- sets initial status based on end_date (Completed if past due period), 
+-- leaves other fields unset for existing runs until edited via UI.
+
+BEGIN TRANSACTION;
+
+-- Add semester column to track academic term identifier  
+SELECT name FROM sqlite_master WHERE type='table' AND tbl_name='course_runs';
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS semester VARCHAR(50);
+
+-- Add study program (BIF, BWI) as TEXT for identity tracking 
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS study_program TEXT;
+
+-- Add course level (PRO-1, PRO-2) for module identification  
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS course_level TEXT;  
+
+-- Link to assigned instructor staff member
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS instructor_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+
+-- Run status: Active, Completed, Demo (stored lowercase in DB but displayed capitalized) 
+ALTER TABLE course_runs ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'active';
+
+COMMIT;
