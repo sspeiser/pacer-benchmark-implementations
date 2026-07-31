@@ -429,25 +429,39 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
-        }
+        // User's aggregated test statuses across all runs (excluding demo)
+        Map<Long, ProgressService.TestStatus> statusByTestId = progressService.getAggregatedTestStatuses(user, course, false);
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
+            ProgressService.TestStatus aggregatedStatus = statusByTestId.getOrDefault(test.getId(), ProgressService.TestStatus.NOT_REGISTERED);
+
+            TestRegistration reg = null;
             TestResult result = null;
-            if (reg != null) {
+            List<TestRegistration> userRegs = testRegistrationRepository.findByUserAndCourseId(user, course.getId()).stream()
+                    .filter(tr -> tr.getTest().getId().equals(test.getId()))
+                    .toList();
+
+            if (!userRegs.isEmpty()) {
+                // Pick the most recent registration (latest date) as representative
+                reg = userRegs.stream()
+                        .max(Comparator.comparing(tr -> tr.getTestDate().getScheduledAt()))
+                        .orElse(userRegs.get(0));
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
             }
+
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
+
+            if (aggregatedStatus == ProgressService.TestStatus.PASSED) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (aggregatedStatus == ProgressService.TestStatus.FAILED) {
+                status = ProgressService.TestStatus.FAILED;
+            }
+
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 

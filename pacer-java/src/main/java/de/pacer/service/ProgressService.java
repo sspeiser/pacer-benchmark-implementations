@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            int courseRuns,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -310,6 +311,12 @@ public class ProgressService {
         List<ParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+            if (user == null || user.isStaff()) continue;
+
+            // Progression figures exclude demo runs
+            List<CourseRunEnrollment> nonDemoEnrollments = getNonDemoEnrollments(user, course);
+            if (nonDemoEnrollments.isEmpty()) continue;
+
             String pace = cu.getPace();
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
@@ -323,17 +330,14 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
-            int passed = 0, failed = 0;
-            for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
-                }
+            // Aggregate test results across non-demo runs
+            Map<Long, TestStatus> aggregatedStatuses = getAggregatedTestStatuses(user, course, true);
+            int registered = 0, passed = 0, failed = 0;
+            for (Test test : tests) {
+                TestStatus status = aggregatedStatuses.getOrDefault(test.getId(), TestStatus.NOT_REGISTERED);
+                if (status != TestStatus.NOT_REGISTERED) registered++;
+                if (status == TestStatus.PASSED) passed++;
+                else if (status == TestStatus.FAILED) failed++;
             }
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
@@ -349,10 +353,7 @@ public class ProgressService {
             // Next test: the first (by running number) not yet passed; "—" if all passed.
             String nextTest = "—";
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                boolean passedThis = reg != null && testResultRepository.findByTestRegistration(reg)
-                        .map(r -> Boolean.TRUE.equals(r.getPassed())).orElse(false);
-                if (!passedThis) {
+                if (getAggregatedTestStatuses(user, course, true).getOrDefault(test.getId(), TestStatus.NOT_REGISTERED) != TestStatus.PASSED) {
                     nextTest = test.getTitle();
                     break;
                 }
@@ -368,10 +369,10 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
-                TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
-                if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                TestStatus status = aggregatedStatuses.getOrDefault(test.getId(), TestStatus.NOT_REGISTERED);
+                if (status == TestStatus.NOT_REGISTERED && testSchedule.get(test.getId()) != null && now.isAfter(testSchedule.get(test.getId()))) {
+                    testsOverdue++;
+                }
             }
 
             ParticipantStatus overall;
@@ -383,9 +384,74 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, pace, getNonDemoEnrollments(user, course).size(), started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
+    }
+
+    private List<CourseRunEnrollment> getNonDemoEnrollments(User user, Course course) {
+        return courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
+                .filter(e -> !"demo".equals(e.getCourseRun().getStatus()))
+                .toList();
+    }
+
+    public Map<Long, TestStatus> getAggregatedTestStatuses(User user, Course course, boolean excludeDemo) {
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
+                .filter(e -> !excludeDemo || !"demo".equals(e.getCourseRun().getStatus()))
+                .toList();
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, TestStatus> statuses = new HashMap<>();
+
+        for (Test test : tests) {
+            boolean registeredAnywhere = false;
+            boolean passedAnywhere = false;
+            boolean failedAnywhere = false;
+
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseId(user, course.getId()).stream()
+                    .filter(tr -> tr.getTest().getId().equals(test.getId()))
+                    .filter(tr -> !excludeDemo || !"demo".equals(tr.getTestDate().getCourseRun().getStatus()))
+                    .toList();
+
+            for (TestRegistration reg : regs) {
+                registeredAnywhere = true;
+                Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
+                if (resultOpt.isPresent()) {
+                    if (Boolean.TRUE.equals(resultOpt.get().getPassed())) passedAnywhere = true;
+                    else if (Boolean.FALSE.equals(resultOpt.get().getPassed())) failedAnywhere = true;
+                }
+            }
+
+            if (passedAnywhere) statuses.put(test.getId(), TestStatus.PASSED);
+            else if (failedAnywhere) statuses.put(test.getId(), TestStatus.FAILED);
+            else if (registeredAnywhere) statuses.put(test.getId(), TestStatus.REGISTERED);
+            else statuses.put(test.getId(), TestStatus.NOT_REGISTERED);
+        }
+        return statuses;
+    }
+
+    public void moveUserToRun(User user, Course course, Long fromRunId, Long toRunId) {
+        CourseRun targetRun = courseRunRepository.findById(toRunId)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Target run not found or invalid"));
+
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(user, targetRun).isPresent()) {
+            throw new IllegalStateException("User is already enrolled in the target run");
+        }
+
+        CourseRun sourceRun = courseRunRepository.findById(fromRunId)
+                .orElseThrow(() -> new IllegalArgumentException("Source run not found"));
+
+        CourseRunEnrollment oldEnrollment = courseRunEnrollmentRepository.findByUserAndCourseRun(user, sourceRun)
+                .orElseThrow(() -> new IllegalStateException("Source enrollment not found"));
+
+        long count = courseRunEnrollmentRepository.countByCourseRun(targetRun);
+        CourseRunEnrollment newEnrollment = new CourseRunEnrollment();
+        newEnrollment.setUser(user);
+        newEnrollment.setCourseRun(targetRun);
+        newEnrollment.setSequence((int) count + 1);
+        courseRunEnrollmentRepository.save(newEnrollment);
+
+        courseRunEnrollmentRepository.delete(oldEnrollment);
     }
 }

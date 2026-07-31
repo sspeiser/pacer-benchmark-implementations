@@ -47,11 +47,27 @@
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td>
-                        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                              method="post">
-                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                            <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
-                        </form>
+                        <div class="flex" style="gap:0.5rem;align-items:center;">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                  method="post">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                            </form>
+
+                            <form th:if="${allRuns.size() > 1 && !userEnrollments.get(e.user.id).containsAll(allRuns.![id])}"
+                                  th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                  method="post" class="flex" style="gap:0.5rem;align-items:center;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="target_run_id" required>
+                                    <option value="" disabled selected>Select run...</option>
+                                    <option th:each="r : ${allRuns}"
+                                            th:if="${!userEnrollments.get(e.user.id).contains(r.id)}"
+                                            th:value="${r.id}"
+                                            th:text="${r.title}"></option>
+                                </select>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             </tbody>
