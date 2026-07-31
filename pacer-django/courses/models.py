@@ -680,14 +680,18 @@ class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
+    Links to the registration and tracks attendance, score (percentage), pass/fail.
     """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    score = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Score as a percentage (0-100)",
+    )
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
@@ -703,6 +707,12 @@ class TestResult(models.Model):
         indexes = [
             models.Index(fields=["test_registration"]),
         ]
+
+    def clean(self) -> None:
+        from django.core.exceptions import ValidationError
+
+        if self.score is not None and (self.score < 0 or self.score > 100):
+            raise ValidationError({"score": "Score must be between 0 and 100."})
 
     def __str__(self) -> str:
         status = "Passed" if self.passed else "Failed"
