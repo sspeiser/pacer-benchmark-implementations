@@ -46,7 +46,22 @@
                 <tr th:each="e : ${enrollments}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
-                    <td>
+                    <td style="display:flex; gap:1rem; align-items:center;">
+                        <div th:if="${moveCandidates[e.id] != null && !moveCandidates[e.id].isEmpty()}"
+                             style="display:flex; gap:0.5rem; align-items:center;">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                  method="post" style="display:flex; gap:0.5rem; align-items:center;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="target_run_id" required>
+                                    <option value="" disabled selected>Move to...</option>
+                                    <option th:each="cr : ${moveCandidates[e.id]}"
+                                            th:value="${cr.id}"
+                                            th:text="${cr.title}"></option>
+                                </select>
+                                <button type="submit" class="btn btn-primary" style="font-size:0.8rem;">Move to another run</button>
+                            </form>
+                        </div>
+
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                               method="post">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>

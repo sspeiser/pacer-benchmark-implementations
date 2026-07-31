@@ -429,23 +429,34 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
-        }
+        // User's aggregated test results across non-demo runs
+        Map<Long, ProgressService.AggregatedTestResult> aggResults = progressService.getAggregatedTestResults(user, course);
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            ProgressService.AggregatedTestResult ar = aggResults.get(test.getId());
+            boolean registered = ar != null && ar.registered();
+            Boolean passed = ar != null ? ar.passed() : null;
+            Double percentage = ar != null ? ar.percentage() : null;
+
+            // Use fresh dummy objects to avoid modifying managed entities and
+            // ensure the laist status reflects aggregated state.
+            TestRegistration reg = null;
+            if (registered) {
+                reg = new TestRegistration();
+                reg.setTest(test);
             }
+
+            TestResult result = null;
+            if (passed != null || percentage != null) {
+                result = new TestResult();
+                result.setPassed(passed);
+                result.setPercentage(percentage);
+            }
+
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
