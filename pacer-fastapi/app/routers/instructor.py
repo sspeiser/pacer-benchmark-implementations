@@ -84,12 +84,48 @@ def instructor_dashboard(
 ):
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
 
-    # Stats
-    participant_count = (
-        db.query(CourseUser)
-        .filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True)  # noqa: E712
-        .count()
+    # Stats — exclude staff users and people enrolled only in Demo runs.
+    all_non_demo_ids = (
+        db.query(CourseRun.id)
+        .filter(
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.is_demo == False,  # noqa: E712
+        )
+        .all()
     )
+    non_demo_ids_set = {r[0] for r in all_non_demo_ids}
+
+    if non_demo_ids_set:
+        enrolled_user_ids = (
+            db.query(CourseRunEnrollment.user_id)
+            .filter(
+                CourseRunEnrollment.course_run_id.in_(list(non_demo_ids_set)),
+            )
+            .distinct()
+            .all()
+        )
+        if enrolled_user_ids:
+            user_ids = {r[0] for r in enrolled_user_ids}
+            staff_ids = {
+                s.id
+                for s in db.query(User)
+                .filter(User.id.in_(user_ids), User.is_staff == True)  # noqa: E712
+                .all()
+            }
+            participant_count = (
+                db.query(CourseUser)
+                .filter(
+                    CourseUser.course_id == ctx.course.id,
+                    CourseUser.is_participant == True,  # noqa: E712
+                    CourseUser.user_id.in_(list(user_ids)),
+                    User.is_staff == False,  # noqa: E712
+                )
+                .count()
+            )
+        else:
+            participant_count = 0
+    else:
+        participant_count = 0
     pending_requests = (
         db.query(CourseAccessRequest)
         .filter(CourseAccessRequest.course_id == ctx.course.id)
@@ -405,17 +441,36 @@ def _build_courserun_list_ctx(
 
     runs.sort(key=sort_key)
 
-    # Enrolled counts per run
+    # Enrolled counts per run (exclude staff users and demo-run enrollments).
+    non_demo_ids = [r.id for r in runs if not r.is_demo]
     enrolled_counts: dict[int, int] = {}
-    ids = [r.id for r in runs]
-    if ids:
-        rows = (
-            db.query(CourseRunEnrollment.course_run_id, func.count(CourseRunEnrollment.id))
-            .filter(CourseRunEnrollment.course_run_id.in_(ids))
-            .group_by(CourseRunEnrollment.course_run_id)
+    if non_demo_ids:
+        # Gather all non-demo user ids across the filtered runs.
+        non_demo_users = (
+            db.query(CourseRunEnrollment.user_id)
+            .filter(CourseRunEnrollment.course_run_id.in_(non_demo_ids))
+            .distinct()
             .all()
         )
-        enrolled_counts = {row[0]: row[1] for row in rows}
+        if non_demo_users:
+            user_ids = {u[0] for u in non_demo_users}
+            staff_ids = {
+                s.id
+                for s in db.query(User)
+                .filter(User.id.in_(user_ids), User.is_staff == True)  # noqa: E712
+                .all()
+            }
+            # Count enrollments excluding demo runs and staff users.
+            rows = (
+                db.query(CourseRunEnrollment.course_run_id, func.count(CourseRunEnrollment.id))
+                .filter(
+                    CourseRunEnrollment.course_run_id.in_(non_demo_ids),
+                    CourseRunEnrollment.user_id.notin_(staff_ids) if staff_ids else True,  # type: ignore[union-attr]
+                )
+                .group_by(CourseRunEnrollment.course_run_id)
+                .all()
+            )
+            enrolled_counts = {row[0]: row[1] for row in rows}
 
     return {
         "course_runs": runs,
@@ -538,6 +593,7 @@ async def create_courserun_post(
         course_level=course_level or None,
         instructor_id=instructor_id,
         status=status,
+        is_demo=(status == "demo"),
         start_date=sd,
         end_date=ed,
         weeks=max(weeks, 1),
@@ -662,6 +718,7 @@ async def edit_courserun_post(
     run.course_level = course_level or None
     run.instructor_id = instructor_id
     run.status = status
+    run.is_demo = (status == "demo")
     run.start_date = sd
     run.end_date = ed
     run.weeks = max(weeks, 1)
@@ -797,10 +854,47 @@ def run_enrollments_manage(
     enrolled_user_ids = {e.user_id for e in course_run.enrollments}
     available_participants = [cu for cu in available if cu.user_id not in enrolled_user_ids]
 
+    # All non-demo runs on this course (for the Move-to-another-run select).
+    all_course_runs = (
+        db.query(CourseRun)
+        .filter(
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.is_demo == False,  # noqa: E712
+        )
+        .order_by(CourseRun.id)
+        .all()
+    )
+
+    # Non-demo run ids across the course.
+    non_demo_run_ids = {r.id for r in all_course_runs}
+
+    # All enrollments across the course for each enrolled user's "runs enrolled".
+    enrollment_rows = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.course_run_id.in_([cr.id for cr in all_course_runs]),
+        )
+        .all()
+    )
+    user_enrolled_run_ids: dict[int, set[int]] = {}
+    for e in enrollment_rows:
+        user_enrolled_run_ids.setdefault(e.user_id, set()).add(e.course_run_id)
+
+    # Per-enrolled-user: count of runs enrolled (non-demo only).
+    from collections import defaultdict
+    user_enroll_counts: dict[int, int] = defaultdict(int)
+    for e in enrollment_rows:
+        user_enroll_counts[e.user_id] += 1
+
     base.update({
         "course_run": course_run,
         "enrolled_users": enrolled_users,
         "available_participants": available_participants,
+        "all_course_runs": all_course_runs,
+        "non_demo_run_ids": non_demo_run_ids,
+        "user_enrolled_run_ids": user_enrolled_run_ids,
+        "user_enroll_counts": dict(user_enroll_counts),
     })
     return _templates().TemplateResponse(request, "courses/run_enrollments.html", base)
 
@@ -813,6 +907,7 @@ async def run_enrollments_action(
     response: Response,
     course_user_id: int = Form(default=0),
     remove_user_id: int = Form(default=0),
+    target_run_id: int = Form(default=0),
     csrf_token: str = Form(...),
     ctx: CourseContext = Depends(require_instructor),
     current_user: User = Depends(get_current_user),
@@ -824,6 +919,46 @@ async def run_enrollments_action(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # ---- Move participant to another run ----
+    if target_run_id > 0:
+        # Find the existing enrollment in the source run for this user.
+        move_enr = (
+            db.query(CourseRunEnrollment)
+            .filter(
+                CourseRunEnrollment.user_id == course_user_id,
+                CourseRunEnrollment.course_run_id == course_run_id,
+            )
+            .first()
+        )
+        if not move_enr:
+            return RedirectResponse(
+                url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+                status_code=303,
+            )
+        target_run = db.get(CourseRun, target_run_id)
+        if not target_run or target_run.course_id != ctx.course.id or target_run.is_demo:
+            return RedirectResponse(
+                url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+                status_code=303,
+            )
+        title = target_run.title
+        participant = move_enr.user
+        # Delete the source enrollment and create a new one.
+        db.delete(move_enr)
+        new_enr = CourseRunEnrollment(
+            user_id=move_enr.user_id,
+            course_run_id=target_run_id,
+        )
+        db.add(new_enr)
+        db.commit()
+
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=303,
+        )
+        add_flash(redirect, request, f"Moved {participant.username} to {title}.", "success")
+        return redirect
 
     # Remove action
     if remove_user_id > 0:

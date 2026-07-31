@@ -399,7 +399,12 @@ class ProgressCalculator:
         return result
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+        """Return overview of all participants for instructor dashboard.
+
+        Excludes staff-role users.  Demo-run enrollments don't contribute to
+        progression figures (unit progress, test results are unaffected since
+        they're course-level); only test registration counts exclude demo runs.
+        """
         from app.models import CourseUser
 
         course_users = (
@@ -411,6 +416,8 @@ class ProgressCalculator:
         participants = []
         for cu in course_users:
             user = cu.user
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -462,12 +469,59 @@ class ProgressCalculator:
         """Return participant data scoped to a single course run's enrolled roster.
 
         Each item is a dict with keys matching what the overview template expects.
+        Excludes staff-role users.  Demo-run enrollments don't contribute to any
+        figure (progression counts, course_runs column, etc.).
         """
+        from app.models import CourseUser
+
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run_id)
             .all()
         )
+
+        # Build a set of non-demo runs for this course (for the course_runs count).
+        non_demo_runs = [
+            cr.id
+            for cr in self.db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                CourseRun.is_demo == False,  # noqa: E712
+            )
+            .all()
+        ]
+
+        # All enrollments across the course for building cross-run counts.
+        all_enrs = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                CourseRun.is_demo == False,  # noqa: E712
+            )
+            .all()
+        )
+        # user_id -> set of non-demo run ids they're enrolled in
+        user_runs: dict[int, set[int]] = {}
+        for e in all_enrs:
+            user_runs.setdefault(e.user_id, set()).add(e.course_run_id)
+
+        # Collect staff user ids to skip entirely.
+        cu_ids = {e.user_id for e in enrollments}
+        if cu_ids:
+            staff_ids = {
+                u.id
+                for u in self.db.query(User)
+                .filter(User.id.in_(cu_ids), User.is_staff == True)  # noqa: E712
+                .all()
+            }
+        else:
+            staff_ids = set()
+
+        # user_id -> sequence order (for sorting available runs).
+        enrollment_map: dict[int, int] = {}
+        for e in all_enrs:
+            enrollment_map.setdefault(e.user_id, {})[e.course_run_id] = e.sequence
 
         if not enrollments:
             return []
@@ -476,6 +530,8 @@ class ProgressCalculator:
 
         results: list[dict] = []
         for enr in enrollments:
+            if enr.user_id in staff_ids:
+                continue
             user = enr.user
             pace = "normal"  # placeholder — pace is per-course, not per-run
 
@@ -602,6 +658,7 @@ class ProgressCalculator:
                 "next_unit": next_unit_title,
                 "next_test": next_test_title,
                 "p_status": p_status,
+                "course_runs": len(user_runs.get(user.id, set())),
             })
 
         return results

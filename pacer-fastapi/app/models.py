@@ -193,6 +193,7 @@ class CourseRun(Base):
     excluded_weeks: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON string
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     instructor: Mapped[User | None] = relationship("User", foreign_keys=[instructor_id])

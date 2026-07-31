@@ -28,6 +28,7 @@
     <tr>
       <th>Name</th>
       <th>Email</th>
+      <th>Course runs</th>
       <th>Pace</th>
       <th>Units</th>
       <th>Tests</th>
@@ -43,6 +44,7 @@
     <tr>
       <td>{{ p.full_name }}</td>
       <td>{{ p.email }}</td>
+      <td>{{ p.get("course_runs", 1) if isinstance(p, dict) else 1 }}</td>
       <td>{{ p.pace }}</td>
       <td>{{ p.completed_units }} / {{ p.total_units }}</td>
       <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
