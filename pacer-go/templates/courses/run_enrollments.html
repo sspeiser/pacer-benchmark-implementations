@@ -1,0 +1,67 @@
+{{define "courses/run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments — {{(index .Data "Run").Title}} — {{.Course.Title}} — Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$available := index .Data "Available"}}
+{{$slug := .Course.Slug}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Instructor:</strong> {{if $run.InstructorID}}{{if gt $run.InstructorID 0}}{{$run.InstructorID}}{{else}}Needs review{{end}}{{else}}Needs review{{end}}</div>
+        <div><strong>Status:</strong> <span class="status status-{{(index .Data "StatusClass")}}">{{(index .Data "StatusLabel")}}</span></div>
+    </div>
+</div>
+
+<div class="flex gap-1 mb">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn-secondary">View schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn-secondary">Test dates</a>
+</div>
+
+<h2 style="font-size:1.1rem;">Currently enrolled</h2>
+{{if not $enrolled}}
+<p class="muted">No participants enrolled in this run.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Email</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolled}}
+    <tr>
+        <td>{{.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/unroll/">
+                <input type="hidden" name="user_id" value="{{.UserID}}">
+                <button type="submit" class="btn btn-danger">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enroll/" aria-label="Enroll a participant in this course run">
+        <select name="course_user_id">
+            {{range $available}}
+            <option value="{{.CourseUserID}}">{{.Name}} ({{.Email}})</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary" aria-label="Enroll selected participant">Enroll</button>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+</div>
+{{end}}

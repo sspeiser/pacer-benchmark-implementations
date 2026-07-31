@@ -28,9 +28,58 @@ type PageData struct {
 	User       *models.User
 	CourseUser *models.CourseUser
 	Course     *models.Course
+	ActiveRuns []*models.CourseRun
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+}
+
+// PopulateActiveRuns populates ActiveRuns for sidebar display.
+func (pd *PageData) populateActiveRuns(db *sql.DB, slug string, userID int64) {
+	if pd.User == nil || slug == "" {
+		return
+	}
+
+	var courseID int64
+	if err := db.QueryRow(`SELECT id FROM courses WHERE slug = ?`, slug).Scan(&courseID); err != nil {
+		return
+	}
+
+	rows, err := db.Query(`
+		SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks,
+		       test_date_count, enrollment_open, semester, study_program,
+		       course_level, instructor_id, status
+		FROM course_runs WHERE course_id = ? AND status = 'active'`, courseID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+
+	var runs []*models.CourseRun
+	for rows.Next() {
+		var cr models.CourseRun
+		var excludedJSON string
+		var instructorID sql.NullInt64
+		if err := rows.Scan(&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+			&cr.Weeks, &excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
+			&cr.Semester, &cr.StudyProgram, &cr.CourseLevel, &instructorID, &cr.Status); err != nil {
+			continue
+		}
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		if instructorID.Valid {
+			cr.InstructorID = &instructorID.Int64
+		}
+		runs = append(runs, &cr)
+	}
+
+	for _, cr := range runs {
+		if cr.InstructorID != nil && *cr.InstructorID == userID {
+			pd.ActiveRuns = append(pd.ActiveRuns, cr)
+		}
+	}
+	if pd.ActiveRuns == nil {
+		pd.ActiveRuns = []*models.CourseRun{}
+	}
 }
 
 // FlashMessage is a single-use UI notification.

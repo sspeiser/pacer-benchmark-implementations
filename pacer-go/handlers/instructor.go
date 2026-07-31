@@ -49,7 +49,7 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		db.QueryRow(`SELECT COUNT(*) FROM course_access_requests WHERE course_id = ?`, course.ID).Scan(&requestCount)
 		db.QueryRow(`SELECT COUNT(*) FROM course_runs WHERE course_id = ?`, course.ID).Scan(&runCount)
 
-		tmpl.Render(w, "courses/instructor_dashboard.html", PageData{
+		pd := PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
@@ -60,7 +60,9 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"RequestCount":     requestCount,
 				"RunCount":         runCount,
 			},
-		})
+		}
+		pd.populateActiveRuns(db, slug, user.ID)
+		tmpl.Render(w, "courses/instructor_dashboard.html", pd)
 	}
 }
 
@@ -146,7 +148,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		tmpl.Render(w, "courses/participant_overview.html", PageData{
+		pd := PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
@@ -155,7 +157,9 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Participants": participants,
 			},
-		})
+		}
+		pd.populateActiveRuns(db, slug, user.ID)
+		tmpl.Render(w, "courses/participant_overview.html", pd)
 	}
 }
 
@@ -197,7 +201,7 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			requests = append(requests, req)
 		}
 
-		tmpl.Render(w, "courses/manage_access_requests.html", PageData{
+		pd := PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
@@ -206,7 +210,9 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Requests": requests,
 			},
-		})
+		}
+		pd.populateActiveRuns(db, slug, user.ID)
+		tmpl.Render(w, "courses/manage_access_requests.html", pd)
 	}
 }
 
@@ -322,16 +328,18 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			participants = append(participants, item)
 		}
 
-		tmpl.Render(w, "courses/manage_participants.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Participants": participants,
-			},
-		})
+  pd := PageData{
+	User:       user,
+	Course:     course,
+	CourseUser: cu,
+	Flash:      flash,
+	ActiveTab:  "instructor",
+	Data: map[string]any{
+	"Participants": participants,
+	},
+  }
+  pd.populateActiveRuns(db, slug, user.ID)
+  tmpl.Render(w, "courses/manage_participants.html", pd)
 	}
 }
 
@@ -480,18 +488,20 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			runs = append(runs, rr)
 		}
 
-		tmpl.Render(w, "courses/manage_course_runs.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"CourseRuns":   runs,
-				"StatusFilter": statusFilter,
-				"Scope":        scope,
-			},
-		})
+  pd := PageData{
+	User:       user,
+	Course:     course,
+	CourseUser: cu,
+	Flash:      flash,
+	ActiveTab:  "instructor",
+	Data: map[string]any{
+	"CourseRuns":   runs,
+	"StatusFilter": statusFilter,
+	"Scope":        scope,
+	},
+  }
+  pd.populateActiveRuns(db, slug, user.ID)
+  tmpl.Render(w, "courses/manage_course_runs.html", pd)
 	}
 }
 
@@ -531,8 +541,11 @@ func instructorCandidates(db *sql.DB, courseID int64, includeID *int64) []models
 // renderCourseRunForm renders the create/edit form.
 func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmpl TemplateRenderer,
 	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string) {
-	tmpl.Render(w, "courses/course_run_form.html", PageData{
-		User:       MustGetUser(r),
+	user := MustGetUser(r)
+	slug := r.PathValue("slug")
+
+	pd := PageData{
+		User:       user,
 		Course:     course,
 		CourseUser: cu,
 		Flash:      ConsumeFlash(w, r),
@@ -545,7 +558,9 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 			"StudyPrograms": []string{"BIF", "BWI"},
 			"CourseLevels":  []string{"PRO-1", "PRO-2"},
 		},
-	})
+	}
+	pd.populateActiveRuns(db, slug, user.ID)
+	tmpl.Render(w, "courses/course_run_form.html", pd)
 }
 
 // CourseRunNewForm shows the create-course-run form.
@@ -782,17 +797,19 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tdRows.Close()
 		}
 
-		tmpl.Render(w, "courses/testdates.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Run":       run,
-				"TestDates": testDates,
-			},
-		})
+  pd := PageData{
+	User:       user,
+	Course:     course,
+	CourseUser: cu,
+	Flash:      flash,
+	ActiveTab:  "instructor",
+	Data: map[string]any{
+	"Run":       run,
+	"TestDates": testDates,
+	},
+  }
+  pd.populateActiveRuns(db, slug, user.ID)
+  tmpl.Render(w, "courses/testdates.html", pd)
 	}
 }
 
@@ -842,17 +859,19 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		tmpl.Render(w, "courses/course_run_schedule.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Run":   run,
-				"Weeks": weeks,
-			},
-		})
+  pd := PageData{
+	User:       user,
+	Course:     course,
+	CourseUser: cu,
+	Flash:      flash,
+	ActiveTab:  "instructor",
+	Data: map[string]any{
+	"Run":   run,
+	"Weeks": weeks,
+	},
+  }
+  pd.populateActiveRuns(db, slug, user.ID)
+  tmpl.Render(w, "courses/course_run_schedule.html", pd)
 	}
 }
 
@@ -890,17 +909,19 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tdRows.Close()
 		}
 
-		tmpl.Render(w, "courses/create_test_dates.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Run":           run,
-				"ExistingDates": existing,
-			},
-		})
+  pd := PageData{
+	User:       user,
+	Course:     course,
+	CourseUser: cu,
+	Flash:      flash,
+	ActiveTab:  "instructor",
+	Data: map[string]any{
+	"Run":           run,
+	"ExistingDates": existing,
+	},
+  }
+  pd.populateActiveRuns(db, slug, user.ID)
+  tmpl.Render(w, "courses/create_test_dates.html", pd)
 	}
 }
 
@@ -1184,17 +1205,19 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			registrations = append(registrations, row)
 		}
 
-		tmpl.Render(w, "courses/record_test_results.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"TestDate":      td,
-				"Registrations": registrations,
-			},
-		})
+  pd := PageData{
+	User:       user,
+	Course:     course,
+	CourseUser: cu,
+	Flash:      flash,
+	ActiveTab:  "instructor",
+	Data: map[string]any{
+	"TestDate":      td,
+	"Registrations": registrations,
+	},
+  }
+  pd.populateActiveRuns(db, slug, user.ID)
+  tmpl.Render(w, "courses/record_test_results.html", pd)
 	}
 }
 
