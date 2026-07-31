@@ -429,11 +429,31 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        // Cross-run test aggregation: best result per test number across all enrolled runs
+        // Filter out Demo runs from the enrollment list used for cross-run figures
+        List<CourseRun> nonDemoRuns = new ArrayList<>();
+        for (CourseRunEnrollment e : userEnrollments) {
+            if (e.getCourseRun() != null && !"demo".equals(e.getCourseRun().getStatus())) {
+                nonDemoRuns.add(e.getCourseRun());
+            }
+        }
+
+        // Best result per test ID across all non-demo runs
+        Map<Long, TestResult> bestResultByTestId = new HashMap<>();
+        for (CourseRun run : nonDemoRuns) {
+            List<de.pacer.domain.TestRegistration> regs = testRegistrationRepository.findByUserAndCourseRunId(user, run.getId());
+            for (de.pacer.domain.TestRegistration tr : regs) {
+                testResultRepository.findByTestRegistration(tr).ifPresent(r -> bestResultByTestId.put(tr.getTest().getId(), r));
+            }
+        }
+
+        // Registered count: number of distinct test numbers registered in non-demo runs
+        Set<Integer> registeredTestNumbers = new HashSet<>();
+        for (CourseRun run : nonDemoRuns) {
+            List<de.pacer.domain.TestRegistration> regs = testRegistrationRepository.findByUserAndCourseRunId(user, run.getId());
+            for (de.pacer.domain.TestRegistration tr : regs) {
+                registeredTestNumbers.add(tr.getTest().getRunningNumber());
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,20 +461,50 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            // Per-test: use the best cross-run result (PASSED beats FAILED beats registered)
+            TestResult bestResult = bestResultByTestId.get(test.getId());
+            ProgressService.TestStatus status;
+            if (bestResult != null) {
+                if (Boolean.TRUE.equals(bestResult.getPassed())) {
+                    status = progressService.calculateTestStatus(null, bestResult, testSchedule.get(test.getId()), now);
+                } else if (Boolean.FALSE.equals(bestResult.getPassed())) {
+                    status = ProgressService.TestStatus.FAILED;
+                } else {
+                    status = progressService.calculateTestStatus(null, bestResult, testSchedule.get(test.getId()), now);
+                }
+            } else {
+                // Check if registered in any non-demo run (no result yet)
+                boolean isRegistered = false;
+                for (CourseRun run : nonDemoRuns) {
+                    List<de.pacer.domain.TestRegistration> regs = testRegistrationRepository.findByUserAndCourseRunId(user, run.getId());
+                    for (de.pacer.domain.TestRegistration tr : regs) {
+                        if (tr.getTest().getId().equals(test.getId())) {
+                            isRegistered = true;
+                            break;
+                        }
+                    }
+                    if (isRegistered) break;
+                }
+                if (isRegistered) {
+                    status = ProgressService.TestStatus.REGISTERED;
+                } else {
+                    status = progressService.calculateTestStatus(null, null, testSchedule.get(test.getId()), now);
+                }
             }
-            LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+            testRows.add(new TestRow(test, null, bestResult, testSchedule.get(test.getId()), status));
         }
 
         // Test dates per course run (for enrollment info)
         Map<Long, List<TestDate>> testDatesByCourseRunId = new HashMap<>();
         for (CourseRun run : runs) {
             testDatesByCourseRunId.put(run.getId(), testDateRepository.findByCourseRunOrderByScheduledAt(run));
+        }
+
+        // Counts for display: aggregated across all non-demo enrolled runs
+        int testsCompleted = 0, testsFailed = 0;
+        for (TestResult r : bestResultByTestId.values()) {
+            if (Boolean.TRUE.equals(r.getPassed())) testsCompleted++;
+            else if (Boolean.FALSE.equals(r.getPassed())) testsFailed++;
         }
 
         model.addAttribute("ctx", ctx);
@@ -465,6 +515,8 @@ public class CourseController {
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
         model.addAttribute("now", now);
         model.addAttribute("currentUser", user);
+        model.addAttribute("testsCompleted", testsCompleted);
+        model.addAttribute("testsFailed", testsFailed);
         return "courses/course_tests";
     }
 

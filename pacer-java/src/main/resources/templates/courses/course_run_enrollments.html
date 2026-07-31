@@ -39,6 +39,7 @@
                 <tr>
                     <th>Username</th>
                     <th>Email</th>
+                    <th>Course runs</th>
                     <th>Actions</th>
                 </tr>
             </thead>
@@ -46,9 +47,20 @@
                 <tr th:each="e : ${enrollments}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
+                    <td th:text="${enrollmentCountByUserId.get(e.user.id) ?: 1}">1</td>
                     <td>
+                        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                              method="post" style="display:inline-flex; gap:0.5rem; align-items:flex-end;">
+                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <select name="target_run_id">
+                                <option th:if="${#maps.isEmpty(unenrolledRunsByUserId.get(e.user.id) ?: {}) }" value="">–</option>
+                                <option th:each="cr : ${unenrolledRunsByUserId.get(e.user.id) ?: {}}"
+                                        th:value="${cr.id}" th:text="${cr.title}"></option>
+                            </select>
+                            <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                        </form>
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                              method="post">
+                              method="post" style="display:inline;">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
                         </form>
