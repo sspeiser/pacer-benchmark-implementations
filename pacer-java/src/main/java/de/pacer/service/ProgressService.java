@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            int courseRunsCount,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -310,7 +311,13 @@ public class ProgressService {
         List<ParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+            if (user.isStaff()) continue; // Requirement 6a: exclude staff
+
             String pace = cu.getPace();
+
+            // Course runs count for this participant (Requirement 5)
+            int courseRunsCount = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).size();
+
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
             int started = 0, completed = 0;
@@ -323,17 +330,32 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
-            int passed = 0, failed = 0;
-            for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+            // Aggregate test results across runs, excluding Demo runs (Requirement 2 & 6b)
+            List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            int registered = 0, passed = 0, failed = 0;
+
+            for (Test test : tests) {
+                boolean hasNonDemoReg = false;
+                boolean hasPass = false;
+                boolean hasFail = false;
+
+                for (TestRegistration tr : allRegistrations) {
+                    if (tr.getTest().getId().equals(test.getId())) {
+                        CourseRun run = tr.getTestDate().getCourseRun();
+                        if ("demo".equals(run.getStatus())) continue;
+
+                        hasNonDemoReg = true;
+                        Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                        if (result.isPresent()) {
+                            if (Boolean.TRUE.equals(result.get().getPassed())) hasPass = true;
+                            else if (Boolean.FALSE.equals(result.get().getPassed())) hasFail = true;
+                        }
+                    }
                 }
+
+                if (hasNonDemoReg) registered++;
+                if (hasPass) passed++;
+                else if (hasFail) failed++;
             }
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
@@ -349,10 +371,19 @@ public class ProgressService {
             // Next test: the first (by running number) not yet passed; "—" if all passed.
             String nextTest = "—";
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                boolean passedThis = reg != null && testResultRepository.findByTestRegistration(reg)
-                        .map(r -> Boolean.TRUE.equals(r.getPassed())).orElse(false);
-                if (!passedThis) {
+                boolean hasPass = false;
+                for (TestRegistration tr : allRegistrations) {
+                    if (tr.getTest().getId().equals(test.getId())) {
+                        CourseRun run = tr.getTestDate().getCourseRun();
+                        if ("demo".equals(run.getStatus())) continue;
+                        Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                        if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
+                            hasPass = true;
+                            break;
+                        }
+                    }
+                }
+                if (!hasPass) {
                     nextTest = test.getTitle();
                     break;
                 }
@@ -368,10 +399,22 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
-                TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
-                if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                boolean isOverdue = false;
+                for (TestRegistration tr : allRegistrations) {
+                    if (tr.getTest().getId().equals(test.getId())) {
+                        CourseRun run = tr.getTestDate().getCourseRun();
+                        if ("demo".equals(run.getStatus())) continue;
+
+                        LocalDateTime due = testSchedule.get(test.getId());
+                        TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                        TestStatus status = calculateTestStatus(tr, result, due, now);
+                        if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) {
+                            isOverdue = true;
+                            break;
+                        }
+                    }
+                }
+                if (isOverdue) testsOverdue++;
             }
 
             ParticipantStatus overall;
@@ -383,7 +426,7 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, pace, courseRunsCount, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;

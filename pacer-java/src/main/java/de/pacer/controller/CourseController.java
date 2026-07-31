@@ -430,24 +430,58 @@ public class CourseController {
         }
 
         // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
-        }
+        List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            boolean hasNonDemoReg = false;
+            boolean hasPass = false;
+            TestRegistration lastReg = null;
+            TestResult bestResult = null;
+
+            for (TestRegistration tr : allRegistrations) {
+                if (tr.getTest().getId().equals(test.getId())) {
+                    CourseRun run = tr.getTestDate().getCourseRun();
+                    if ("demo".equals(run.getStatus())) continue;
+
+                    hasNonDemoReg = true;
+                    lastReg = tr;
+                    Optional<TestResult> resOpt = testResultRepository.findByTestRegistration(tr);
+                    if (resOpt.isPresent()) {
+                        TestResult res = resOpt.get();
+                        if (Boolean.TRUE.equals(res.getPassed())) {
+                            hasPass = true;
+                            bestResult = res;
+                        } else if (bestResult == null) {
+                            bestResult = res;
+                        }
+                    }
+                }
             }
+
+            // If they passed it in any run, we show the Passed badge.
+            // Otherwise, if they have a result but didn't pass, we show that result.
+            // Otherwise, if they are registered, we show Registered.
+            TestRegistration reg = lastReg;
+            TestResult result = hasPass ? bestResult : (bestResult != null ? bestResult : null);
+
+            // If we have a pass, we ensure the result object used reflects that.
+            // Otherwise we use whatever the "best" result was or null.
+
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
+            ProgressService.TestStatus status;
+            if (hasPass) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (reg != null && result != null && Boolean.FALSE.equals(result.getPassed())) {
+                status = ProgressService.TestStatus.FAILED;
+            } else if (reg != null) {
+                status = progressService.calculateTestStatus(reg, result, due, now);
+            } else {
+                status = progressService.calculateTestStatus(null, null, due, now);
+            }
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 
