@@ -9,6 +9,11 @@
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a>
 </div>
 
+{% if not is_instructor_or_staff %}
+<p class="alert alert-error">Only instructors can change enrollments.</p>
+{% endif %}
+
+{% if is_instructor_or_staff %}
 {% if enrolled_enrs %}
 <table>
   <thead>
@@ -71,6 +76,7 @@
     </div>
   </form>
 </div>
+{% endif %}
 
 <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}
