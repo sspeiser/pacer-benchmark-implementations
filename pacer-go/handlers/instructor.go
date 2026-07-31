@@ -440,7 +440,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT cr.id, cr.title, cr.semester, cr.study_program, cr.course_level,
 			       cr.status,
 			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
-			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id),
+			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id AND cr.status != 'demo'),
 			       u.username
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id
@@ -885,6 +885,7 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
 	User        models.User
+	RunCount    int
 	UnitsDone   int
 	TotalUnits  int
 	TestsDone   int

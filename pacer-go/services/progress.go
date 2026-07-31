@@ -540,7 +540,7 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	rows, err := p.db.Query(`
 		SELECT id, unit_id, title, link, category, material_type, skill_level, display_order
 		FROM materials WHERE unit_id = ?
-		ORDER BY display_order ASC, id ASC`, unitID)
+		ORDER by display_order ASC, id ASC`, unitID)
 	if err != nil {
 		return nil, err
 	}
@@ -573,7 +573,9 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return
