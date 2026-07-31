@@ -304,6 +304,12 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *i
 		},
+		"derefFloatPtr": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			return formatPercent(*f)
+		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
 		},
@@ -338,4 +344,26 @@ func getenv(key, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// formatPercent formats a percentage value, removing trailing zeros.
+func formatPercent(f float64) string {
+	s := fmt.Sprintf("%.2f", f)
+	// Strip trailing zeros after decimal point
+	if dot := -1; true {
+		for i := len(s) - 1; i >= 0; i-- {
+			if s[i] == '.' {
+				dot = i
+				break
+			}
+			if s[i] != '0' {
+				dot = -1
+				break
+			}
+		}
+		if dot > 0 {
+			s = s[:dot]
+		}
+	}
+	return s
 }
