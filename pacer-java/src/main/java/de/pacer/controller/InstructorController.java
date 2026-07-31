@@ -463,14 +463,19 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score,Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    result != null ? (result.isAttended() ? "true" : "false") : "",
+                    result != null && result.getScore() != null ? result.getScore() : "",
+                    result != null && result.getPassed() != null ? (result.getPassed() ? "true" : "false") : "",
+                    result != null && result.getNotes() != null ? result.getNotes() : "");
         }
     }
 
@@ -535,10 +540,16 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    double score = Double.parseDouble(scoreStr.trim());
+                    if (score < 0 || score > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score for " + reg.getUser().getDisplayName() + " must be between 0 and 100.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setScore(score);
                 } catch (NumberFormatException ignored) {}
             }
 

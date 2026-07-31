@@ -11,3 +11,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_unit_progress_user_unit ON unit_progress (u
 CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (user_id, learning_goal_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
+
+-- Migration: Convert test result "points" to percentage "score".
+-- The score column is created by Hibernate ddl-auto=update.
+-- Data conversion is handled by TestResultMigrationService at startup.
