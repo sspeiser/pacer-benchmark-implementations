@@ -79,7 +79,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
