@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            int courseRuns,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -323,21 +324,36 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
+            // Test results are aggregated by test number across every run the
+            // participant has ever been enrolled in (spec 004 Requirement 2), so
+            // each test number is counted at most once regardless of how many runs
+            // it was registered/sat in.
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+            Set<Long> registeredTestIds = new HashSet<>();
             Set<Long> passedTestIds = new HashSet<>();
-            int registered = registrations.size();
-            int passed = 0;
-            int failed = 0;
+            Set<Long> failedTestIds = new HashSet<>();
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
+                registeredTestIds.add(tr.getTest().getId());
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
-                    passed++;
                     passedTestIds.add(tr.getTest().getId());
                 } else if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) {
-                    failed++;
+                    failedTestIds.add(tr.getTest().getId());
                 }
+            }
+            failedTestIds.removeAll(passedTestIds);
+            int registered = registeredTestIds.size();
+            int passed = passedTestIds.size();
+            int failed = failedTestIds.size();
+
+            // Course runs the participant is enrolled in, excluding Demo-run
+            // enrollments (spec 004 Requirements 5 & 6). Reads the same regardless of
+            // which run's overview is open.
+            int courseRuns = 0;
+            for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())) {
+                if (!"demo".equalsIgnoreCase(e.getCourseRun().getStatus())) courseRuns++;
             }
 
             // Next unit: the first unit (in running order) the participant has not
@@ -383,7 +399,7 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, pace, courseRuns, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;

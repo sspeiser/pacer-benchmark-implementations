@@ -429,11 +429,21 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations. A test number is aggregated across every run the
+        // participant was ever enrolled in (spec 004 Requirement 2), so for each test we
+        // pick the registration that best represents its outcome: a passing result wins,
+        // then any recorded result, then the most recent registration.
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Long, TestResult> resultByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (!registrationByTestId.containsKey(testId)
+                    || outcomeRank(result) > outcomeRank(resultByTestId.get(testId))) {
+                registrationByTestId.put(testId, tr);
+                resultByTestId.put(testId, result);
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,10 +452,7 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestResult result = reg == null ? null : resultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
@@ -643,6 +650,13 @@ public class CourseController {
     // =========================================================================
     // Utils
     // =========================================================================
+
+    // Ranks a test's recorded outcome so the best registration per test number wins:
+    // a passing result outranks a failing one, which outranks no result yet.
+    private static int outcomeRank(TestResult result) {
+        if (result == null || result.getPassed() == null) return 0;
+        return Boolean.TRUE.equals(result.getPassed()) ? 2 : 1;
+    }
 
     // Returns a redirect view name if the user lacks course access, or null if access is fine.
     private String requireAccess(CourseContext ctx, String slug) {
