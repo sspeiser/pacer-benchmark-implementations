@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Enrollments – ' + ${run.title})}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-run-enrollments')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <h1>Enrollments — <span th:text="${run.title}">Course run</span></h1>
+        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/}"
+           class="btn mt mb">Back to course run</a>
+
+        <div class="card mb">
+            <h2>Enrolled participants</h2>
+            <table th:if="${enrolledUsers != null and enrolledUsers.size() > 0}">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="u : ${enrolledUsers}">
+                        <td th:text="${u.displayName}">–</td>
+                        <td th:text="${u.email}">–</td>
+                        <td>
+                            <form method="post" th:action="@{/courses/{slug}/instructor/courseruns/{id}/unenroll(slug=${course.slug}, id=${run.id})}">
+                                <input type="hidden" name="userId" th:value="${u.id}"/>
+                                <button type="submit" class="btn btn-danger btn-sm">Remove from run</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <div th:if="${enrolledUsers == null or enrolledUsers.size() == 0}" class="muted">No participants enrolled in this run yet.</div>
+        </div>
+
+        <div class="card container-md mb">
+            <h2>Enroll participant</h2>
+            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enroll(slug=${course.slug}, id=${run.id})}" method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="field">
+                    <label for="course_user_id">Participant</label>
+                    <select name="course_user_id" id="course_user_id">
+                        <option value="">-- Select participant --</option>
+                        <option th:each="cu : ${availableParticipants}"
+                                th:value="${cu.id}"
+                                th:text="${cu.user.username + ' (' + cu.user.email + ')'}"></option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary mt">Enroll</button>
+            </form>
+        </div>
+
+        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/}"
+           class="btn mt mb">Back to course run</a>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

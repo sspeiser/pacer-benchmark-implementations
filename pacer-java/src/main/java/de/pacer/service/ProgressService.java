@@ -255,6 +255,240 @@ public class ProgressService {
     }
 
     // =========================================================================
+    // Run-scoped instructor overview
+    // =========================================================================
+
+    /** Participant progress scoped to a single course run's timeframe. */
+    public record RunParticipantRow(
+            User user,
+            String pace,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int goalsAchieved,
+            int totalGoals,
+            int testsRegistered,
+            int testsPassed,
+            long failedTests,
+            Long nextUnitId,
+            String nextTestTitle,
+            ParticipantStatus status
+    ) {}
+
+    public List<RunParticipantRow> getInstructorOverviewForRun(CourseRun run, List<de.pacer.domain.CourseUser> participants) {
+        Course course = run.getCourse();
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        LocalDateTime now = LocalDateTime.now();
+
+        // Build a schedule using only this run's data.
+        int totalUnits = units.size();
+
+        Map<Long, Integer> goalCountByUnit = new HashMap<>();
+        int totalGoals = 0;
+        for (Unit unit : units) {
+            int count = learningGoalRepository.findByUnitOrderByDisplayOrder(unit).size();
+            goalCountByUnit.put(unit.getId(), count);
+            totalGoals += count;
+        }
+
+        // Filter participants to only those enrolled in this run.
+        List<de.pacer.domain.CourseUser> runParticipants = new ArrayList<>();
+        Set<Long> enrollSet = new HashSet<>();
+        for (CourseRunEnrollment cre : courseRunEnrollmentRepository.findByCourseRun(run)) {
+            Long uid = cre.getUser().getId();
+            if (!enrollSet.add(uid)) continue;
+            for (de.pacer.domain.CourseUser cu : participants) {
+                if (cu.getUser().getId().equals(uid)) {
+                    runParticipants.add(cu);
+                    break;
+                }
+            }
+        }
+
+        // Schedule using only this run.
+        List<CourseRun> runList = List.of(run);
+        Map<Long, LocalDateTime> unitSchedule = buildUnitScheduleForRuns(course, runList, now);
+        Map<Long, LocalDateTime> testSchedule = buildTestScheduleForRuns(course, runList, now);
+
+        LocalDate runStart = run.getStartDate();
+        LocalDate runEnd = run.getEndDate();
+
+        List<RunParticipantRow> rows = new ArrayList<>();
+        for (de.pacer.domain.CourseUser cu : runParticipants) {
+            User user = cu.getUser();
+            String pace = cu.getPace();
+            List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+            Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+            int started = 0, completed = 0;
+            for (UnitProgress up : unitProgresses) {
+                progressByUnitId.put(up.getUnit().getId(), up);
+            }
+
+            // Count only units whose due date falls within this run's timeframe.
+            int rStarted = 0, rCompleted = 0;
+            for (Map.Entry<Long, LocalDateTime> e : unitSchedule.entrySet()) {
+                UnitProgress up = progressByUnitId.get(e.getKey());
+                if (up == null) continue;
+                LocalDateTime dueDate = e.getValue();
+                LocalDate dueLocal = dueDate != null ? dueDate.toLocalDate() : null;
+                if (dueLocal != null && !dueLocal.isBefore(runStart) && !dueLocal.isAfter(runEnd)) {
+                    if (up.getStartedAt() != null) rStarted++;
+                    if (up.getFinishedAt() != null) rCompleted++;
+                }
+            }
+
+            List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
+            int goalsAchieved = goalProgresses.size();
+
+            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            Map<Long, TestRegistration> regByTestId = new HashMap<>();
+            for (TestRegistration tr : registrations) {
+                regByTestId.put(tr.getTest().getId(), tr);
+            }
+
+            // Count only tests whose scheduled date falls within this run.
+            int rRegistered = 0, rPassed = 0;
+            long rFailed = 0;
+            for (Map.Entry<Long, LocalDateTime> e : testSchedule.entrySet()) {
+                TestRegistration reg = regByTestId.get(e.getKey());
+                if (reg == null) continue;
+                LocalDateTime schedDate = e.getValue();
+                LocalDate schedLocal = schedDate != null ? schedDate.toLocalDate() : null;
+                if (schedLocal != null && !schedLocal.isBefore(runStart) && !schedLocal.isAfter(runEnd)) {
+                    rRegistered++;
+                    Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                    if (result.isPresent()) {
+                        TestResult tr2 = result.get();
+                        if (Boolean.TRUE.equals(tr2.getPassed())) rPassed++;
+                        else rFailed++;
+                    }
+                }
+            }
+
+            // Calculate units overdue within this run.
+            int unitsOverdue = 0;
+            for (Map.Entry<Long, LocalDateTime> e : unitSchedule.entrySet()) {
+                UnitProgress up = progressByUnitId.get(e.getKey());
+                UnitStatus us = calculateUnitStatus(up, e.getValue(), now);
+                if (us == UnitStatus.OVERDUE || us == UnitStatus.BEHIND) unitsOverdue++;
+            }
+
+            // Calculate tests overdue within this run.
+            int testsOverdue = 0;
+            for (Map.Entry<Long, LocalDateTime> e : testSchedule.entrySet()) {
+                TestRegistration reg = regByTestId.get(e.getKey());
+                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                TestStatus ts = calculateTestStatus(reg, result, e.getValue(), now);
+                if (ts == TestStatus.OVERDUE || ts == TestStatus.FAILED) testsOverdue++;
+            }
+
+            ParticipantStatus overall;
+            if (unitsOverdue >= 4 || testsOverdue >= 2) {
+                overall = ParticipantStatus.RED;
+            } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+                overall = ParticipantStatus.YELLOW;
+            } else {
+                overall = ParticipantStatus.GREEN;
+            }
+
+            // Next unit: first unit whose due date is after now.
+            Long nextUnitId = null;
+            LocalDateTime earliestNext = null;
+            for (Map.Entry<Long, LocalDateTime> e : unitSchedule.entrySet()) {
+                if (e.getValue() != null && !e.getValue().isBefore(now)) {
+                    if (earliestNext == null || e.getValue().isBefore(earliestNext)) {
+                        earliestNext = e.getValue();
+                        nextUnitId = e.getKey();
+                    }
+                }
+            }
+
+            // Next test: first unregistered or registered-without-result test whose due date is after now.
+            String nextTestTitle = null;
+            for (Test test : tests) {
+                TestRegistration reg = regByTestId.get(test.getId());
+                if (reg == null || testSchedule.get(test.getId()) == null) continue;
+                LocalDateTime dueDate = testSchedule.get(test.getId());
+                if (dueDate != null && dueDate.isAfter(now)) {
+                    // Check not already passed.
+                    Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                    if (result.isEmpty() || !Boolean.TRUE.equals(result.get().getPassed())) {
+                        nextTestTitle = test.getTitle();
+                        break;
+                    }
+                }
+            }
+
+            rows.add(new RunParticipantRow(user, pace, rStarted, rCompleted, totalUnits,
+                    goalsAchieved, totalGoals, rRegistered, rPassed, rFailed,
+                    nextUnitId, nextTestTitle, overall));
+        }
+        return rows;
+    }
+
+    /** Build unit schedule from a specific list of runs (not via user enrollment). */
+    private Map<Long, LocalDateTime> buildUnitScheduleForRuns(Course course, List<CourseRun> runs, LocalDateTime now) {
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        if (units.isEmpty()) return Map.of();
+        if (runs.isEmpty()) return Map.of();
+
+        int N = units.size();
+        Map<Integer, LocalDate> weekToDate = buildWeekToDateMap(runs);
+        int totalWeeks = weekToDate.size();
+        if (totalWeeks == 0) return Map.of();
+
+        Map<Long, LocalDateTime> schedule = new LinkedHashMap<>();
+        for (int i = 0; i < N; i++) {
+            int dueWeek = computeDueWeek(i, N, totalWeeks, "normal"); // pace doesn't matter for a single fixed run
+            LocalDate weekEnd = weekToDate.get(dueWeek);
+            if (weekEnd != null) {
+                schedule.put(units.get(i).getId(), weekEnd.atTime(23, 59, 59).atZone(BERLIN).toLocalDateTime());
+            }
+        }
+        return schedule;
+    }
+
+    /** Build test schedule from a specific list of runs. */
+    private Map<Long, LocalDateTime> buildTestScheduleForRuns(Course course, List<CourseRun> runs, LocalDateTime now) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        if (tests.isEmpty()) return Map.of();
+
+        // Use last date of the runs as the anchor.
+        LocalDate lastDate;
+        if (runs.isEmpty()) {
+            lastDate = LocalDate.now();
+        } else {
+            int totalWeeks = buildWeekToDateMap(runs).size();
+            List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+            if (units.isEmpty() || totalWeeks == 0) {
+                lastDate = runs.get(0).getEndDate();
+            } else {
+                // Find last week date.
+                LocalDate wEnd = buildWeekToDateMap(runs).get(totalWeeks);
+                lastDate = wEnd != null ? wEnd : runs.get(0).getEndDate();
+            }
+        }
+
+        LocalDateTime lastDateTime = lastDate.atTime(23, 59, 59).atZone(BERLIN).toLocalDateTime();
+
+        // Unit schedule to find after-unit dates.
+        Map<Long, LocalDateTime> unitSchedule = buildUnitScheduleForRuns(course, runs, now);
+
+        Map<Long, LocalDateTime> schedule = new LinkedHashMap<>();
+        for (Test test : tests) {
+            LocalDateTime due;
+            if (test.getAfterUnit() != null) {
+                due = unitSchedule.getOrDefault(test.getAfterUnit().getId(), lastDateTime);
+            } else {
+                due = lastDateTime;
+            }
+            schedule.put(test.getId(), due);
+        }
+        return schedule;
+    }
+
+    // =========================================================================
     // Instructor overview
     // =========================================================================
 
