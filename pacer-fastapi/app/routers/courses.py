@@ -73,6 +73,7 @@ def course_list(
             "courses_with_access": courses_with_access,
             "courses_without_access": courses_without_access,
             "messages": messages,
+            "active_runs": [],
         },
     )
 
@@ -129,6 +130,7 @@ def course_overview(
             "test_infos": test_infos,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs": [],
         },
     )
 
@@ -161,6 +163,7 @@ def request_access_get(
             "existing_request": None,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs": [],
         },
     )
 
@@ -225,6 +228,7 @@ def course_units(
             "ctx": ctx,
             "unit_infos": unit_infos,
             "messages": messages,
+            "active_runs": [],
         },
     )
 
@@ -312,6 +316,7 @@ def unit_detail(
             "next_unit": next_unit,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs": [],
         },
     )
 
@@ -547,6 +552,7 @@ def course_tests(
             "open_runs": open_runs,
             "messages": messages,
             "csrf_token": csrf_token,
+            "active_runs": [],
         },
     )
 
@@ -790,6 +796,7 @@ def course_help(
             "course": ctx.course,
             "ctx": ctx,
             "messages": messages,
+            "active_runs": [],
         },
     )
 

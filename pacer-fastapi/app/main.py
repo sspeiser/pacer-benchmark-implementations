@@ -16,6 +16,15 @@ from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+# Import ParticipantStatus for template filters
+from app.services.progress import ParticipantStatus
+
+PARTICIPANT_STATUS_LABELS = {
+    "green": "On track",
+    "yellow": "Behind",
+    "red": "At risk",
+}
+
 BASE_DIR = Path(__file__).parent
 
 
@@ -64,11 +73,21 @@ templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
 templates.env.filters["capitalize_first"] = lambda s: s[:1].upper() + s[1:] if s else ""
 
+def _participant_status_label(status_val: str) -> str:
+    return {
+        "green": "On track",
+        "yellow": "Behind",
+        "red": "At risk",
+    }.get(status_val, status_val)
+
+templates.env.filters["participant_status_label"] = _participant_status_label
+
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
 templates.env.globals["is_valid_semester"] = lambda s: bool(SEMESTER_RE.fullmatch(s)) if s else False
+templates.env.globals["ParticipantStatus"] = ParticipantStatus
 
 
 # --- Middleware ---
