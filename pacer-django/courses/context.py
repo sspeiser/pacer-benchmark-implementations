@@ -17,6 +17,7 @@ from .models import Course, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
+    from .models import CourseRun
 
 
 @dataclass
@@ -85,6 +86,21 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def active_runs(self) -> list[CourseRun]:
+        """Return Active runs the user lectures for this course."""
+        from .models import CourseRun
+
+        if not self.is_instructor or self.course is None:
+            return []
+        return list(
+            CourseRun.objects.filter(
+                course=self.course,
+                status=CourseRun.Status.ACTIVE,
+                instructor_id=self.user_id,
+            ).order_by("title")
+        )
+
     @classmethod
     def from_request(
         cls, request: HttpRequest, course_slug: str | None = None
@@ -115,3 +131,4 @@ class CourseContext:
             ).first()
 
         return ctx
+

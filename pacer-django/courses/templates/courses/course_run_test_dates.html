@@ -5,7 +5,7 @@
 {% block course_content %}
 
 <section>
-    <h2>Test dates: {{ course_run.title }}</h2>
+    <h2>Test dates — {{ course_run.title }}</h2>
 
     {% if messages %}
     <div class="messages">
@@ -14,6 +14,10 @@
         {% endfor %}
     </div>
     {% endif %}
+
+    <p class="mb-2">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </p>
 
     <div class="flex mb" style="gap: 0.5rem;">
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
