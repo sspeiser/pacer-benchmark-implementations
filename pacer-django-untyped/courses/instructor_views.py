@@ -64,7 +64,7 @@ def instructor_dashboard(
     stats = {
         "total_participants": CourseUser.objects.filter(
             course=course, is_participant=True
-        ).count(),
+        ).exclude(user__is_staff=True).exclude(user__is_superuser=True).count(),
         "total_instructors": CourseUser.objects.filter(
             course=course, is_instructor=True
         ).count(),
@@ -220,6 +220,8 @@ def manage_participants(
 
     participants = (
         CourseUser.objects.filter(course=ctx.course, is_participant=True)
+        .exclude(user__is_staff=True)
+        .exclude(user__is_superuser=True)
         .select_related("user")
         .order_by("user__username")
     )
@@ -1055,6 +1057,7 @@ def course_run_overview(
             "Overdue Units",
             "Overdue Tests",
             "Status",
+            "Course runs",
         ])
 
         for p in participants:
@@ -1074,6 +1077,7 @@ def course_run_overview(
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
+                p.course_runs_count or "",
             ])
 
         return response
@@ -1118,26 +1122,66 @@ def course_run_enrollments(
     course = ctx.course
     assert course is not None
 
-    from django.contrib.auth import get_user_model
-
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Participants enrolled in this run
-    enrolled_enrollments = (
-        CourseRunEnrollment.objects.filter(
-            course_run=course_run
+    other_runs_qs = (
+        CourseRun.objects.filter(
+            course=course,
         )
+        .exclude(status=CourseRun.Status.DEMO)
+        .exclude(id=course_run.id)
+        .order_by("title")
+    )
+
+    # Participants enrolled in this run (exclude staff-role users per requirement 6)
+    enrolled_enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user")
+        .filter(user__is_staff=False, user__is_superuser=False)
         .order_by("user__last_name", "user__first_name", "user__username")
     )
     enrolled_user_ids = set(e.user_id for e in enrolled_enrollments)
 
-    # Other participants of the course (not yet in this run)
+    # Count non-Demo enrollments per user across all runs of this course
+    run_counts_by_user = {}
+    for entry in (
+        CourseRunEnrollment.objects.filter(
+            course_run__course=course,
+            course_run__status__ne=CourseRun.Status.DEMO,
+        )
+        .values("user_id")
+        .annotate(cnt=Count("id", distinct=True))
+    ):
+        run_counts_by_user[entry["user_id"]] = entry["cnt"]
+
+    # Track which runs each enrolled user is already in (across non-demo runs)
+    enrolled_in_other_by_user = {}
+    if enrolled_enrollments:
+        for entry in (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=course,
+                course_run__status__ne=CourseRun.Status.DEMO,
+                user_id__in=enrolled_user_ids,
+            ).values("user_id", "course_run_id")
+        ):
+            uid = entry["user_id"]
+            if uid not in enrolled_in_other_by_user:
+                enrolled_in_other_by_user[uid] = set()
+            enrolled_in_other_by_user[uid].add(entry["course_run_id"])
+
+    # Add course_runs_count and available_for_move to each enrollment
+    for e in enrolled_enrollments:
+        e.course_runs_count = run_counts_by_user.get(e.user_id, 0)
+        user_enrolled_in = enrolled_in_other_by_user.get(e.user_id, set())
+        all_other_run_ids = set(other_runs_qs.values_list("id", flat=True))
+        e.available_for_move = [r for r in other_runs_qs if r.id not in user_enrolled_in]
+
+    # Get available participants to enroll (not yet enrolled in this run)
+    from django.contrib.auth import get_user_model
+
     User = get_user_model()
     available = (
-        CourseUser.objects.filter(
-            course=course, is_participant=True
-        )
+        CourseUser.objects.filter(course=course, is_participant=True)
         .exclude(user_id__in=enrolled_user_ids)
         .select_related("user")
         .order_by("user__username")
@@ -1174,6 +1218,21 @@ def course_run_enrollments(
                 messages.success(
                     request, f"Removed {username} from {course_run.title}."
                 )
+        elif action == "move":
+            target_run_id = request.POST.get("target_run_id")
+            move_user_id = request.POST.get("enrolled_user_id")
+            if not target_run_id or not move_user_id:
+                messages.error(request, "Missing parameters.")
+            else:
+                target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment, user_id=move_user_id, course_run=course_run,
+                )
+                username = enrollment.user.username
+                target_title = target_run.title
+                enrollment.course_run = target_run
+                enrollment.save()
+                messages.success(request, f"Moved {username} to {target_title}.")
 
     return render(
         request,
