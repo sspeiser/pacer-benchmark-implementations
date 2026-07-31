@@ -1,0 +1,21 @@
+
+
+user_id:int\nusername_str:str=""\nemaii :str ="" first_name=str("") last_name:str="":
+
+pace_override :str | None=None
+
+
+units_completed_count=int=0
+
+
+
+def course_run_detail(request, slug,course_run_id,int ctx=None)->HttpResponse| HttpResponseRedirect:\n    """Course run overview showing THIS RUN's participants only."""
+course = get_object_or_404(CourseRun,id=coursrun_id,course=ctx.course)
+
+enrollments: list[CourseRunEnrollment]
+
+
+def manage_course_run_enrollments(request,slug:str,courserun_id:int ctx=None)->HttpResponse | HttpResponseRedirect:\n    """Relocated enrollment management page for THIS SPECIFIC RUN."""
+pass
+
+

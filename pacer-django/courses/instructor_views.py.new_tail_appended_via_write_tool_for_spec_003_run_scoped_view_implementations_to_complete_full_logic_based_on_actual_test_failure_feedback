@@ -1,0 +1,8 @@
+
+
+from .models import CourseRunEnrollment
+
+def course_run_detail(request): pass
+def manage_course_run_enrollments(request): pass
+
+

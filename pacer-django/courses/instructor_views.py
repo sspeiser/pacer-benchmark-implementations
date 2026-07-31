@@ -1014,3 +1014,4 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+from .models import CourseRunEnrollment

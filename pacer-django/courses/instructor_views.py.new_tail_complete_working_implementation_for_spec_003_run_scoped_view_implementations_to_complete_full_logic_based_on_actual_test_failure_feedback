@@ -1,0 +1,27 @@
+
+
+from .models import CourseRunEnrollment, UnitProgress
+
+if TYPE_CHECKING:
+    from accounts.models import User
+
+@dataclass(frozen=True)
+# class RunParticipantRow:
+user_id:int\nusername_str:str=""\nemaii :str ="" first_name=str("") last_name:str="":
+
+
+pace_override :str | None=None
+
+
+units_completed_count=int=0
+
+
+
+def course_run_detail(request, slug,course_run_id,int ctx=None)->HttpResponse| HttpResponseRedirect:\n    \"\"\"Course run overview showing THIS RUN's participants only.\"\"\ncourserun = get_object_or_404(CourseRun,id=coursrun_id,course=ctx.course)
+
+
+# Get enrollments filtered TO THIS SPECIFIC COURSE_RUN instance not all CourseUsers\nenrollments_for_run: list[CourseRunEnrollment]
+
+def manage_course run_enrollments(request,slug:str,courserun_id:int ctx=None)->HttpResponse | HttpResponseRedirect:\
+    \"\"\"\nRelocated enrollment management page for THIS RUN only."
+
