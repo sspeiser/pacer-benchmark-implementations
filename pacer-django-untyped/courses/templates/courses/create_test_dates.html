@@ -1,10 +1,19 @@
 {% extends 'courses/course_base.html' %}
 
+{% block title %}Create test dates - {{ course_run.title }} - Pacer{% endblock %}
+
 {% block course_content %}
 
+<h2>Create test dates</h2>
+
+<p class="muted">For: {{ course_run.title }}</p>
+
+<div class="flex mb" style="gap: 0.5rem;">
+    <a href="{% url 'courses:run_test_dates' course.slug course_run.id %}" class="btn-secondary">Back to test dates</a>
+</div>
+
 <section>
-    <h2>Test dates</h2>
-    <form method="post">
+    <form method="post" class="container-md">
         {% csrf_token %}
         <table>
             {{ form.as_table }}
