@@ -21,16 +21,29 @@
           </tr>
         </thead>
         <tbody>
-          {% for user in enrolled_users %}
-            <tr>
-              <td>{{ user.user.full_name }}</td>
-              <td>{{ user.user.email }}</td>
-              <td>
+          {% for item in enrolled_users %}
+            <tr style="vertical-align:top">
+              <td>{{ item.user.user.full_name }}</td>
+              <td>{{ item.user.user.email }}</td>
+              <td style="display:flex; gap:1rem; align-items:center">
                 <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/remove" method="post" style="margin:0">
-                  <input type="hidden" name="user_id" value="{{ user.user.id }}">
+                  <input type="hidden" name="user_id" value="{{ item.user.user_id }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="btn btn-danger" style="font-size:0.8rem">Remove from run</button>
                 </form>
+
+                {% if item.targets %}
+                <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/move" method="post" style="margin:0; display:flex; gap:0.5rem; align-items:center">
+                  <input type="hidden" name="user_id" value="{{ item.user.user_id }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <select name="target_run_id" style="font-size:0.8rem" required>
+                    {% for r in item.targets %}
+                      <option value="{{ r.id }}">{{ r.title }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn" style="font-size:0.8rem">Move to another run</button>
+                </form>
+                {% endif %}
               </td>
             </tr>
           {% endfor %}
