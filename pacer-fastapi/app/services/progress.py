@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str | None = None
     next_test: str | None = None
+    course_runs_count: int = 0
 
 
 class ProgressCalculator:
@@ -410,6 +411,23 @@ class ProgressCalculator:
 
         return result
 
+    def _course_runs_count(self, user_id: int) -> int:
+        """Number of runs in this course the user is enrolled in.
+
+        Demo-run enrollments never contribute to progression figures, so they
+        are excluded from this count.
+        """
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -471,6 +489,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_runs_count=self._course_runs_count(user.id),
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -483,11 +502,21 @@ class ProgressCalculator:
             .all()
         )
 
-        return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
+        # Staff-role users never appear in progression figures (Requirement 6).
+        return [
+            self._build_participant_info(cu.user, cu.pace)
+            for cu in course_users
+            if not cu.user.is_staff
+        ]
 
     def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
         """Return overview of the participants enrolled in a single course run."""
         from app.models import CourseUser
+
+        # An enrollment made in a Demo run never contributes to progression
+        # figures (Requirement 6), so a Demo run's overview lists no one.
+        if course_run.status == "demo":
+            return []
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
@@ -495,6 +524,8 @@ class ProgressCalculator:
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
+        # Staff-role users never appear on any run's overview (Requirement 6).
+        enrollments = [e for e in enrollments if not e.user.is_staff]
 
         pace_by_user: dict[int, str] = {}
         user_ids = [e.user_id for e in enrollments]
