@@ -47,6 +47,18 @@
                         <input type="hidden" name="user_id" value="{{ enrollment.user_id }}">
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
+                    {% if enrollment.move_candidates %}
+                    <form method="post" action="{% url 'courses:course_run_move_enrollment' course.slug course_run.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="user_id" value="{{ enrollment.user_id }}">
+                        <select name="target_run_id">
+                            {% for run in enrollment.move_candidates %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
                 </td>
             </tr>
         {% endfor %}
