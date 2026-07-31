@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_pct"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,30 +801,61 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Collect per-registration errors: {reg_id: error_message}
+        errors: dict[int, str] = {}
+
+        for reg in registrations:
+            prefix = f"reg_{reg.id}"
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
+
+            if score_str:
+                with contextlib.suppress(ValueError):
+                    parsed_score = float(score_str)
+                    if parsed_score < 0 or parsed_score > 100:
+                        errors[reg.id] = (
+                            f"Score for {reg.user.get_full_name() or reg.user.username} "
+                            f"must be between 0 and 100 (got {score_str})."
+                        )
+
+        if errors:
+            for error_msg in errors.values():
+                messages.error(request, error_msg)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
+            score_val: float | None = None
+            if score_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    score_val = float(score_str)
 
-            passed: bool | None = None
+            passed_val: bool | None = None
             if passed_str == "true":
-                passed = True
+                passed_val = True
             elif passed_str == "false":
-                passed = False
+                passed_val = False
 
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
-                    "passed": passed,
+                    "score": score_val,
+                    "passed": passed_val,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
