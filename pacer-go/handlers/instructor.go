@@ -15,7 +15,18 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
+// isCourseManager checks if the user is either a staff member or an instructor for the course.
+func isCourseManager(user *models.User, cu *models.CourseUser) bool {
+	if user == nil {
+		return false
+	}
+	if user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
+// requireInstructor checks that the current user is an instructor for the course (or staff).
 // Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
@@ -24,8 +35,21 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	return course, cu
+}
+
+// requireManagerHard ensures the user is an instructor or staff; redirects with error if not.
+func requireManagerHard(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu := requireInstructor(w, r, db, slug)
+	if course == nil {
+		return nil, nil
+	}
+	if !isCourseManager(user, cu) {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		// We don't know exactly where to redirect from here without more info,
+		// so we return nil and let the caller handle it or assume they are already at a page.
+		// Actually, most mutation handlers just need this to fail.
 		return nil, nil
 	}
 	return course, cu
@@ -59,6 +83,7 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"ParticipantCount": participantCount,
 				"RequestCount":     requestCount,
 				"RunCount":         runCount,
+				"CanManage":        isCourseManager(user, cu),
 			},
 		})
 	}
@@ -154,6 +179,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Participants": participants,
+				"CanManage":        isCourseManager(user, cu),
 			},
 		})
 	}
@@ -205,6 +231,7 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Requests": requests,
+				"CanManage":        isCourseManager(user, cu),
 			},
 		})
 	}
@@ -217,8 +244,9 @@ func ApproveAccessRequest(db *sql.DB) http.HandlerFunc {
 		reqIDStr := r.PathValue("id")
 		reqID, _ := strconv.ParseInt(reqIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/requests", http.StatusFound)
 			return
 		}
 
@@ -271,8 +299,9 @@ func RejectAccessRequest(db *sql.DB) http.HandlerFunc {
 		reqIDStr := r.PathValue("id")
 		reqID, _ := strconv.ParseInt(reqIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/requests", http.StatusFound)
 			return
 		}
 
@@ -342,8 +371,9 @@ func RemoveParticipant(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("id")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/participants", http.StatusFound)
 			return
 		}
 
@@ -377,8 +407,9 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("id")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/participants", http.StatusFound)
 			return
 		}
 
@@ -490,6 +521,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"CourseRuns":   runs,
+				"CanManage":        isCourseManager(user, cu),
 				"StatusFilter": statusFilter,
 				"Scope":        scope,
 			},
@@ -546,6 +578,7 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 			"Instructors":   instructorCandidates(db, course.ID, run.InstructorID),
 			"StudyPrograms": []string{"BIF", "BWI"},
 			"CourseLevels":  []string{"PRO-1", "PRO-2"},
+			"CanManage":     isCourseManager(MustGetUser(r), cu),
 		},
 	})
 }
@@ -640,8 +673,9 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new/", http.StatusFound)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -682,8 +716,9 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/edit/", slug, runID), http.StatusFound)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -793,6 +828,7 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":       run,
 				"TestDates": testDates,
+				"CanManage":        isCourseManager(user, cu),
 			},
 		})
 	}
@@ -853,6 +889,7 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":   run,
 				"Weeks": weeks,
+				"CanManage":        isCourseManager(user, cu),
 			},
 		})
 	}
@@ -1012,6 +1049,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":            run,
 				"InstructorName": runInstructorName(db, run),
+				"CanManage":        isCourseManager(user, cu),
 				"StatusLabel":    statusLabel,
 				"StatusClass":    "status-" + run.Status,
 				"Participants":   participants,
@@ -1118,6 +1156,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":        isCourseManager(user, cu),
 			},
 		})
 	}
@@ -1129,8 +1168,9 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusFound)
 			return
 		}
 
@@ -1186,8 +1226,9 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusFound)
 			return
 		}
 
@@ -1222,8 +1263,9 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusFound)
 			return
 		}
 
@@ -1347,8 +1389,9 @@ func CreateTestDatesPost(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%s/testdates/", slug, runIDStr), http.StatusFound)
 			return
 		}
 
@@ -1475,8 +1518,9 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		testDateIDStr := r.PathValue("id")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/requests", http.StatusFound)
 			return
 		}
 
@@ -1642,8 +1686,9 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		testDateIDStr := r.PathValue("id")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireManagerHard(w, r, db, slug)
 		if course == nil {
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/test-dates/%s/results/", slug, testDateIDStr), http.StatusFound)
 			return
 		}
 
@@ -1721,9 +1766,9 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 				VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT(test_registration_id) DO UPDATE SET
 					attended = excluded.attended,
-					percentage = excluded.percentage,
-					passed = excluded.passed,
-					notes = excluded.notes,
+					percentage = COALESCE(excluded.percentage, test_results.percentage),
+					passed = COALESCE(excluded.passed, test_results.passed),
+					notes = COALESCE(excluded.notes, test_results.notes),
 					recorded_at = CURRENT_TIMESTAMP,
 					recorded_by_id = excluded.recorded_by_id`,
 				regID, boolToInt(attended), percentage, passed, notes, user.ID)

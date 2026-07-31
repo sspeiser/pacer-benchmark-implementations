@@ -11,25 +11,29 @@
 <h1>Enrollments — {{$run.Title}}</h1>
 
 <div class="card mb">
+    {{if not (index .Data "CanManage")}}<p class="alert">Only instructors can change enrollments.</p>{{end}}
     <h3>Enroll participant</h3>
-    {{if not $candidates}}
-    <p class="muted">All course participants are already enrolled in this run.</p>
-    {{else}}
-    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/add/">
-        <div class="field">
-            <label for="course_user_id">Participant</label>
-            <select id="course_user_id" name="course_user_id">
-                {{range $candidates}}
-                <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
-                {{end}}
-            </select>
-        </div>
-        <button type="submit" class="btn-primary">Enroll</button>
-    </form>
+    {{if index .Data "CanManage"}}
+        {{if not $candidates}}
+        <p class="muted">All course participants are already enrolled in this run.</p>
+        {{else}}
+        <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/add/">
+            <div class="field">
+                <label for="course_user_id">Participant</label>
+                <select id="course_user_id" name="course_user_id">
+                    {{range $candidates}}
+                    <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Enroll</button>
+        </form>
+        {{end}}
     {{end}}
 </div>
 
 <div class="card">
+    {{if not (index .Data "CanManage")}}<p class="alert">Only instructors can change enrollments.</p>{{end}}
     <h3>Enrolled participants</h3>
     {{if not $enrolled}}
     <p class="muted">No participants enrolled in this run yet.</p>
@@ -48,18 +52,20 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
-                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
-                </form>
-                {{if .MoveTargets}}
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/move/" style="display:inline;">
-                    <select name="target_run_id">
-                        {{range .MoveTargets}}
-                        <option value="{{.RunID}}">{{.Title}}</option>
-                        {{end}}
-                    </select>
-                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
-                </form>
+                {{if (index $.Data "CanManage")}}
+                    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
+                        <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
+                    </form>
+                    {{if .MoveTargets}}
+                    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/move/" style="display:inline;">
+                        <select name="target_run_id">
+                            {{range .MoveTargets}}
+                            <option value="{{.RunID}}">{{.Title}}</option>
+                            {{end}}
+                        </select>
+                        <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
+                    </form>
+                    {{end}}
                 {{end}}
             </td>
         </tr>

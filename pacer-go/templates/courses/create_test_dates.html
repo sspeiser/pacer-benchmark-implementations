@@ -9,6 +9,8 @@
 <h1>Create Test Dates</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
+{{if not (index .Data "CanManage")}}<p class="alert">Only instructors can change enrollments.</p>{{end}}
+
 {{if $existing}}
 <div class="card mb">
     <h3>Existing Test Dates</h3>
@@ -31,6 +33,7 @@
 </div>
 {{end}}
 
+{{if (index .Data "CanManage")}}
 <div class="card">
     <h3>Generate New Test Dates</h3>
     <p class="muted small">
@@ -69,6 +72,7 @@
         <button type="submit" class="btn-primary">Generate {{$run.TestDateCount}} Test Dates</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>

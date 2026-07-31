@@ -9,6 +9,8 @@
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
 
+{{if not (index .Data "CanManage")}}<p class="alert">Only instructors can change enrollments.</p>{{end}}
+
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
@@ -16,6 +18,7 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
+{{if (index .Data "CanManage")}}
 <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
         <thead>
@@ -66,6 +69,9 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+{{else}}
+<div class="alert alert-info">This list is read-only. Only instructors can record results.</div>
+{{end}}
 {{end}}
 
 <div class="mt">

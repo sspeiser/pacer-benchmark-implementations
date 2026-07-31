@@ -6,6 +6,8 @@
 <h1>Participants</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if not (index .Data "CanManage")}}<p class="alert">Only instructors can change enrollments.</p>{{end}}
+
 {{$participants := index .Data "Participants"}}
 {{if not $participants}}
 <div class="alert alert-info">No participants yet.</div>
@@ -27,13 +29,17 @@
         <td>{{.User.FirstName}} {{.User.LastName}}</td>
         <td>{{.User.Email}}</td>
         <td>
-            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/change-pace" style="display:inline-flex;gap:0.5rem;align-items:center;">
-                <select name="pace" style="width:auto;" onchange="this.form.submit()">
-                    <option value="sprint" {{if eq .CourseUser.Pace "sprint"}}selected{{end}}>Sprint</option>
-                    <option value="normal" {{if eq .CourseUser.Pace "normal"}}selected{{end}}>Normal</option>
-                    <option value="marathon" {{if eq .CourseUser.Pace "marathon"}}selected{{end}}>Marathon</option>
-                </select>
-            </form>
+            {{if (index $.Data "CanManage")}}
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/change-pace" style="display:inline-flex;gap:0.5rem;align-items:center;">
+                    <select name="pace" style="width:auto;" onchange="this.form.submit()">
+                        <option value="sprint" {{if eq .CourseUser.Pace "sprint"}}selected{{end}}>Sprint</option>
+                        <option value="normal" {{if eq .CourseUser.Pace "normal"}}selected{{end}}>Normal</option>
+                        <option value="marathon" {{if eq .CourseUser.Pace "marathon"}}selected{{end}}>Marathon</option>
+                    </select>
+                </form>
+            {{else}}
+                {{.CourseUser.Pace}}
+            {{end}}
         </td>
         <td>
             {{if .CourseUser.IsInstructor}}<span class="status status-completed">Instructor</span>{{end}}
@@ -41,10 +47,12 @@
         </td>
         <td>{{formatDate .CourseUser.GrantedAt}}</td>
         <td>
-            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/remove/" style="display:inline;">
-                <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;"
-                        onclick="return confirm('Remove participant access?')">Remove</button>
-            </form>
+            {{if (index $.Data "CanManage")}}
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/remove/" style="display:inline;">
+                    <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;"
+                            onclick="return confirm('Remove participant access?')">Remove</button>
+                </form>
+            {{end}}
         </td>
     </tr>
     {{end}}
