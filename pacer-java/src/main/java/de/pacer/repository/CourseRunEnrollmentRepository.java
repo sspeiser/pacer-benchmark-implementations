@@ -24,4 +24,15 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // without open-in-view.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("run") CourseRun run);
+
+    /** All enrollments for a user across all course runs of a given course (non-Demo only). */
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.courseRun WHERE e.user = :user "
+            + "AND e.courseRun.course.id = :courseId AND e.courseRun.status != 'demo'")
+    List<CourseRunEnrollment> findByUserAndCourseIdNonDemo(@Param("user") User user,
+                                                            @Param("courseId") Long courseId);
+
+    /** All enrollments for users in a given set of course runs, eager-loading user + run. */
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user JOIN FETCH e.courseRun "
+            + "WHERE e.courseRun IN :runs")
+    List<CourseRunEnrollment> findByCourseRunWithUserAndRuns(@Param("runs") List<CourseRun> runs);
 }

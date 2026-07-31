@@ -39,14 +39,32 @@
                 <tr>
                     <th>Username</th>
                     <th>Email</th>
+                    <th>Course runs</th>
                     <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
-                <tr th:each="e : ${enrollments}">
+                <tr th:each="e : ${enrollments}" th:with="eUserId=${e.user.id}, enrolledRuns=${userRunIds.get(eUserId)}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
+                    <td th:text="${#lists.size(enrolledRuns ?: '')}">0</td>
                     <td>
+                        <!-- Move to another run (only if there are candidate runs) -->
+                        <div th:if="${not #lists.isEmpty(allRuns)}" style="margin-bottom:0.5rem;">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                  method="post" class="flex" style="gap:0.25rem;align-items:flex-end;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="target_run_id" style="width:auto;font-size:0.8rem;" required>
+                                    <option value="">Select run...</option>
+                                    <th:block th:each="r : ${allRuns}">
+                                        <option th:value="${r.id}" th:text="${r.title}"
+                                                th:if="${enrolledRuns == null || !enrolledRuns.contains(r.id) and r.id != run.id}">
+                                        </option>
+                                    </th:block>
+                                </select>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                            </form>
+                        </div>
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                               method="post">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
