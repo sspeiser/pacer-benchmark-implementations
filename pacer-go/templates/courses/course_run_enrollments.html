@@ -1,0 +1,53 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Enrollments — {{.Run.Title}}</h1>
+
+<a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/overview" class="btn mb">← Back to course run</a>
+
+<div class="grid grid-2">
+    <div class="card">
+        <h3>Enrolled Participants</h3>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Email</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Enrolled}}
+                <tr>
+                    <td>{{.Email}}</td>
+                    <td>
+                        <form action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$.Run.ID}}/enrollments/remove/{{.ID}}" method="POST" style="display:inline;">
+                            <button type="submit" class="btn btn-small">Remove from run</button>
+                        </form>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="2" class="muted">No participants enrolled.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>Enroll Participant</h3>
+        <form action="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/enrollments" method="POST">
+            <div class="form-group">
+                <label for="course_user_id">Participant</label>
+                <select name="course_user_id" id="course_user_id">
+                    <option value="">-- Select Participant --</option>
+                    {{range .Candidates}}
+                    <option value="{{.ID}}">{{.Username}} ({{.Email}})</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Enroll</button>
+        </form>
+    </div>
+</div>
+{{end}}

@@ -1,0 +1,48 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course Run Overview – {{.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>{{.Run.Title}}</h1>
+
+<div class="card mb">
+    <p><strong>Instructor:</strong> {{if .RunInstructor}}{{.RunInstructor}}{{else}}Needs review{{end}}</p>
+    <p><strong>Status:</strong> <span class="badge {{.Run.StatusLabel | statusClass}}">{{.Run.StatusLabel}}</span></p>
+</div>
+
+<nav style="display:flex;gap:1rem;margin-bottom:1rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule" class="btn">View schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/testdates" class="btn">Test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/enrollments" class="btn">Enrollments</a>
+</nav>
+
+<h3>Participants</h3>
+<table class="table">
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Pace</th>
+            <th>Units Done</th>
+            <th>Failed Tests</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{range .Participants}}
+        <tr>
+            <td>{{.User.Username}} ({{.User.Email}})</td>
+            <td>{{.Pace}}</td>
+            <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+            <td>{{.FailedTests}}</td>
+            <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
+            <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+            <td><span class="badge {{.Status | statusClass}}">{{.Status | statusLabel}}</span></td>
+        </tr>
+        {{else}}
+        <tr><td colspan="7" class="muted">No participants enrolled in this run.</td></tr>
+        {{end}}
+    </tbody>
+</table>
+{{end}}
