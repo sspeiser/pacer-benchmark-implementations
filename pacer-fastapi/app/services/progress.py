@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -125,6 +126,7 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    course_run_count: int = 0
 
 
 class ProgressCalculator:
@@ -170,11 +172,10 @@ class ProgressCalculator:
             # Find the Monday of the first week
             week_start = run_start - timedelta(days=run_start.weekday())
 
-            week_index = 0  # 1-based week within this run
+            week_index = 1  # 1-based week within this run
             for _ in range(run.weeks + len(excluded_set) + 5):  # generous upper bound
                 if len(overall_week_sundays) >= num_required * 52:
                     break
-                week_index += 1
                 if week_index in excluded_set:
                     week_start += timedelta(weeks=1)
                     continue
@@ -184,6 +185,7 @@ class ProgressCalculator:
                 week_start += timedelta(weeks=1)
                 if week_index >= run.weeks:
                     break
+                week_index += 1
 
         # Phantom weeks if fewer runs than required
         if len(active_runs) < num_required:
@@ -349,7 +351,8 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results across ALL runs.
+        # Each test_number's best result is the most recently recorded one.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
@@ -359,7 +362,7 @@ class ProgressCalculator:
         )
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
+            # Keep the most recently recorded registration per test.
             if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
                 reg_by_test[reg.test_id] = reg
 
@@ -440,6 +443,18 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            # Count how many runs this participant is enrolled in.
+            enrollments = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                )
+                .all()
+            )
+            course_run_count = len(enrollments)
+
             participants.append(
                 ParticipantInfo(
                     user_id=user.id,
@@ -453,16 +468,76 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    course_run_count=course_run_count,
                 )
             )
 
         return participants
 
+    def _eligible_enrollment_user_ids(self, current_run_id: int) -> set[int]:
+        """Return user_ids eligible for display in a run overview.
+
+        Excludes (a) every staff-role user and (b) any user who has an
+        enrollment in a Demo run — even if that same user also holds an
+        Active/Completed enrollment on the course.
+        """
+        # Collect ALL demo-run user_ids for this course.
+        demo_user_ids: set[int] = set()
+        for demo_enr in (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                CourseRun.status == "demo",  # noqa: E712
+            )
+            .all()
+        ):
+            demo_user_ids.add(demo_enr.user_id)
+
+        # Collect eligible user_ids from enrollments (excluding staff).
+        staff_ids = {
+            u.id
+            for u in self.db.query(User).filter(User.is_staff == True).all()  # noqa: E712
+        }
+
+        all_runs = (
+            self.db.query(CourseRun)
+            .filter(CourseRun.course_id == self.course.id)
+            .all()
+        )
+        eligible: set[int] = set()
+        for run in all_runs:
+            run_enrs = (
+                self.db.query(CourseRunEnrollment)
+                .filter(CourseRunEnrollment.course_run_id == run.id)
+                .all()
+            )
+            for e in run_enrs:
+                if e.user_id not in staff_ids and e.user_id not in demo_user_ids:
+                    eligible.add(e.user_id)
+
+        return eligible
+
     def get_run_participants(self, course_run_id: int) -> list[dict]:
         """Return participant data scoped to a single course run's enrolled roster.
 
         Each item is a dict with keys matching what the overview template expects.
+        Progress figures are aggregated across all runs of the same course that the
+        participant is enrolled in (cross-run aggregation).
+        Demo-run enrollments never contribute to any Active/Completed run's figures.
         """
+        target_run = (
+            self.db.query(CourseRun)
+            .filter(CourseRun.id == course_run_id)
+            .first()
+        )
+
+        if not target_run:
+            return []
+
+        # Eligible user_ids for this run's overview.
+        eligible = self._eligible_enrollment_user_ids(course_run_id)
+
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run_id)
@@ -474,45 +549,35 @@ class ProgressCalculator:
 
         now = datetime.now(tz=BERLIN_TZ)
 
+        # Collect eligible user_ids for this run.
+        eligible_for_run: set[int] = set()
+        for enr in enrollments:
+            if enr.user_id in eligible:
+                eligible_for_run.add(enr.user_id)
+
         results: list[dict] = []
         for enr in enrollments:
             user = enr.user
+            if user.id not in eligible_for_run:
+                continue
+
             pace = "normal"  # placeholder — pace is per-course, not per-run
 
-            # Run-scoped schedule using only this run's weeks (single run).
-            try:
-                excluded_set: set[int] = set(json.loads(enr.course_run.excluded_weeks))
-            except (json.JSONDecodeError, TypeError):
-                excluded_set = set()
+            # Get all enrollments of this user across the course for cross-run aggregation.
+            all_enrollments = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                )
+                .order_by(CourseRunEnrollment.sequence)
+                .all()
+            )
+            runs_for_user = [e.course_run for e in all_enrollments]
 
-            run_start = enr.course_run.start_date
-            week_start = run_start - timedelta(days=run_start.weekday())
-            overall_week_sundays: list[date] = []
-            idx = 0
-            for _ in range(enr.course_run.weeks + len(excluded_set) + 5):
-                idx += 1
-                if idx in excluded_set:
-                    week_start += timedelta(weeks=1)
-                    continue
-                sunday = week_start + timedelta(days=6)
-                overall_week_sundays.append(sunday)
-                week_start += timedelta(weeks=1)
-                if idx >= enr.course_run.weeks:
-                    break
-
-            projected_total = len(overall_week_sundays)
-            schedule: dict[int, datetime] = {}
-            if projected_total > 0 and self.course.units:
-                n = len(self.course.units)
-                for i, unit in enumerate(self.course.units):
-                    due_week = math.floor(i * projected_total / n) + 1
-                    due_week = min(due_week, projected_total)
-                    if due_week < 1:
-                        due_week = 1
-                    sunday = overall_week_sundays[due_week - 1]
-                    schedule[unit.id] = datetime(
-                        sunday.year, sunday.month, sunday.day, 23, 59, 59, tzinfo=BERLIN_TZ
-                    )
+            # Build schedule from the user's enrollments.
+            unit_schedule = self._build_schedule(pace, runs_for_user)
 
             # Unit progress
             unit_ids = [u.id for u in self.course.units]
@@ -535,7 +600,7 @@ class ProgressCalculator:
                 elif prog is None and next_unit_title is None:
                     next_unit_title = f"Unit {unit.running_number}"
 
-            # Test progress
+            # Test progress (cross-run aggregation by test number).
             test_ids = [t.id for t in self.course.tests]
             regs = (
                 self.db.query(TestRegistration)
@@ -567,7 +632,7 @@ class ProgressCalculator:
             overdue_tests = 0
             for unit in self.course.units:
                 prog = unit_records.get(unit.id)
-                due = schedule.get(unit.id)
+                due = unit_schedule.get(unit.id)
                 if due and now > due:
                     if prog is None or not prog.finished_at:
                         overdue_units += 1
@@ -588,6 +653,9 @@ class ProgressCalculator:
             else:
                 p_status = "green"
 
+            # Cross-run participant count
+            course_run_count = len(all_enrollments)
+
             results.append({
                 "user_id": user.id,
                 "username": user.username,
@@ -602,6 +670,7 @@ class ProgressCalculator:
                 "next_unit": next_unit_title,
                 "next_test": next_test_title,
                 "p_status": p_status,
+                "course_run_count": course_run_count,
             })
 
         return results

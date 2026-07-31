@@ -14,21 +14,43 @@
   <thead>
     <tr>
       <th>Name</th>
+      <th>Course runs</th>
       <th>Email</th>
       <th>Action</th>
     </tr>
   </thead>
   <tbody>
     {% for u in enrolled_users %}
+    {% set cu = user_to_course_user.get(u.id) %}
+    {% set enrollment_count = course_run_counts.get(u.id, 1) %}
+    {% set already_held = already_held_by_id.get(u.id, []) %}
     <tr>
       <td>{{ u.full_name }}</td>
+      <td>{{ enrollment_count }}</td>
       <td>{{ u.email }}</td>
       <td>
-        <form method="post">
+        <!-- Remove from run -->
+        <form method="post" style="display:inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="remove_user_id" value="{{ u.id }}">
           <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;" aria-label="Remove from run">Remove from run</button>
         </form>
+
+        <!-- Move to another run (only if there are candidate runs) -->
+        {% set candidates = [r for r in candidate_runs if r.id not in already_held] %}
+        {% if candidates %}
+        <form method="post" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="remove_user_id" value="{{ u.id }}">
+          <select name="target_run_id" aria-label="Move to another run">
+            <option value="">—</option>
+            {% for r in candidates %}
+            <option value="{{ r.id }}">{{ r.title }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;" aria-label="Move to another run">Move to another run</button>
+        </form>
+        {% endif %}
       </td>
     </tr>
     {% endfor %}
