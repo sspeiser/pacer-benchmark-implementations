@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    num_runs: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -586,7 +587,7 @@ class ProgressCalculator:
 
         # Get participants — either all of them, or only those enrolled in the run
         participants_qs = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         )
         if course_run is not None:
             enrolled_user_ids = list(
@@ -633,6 +634,8 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+        ).exclude(
+            test_date__course_run__status='demo'
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -658,8 +661,10 @@ class ProgressCalculator:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
-            runs = user_runs_map.get(user.id, [])
+            # Get user specific runs, excluding demo runs from progression figures
+            all_runs = user_runs_map.get(user.id, [])
+            runs = [r for r in all_runs if r.status != 'demo']
+            num_runs = len(runs)
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
@@ -752,6 +757,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    num_runs=num_runs,
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,

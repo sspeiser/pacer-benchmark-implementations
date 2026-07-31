@@ -761,6 +761,25 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Pre-calculate candidate runs for each enrolled participant
+    all_runs = CourseRun.objects.filter(course=course).order_by("start_date")
+
+    # Get all enrollments for the course to avoid N+1
+    all_course_enrollments = CourseRunEnrollment.objects.filter(
+        course_run__course=course
+    ).values_list("user_id", "course_run_id")
+
+    user_to_runs: dict[int, set[int]] = {}
+    for uid, rid in all_course_enrollments:
+        if uid not in user_to_runs:
+            user_to_runs[uid] = set()
+        user_to_runs[uid].add(rid)
+
+    move_candidates: dict[int, list[CourseRun]] = {}
+    for cu in enrolled:
+        user_run_ids = user_to_runs.get(cu.user_id, set())
+        move_candidates[cu.id] = [r for r in all_runs if r.id not in user_run_ids]
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -771,6 +790,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "move_candidates": move_candidates,
         },
     )
 
@@ -813,6 +833,42 @@ def remove_from_run(
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_run(
+    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """Move a participant from their current run to another."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    target_run_id = request.POST.get("target_run_id")
+    source_run_id = request.POST.get("source_run_id")
+
+    if not target_run_id or not source_run_id:
+        messages.error(request, "Missing run information.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    course_user = get_object_or_404(CourseUser, id=course_user_id, course=course)
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+
+    # Check if already enrolled in target run
+    if CourseRunEnrollment.objects.filter(user=course_user.user, course_run=target_run).exists():
+        messages.error(request, f"Participant is already enrolled in {target_run.title}.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Move from source to target
+    CourseRunEnrollment.objects.filter(user=course_user.user, course_run_id=source_run_id).delete()
+    CourseRunEnrollment.objects.get_or_create(user=course_user.user, course_run=target_run)
+
+    messages.success(request, f"Moved {course_user.user.username} to {target_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=target_run.id)
 
 
 @login_required
