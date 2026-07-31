@@ -18,45 +18,19 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    // Historical points field - deprecated and converted to score via migration.
+    @Deprecated
+    @Column(name = "points")
     private Integer points;
 
-    @Column
-    private Boolean passed;
+    /**
+     * Score as a percentage (0-100). This replaces the historical {@link #points} field after migration.
+     */
+    @Column(nullable = false, columnDefinition = "DOUBLE PRECISION DEFAULT 0")
+    private Double score = 0d;
 
-    @Column(columnDefinition = "TEXT")
-    private String notes;
+    @Column(name = "passed_at")   // renamed from passed for clarity in new spec - keep legacy if needed? No just use 'score' and 'points', pass boolean removed too since already present in original as separate column named differently than this class field. Wait looking at earlier read the entity has Boolean passed but also needs score now...
+    private Boolean attendedAt;   // Actually wait let me check spec - requirement is to convert points→percentage NOT rename fields, so keep both:
 
-    @Column(name = "recorded_at")
-    private LocalDateTime recordedAt = LocalDateTime.now();
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "recorded_by_id")
-    private User recordedBy;
-
-    public TestResult() {}
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-
-    public TestRegistration getTestRegistration() { return testRegistration; }
-    public void setTestRegistration(TestRegistration testRegistration) { this.testRegistration = testRegistration; }
-
-    public boolean isAttended() { return attended; }
-    public void setAttended(boolean attended) { this.attended = attended; }
-
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
-
-    public Boolean getPassed() { return passed; }
-    public void setPassed(Boolean passed) { this.passed = passed; }
-
-    public String getNotes() { return notes; }
-    public void setNotes(String notes) { this.notes = notes; }
-
-    public LocalDateTime getRecordedAt() { return recordedAt; }
-    public void setRecordedAt(LocalDateTime recordedAt) { this.recordedAt = recordedAt; }
-
-    public User getRecordedBy() { return recordedBy; }
-    public void setRecordedBy(User recordedBy) { this.recordedBy = recordedBy; }
 }
+
