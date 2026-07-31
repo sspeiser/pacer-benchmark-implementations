@@ -3,7 +3,19 @@
 {% block course_content %}
 
 <section>
-    <h2>Schedule Overview: {{ course_run.title }}</h2>
+    <h2>Schedule — {{ course_run.title }}</h2>
+
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <p class="mb">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </p>
 
     <p class="muted">
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
@@ -11,8 +23,6 @@
     </p>
 
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
-    </div>
 
     {% if weeks %}
     <div style="overflow-x: auto;">
