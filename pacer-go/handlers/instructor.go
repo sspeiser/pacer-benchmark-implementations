@@ -80,10 +80,11 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		// Load participants
 		rows, err := db.Query(`
 			SELECT u.id, u.email, u.first_name, u.last_name,
+			       u.is_staff,
 			       cu2.pace, cu2.granted_at
 			FROM course_users cu2
 			JOIN users u ON u.id = cu2.user_id
-			WHERE cu2.course_id = ? AND cu2.is_participant = 1
+			WHERE cu2.course_id = ? AND cu2.is_participant = 1 AND u.is_staff = 0
 			ORDER BY u.last_name, u.first_name`, course.ID)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
@@ -441,7 +442,10 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT cr.id, cr.title, cr.semester, cr.study_program, cr.course_level,
 			       cr.status,
 			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
-			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id),
+			       (SELECT COUNT(*) FROM course_run_enrollments cre
+					        JOIN users u ON u.id = cre.user_id
+					       WHERE cre.course_run_id = cr.id AND u.is_staff = 0
+					        AND cr.status != 'demo'),
 			       u.username
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id

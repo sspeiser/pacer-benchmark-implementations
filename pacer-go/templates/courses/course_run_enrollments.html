@@ -17,6 +17,7 @@
         <thead>
             <tr>
                 <th>Name</th>
+                <th>Course runs</th>
                 <th>Email</th>
                 <th>Action</th>
             </tr>
@@ -25,9 +26,22 @@
         {{range $enrolled}}
         <tr>
             <td>{{.Username}}</td>
+            <td>{{if index $.Data "CoursesCount" .UserID}}{{index $.Data "CoursesCount" .UserID}}{{else}}—{{end}}</td>
             <td>{{.Email}}</td>
             <td>
-                <form method="post">
+                {{if index $.Data "Moves" .UserID}}
+                <form method="post" style="display:inline;">
+                    <input type="hidden" name="move_user_id" value="{{.UserID}}">
+                    <select name="target_run_id">
+                        {{range index $.Data "Moves" .UserID}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <input type="hidden" name="remove_id" value="{{.UserID}}">
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
+                </form> ·
+                {{end}}
+                <form method="post" style="display:inline;">
                     <input type="hidden" name="remove_id" value="{{.UserID}}">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
