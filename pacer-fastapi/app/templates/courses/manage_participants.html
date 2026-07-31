@@ -5,6 +5,10 @@
 {% block content %}
 <h1>Participants</h1>
 
+{% if not ctx.is_instructor %}
+  <div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 {% if course_users %}
   <table>
     <thead>
@@ -13,8 +17,8 @@
         <th>Email</th>
         <th>Pace</th>
         <th>Joined</th>
-        <th>Change Pace</th>
-        <th></th>
+        {% if ctx.is_instructor %}<th>Change Pace</th>{% endif %}
+        {% if ctx.is_instructor %}<th></th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -24,6 +28,7 @@
           <td>{{ cu.user.email }}</td>
           <td>{{ cu.pace }}</td>
           <td class="muted small">{{ cu.granted_at | format_date }}</td>
+          {% if ctx.is_instructor %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/change-pace" class="flex">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -42,6 +47,7 @@
                 onclick="return confirm('Remove this participant?')">Remove</button>
             </form>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>

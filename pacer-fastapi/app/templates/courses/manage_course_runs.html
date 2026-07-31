@@ -5,8 +5,14 @@
 {% block content %}
 <div class="flex flex-between mb">
   <h1>Course runs</h1>
-  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% if ctx.is_instructor %}
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% endif %}
 </div>
+
+{% if not ctx.is_instructor %}
+  <div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
 
 <form method="get" class="flex mb" style="gap:1rem;align-items:flex-end">
   <div class="field" style="margin-bottom:0">
@@ -40,7 +46,7 @@
         <th>Status</th>
         <th>Test dates</th>
         <th>Enrolled</th>
-        <th>Actions</th>
+        {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -54,6 +60,7 @@
           <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
           <td>{{ run.test_dates | length }}</td>
           <td>{{ run.enrollments | length }}</td>
+          {% if ctx.is_instructor %}
           <td>
             <div class="flex" style="gap:0.5rem">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
@@ -61,6 +68,7 @@
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
             </div>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>

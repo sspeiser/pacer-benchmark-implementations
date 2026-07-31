@@ -23,6 +23,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 @dataclass
 class CourseContext:
     course: Course
+    user: User
     course_user: CourseUser | None
     active_runs: list[CourseRun] = None
 
@@ -33,7 +34,8 @@ class CourseContext:
 
     @property
     def is_instructor(self) -> bool:
-        return self.course_user is not None and self.course_user.is_instructor
+        return (self.user.is_staff or
+                (self.course_user is not None and self.course_user.is_instructor))
 
     @property
     def has_course_access(self) -> bool:
@@ -73,7 +75,7 @@ def get_course_context(
             .all()
         )
 
-    return CourseContext(course=course, course_user=course_user, active_runs=active_runs)
+    return CourseContext(course=course, user=current_user, course_user=course_user, active_runs=active_runs)
 
 
 def require_instructor(

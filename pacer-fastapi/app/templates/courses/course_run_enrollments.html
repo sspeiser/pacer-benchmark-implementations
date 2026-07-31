@@ -8,6 +8,10 @@
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">&larr; Back to course run</a>
 </div>
 
+{% if not ctx.is_instructor %}
+  <div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 <div class="flex" style="gap:2rem">
   <div style="flex:1">
     <h2>Enrolled Participants</h2>
@@ -17,7 +21,7 @@
           <tr>
             <th>Name</th>
             <th>Email</th>
-            <th>Actions</th>
+            {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
           </tr>
         </thead>
         <tbody>
@@ -25,6 +29,7 @@
             <tr>
               <td>{{ user.user.full_name }}</td>
               <td>{{ user.user.email }}</td>
+              {% if ctx.is_instructor %}
               <td>
                 <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/remove" method="post" style="margin:0">
                   <input type="hidden" name="user_id" value="{{ user.user.id }}">
@@ -48,6 +53,7 @@
                 </form>
                 {% endif %}
               </td>
+              {% endif %}
             </tr>
           {% endfor %}
         </tbody>
@@ -57,6 +63,7 @@
     {% endif %}
   </div>
 
+  {% if ctx.is_instructor %}
   <div style="width:300px; border-left:1px solid #ccc; padding-left:2rem">
     <h2>Enroll Participant</h2>
     <form action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll" method="post">
@@ -73,5 +80,6 @@
       <button type="submit" class="btn btn-primary">Enroll</button>
     </form>
   </div>
+  {% endif %}
 </div>
 {% endblock %}
