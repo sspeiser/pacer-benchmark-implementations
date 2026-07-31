@@ -189,6 +189,14 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity attributes per spec R1/R2 - all can be unset initially (shown as "Needs review")
+    # Identity attributes per spec R1/R2 - all can be unset initially (shown as "Needs review")
+    semester: Mapped[str | None] = mapped_column(Text, nullable=True)  # e.g. "2026-WS" or "2026-SS" for non-Demo runs; Demo exempt from format validation per R7
+    study_program_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), unique=False, index=True, nullable=True)  # BIF/BWI stored as dummy user ids (extensible in future without API change)
+    course_level: Mapped[str | None] = mapped_column(String(20), nullable=True)  # e.g. "PRO-1", "PRO-2"
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(20), nullable=True, default="Active")  # Active, Completed, Demo; existing runs get "Completed" via migration if end date passed per spec
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
@@ -196,6 +204,11 @@ class CourseRun(Base):
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+
+    # Link to instructor (User table reused as instructor registry per spec R6)
+    @property
+    def instructor(self) -> User | None:
+        return self.instructor_id and User.query.get(self.instructor_id)  # noqa: E712
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"
