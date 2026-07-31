@@ -1,0 +1,57 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Course Runs / {{ course_run.title }} / Enrollments{% endblock %}
+
+{% block course_content %}
+<h1 class="mb">Enrollments — {{ course_run.title }}</h1>
+
+<a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn btn-small mb">← Back to course run</a>
+
+<div class="grid grid-2" style="gap: 3rem;">
+    <section>
+        <h3>Enroll Participant</h3>
+        <form action="{% url 'courses:enroll_in_course_run' course.slug course_run.id %}" method="POST">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="course_user_id">Participant</label>
+                <select name="course_user_id" id="course_user_id" required>
+                    <option value="">-- Select participant --</option>
+                    {% for p in eligible_participants %}
+                        <option value="{{ p.id }}">{{ p.user.username }} ({{ p.user.email }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn">Enroll</button>
+        </form>
+    </section>
+
+    <section>
+        <h3>Enrolled Participants</h3>
+        {% if enrolled_participants %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Participant</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in enrolled_participants %}
+                <tr>
+                    <td>{{ e.user.email }}</td>
+                    <td>
+                        <form action="{% url 'courses:unenroll_from_course_run' course.slug course_run.id e.id %}" method="POST">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-small btn-danger">Remove from run</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="muted">No participants enrolled in this run.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
