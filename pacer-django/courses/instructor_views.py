@@ -1135,7 +1135,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -1187,6 +1187,12 @@ def course_run_enrollments(
 
     # Handle enrollment / removal POST actions
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.warning(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         course_user_id = request.POST.get("course_user_id")
         remove_id_str = request.POST.get("remove_id")
         target_run_id_str = request.POST.get("target_run_id")
@@ -1272,5 +1278,6 @@ def course_run_enrollments(
             "enrolled": enrolled,
             "available": available,
             "move_candidates": move_candidates,
+            "can_manage_enrollments": ctx.is_instructor,
         },
     )
