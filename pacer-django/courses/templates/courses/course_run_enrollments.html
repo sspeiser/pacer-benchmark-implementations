@@ -36,6 +36,21 @@
                 <td><strong>{{ e.user.username }}</strong></td>
                 <td class="muted">{{ e.user.email }}</td>
                 <td>
+                    {% for enroll_id, candidates in move_candidates %}
+                        {% if enroll_id == e.id and candidates %}
+                        <form method="post" style="display:inline; margin-right: 0.5rem;">
+                            {% csrf_token %}
+                            <input type="hidden" name="enrollment_move_id" value="{{ e.id }}">
+                            <label class="sr-only" for="move_run_{{ e.id }}">Move to another run</label>
+                            <select name="target_run_id" id="move_run_{{ e.id }}" style="min-width: 12rem;">
+                                {% for run_id, title in candidates %}
+                                <option value="{{ run_id }}">{{ title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary">Move to another run</button>
+                        </form>
+                        {% endif %}
+                    {% endfor %}
                     <form method="post" style="display:inline">
                         {% csrf_token %}
                         <input type="hidden" name="remove_id" value="{{ e.id }}">

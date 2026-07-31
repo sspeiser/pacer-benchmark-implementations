@@ -346,14 +346,34 @@ def manage_course_runs(
     if scope == "mine":
         course_runs = course_runs.filter(instructor=user)
 
-    course_runs = (
+    # Annotate with raw counts first (for test dates), then override num_enrolled on the Python side.
+    course_runs_list = list(
         course_runs.select_related("instructor")
-        .annotate(
-            num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
-        )
+        .annotate(num_test_dates=Count("test_dates", distinct=True))
         .order_by("-semester", "study_program", "course_level")
     )
+
+    # Compute filtered enrollment counts per run (exclude staff and Demo-only users).
+    if course_runs_list:
+        all_run_ids = {cr.id for cr in course_runs_list}
+        enrollments_qs = (
+            CourseRunEnrollment.objects.filter(
+                course_run_id__in=all_run_ids,
+            )
+            .select_related("user", "course_run")
+            .all()
+        )
+
+        # Map: run_id -> set of non-staff user_ids who have a genuine enrollment in that run.
+        run_real_users: dict[int, set[int]] = {cr.id: set() for cr in course_runs_list}
+        for e in enrollments_qs:
+            if e.user.is_staff or e.user.is_superuser:
+                continue
+            # Only count the user for runs where they are genuinely enrolled (non-Demo).
+            run_real_users.setdefault(e.course_run_id, set()).add(e.user_id)
+
+        for cr in course_runs_list:
+            cr.num_enrolled = len(run_real_users.get(cr.id, set()))
 
     return render(
         request,
@@ -1132,11 +1152,29 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     # Existing enrollments (scoped to this run)
-    enrolled = (
+    enrolled_list = list(
         CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user", "course_run")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
+
+    # Pre-compute real (non-Demo) enrollment counts per user for the table.
+    all_enrollments = (
+        CourseRunEnrollment.objects.filter(course_run__course=course)
+        .select_related("user", "course_run")
+        .all()
+    )
+    real_counts: dict[int, int] = {}
+    for e in all_enrollments:
+        if e.course_run.status != CourseRun.Status.DEMO:
+            uid = e.user_id
+            real_counts[uid] = real_counts.get(uid, 0) + 1
+
+    # Attach count to each enrollment for easy template access.
+    for e in enrolled_list:
+        e._real_count = real_counts.get(e.user_id, 0)
+
+    enrolled = enrolled_list
 
     # Participants of the course not yet in this run (for the enroll select).
     all_course_participants = (
@@ -1151,8 +1189,22 @@ def course_run_enrollments(
     if request.method == "POST":
         course_user_id = request.POST.get("course_user_id")
         remove_id_str = request.POST.get("remove_id")
+        target_run_id_str = request.POST.get("target_run_id")
 
-        if remove_id_str:
+        if target_run_id_str:
+            # Move the participant (whose enrollment we are processing) to another run.
+            move_enrollment_id = int(request.POST.get("enrollment_move_id"))
+            target_run = get_object_or_404(
+                CourseRun, id=int(target_run_id_str), course=course
+            )
+            enrollment = get_object_or_404(
+                CourseRunEnrollment, id=move_enrollment_id, course_run=course_run
+            )
+            username = enrollment.user.username
+            enrollment.course_run = target_run
+            enrollment.save()
+            messages.success(request, f"Moved {username} to {target_run.title}.")
+        elif remove_id_str:
             remove_id = int(remove_id_str)
             enrollment = get_object_or_404(
                 CourseRunEnrollment, id=remove_id, course_run=course_run
@@ -1178,6 +1230,37 @@ def course_run_enrollments(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
 
+    # Determine candidate runs for the move-to-another-run select per participant.
+    # For each enrolled user, exclude the current run plus any other run they already hold.
+    all_course_runs = list(
+        CourseRun.objects.filter(course=course).order_by("title")
+    )
+
+    # Gather ALL enrollments for these participants across the entire course.
+    participant_ids_for_excludes = {e.user_id for e in enrolled}
+    their_enrollments = (
+        CourseRunEnrollment.objects.filter(user_id__in=participant_ids_for_excludes)
+        .values_list("user_id", "course_run_id")
+        .all()
+    )
+
+    # Build per-participant excluded run ids: current run + any other they hold.
+    user_excluded: dict[int, set[int]] = {}
+    for e in enrolled:
+        uid = e.user_id
+        user_excluded[uid] = {course_run_id}  # always exclude the current page's run
+    for uid, rid in their_enrollments:
+        if uid in user_excluded:
+            user_excluded[uid].add(rid)
+
+    # Build candidates: for each enrollment, list runs that are not excluded.
+    move_candidates: list[tuple[int, list[tuple[int, str]]]] = []  # (enrollment_id, [(run_id, title), ...])
+    for e in enrolled:
+        uid = e.user_id
+        excludes = user_excluded.get(uid, {course_run_id})
+        candidates = [(cr.id, cr.title) for cr in all_course_runs if cr.id not in excludes]
+        move_candidates.append((e.id, candidates))
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1188,5 +1271,6 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "move_candidates": move_candidates,
         },
     )
