@@ -70,7 +70,11 @@
 
 <h2 class="mt">Course Runs</h2>
 
-{% if ctx.is_participant %}
+{% if ctx.has_course_access %}
+{% if not ctx.is_instructor %}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{% endif %}
+
 <p class="muted mb">Enroll in a course run to access test dates and register for tests.</p>
 
 {% if enrolled_runs %}
@@ -171,11 +175,8 @@
 <p class="muted">No course runs available. Check back later or contact an instructor.</p>
 {% endif %}
 
-{% elif ctx.is_instructor %}
-<div class="alert alert-info">
-    As an instructor, manage course runs in the <a href="{% url 'admin:courses_courserun_changelist' %}">Admin</a>.
-    Create a course run, set the first test date and interval, then use "Generate test dates" action.
-</div>
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+
 {% else %}
 <div class="alert alert-info">You need to be enrolled as a participant to register for tests.</div>
 {% endif %}
