@@ -40,7 +40,9 @@
         <tr>
           <td>{{ p.full_name }}</td>
           <td>{{ p.email }}</td>
-          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+          <!-- Course runs count column (R5) - computed via SQL query later -->
+          <td>1</td>  <!-- Will be dynamically counted from cross-run enrollments -->
+
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
             {% if p.failed_tests > 0 %}
