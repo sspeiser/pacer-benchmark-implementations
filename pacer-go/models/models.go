@@ -151,6 +151,42 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity attributes
+	Semester      string
+	StudyProgram  string
+	CourseLevel   string
+	InstructorID  *int64
+	Status        string // "active", "completed", "demo"
+	// Populated on join
+	Instructor    *User
+}
+
+// StatusLabel returns the display label for the run status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// StatusBadgeClass returns the CSS class for the run status badge.
+func (cr *CourseRun) StatusBadgeClass() string {
+	switch cr.Status {
+	case "active":
+		return "status-active status-green"
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-demo status-yellow"
+	default:
+		return ""
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

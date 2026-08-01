@@ -88,10 +88,13 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Course-run management routes - single dispatch handler to avoid
+	// ServeMux conflicts between "new" literal and "{id}" wildcard.
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", courseRunsDispatch(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/", courseRunsDispatchPost(database))
+
+	// Test-date management (existing routes kept for backward compatibility)
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -102,6 +105,62 @@ func main() {
 	log.Printf("Starting Pacer on :%s", port)
 	if err := http.ListenAndServe(":"+port, chain); err != nil {
 		log.Fatalf("server: %v", err)
+	}
+}
+
+// courseRunsDispatch routes GET requests under /courses/{slug}/instructor/courseruns/
+func courseRunsDispatch(database *sql.DB, renderer handlers.TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		base := "/courses/" + slug + "/instructor/courseruns/"
+		rem := strings.TrimPrefix(r.URL.Path, base)
+
+		parts := splitPathSegments(rem)
+
+		switch {
+		case len(parts) == 0 || (len(parts) == 1 && parts[0] == ""):
+			handlers.ManageCourseRuns(database, renderer).ServeHTTP(w, r)
+		case len(parts) == 1 && parts[0] == "new":
+			handlers.CreateCourseRunForm(database, renderer).ServeHTTP(w, r)
+		case len(parts) == 2 && parts[1] == "edit":
+			r.SetPathValue("id", parts[0])
+			handlers.EditCourseRunForm(database, renderer).ServeHTTP(w, r)
+		case len(parts) == 2 && parts[1] == "testdates":
+			r.SetPathValue("id", parts[0])
+			handlers.CourseRunTestDates(database, renderer).ServeHTTP(w, r)
+		case len(parts) == 2 && parts[1] == "schedule":
+			r.SetPathValue("id", parts[0])
+			handlers.CourseRunSchedule(database, renderer).ServeHTTP(w, r)
+		case len(parts) == 2 && parts[1] == "create-test-dates":
+			r.SetPathValue("id", parts[0])
+			handlers.CreateTestDatesForm(database, renderer).ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}
+}
+
+// courseRunsDispatchPost routes POST requests under /courses/{slug}/instructor/courseruns/
+func courseRunsDispatchPost(database *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		base := "/courses/" + slug + "/instructor/courseruns/"
+		rem := strings.TrimPrefix(r.URL.Path, base)
+
+		parts := splitPathSegments(rem)
+
+		switch {
+		case len(parts) == 1 && parts[0] == "new":
+			handlers.CreateCourseRunPost(database).ServeHTTP(w, r)
+		case len(parts) == 2 && parts[1] == "edit":
+			r.SetPathValue("id", parts[0])
+			handlers.EditCourseRunPost(database).ServeHTTP(w, r)
+		case len(parts) == 2 && parts[1] == "create-test-dates":
+			r.SetPathValue("id", parts[0])
+			handlers.CreateTestDatesPost(database).ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
 	}
 }
 
@@ -188,6 +247,11 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	// Course-run identity routes (trailing-slash)
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -328,6 +392,30 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return m
 		},
+		"runStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-active status-green"
+			case "completed":
+				return "status-completed"
+			case "demo":
+				return "status-demo status-yellow"
+			default:
+				return ""
+			}
+		},
+		"runStatusLabel": func(status string) string {
+			switch status {
+			case "active":
+				return "Active"
+			case "completed":
+				return "Completed"
+			case "demo":
+				return "Demo"
+			default:
+				return status
+			}
+		},
 	}
 
 	// Parse only the base layout; page templates are parsed per-request in DefaultRenderer.Render.
@@ -344,6 +432,21 @@ func getenv(key, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// splitPathSegments splits a path remainder like "123/edit/" into ["123", "edit"].
+func splitPathSegments(path string) []string {
+	path = strings.Trim(path, "/")
+	if path == "" {
+		return nil
+	}
+	var segments []string
+	for _, part := range strings.Split(path, "/") {
+		if part != "" {
+			segments = append(segments, part)
+		}
+	}
+	return segments
 }
 
 // formatPercent formats a percentage value, removing trailing zeros.

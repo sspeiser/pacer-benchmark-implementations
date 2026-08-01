@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -60,6 +61,9 @@ func Open(path string) (*sql.DB, error) {
 func runMigrations(db *sql.DB) error {
 	if err := migrateTestResultsPointsToScore(db); err != nil {
 		return fmt.Errorf("migrate points→score: %w", err)
+	}
+	if err := migrateCourseRunIdentity(db); err != nil {
+		return fmt.Errorf("migrate course_run identity: %w", err)
 	}
 	return nil
 }
@@ -193,5 +197,56 @@ func migrateTestResultsPointsToScore(db *sql.DB) error {
 	}
 
 	log.Println("Migration complete: test_results.points → score (percentage)")
+	return nil
+}
+
+// columnExists checks if a column exists in a table using pragma_table_info.
+func columnExists(db *sql.DB, table, column string) bool {
+	var count int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, column).Scan(&count)
+	return err == nil && count > 0
+}
+
+// migrateCourseRunIdentity adds identity-bearing columns to the course_runs table
+// and sets initial status values. It is idempotent: running it a second time
+// changes nothing observable.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Add missing columns one by one (idempotent per column)
+	cols := []struct {
+		name, sql string
+	}{
+		{"semester", `ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`},
+		{"study_program", `ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`},
+		{"course_level", `ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`},
+		{"instructor_id", `ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`},
+		{"status", `ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`},
+	}
+
+	for _, col := range cols {
+		if !columnExists(db, "course_runs", col.name) {
+			if _, err := db.Exec(col.sql); err != nil {
+				return fmt.Errorf("add column %s: %w", col.name, err)
+			}
+			log.Printf("Migration: added column course_runs.%s", col.name)
+		}
+	}
+
+	// Set status for rows that still have the default 'active' but whose end_date
+	// has already passed. This is a pure function of start/end dates.
+	now := time.Now()
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	nowStr := now.In(berlin).Format("2006-01-02")
+
+	result, err := db.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE end_date < ? AND (status = 'active' OR status IS NULL)`, nowStr)
+	if err != nil {
+		return fmt.Errorf("update run statuses: %w", err)
+	}
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected > 0 {
+		log.Printf("Migration: set %d course runs to completed status", rowsAffected)
+	}
+
 	return nil
 }
