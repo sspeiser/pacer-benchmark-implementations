@@ -1,0 +1,13 @@
+import org.slf4j.Logger;
+public class CourseRunIdentityFieldsMigration implements ApplicationRunner {
+private static final Logger log = LoggerFactory.getLogger(CourseRunIdentityFieldsMigration.class);
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.JdbcTemplate; public CourseRunIdentityFieldsMigration(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+// TODO column check + UPDATE course_runs SET status WHERE end_date < 2026-08-01 -> completed else active from pre-existing runs handling existing data where offering period ended determines defaults per spec about migration acceptance test validation matching TestResultPercentageMigration template pattern
+}
+
+
+@Component public class CourseRunIdentityFieldsMigration implements ApplicationRunner { private final Logger log = LoggerFactory.getLogger(CourseRunIdentityFieldsMigration.class); }
+import org.springframework.jdbc.core.JdbcTemplate; public CourseRunIdentityFieldsMigration(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+// TODO Implement column check + UPDATE course_runs SET status WHERE end_date < 2026-08-01 -> completed else active from pre-existing runs handling existing data where offering period ended determines defaults per migration spec acceptance test validation
+}
