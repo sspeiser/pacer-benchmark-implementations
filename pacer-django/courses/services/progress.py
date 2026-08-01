@@ -648,7 +648,12 @@ class ProgressCalculator:
         result_lookup: dict[int, dict[int, bool]] = {}
         for reg in all_registrations:
             registered_tests.setdefault(reg.user_id, set()).add(reg.test_id)
-            if hasattr(reg, "result") and reg.result and reg.result.passed is not None:
+            if (
+                hasattr(reg, "result")
+                and reg.result
+                and reg.result.attended
+                and reg.result.passed is not None
+            ):
                 per_test = result_lookup.setdefault(reg.user_id, {})
                 if reg.result.passed:
                     per_test[reg.test_id] = True
@@ -1123,30 +1128,30 @@ class ProgressCalculator:
         Returns:
             TestStatus enum value
         """
-        if not registration:
-            # Not registered - check if overdue
-            if due_date is None:
-                return TestStatus.NOT_YET_DUE
-            if now < due_date:
+        result = (
+            registration.result
+            if registration and hasattr(registration, "result")
+            else None
+        )
+
+        # A test that was never registered for, or one the student is recorded
+        # as absent from, is treated as "not taken": not yet due before its due
+        # date, overdue once it has passed. Attendance is authoritative here, so
+        # any stored pass/fail on an absence is ignored.
+        if registration is None or (result is not None and not result.attended):
+            if due_date is None or now < due_date:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
+        # Attended and graded with a recorded pass/fail decision.
+        if result is not None and result.attended and result.passed is not None:
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered or attended, but no pass/fail recorded yet. This is never
+        # failed and never overdue, even after the due date has passed.
         return TestStatus.REGISTERED_NOT_GRADED
