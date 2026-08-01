@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=0,
+        total_test_failures=0,
+        open_failures=0,
+        days_since_last_attended=None,
+        has_future_registration=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,10 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs_count = course_runs_count
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.has_future_registration = has_future_registration
 
     @property
     def units_percentage(self):
@@ -795,6 +803,18 @@ class ProgressCalculator:
             earliest_run_title = runs[0].title if runs else None
             course_runs_count = user_runs_count.get(user.id, 0)
 
+            # Compute new metrics
+            total_test_failures = self.get_total_test_failures(user)
+            next_test_id = None
+            if next_test_number:
+                for test in tests:
+                    if test.running_number == next_test_number:
+                        next_test_id = test.id
+                        break
+            open_failures = self.get_open_failures(user, next_test_id)
+            days_since_last_attended = self.get_days_since_last_attended(user)
+            has_future_registration = self.has_future_registration(user)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -817,6 +837,10 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs_count=course_runs_count,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
                 )
             )
 
@@ -1135,6 +1159,156 @@ class ProgressCalculator:
                 schedule[test.id] = unit_schedule[after_unit_id]
 
         return schedule
+
+    def get_run_test_summary(self, course_run, participant_list):
+        """
+        Get test summary for a specific run's participants.
+
+        For each test, counts:
+        - up_next: how many of this run's participants have it as their next test
+        - second_or_later_try: of those, how many have at least one failed sitting
+
+        Args:
+            course_run: CourseRun instance
+            participant_list: List of ParticipantOverviewRow objects for this run
+
+        Returns:
+            List of dicts with test info: {'test_id', 'test_number', 'test_title', 'up_next', 'second_or_later_try'}
+        """
+        from courses.models import Test, TestRegistration
+
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        if not tests:
+            return []
+
+        result = []
+
+        for test in tests:
+            up_next_count = 0
+            second_or_later_try_count = 0
+
+            for participant in participant_list:
+                if participant.next_test_number == test.running_number:
+                    up_next_count += 1
+                    if participant.open_failures > 0:
+                        second_or_later_try_count += 1
+
+            result.append({
+                'test_id': test.id,
+                'test_number': test.running_number,
+                'test_title': test.title,
+                'up_next': up_next_count,
+                'second_or_later_try': second_or_later_try_count,
+            })
+
+        return result
+
+    def get_total_test_failures(self, user):
+        """
+        Get total number of failed sittings for a user across all their history.
+
+        A failed sitting = attended=True AND passed=False.
+        Multiple failures of the same test count as separate failures.
+
+        Args:
+            user: User instance
+
+        Returns:
+            Integer count of failed sittings
+        """
+        from courses.models import TestRegistration
+
+        results = TestRegistration.objects.filter(
+            user=user,
+            test__course=self.course,
+        ).select_related("result")
+
+        failed_count = 0
+        for reg in results:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.attended and reg.result.passed is False:
+                    failed_count += 1
+
+        return failed_count
+
+    def get_open_failures(self, user, next_test_id):
+        """
+        Get number of failed sittings for a specific test (their next test).
+
+        Args:
+            user: User instance
+            next_test_id: Test ID (or None if no next test)
+
+        Returns:
+            Integer count of failed sittings, or 0 if next_test_id is None
+        """
+        if next_test_id is None:
+            return 0
+
+        from courses.models import TestRegistration
+
+        results = TestRegistration.objects.filter(
+            user=user,
+            test_id=next_test_id,
+        ).select_related("result")
+
+        failed_count = 0
+        for reg in results:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.attended and reg.result.passed is False:
+                    failed_count += 1
+
+        return failed_count
+
+    def get_days_since_last_attended(self, user):
+        """
+        Get the number of whole days since the user last attended a test.
+
+        Only counts tests where attended=True. Returns None if never attended.
+
+        Args:
+            user: User instance
+
+        Returns:
+            Integer count of days, or None if never attended a test
+        """
+        from courses.models import TestRegistration
+
+        results = TestRegistration.objects.filter(
+            user=user,
+            test__course=self.course,
+        ).select_related("result", "test_date").order_by("-test_date__scheduled_at")
+
+        for reg in results:
+            if hasattr(reg, "result") and reg.result and reg.result.attended:
+                delta = timezone.now().date() - reg.test_date.scheduled_at.date()
+                return delta.days
+
+        return None
+
+    def has_future_registration(self, user):
+        """
+        Check if user has any test registrations for dates in the future.
+
+        Args:
+            user: User instance
+
+        Returns:
+            Boolean - True if has future registration, False otherwise
+        """
+        from courses.models import TestRegistration
+
+        now = timezone.now()
+        future_registrations = TestRegistration.objects.filter(
+            user=user,
+            test__course=self.course,
+            test_date__scheduled_at__gt=now,
+        )
+
+        return future_registrations.exists()
 
     def _calculate_test_status(
         self,

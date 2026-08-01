@@ -1345,6 +1345,9 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
     yellow_count = sum(1 for p in run_participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in run_participants if p.status.name == "RED")
 
+    # Get test summary for this run
+    test_summary = calc.get_run_test_summary(course_run, run_participants)
+
     active_instructor_runs = get_active_instructor_runs(
         course, ctx.user_id, ctx.is_staff, ctx.is_superuser
     )
@@ -1366,6 +1369,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "test_summary": test_summary,
         },
     )
 
