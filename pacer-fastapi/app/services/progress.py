@@ -13,6 +13,7 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
+    CourseUser,
     LearningGoal,
     LearningGoalProgress,
     Test,
@@ -125,6 +126,9 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit: str = ""
+    next_test: str = ""
 
 
 class ProgressCalculator:
@@ -291,8 +295,6 @@ class ProgressCalculator:
         runs = [e.course_run for e in enrollments]
 
         # Get the user's pace from CourseUser
-        from app.models import CourseUser
-
         cu = (
             self.db.query(CourseUser)
             .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
@@ -338,8 +340,6 @@ class ProgressCalculator:
         )
         runs = [e.course_run for e in enrollments]
         enrolled_run_ids = [r.id for r in runs]
-
-        from app.models import CourseUser
 
         cu = (
             self.db.query(CourseUser)
@@ -398,62 +398,112 @@ class ProgressCalculator:
 
         return result
 
+    def _compute_participant_info(
+        self, cu: CourseUser
+    ) -> ParticipantInfo:
+        """Compute ParticipantInfo for a single CourseUser."""
+        user = cu.user
+        unit_infos = self.get_unit_progress_for_user(user.id)
+        test_infos = self.get_test_progress_for_user(user.id)
+
+        overdue_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+        )
+        completed_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        )
+        passed_tests = sum(
+            1
+            for ti in test_infos
+            if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        )
+        failed_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.FAILED
+        )
+
+        # Next unit: first non-completed unit
+        next_unit = ""
+        for ui in unit_infos:
+            if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                next_unit = f"{ui.unit.running_number}. {ui.unit.title}"
+                break
+
+        # Next test: first unpassed/unfailed test (no result or not yet passed)
+        next_test = ""
+        for ti in test_infos:
+            if ti.status in (
+                TestStatus.NOT_YET_DUE,
+                TestStatus.OVERDUE,
+                TestStatus.REGISTERED_NOT_GRADED,
+            ):
+                next_test = f"{ti.test.running_number}. {ti.test.title}"
+                break
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        return ParticipantInfo(
+            user_id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            pace=cu.pace,
+            overdue_units=overdue_units,
+            overdue_tests=overdue_tests,
+            status=status,
+            completed_units=completed_units,
+            total_units=len(unit_infos),
+            passed_tests=passed_tests,
+            total_tests=len(test_infos),
+            failed_tests=failed_tests,
+            next_unit=next_unit,
+            next_test=next_test,
+        )
+
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
-        from app.models import CourseUser
-
         course_users = (
             self.db.query(CourseUser)
             .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
             .all()
         )
 
-        participants = []
-        for cu in course_users:
-            user = cu.user
-            unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+        return [self._compute_participant_info(cu) for cu in course_users]
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
-            completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            )
-            passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-            )
+    def get_participant_overview_for_run(
+        self, course_run_id: int
+    ) -> list[ParticipantInfo]:
+        """Return overview of participants enrolled in a specific course run."""
+        # Get user ids enrolled in this run
+        enrollment_user_ids = (
+            self.db.query(CourseRunEnrollment.user_id)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .all()
+        )
+        enrollment_user_ids = [row[0] for row in enrollment_user_ids]
 
-            if overdue_units >= 4 or overdue_tests >= 2:
-                status = ParticipantStatus.RED
-            elif overdue_units >= 2 or overdue_tests >= 1:
-                status = ParticipantStatus.YELLOW
-            else:
-                status = ParticipantStatus.GREEN
+        if not enrollment_user_ids:
+            return []
 
-            participants.append(
-                ParticipantInfo(
-                    user_id=user.id,
-                    email=user.email,
-                    full_name=user.full_name,
-                    pace=cu.pace,
-                    overdue_units=overdue_units,
-                    overdue_tests=overdue_tests,
-                    status=status,
-                    completed_units=completed_units,
-                    total_units=len(unit_infos),
-                    passed_tests=passed_tests,
-                    total_tests=len(test_infos),
-                )
+        # Get CourseUser records for those users (who are participants of the course)
+        course_users = (
+            self.db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                CourseUser.user_id.in_(enrollment_user_ids),
             )
+            .all()
+        )
 
-        return participants
+        return [self._compute_participant_info(cu) for cu in course_users]
