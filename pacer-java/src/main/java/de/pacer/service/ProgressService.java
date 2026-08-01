@@ -214,7 +214,7 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "registered";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -242,16 +242,38 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    // Attendance and the pass/fail decision are separate facts. A test is only
+    // "failed" (or "passed") when the student actually attended and a result was
+    // recorded; a recorded absence is treated as a test not taken, and anything
+    // registered-or-attended but ungraded is "awaiting a grade" — never failed and
+    // never overdue. See the spec "A test is failed only when the student attended
+    // and a failing grade was recorded".
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
-            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
-        }
-        if (result != null) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+
+        // Attendance is authoritative: a pass/fail value only means passed/failed
+        // when the student is recorded as having attended (Requirements 1, 2, 4).
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended, but no pass/fail recorded yet -> awaiting a grade (Requirement 3).
+            return TestStatus.REGISTERED;
         }
-        return TestStatus.REGISTERED;
+
+        // A recorded absence is treated as a test that was not taken: not-yet-due
+        // before its due date, overdue after it, and never a failure (Requirement 2).
+        if (result != null) {
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+
+        // Registered but nothing recorded yet -> awaiting a grade; never overdue and
+        // never failed, even once the due date has passed (Requirement 3).
+        if (registration != null) {
+            return TestStatus.REGISTERED;
+        }
+
+        // Never registered -> not-yet-due before the due date, overdue after (Requirement 5).
+        return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
     }
 
     // =========================================================================
@@ -297,7 +319,9 @@ public class ProgressService {
     // registered-without-result (0). Used to fold several registrations for the same
     // test number (e.g. a retake in a later run) into one per-test outcome.
     private static int resultRank(TestResult result) {
-        if (result == null) return 0;
+        // A pass/fail only counts when the student attended (Requirements 1, 2): a
+        // stray outcome recorded against an absence ranks the same as no result yet.
+        if (result == null || !result.isAttended()) return 0;
         if (Boolean.TRUE.equals(result.getPassed())) return 2;
         if (Boolean.FALSE.equals(result.getPassed())) return 1;
         return 0;
