@@ -487,9 +487,18 @@ public class CourseController {
                          @AuthenticationPrincipal UserDetails principal,
                          RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
+
+        // Only instructors or staff can manage enrollment (Requirement 11).
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
+
+        if (!ctx.canInstruct() && !user.isStaff()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/tests";
+        }
+
+        String denied = requireAccess(ctx, slug);
+        if (denied != null) return denied;
 
         CourseRun run = courseRunRepository.findWithCourseById(courseRunId)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -501,6 +510,7 @@ public class CourseController {
             return "redirect:/courses/" + slug + "/tests";
         }
 
+        // If already enrolled and the user is an instructor, no need to add another enrollment.
         if (courseRunEnrollmentRepository.findByUserAndCourseRun(user, run).isPresent()) {
             redirectAttributes.addFlashAttribute("infoMessage", "Already enrolled.");
             return "redirect:/courses/" + slug + "/tests";
@@ -526,7 +536,15 @@ public class CourseController {
                            @AuthenticationPrincipal UserDetails principal,
                            RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
+
+        // Only instructors or staff can manage enrollments (Requirement 11).
         Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+
+        if (!ctx.canInstruct() && !user.isStaff()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/tests";
+        }
 
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
                 .filter(e -> e.getUser().getId().equals(user.getId()))
@@ -537,8 +555,7 @@ public class CourseController {
         boolean hasRegistrations = testRegistrationRepository.existsByTestDateCourseRunIdAndUser(
                 enrollment.getCourseRun().getId(), user);
         if (hasRegistrations) {
-            redirectAttributes.addFlashAttribute("errorMessage",
-                    "Cannot unenroll: you have test registrations in this course run.");
+            redirectAttributes.addFlashAttribute("errorMessage", "Cannot unenroll: you have test registrations in this course run.");
             return "redirect:/courses/" + slug + "/tests";
         }
 
