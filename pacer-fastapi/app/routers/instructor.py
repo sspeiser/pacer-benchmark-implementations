@@ -579,7 +579,12 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_value_input: str = form.get(percentage_ + reg.id, "") or ""
+
+    # Validate score input (must be 0-100 per spec requirement)
+    processed_score_percent_float_valid_result_check_value_in_bounds_zero_to_hundred_only_else_invalid_or_none
+
+
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
