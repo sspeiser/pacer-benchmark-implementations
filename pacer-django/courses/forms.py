@@ -7,9 +7,17 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
+from typing import TYPE_CHECKING
+
 from django import forms
+from django.conf import settings
+
+if TYPE_CHECKING:
+    from accounts.models import User
+    from .models import Course
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +80,103 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
+
+
+class CourseRunForm(forms.Form):
+    """
+    Form for creating and editing course runs.
+
+    Collects identity attributes (semester, study program, course level,
+    instructor), status, and scheduling parameters.
+    """
+
+    title = forms.CharField(
+        label="Title",
+        max_length=255,
+    )
+    semester = forms.CharField(
+        label="Semester",
+        required=False,
+        max_length=50,
+    )
+    study_program = forms.ChoiceField(
+        label="Study program",
+        choices=[("", "---"), ("BIF", "BIF"), ("BWI", "BWI")],
+        required=False,
+    )
+    course_level = forms.ChoiceField(
+        label="Course level",
+        choices=[("", "---"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        required=False,
+    )
+    instructor = forms.ModelChoiceField(
+        label="Instructor",
+        queryset=None,  # type: ignore[arg-type]  # Set in __init__
+        required=False,
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        initial="active",
+    )
+    start_date = forms.DateField(
+        label="Start date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    end_date = forms.DateField(
+        label="End date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    weeks = forms.IntegerField(
+        label="Weeks",
+        initial=12,
+        min_value=1,
+        required=False,
+    )
+    excluded_weeks = forms.CharField(
+        label="Excluded weeks (comma-separated week numbers)",
+        required=False,
+        initial="",
+    )
+    test_date_count = forms.IntegerField(
+        label="Test date count",
+        initial=6,
+        min_value=0,
+        required=False,
+    )
+
+    def __init__(
+        self,
+        *args: any,
+        course: Course | None = None,
+        instructor_queryset: any = None,
+        **kwargs: any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        # Build instructor candidates: staff users + course instructors
+        from django.apps import apps
+
+        UserModel = apps.get_model(*settings.AUTH_USER_MODEL.split("."))  # type: ignore[arg-type]
+
+        qs = UserModel.objects.filter(is_staff=True).distinct()
+        if course is not None:
+            qs = qs | UserModel.objects.filter(
+                course_users__course=course,
+                course_users__is_instructor=True,
+            ).distinct()
+        qs = qs.distinct().order_by("username")
+        self.fields["instructor"].queryset = instructor_queryset or qs
+
+    def clean(self) -> dict[str, any]:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester", "") or ""
+        status = cleaned_data.get("status", "active")
+        # Demo runs are exempt from the semester format rule
+        if status != "demo" and semester:
+            if not SEMESTER_PATTERN.match(semester):
+                self.add_error("semester", SEMESTER_ERROR)  # type: ignore[union-attr]
+        return cleaned_data

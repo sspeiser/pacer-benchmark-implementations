@@ -1,0 +1,38 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>Edit course run</h2>
+
+<p class="muted mb">{{ course_run.title }}</p>
+
+{% if form.non_field_errors %}
+<div class="alert alert-error">
+    {% for error in form.non_field_errors %}
+    <p>{{ error }}</p>
+    {% endfor %}
+</div>
+{% endif %}
+
+<form method="post" class="container-md">
+    {% csrf_token %}
+
+    {% for field in form %}
+    <div class="field">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}
+        <div class="alert alert-error small mt">
+            {% for error in field.errors %}
+            <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <button type="submit" class="btn-primary">Save</button>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+</form>
+
+{% endblock %}
