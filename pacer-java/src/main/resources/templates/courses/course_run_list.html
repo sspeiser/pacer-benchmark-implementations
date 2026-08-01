@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course runs')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1>Course runs</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
+               class="btn btn-primary">Create course run</a>
+        </div>
+
+        <form method="get"
+              th:action="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
+              class="flex mb" style="gap: 0.75rem; align-items: center;">
+            <label class="small muted">Status
+                <select name="status" onchange="this.form.submit()" style="width:auto;">
+                    <option value="all" th:selected="${filterStatus == 'all'}">All</option>
+                    <option value="active" th:selected="${filterStatus == 'active'}">Active</option>
+                    <option value="completed" th:selected="${filterStatus == 'completed'}">Completed</option>
+                    <option value="demo" th:selected="${filterStatus == 'demo'}">Demo</option>
+                </select>
+            </label>
+            <label class="small muted">Scope
+                <select name="scope" onchange="this.form.submit()" style="width:auto;">
+                    <option value="all" th:selected="${filterScope == 'all'}">All runs</option>
+                    <option value="my" th:selected="${filterScope == 'my'}">My runs</option>
+                </select>
+            </label>
+        </form>
+
+        <div th:if="${runs.isEmpty()}" class="card muted">No course runs configured.</div>
+
+        <table th:unless="${runs.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Semester</th>
+                    <th>Study program</th>
+                    <th>Course level</th>
+                    <th>Title</th>
+                    <th>Instructor</th>
+                    <th>Status</th>
+                    <th>Test dates</th>
+                    <th>Enrolled</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="run : ${runs}">
+                    <td>
+                        <span th:if="${run.semester != null}" th:text="${run.semester}">–</span>
+                        <span th:unless="${run.semester != null}">Needs review</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.studyProgram != null}" th:text="${run.studyProgram}">–</span>
+                        <span th:unless="${run.studyProgram != null}">Needs review</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.courseLevel != null}" th:text="${run.courseLevel}">–</span>
+                        <span th:unless="${run.courseLevel != null}">Needs review</span>
+                    </td>
+                    <td th:text="${run.title}">–</td>
+                    <td>
+                        <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+                        <span th:unless="${run.instructor != null}">Needs review</span>
+                    </td>
+                    <td>
+                        <span class="status" th:classappend="${run.statusCss}" th:text="${run.statusLabel}">–</span>
+                    </td>
+                    <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
+                    <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a>
+                        <span class="muted">·</span>
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}">Edit</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
