@@ -1,0 +1,76 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<h1>Generate test dates</h1>
+
+<p class="muted mb">{{ course_run.title }} &mdash; {{ course_run.start_date|date }} — {{ course_run.end_date|date }}</p>
+
+<form method="post">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        {% for error in form.non_field_errors %}
+        <p>{{ error }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="field">
+        <label for="{{ form.first_date.id_for_label }}">First date</label>
+        {{ form.first_date }}
+        {% if form.first_date.errors %}
+        <div class="alert alert-error mt">{{ form.first_date.errors.0 }}</div>
+        {% endif %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.first_time.id_for_label }}">First time</label>
+        {{ form.first_time }}
+        {% if form.first_time.errors %}
+        <div class="alert alert-error mt">{{ form.first_time.errors.0 }}</div>
+        {% endif %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.interval.id_for_label }}">Interval (weeks between tests)</label>
+        {{ form.interval }}
+        {% if form.interval.errors %}
+        <div class="alert alert-error mt">{{ form.interval.errors.0 }}</div>
+        {% endif %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.number_of_tests.id_for_label }}">Number of test dates</label>
+        {{ form.number_of_tests }}
+        {% if form.number_of_tests.errors %}
+        <div class="alert alert-error mt">{{ form.number_of_tests.errors.0 }}</div>
+        {% endif %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.skip_date_1.id_for_label }}">Optional: First skip date</label>
+        {{ form.skip_date_1 }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.skip_date_2.id_for_label }}">Optional: Second skip date</label>
+        {{ form.skip_date_2 }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.skip_date_3.id_for_label }}">Optional: Third skip date</label>
+        {{ form.skip_date_3 }}
+    </div>
+
+    <div class="field">
+        <label>
+            {{ form.remove_existing_test_dates }} Remove existing test dates without registrations
+        </label>
+    </div>
+
+    <button type="submit" class="btn-primary">Generate</button>
+    <a href="{% url 'courses:run_test_dates' course.slug course_run.id %}" class="btn-secondary">Cancel</a>
+</form>
+
+{% endblock %}

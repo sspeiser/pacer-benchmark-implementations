@@ -1,0 +1,77 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<h1>Course runs</h1>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<div class="flex flex-between mb">
+    <a href="{% url 'courses:course_run_create' course.slug %}" class="btn-primary">Create course run</a>
+
+    <form method="get" class="flex">
+        <select name="status" onchange="this.form.submit()">
+            <option value="" {% if not status_filter %}selected{% endif %}>All</option>
+            <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+            <option value="completed" {% if status_filter == "completed" %}selected{% endif %}>Completed</option>
+            <option value="demo" {% if status_filter == "demo" %}selected{% endif %}>Demo</option>
+        </select>
+        <select name="scope" onchange="this.form.submit()">
+            <option value="all" {% if scope != "mine" %}selected{% endif %}>All runs</option>
+            <option value="mine" {% if scope == "mine" %}selected{% endif %}>My runs</option>
+        </select>
+    </form>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for run in course_runs %}
+        <tr>
+            <td>
+                {% if run.semester %}{{ run.semester }}{% else %}<span class="muted">Needs review</span>{% endif %}
+            </td>
+            <td>
+                {% if run.study_program %}{{ run.get_study_program_display }}{% else %}<span class="muted">Needs review</span>{% endif %}
+            </td>
+            <td>
+                {% if run.course_level %}{{ run.get_course_level_display }}{% else %}<span class="muted">Needs review</span>{% endif %}
+            </td>
+            <td>{{ run.title }}</td>
+            <td>
+                {% if run.instructor %}{{ run.instructor.username }}{% else %}<span class="muted">Needs review</span>{% endif %}
+            </td>
+            <td>
+                <span class="status status-{{ run.status }}">{{ run.get_status_display }}</span>
+            </td>
+            <td>{{ run.num_test_dates }}</td>
+            <td>{{ run.num_enrolled }}</td>
+            <td>
+                <a href="{% url 'courses:generate_test_dates_for_run' course.slug run.id %}" class="btn-secondary">Create test dates</a>
+                <a href="{% url 'courses:course_run_edit' course.slug run.id %}" class="btn-secondary">Edit</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="9" class="muted">No course runs found.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% endblock %}

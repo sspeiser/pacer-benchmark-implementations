@@ -402,6 +402,11 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
@@ -427,6 +432,42 @@ class CourseRun(models.Model):
     # Enrollment settings
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
+    )
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Semester identifier (e.g., 2026-WS, 2026-SS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        help_text="Study program for this run",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        help_text="Course level for this run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_course_runs",
+        help_text="Instructor assigned to supervise this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of this course run",
     )
 
     class Meta:
