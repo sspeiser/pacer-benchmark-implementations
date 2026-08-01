@@ -463,13 +463,22 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Attended,Score (%),Passed,Registered At");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String attendedStr = result != null && result.isAttended() ? "true" : "false";
+            String scoreStr = result != null && result.getScore() != null
+                    ? String.valueOf(result.getScore()) : "";
+            String passedStr = result != null && result.getPassed() != null
+                    ? (result.getPassed() ? "true" : "false") : "";
+            writer.printf("%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
+                    attendedStr,
+                    scoreStr,
+                    passedStr,
                     reg.getRegisteredAt().format(fmt));
         }
     }
@@ -523,6 +532,40 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate all scores before saving any
+        StringBuilder validationError = new StringBuilder();
+        Map<String, Double> validatedScores = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                try {
+                    double score = Double.parseDouble(scoreStr.trim());
+                    if (score < 0 || score > 100) {
+                        validationError.append("Score ")
+                                .append(scoreStr.trim())
+                                .append(" for ").append(reg.getUser().getDisplayName())
+                                .append(" is outside the valid range (0-100). ");
+                    } else {
+                        validatedScores.put(prefix, score);
+                    }
+                } catch (NumberFormatException e) {
+                    validationError.append("Invalid score ")
+                            .append(scoreStr.trim())
+                            .append(" for ").append(reg.getUser().getDisplayName())
+                            .append(". ");
+                }
+            } else {
+                validatedScores.put(prefix, null);
+            }
+        }
+
+        if (validationError.length() > 0) {
+            redirectAttributes.addFlashAttribute("errorMessage", validationError.toString());
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,12 +578,8 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
-            }
+            Double score = validatedScores.get(prefix);
+            result.setScore(score);
 
             String passedStr = params.get(prefix + "passed");
             if (passedStr != null && !passedStr.isBlank()) {
