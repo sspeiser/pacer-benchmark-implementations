@@ -551,15 +551,15 @@ def enroll_in_course_run(
     """
     Enroll a participant in a course run.
 
-    Only participants can enroll in course runs.
+    Only instructors and staff can change enrollments. Non-instructors see the page but are told why they cannot modify it.
     """
     assert ctx is not None
     user = request.user
     course = ctx.course
     assert course is not None
 
-    if not ctx.is_participant:
-        messages.error(request, "Only participants can enroll in course runs.")
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect("courses:tests", slug=slug)
 
     course_run_id = request.POST.get("course_run_id")
@@ -594,9 +594,15 @@ def unenroll_from_course_run(
     """
     Unenroll from a course run (only if no test registrations).
 
-    Prevents unenrollment if user has registered for tests in this run.
+    Only instructors and staff can change enrollments. Prevents unenrollment
+    if user has registered for tests in this run, or tells non-instructors why they cannot modify it.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:tests", slug=slug)
+
     user = request.user
 
     enrollment = get_object_or_404(
