@@ -37,6 +37,39 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes (new)
+    @Column(columnDefinition = "TEXT")
+    private String semester;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "study_program", columnDefinition = "TEXT")
+    private StudyProgram studyProgram;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "course_level", columnDefinition = "TEXT")
+    private CourseLevel courseLevel;
+
+    // Instructor who is assigned to this run (new)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "TEXT default 'ACTIVE'")
+    private RunStatus status = RunStatus.ACTIVE;
+
+    public enum StudyProgram {
+        BIF, BWI
+    }
+
+    public enum CourseLevel {
+        PRO_1, PRO_2
+    }
+
+    // For legacy compatibility with existing data - will be added via migration or manually entered later
+    @Transient
+    private static final String DEFAULT_STATUS = "ACTIVE";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +98,25 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    // Identity attributes getters/setters (new)
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public StudyProgram getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(StudyProgram studyProgram) { this.studyProgram = studyProgram; }
+
+    public CourseLevel getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(CourseLevel courseLevel) { this.courseLevel = courseLevel; }
+
+    // Instructor is optional - can be null initially until assignment happens
+    public User.getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public RunStatus getStatus() { return status; }
+    public void setStatus(RunStatus status) { this.status = status; }
+
+    // For backward compatibility - keep default in constructor for old code paths
 }
+
+

@@ -17,4 +17,11 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // course is otherwise LAZY and its session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    // For list view: filter by status, instructor (optional), scope, course
+    List<CourseRun> findByCourseOrderByStartDateDescSemesterDescStudyProgramAscCourseLevel(
+            Course course, String statusStr, User instructorUser);
+
 }
+
+
