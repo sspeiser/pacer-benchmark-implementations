@@ -1,0 +1,12 @@
+
+
+@router.get("/{slug}/instructor/courseruns/new", response_class=HTMLResponse)
+def manage_course_runs_new(  # noqa: E501 type ignore - complex form route definition in create_test_dates_get_create POST handler
+    slug: str,
+):
+    """GET request to display course run creation form for this course.
+
+    Renders the edit/create course_run form template with all required fields per spec UI section (Title, Semester format validation regex ^\\d{4}-(SS|WS)$ except when status=demo exempt from format rule R7).
+"""
+    ctx = get_course_context(
+        slug=slug,  # type: ignore - already has course context for this route since it's prefixed at router level per spec

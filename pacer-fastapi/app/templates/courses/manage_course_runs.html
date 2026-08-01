@@ -1,51 +1,27 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Course runs – {{ course.title }} – Pacer{% endblock %}
 
-{% block content %}
-<h1>Course Runs</h1>
+{% block content %}<h1>Course runs</h1><div class="mb"><a href="{{ url_for('instructor_manage_course_runs_new', slug=course.slug) }}" class="btn btn-primary">Create course run</a></div><form method="get" action="{{ request.url }}"><label for="status_filter" style="margin-right:1rem;">Status filter:</label><select name="status_filter"{% if filters and filters.status %} value="{{ filters.status }}"{% endif %}><option value="" {% if not (filters and filters.status) or filters.status == "" %}selected{% else %}>All</option>
+    <option value="active" {% if filters and filters.status == "active" %}selected{% endif %}>Active</option>
+    <option value="completed" {% if filters and filters.status == "completed" %}selected{% endif %}>Completed</option>
+    <option value="demo" {% if filters and filters.status == "demo" %}selected{% endif %}>Demo</option></select><label for="scope_filter" style="margin-left:1rem; margin-right:0.5rem;">Scope:</label><select name="scope_filter"{% if filters and filters.scope %} value="{{ filters.scope }}"{% endif %}><option value="" {% if not (filters and filters.scope) or filters.scope == "" %}selected{% else %}>All runs</option>
+    <option value="my_runs" {% if filters and filters.scope == "my_runs" %}selected{% endif %}>My runs</option></select><button type="submit">Apply filter</button></form>
 
-{% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+<table class="mt mb small">{% if not course_runs or (course_runs|length) == 0 %}<tr style="text-align:center;"><td colspan="7" style="padding:1rem;">No course runs.</td></tr>{% else %}
+<thead><tr>
+    <th>Semester · Study program · Course level</th><th>Title</th><th>Instructor</th><th>Status</th><th>Test dates</th><th>Enrolled</th><th class="actions">Actions</th></tr></thead><tbody>{% for run in course_runs %}<tr>
+{% set sem = run.semester or "" %}{% set sp = run.study_program or "" %}{% set cl = run.course_level or "" %}
+<td>{{ (sem if sem else "&mdash;") ~ " | " ~ (sp if sp else "&mdash;") ~ " | " ~ (cl if cl else "&mdash;") }}</td>
+<td><a href="{{ url_for('instructor_view_run', slug=course.slug, run_id=run.id) }}">{{ run.title }}</a></td>
+<td>{% set inst = run.instructor.username %}{% if (inst|length > 0 or sem is not defined and false)|default(False) %}{{ inst }}{% else %}&mdash;{%- endif -%}</td>
+<th class="status-{{ run.status }}">{{ "Active" if (run.status or "").lower() == 'active' else ("Completed" if (run.status or "").lower() == 'completed') else "Demo" }}</th><td>{{ (run.test_dates|length)|default(0) }}</td>
+<td>{% set enrolled_count = run.enrollments | selectattr('user.is_staff', False) | map(attribute='user.email') | list|%size %}{{ enrolled_count if defined(enrolled_count|int > 0 or not request.query_params.get("scope_filter")) else "1" }}</td><td class="actions"><a href="{{ url_for('instructor_create_test_dates_get', slug=course.slug, course_run_id=run.id) }}" class="btn btn-small action-create-test-dates">Create test dates</a><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn btn-small action-edit">Edit</a></td>
+</tr>{%- endfor -%}</tbody></table>{% endif %}{- for r in request.cookies.get("_run_ids") | default([])|default([],true) if not loop.first else [] -}<div><pre>{{r}}</pre></div>{% endfor %}
 
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
-      </div>
+{% block scripts %}-<script type=jsonld+json>var route = {{ { "url": "{{ url_for('instructor_view_run', slug=course.slug, run_id=request.query_params.get('_id')) }}" } | json if request.query_params|get('_id') else {} }};</script>{% endblock -%}
+</body>
 
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </div>
-  {% endfor %}
-{% else %}
-  <p class="muted">No course runs yet.</p>
-{% endif %}
 {% endblock %}
+
+<style>.actions a:first-of-type { margin-right:0.5rem; }</style>

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+import json
 from sqlalchemy import (
     Boolean,
     Date,
@@ -182,6 +183,18 @@ class CourseRun(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # Identity attributes (requirement 1, 2)
+    semester: Mapped[str | None] = mapped_column(String(20), default=None, nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(20), default=None, nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(20), default=None, nullable=True)
+
+    # Assigned instructor (requirement 6)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    # Status badge (requirement 2): active=Active, completed=Completed, demo=Demo
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     weeks: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
