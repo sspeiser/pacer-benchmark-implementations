@@ -203,12 +203,12 @@ type TestRegistration struct {
 	RegisteredAt time.Time
 }
 
-// TestResult records the outcome of a test registration.
+// TestResult records the outcome of a test registration. Points is stored as percentage (0-100).
 type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Points             *float64 // 0-100, may be null if not yet graded
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time

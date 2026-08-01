@@ -139,12 +139,26 @@ CREATE TABLE IF NOT EXISTS test_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
-  points INTEGER,
+  points REAL,
   passed INTEGER,
   notes TEXT NOT NULL DEFAULT '',
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   recorded_by_id INTEGER NOT NULL REFERENCES users(id)
 );
+
+-- Migration helper table for tracking converted results (temporary during migration)
+CREATE TABLE IF NOT EXISTS test_results_migration_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  test_registration_id INTEGER UNIQUE REFERENCES test_registrations(id),
+  original_points REAL,
+  converted_percentage REAL,
+  divisor_used INTEGER,
+  scale_warning TEXT, -- 'UNKNOWN_SCALE' for tests outside 1-6 or values outside 0-100 that didn't convert properly
+  migration_applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Index to speed up test number lookup during migration
+CREATE INDEX IF NOT EXISTS idx_test_results_migration_log_registration ON test_results_migration_log(test_registration_id);
 
 CREATE TABLE IF NOT EXISTS activity_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
