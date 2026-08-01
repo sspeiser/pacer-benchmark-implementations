@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +789,30 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        validation_errors = []
+
+        parsed_results = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score = None
+            score_valid = True
+            if score_str:
+                try:
+                    score = float(score_str)
+                    if score < 0 or score > 100:
+                        validation_errors.append(
+                            f"{reg.user.get_full_name() or reg.user.username}: "
+                            f"score {score_str} is outside the valid range (0-100)."
+                        )
+                        score_valid = False
+                        score = None
+                except ValueError:
+                    pass
 
             passed = None
             if passed_str == "true":
@@ -808,16 +820,32 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
+            parsed_results.append({
+                "registration": reg,
+                "attended": attended,
+                "score": score,
+                "passed": passed,
+                "notes": notes,
+                "score_valid": score_valid,
+            })
+
+        if validation_errors:
+            for err in validation_errors:
+                messages.error(request, f"Score rejected — {err}")
+
+        for entry in parsed_results:
+            reg = entry["registration"]
+            result, _ = TestResult.objects.get_or_create(test_registration=reg)
+
+            if entry["score_valid"]:
+                result.score = entry["score"]
+            # else: preserve existing score when validation failed
+
+            result.attended = entry["attended"]
+            result.passed = entry["passed"]
+            result.notes = entry["notes"]
+            result.recorded_by = request.user
+            result.save()
 
         messages.success(request, "Test results saved successfully.")
         return redirect(
