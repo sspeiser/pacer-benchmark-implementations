@@ -190,6 +190,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs_count: int = 1
 
     @property
     def units_percentage(self) -> int:
@@ -556,24 +557,29 @@ class ProgressCalculator:
     def get_instructor_overview(
         self, course_run: CourseRun | None = None
     ) -> list[ParticipantOverviewRow]:
-        """
-        Get comprehensive overview data for participants.
+        """Get comprehensive overview data for participants.
 
-        Returns data for the instructor overview table including:
-        - Unit and test completion counts and percentages
-        - Failed test count
-        - Earliest course run enrolled
-        - Next unit and test
-        - Overall status (green/yellow/red)
+        Requirements (multi-run support):
+        - Req 2/3: Cross-run progress aggregation by test number across all enrolled runs
+        - Req 4/15: Move controls show target runs not currently in, never source run
+        - Req 5: course_runs_count shows distinct non-demo enrollments per participant
+        - Req 6: Staff users and Demo-run enrollment data excluded from progression figures
 
         Args:
-            course_run: If given, restrict the roster to exactly the
-                participants enrolled in that run. If None, include every
-                participant of the course.
+            course_run: If given, roster restricted to participants enrolled here. Results
+                still aggregate progress across all their enrolled runs (non-demo). For move
+                controls, target run options only include non-deployed/enrolled-targets never source
 
         Returns:
-            List of ParticipantOverviewRow sorted by participant name
+            List of ParticipantOverviewRow sorted by name for table display in template.
         """
+        from courses.models import CourseRun, CourseUserEnrollment as CRE
+
+        # Handle Demo run case per Req 6 - don't show any figures or roster data
+        if course_run and course_run.status == CourseRun.Status.DEMO:
+            return []
+
+    # Get all enrollments for counting (Req 5) and filtering demo runs (Req 6)
         from courses.models import (
             CourseRun,
             CourseRunEnrollment,
