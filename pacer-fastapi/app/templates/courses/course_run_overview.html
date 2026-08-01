@@ -33,13 +33,14 @@
     <thead>
       <tr>
         <th>Name</th>
-        <th>Course runs</th>
         <th>Email</th>
+        <th>Course runs</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Failed</th>
-        <th>Next Unit</th>
-        <th>Next Test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -47,19 +48,36 @@
       {% for p in participants %}
         <tr>
           <td>{{ p.full_name }}</td>
-          <td>{{ p.course_runs_count }}</td>
           <td>{{ p.email }}</td>
+          <td>{{ p.course_runs_count }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
-            {% if p.failed_tests > 0 %}
-              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% if p.total_test_failures > 0 %}
+              <span class="status status-red">{{ p.total_test_failures }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit.title if p.next_unit else "—" }}</td>
-          <td>{{ p.next_test.title if p.next_test else "—" }}</td>
+          <td>
+            {% if p.next_test %}
+              {{ p.open_failures }}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            {% if p.days_since_last_attended is not none %}
+              {{ p.days_since_last_attended }}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            {% if p.has_registered_ahead %}
+              ✓
+            {% endif %}
+          </td>
           <td>
             {% if p.status.value == 'green' %}
               <span class="status status-green">On track</span>
@@ -79,6 +97,28 @@
     <span><span class="status status-yellow">Yellow</span> Behind (&ge;2 overdue units or &ge;1 overdue test)</span>
     <span><span class="status status-red">Red</span> At risk (&ge;4 overdue units or &ge;2 overdue tests)</span>
   </div>
+
+  {% if next_test_summary %}
+    <h2 class="mt">Next Test Summary</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Test</th>
+          <th>Up next</th>
+          <th>2nd+ try</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for test_summary in next_test_summary %}
+          <tr>
+            <td>{{ test_summary.test_number }}. {{ test_summary.test_title }}</td>
+            <td>{{ test_summary.up_next_count }}</td>
+            <td>{{ test_summary.second_or_later_try_count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}

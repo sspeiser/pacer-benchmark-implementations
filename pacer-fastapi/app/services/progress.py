@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, asdict
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
@@ -129,6 +129,10 @@ class ParticipantInfo:
     next_unit: Unit | None = None
     next_test: Test | None = None
     course_runs_count: int = 1
+    total_test_failures: int = 0
+    open_failures: int = 0
+    days_since_last_attended: int | None = None
+    has_registered_ahead: bool = False
 
 
 class ProgressCalculator:
@@ -411,6 +415,132 @@ class ProgressCalculator:
 
         return result
 
+    def _get_total_test_failures(self, user_id: int) -> int:
+        """Get total number of failed sittings across all tests in the course."""
+        results = (
+            self.db.query(TestResult)
+            .join(TestResult.test_registration)
+            .join(TestRegistration.test)
+            .filter(
+                TestResult.user_id == user_id if hasattr(TestResult, 'user_id') else TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                TestResult.attended == True,
+                TestResult.passed == False,
+            )
+            .all()
+        )
+        return len(results)
+
+    def _get_total_test_failures_corrected(self, user_id: int) -> int:
+        """Get total number of failed sittings across all tests in the course.
+        A failed sitting = attended the test and was graded as failing.
+        """
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+            )
+            .all()
+        )
+
+        count = 0
+        for reg in registrations:
+            if reg.result and reg.result.attended and reg.result.passed is False:
+                count += 1
+        return count
+
+    def _get_open_failures(self, user_id: int, next_test: Test | None) -> int:
+        """Get number of failed sittings of the user's next test."""
+        if not next_test:
+            return 0
+
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id == next_test.id,
+            )
+            .all()
+        )
+
+        count = 0
+        for reg in registrations:
+            if reg.result and reg.result.attended and reg.result.passed is False:
+                count += 1
+        return count
+
+    def _get_days_since_last_attended(self, user_id: int) -> int | None:
+        """Get number of whole days since the most recent test they attended."""
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .all()
+        )
+
+        last_attended_at = None
+        for reg in registrations:
+            if reg.result and reg.result.attended:
+                if last_attended_at is None or reg.test_date.scheduled_at > last_attended_at:
+                    last_attended_at = reg.test_date.scheduled_at
+
+        if last_attended_at is None:
+            return None
+
+        now = datetime.now(tz=BERLIN_TZ)
+        delta = now - last_attended_at
+        return delta.days
+
+    def _get_has_registered_ahead(self, user_id: int, course_run_id: int) -> bool:
+        """Check if user has any test registered for a date still in the future."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestDate.course_run_id == course_run_id,
+                TestDate.scheduled_at > now,
+            )
+            .all()
+        )
+
+        return len(registrations) > 0
+
+    def _get_next_test_correct(self, user_id: int) -> Test | None:
+        """Get the next test: lowest-numbered test with no recorded passing result.
+        A test has a passing result if at least one registration for it is attended and passed=True.
+        """
+        tests = (
+            self.db.query(Test)
+            .filter(Test.course_id == self.course.id)
+            .order_by(Test.running_number)
+            .all()
+        )
+
+        for test in tests:
+            # Check if this test has a passing result from any registration
+            has_passing = False
+            registrations = (
+                self.db.query(TestRegistration)
+                .filter(TestRegistration.user_id == user_id, TestRegistration.test_id == test.id)
+                .all()
+            )
+
+            for reg in registrations:
+                if reg.result and reg.result.attended and reg.result.passed is True:
+                    has_passing = True
+                    break
+
+            if not has_passing:
+                return test
+
+        return None
+
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard.
         Excludes staff-role users and enrollments in demo runs.
@@ -569,11 +699,7 @@ class ProgressCalculator:
                     next_unit = ui.unit
                     break
 
-            next_test = None
-            for ti in test_infos:
-                if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.PENDING_GRADE):
-                    next_test = ti.test
-                    break
+            next_test = self._get_next_test_correct(user.id)
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -594,6 +720,11 @@ class ProgressCalculator:
                 .count()
             )
 
+            total_test_failures = self._get_total_test_failures_corrected(user.id)
+            open_failures = self._get_open_failures(user.id, next_test)
+            days_since_last_attended = self._get_days_since_last_attended(user.id)
+            has_registered_ahead = self._get_has_registered_ahead(user.id, course_run_id)
+
             participants.append(
                 ParticipantInfo(
                     user_id=user.id,
@@ -611,7 +742,37 @@ class ProgressCalculator:
                     next_unit=next_unit,
                     next_test=next_test,
                     course_runs_count=course_runs_count,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_registered_ahead=has_registered_ahead,
                 )
             )
 
         return participants
+
+    def get_next_test_summary(self, course_run_id: int, participants: list[ParticipantInfo]) -> list[dict]:
+        """Get summary of which test each participant has next and how many are on a retry.
+        Returns a list of dicts with: test_id, test_number, test_title, up_next_count, second_or_later_try_count
+        """
+        summary = []
+
+        for test in self.course.tests:
+            up_next_count = 0
+            second_or_later_try_count = 0
+
+            for p in participants:
+                if p.next_test and p.next_test.id == test.id:
+                    up_next_count += 1
+                    if p.open_failures > 0:
+                        second_or_later_try_count += 1
+
+            summary.append({
+                'test_id': test.id,
+                'test_number': test.running_number,
+                'test_title': test.title,
+                'up_next_count': up_next_count,
+                'second_or_later_try_count': second_or_later_try_count,
+            })
+
+        return summary
