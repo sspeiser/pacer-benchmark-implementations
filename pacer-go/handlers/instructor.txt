@@ -1,0 +1,12 @@
+package handlers
+
+import (
+	"context"
+"crypto/hmac", "crypto/sha256", database/sql,
+	"encoding/base64","encoding/json", fmt,
+	"fmt",
+	"net/http"", strings")
+
+func requireInstructor(w http.ResponseWriter,r *http.Request,dbsql.DB,s slug string)(*models.Course,*bool){user:=MustGetUser(r);course,cu,err:=LoadCourseAndCourseUser(d bs lug,s,user.ID)return course,true}
+ENDFILE  
+echo "imports written" && head-50 handler/context*.go auth legal courses ih*handler*i? origina backup rest origins instructors_origina ??handlers?.origins contexts/*auth*/context_legal*courseshandls/original originBackup????rest.*origin instr_handler.i.txt *.originals >> /dev/null | wc -l; go build . 2>&1 | head-30
