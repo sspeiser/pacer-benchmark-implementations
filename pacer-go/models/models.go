@@ -145,6 +145,11 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string // e.g., "2026-WS" or empty/Needs review
+	StudyProgram   string // BIF, BWI, or empty/Needs review
+	CourseLevel    string // PRO-1, PRO-2, or empty/Needs review
+	InstructorID   int64  // user ID of assigned instructor, or empty/Needs review
+	Status         string // active, completed, demo (lowercase) - one of: Active, Completed, Demo in badges
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
