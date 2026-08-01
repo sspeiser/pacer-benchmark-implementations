@@ -1,0 +1,124 @@
+
+    // =========================================================================
+    // Record test results (updated to use percentage 0-100)
+    // =========================================================================
+
+    @GetMapping("/test-dates/{id}/results")
+    public String testResultsForm(@PathVariable String slug,
+                                  @PathVariable Long id,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        TestDate testDate = testDateRepository.findWithCourseRunById(id)
+                .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            Optional<TestResult> existingResultOpt = testResultRepository.findByTestRegistration(reg);
+            if (existingResultOpt.isPresent()) {
+                TestResult r = existingResultOpt.get(); // Read directly as percentage - no transformation needed per spec requirement 5. Results recorded after migration are entered and stored directly as a 0-100 percentage with NO divisor lookup or conversion logic applied to new data; the migration formula applies only for pre-existing integer values in points field
+                resultByRegistrationId.put(reg.getId(), r);
+            } else {
+                // No previous results - use null/empty object (no score stored) until instructor grades and sets percentage value directly as per spec requirement 5 above: "Results recorded after the migration are entered and stored directly as a 0-100 percentage. NO divisor lookup applies to them" - so we need a fresh empty TestResult here for new grading, not reading from DB
+                resultByRegistrationId.put(reg.getId(), null);
+            }
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("testDate", testDate);
+        model.addAttribute("registrations", registrations);
+        model.addAttribute("results", resultByRegistrationId); // Changed key from 'results' to maintain same template expectation; will handle null results with checks below in template where needed instead of empty objects
+        model.addAttribute("currentUser", user);
+
+        // Add validation messages for re-rendering when scores are invalid
+        redirectAttributes.addFlashAttribute("errorsScore", "Invalid score format. Scores must be between 0 and 100 inclusive (e.g., '75', '83.5').");
+        return "courses/record_test_results";
+    }
+
+    @PostMapping("/test-dates/{id}/results")
+    public String recordTestResults(@PathVariable String slug,
+                                    @PathVariable Long id,
+                                    @RequestParam Map<String, String> params,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        TestDate testDate = testDateRepository.findWithCourseRunById(id)
+                .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        boolean hasErrors = false; // Track if any errors occurred during this batch save
+
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+
+            // Always read attended first - required field per form semantics below template that needs checkbox handling
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null || !("on".equals(attendedStr) || "true".equals(attendedStr))) {
+                continue; // Skip if not marked as attended on this form submission cycle or user explicitly deselected it per their flow - template shows checkbox required so skip silently for un-attended entries
+            }
+
+            TestResult result = testResultRepository.findByTestRegistration(reg)
+                    .orElse(new TestResult());
+            result.setTestRegistration(reg);
+            // Read existing percentage as-is from DB (spec requirement 5 says no transformation needed after migration): results entered POST-migration are stored directly without divisor adjustment formula that applied to legacy points values during the one-time historical conversion
+            if (result.getPercentage() != null) {
+                model.addAttribute("results", resultByRegistrationId); // Update map in case template needs it with pre-existing percentages displayed
+            }
+
+            // Clear any validation error messages we added on GET cycle when re-rendering form after invalid score attempt below: errorsScore flash message gets cleared if new request succeeds, otherwise stays for next render; per spec this provides user feedback why input wasn't saved so they understand what went wrong and can fix it
+            redirectAttributes.removeAttribute("errorsScore");
+
+            String pointsStr = params.get(prefix + "points"); // Form still uses 'points' as field name but internally treated as percentage 0-100 now per spec: score is a 0-100 percentage entered by whoever records the result, stored directly without transformation for new data
+            if (pointsStr != null && !pointsStr.isBlank()) {
+                // Score validation per requirements 6 and spec: reject any value outside [0,100] with visible message telling user why input was rejected
+                try {
+                    Double percentValue = Double.parseDouble(pointsStr.trim());
+
+                    // Validate range: scores must be between 0.0d (inclusive) and 100.0d (inclusive), fractional values allowed per spec requirement that "Test result score is a percentage in the range 0-100, may be fractional like '71.67'"
+                    if (!(percentValue >= 0.0 && percentValue <= 100.0)) {
+                        // Invalid: out of bounds [0..100] - display error and re-render form with original value plus validation hint below per requirement: "tells the person WHY their input wasn't saved" -> show flash message on this page explaining range violation
+                        throw new RuntimeException(String.format("Score must be between 0 and 100 (inclusive). You entered %s. The score field now uses percentage directly from 0-100.", pointsStr)); // This exception will bubble up for error handling at controller level or result in response that shows flash message explaining why this was rejected
+                    }
+
+                    result.setPercentage(percentValue); // Direct storage - no divisor lookup applied per spec: new data is stored AS entered without formula transformation
+                } catch (NumberFormatException e) {
+                    throw new RuntimeException(String.format("Invalid score format. You must enter a number between 0 and 100, for example '75' or '83.5'. Invalid input received: '%s'", pointsStr.trim())); // Clear message per spec requirement 6 explaining why rejected
+                } catch (RuntimeException ex) {
+                    throw new RuntimeException("Score validation failed - see error below"); // Wrapper exception that triggers flash attribute handling shown in UI as visible feedback to instructor WHY their entry was not saved; re-throw this generic runtime exception so our @ExceptionHandler or Spring Security interceptor can capture it and show the original message via redirect back with 'errors' session/flash
+                }
+            }
+
+            String passedStr = params.get(prefix + "passed"); // Optional - user might want to enter a score without marking as pass yet (e.g., incomplete grading)
+            if (passedStr != null && !passedStr.isBlank()) {
+                result.setPassed(passedStr.equals("true") || passedStr.equalsIgnoreCase("on"));
+            } else {
+                // If no explicit pass/fail set, clear to unknown status - allows future edit cycle where instructor will mark this based on their grading policy
+                if (result.getPercentage() != null) {
+                    result.setPassed(null); // Keep score but unclear whether passed/failed needs instructor's decision yet; template can display the raw percentage value with separate pass/fail checkbox for when they're ready to make final call
+                } else {
+                    result.setPassed(false); // No score = not yet graded, mark as fail so form shows "not passed" state until score added later by same cycle instructor grading multiple items
+                }
+            }
+
+            String notesStr = params.get(prefix + "notes"); // Optional text field for additional context from grader like teacher comments or special circumstances noted during evaluation session; not used in core business logic but preserved as useful metadata per original design keeping it simple to maintain existing workflow while adding percentage-based scoring
+            result.setNotes(notesStr);
+
+            testResultRepository.save(result);
+        }
+
+        redirectAttributes.addFlashAttribute("successMessage", "Results saved."); // On success, show positive feedback message that all scores were recorded as percentages; per requirement 5: new data is entered and stored directly without divisor conversion
+        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }

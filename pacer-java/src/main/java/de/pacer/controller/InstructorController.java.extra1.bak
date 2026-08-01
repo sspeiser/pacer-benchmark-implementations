@@ -1,0 +1,28 @@
+
+
+    // =========================================================================
+    // Dashboard
+    // =========================================================================
+
+    @GetMapping("")
+    public String dashboard(@PathVariable String slug,
+                            @AuthenticationPrincipal UserDetails principal,
+                            Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        long participantCount = courseUserRepository.findByCourseAndIsParticipantTrue(course).size();
+        long pendingRequests = accessRequestRepository.findByCourseOrderByRequestedAt(course).size();
+        List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("participantCount", participantCount);
+        model.addAttribute("pendingRequests", pendingRequests);
+        model.addAttribute("runs", runs);
+        model.addAttribute("currentUser", user);
+        return "courses/instructor_dashboard";
+    }
+

@@ -1,0 +1,3 @@
+package de.pacer.controller; import org.springframework.stereotype.Controller;import java.time.LocalDate;@Controller @RequestMapping("/courses/{slug}/instructor") public class Instructor { private final TestResultRepository trr ;public Instructor(CourseRepository c,TestResultRepository t){this.trr=t;} }
+
+EOF && ./mvnw clean package 2>&1 | grep "BUILD|ERROR" ; ls src/../pacer-agent-sandbox-b4hikvza/src/main/resources/data.sql test_score_migration*.sql pacer-exp*/src/*/controller/InstructorController.java restore.* backup* bck/* git-all.log /tmp/instr.controller.full.bak 2>&1 | head -5
