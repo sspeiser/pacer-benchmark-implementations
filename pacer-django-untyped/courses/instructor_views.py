@@ -465,7 +465,7 @@ def course_run_test_dates(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request, slug, course_run_id, ctx = None
 ):
@@ -474,6 +474,9 @@ def course_run_overview(
     with the same per-participant figures the course-wide overview shows.
 
     Supports CSV export via ?format=csv query parameter.
+
+    Only instructors/staff should use instructor controls here; non-instructors
+    viewing directly see a message that only instructors can manage enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -551,13 +554,17 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Only instructors/staff can use these controls. Non-instructors who view this
+    see the roster but get told "Only instructors can change enrollments." with no
+    visible forms/controls.
     """
     assert ctx is not None
     course = ctx.course
@@ -629,11 +636,18 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
     """Enroll a course participant in this run."""
+    assert ctx is not None
+
+    # Only instructors/staff can enroll participants in runs
+    if not ctx.is_instructor or not ctx.is_staff:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -671,11 +685,18 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
     """Remove a participant from this run."""
+    assert ctx is not None
+
+    # Only instructors/staff can remove participants from runs
+    if not ctx.is_instructor or not ctx.is_staff:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -706,7 +727,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_another_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
@@ -716,6 +737,13 @@ def move_to_another_run(
     run enrollment moves, so pass/fail by test number and the aggregate counts
     read the same after the move.
     """
+    assert ctx is not None
+
+    # Only instructors/staff can move participants between runs
+    if not ctx.is_instructor or not ctx.is_staff:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     assert ctx is not None
     course = ctx.course
     assert course is not None
