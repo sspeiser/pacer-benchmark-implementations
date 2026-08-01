@@ -189,6 +189,13 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity attributes (added in spec 002)
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
@@ -196,6 +203,25 @@ class CourseRun(Base):
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+    instructor: Mapped[User | None] = relationship(
+        "User", foreign_keys=[instructor_id], backref="assigned_course_runs"
+    )
+
+    @property
+    def status_label(self) -> str:
+        return {
+            "active": "Active",
+            "completed": "Completed",
+            "demo": "Demo",
+        }.get(self.status, self.status)
+
+    @property
+    def status_css_class(self) -> str:
+        return {
+            "active": "status-active",
+            "completed": "status-completed",
+            "demo": "status-demo",
+        }.get(self.status, "")
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"
