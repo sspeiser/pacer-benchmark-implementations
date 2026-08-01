@@ -243,14 +243,21 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        if (result == null) {
+            return TestStatus.REGISTERED;
         }
+        // A result recorded without attendance is a data-quality anomaly (a graded outcome for
+        // a test never sat); attendance is authoritative, so it is reported exactly like an
+        // absence rather than keeping any stray pass/fail value.
+        if (!result.isAttended()) {
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         return TestStatus.REGISTERED;
     }
 
@@ -324,7 +331,7 @@ public class ProgressService {
         for (TestRegistration tr : registrations) {
             registrationByTestId.put(tr.getTest().getId(), tr);
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-            if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+            if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
         }
 
         Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);

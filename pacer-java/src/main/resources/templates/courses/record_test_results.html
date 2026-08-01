@@ -22,7 +22,7 @@
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" novalidate>
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>

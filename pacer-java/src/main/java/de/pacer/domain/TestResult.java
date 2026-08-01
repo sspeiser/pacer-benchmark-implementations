@@ -48,6 +48,17 @@ public class TestResult {
     public Double getPercentage() { return percentage; }
     public void setPercentage(Double percentage) { this.percentage = percentage; }
 
+    // Renders without a spurious ".0" on whole-number scores while still showing the
+    // precision of fractional ones (e.g. historical scores converted from a points scale).
+    public String getFormattedPercentage() {
+        if (percentage == null) return null;
+        java.math.BigDecimal value = java.math.BigDecimal.valueOf(percentage)
+                .setScale(2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        if (value.scale() < 0) value = value.setScale(0);
+        return value.toPlainString();
+    }
+
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
 
