@@ -1,0 +1,102 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ form_title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ form_title }}</h1>
+
+<form method="post" class="card" style="max-width:640px;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" value="{{ run.title if run and run.title else '' }}" required>
+  </div>
+
+  <div class="field">
+    <label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester" value="{{ run.semester if run and run.semester else '' }}" placeholder="e.g. 2026-WS">
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="study_program">Study program</label>
+      <select id="study_program" name="study_program">
+        <option value="" {% if not run or not run.study_program %}selected{% endif %}>—</option>
+        {% for sp in study_programs %}
+          <option value="{{ sp }}" {% if run and run.study_program == sp %}selected{% endif %}>{{ sp }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="course_level">Course level</label>
+      <select id="course_level" name="course_level">
+        <option value="" {% if not run or not run.course_level %}selected{% endif %}>—</option>
+        {% for cl in course_levels %}
+          <option value="{{ cl }}" {% if run and run.course_level == cl %}selected{% endif %}>{{ cl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="instructor">Instructor</label>
+    <select id="instructor" name="instructor">
+      <option value="" {% if not run or not run.instructor_id %}selected{% endif %}>—</option>
+      {% for user in instructor_options %}
+        <option value="{{ user.id }}" {% if run and run.instructor_id == user.id %}selected{% endif %}>{{ user.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      {% set current_status = run.status if run and run.status else "active" %}
+      {% for value, label in status_options %}
+        <option value="{{ value }}" {% if current_status == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="start_date">Start date</label>
+      <input type="date" id="start_date" name="start_date" value="{{ run.start_date if run else '' }}" required>
+    </div>
+    <div class="field">
+      <label for="end_date">End date</label>
+      <input type="date" id="end_date" name="end_date" value="{{ run.end_date if run else '' }}" required>
+    </div>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" value="{{ run.weeks if run else 12 }}" min="1" max="52">
+    </div>
+    <div class="field">
+      <label for="test_date_count">Test date count</label>
+      <input type="number" id="test_date_count" name="test_date_count" value="{{ run.test_date_count if run else 6 }}" min="1" max="20">
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Excluded weeks</label>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:0.25rem;">
+      {% set run_weeks = run.weeks if run and run.weeks else 12 %}
+      {% set excluded = excluded_weeks if excluded_weeks else [] %}
+      {% for w in range(1, run_weeks + 1) %}
+        <label style="display:flex;align-items:center;gap:0.25rem;font-size:0.85rem;margin:0;">
+          <input type="checkbox" name="excluded_weeks" value="{{ w }}" {% if w in excluded %}checked{% endif %} style="width:auto;">
+          {{ w }}
+        </label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary">{{ "Save changes" if run else "Create course run" }}</button>
+</form>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endblock %}
