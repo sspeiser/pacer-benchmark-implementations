@@ -42,14 +42,20 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if reg.result.attended and reg.result.passed == True %}
                     <span class="status status-passed">Passed</span>
                     {% if reg.result.score is not None %}<small>({{ reg.result.score }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                {% elif reg.result.attended and reg.result.passed == False %}
                     <span class="status status-failed">Failed</span>
                     {% if reg.result.score is not None %}<small>({{ reg.result.score }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                {% elif reg.result and not reg.result.attended %}
+                    {% if test_s %}
+                        <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                    {% else %}
+                        <span class="status">Not Registered</span>
+                    {% endif %}
                 {% elif reg %}
                     <span class="status status-registered">Registered</span>
                     <small>{{ reg.test_date.scheduled_at|date }}</small>
@@ -103,10 +109,14 @@
             <td>
                 {% if test_date.user_registrations %}
                     {% for reg in test_date.user_registrations %}
+                        {% with reg_test_s=test_status_map|get_item:reg.test_id %}
                         {{ reg.test.title }}
                         {% if reg.result %}
-                            {% if reg.result.passed %}<span class="status status-passed">Passed</span>
-                            {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
+                            {% if reg.result.attended and reg.result.passed %}<span class="status status-passed">Passed</span>
+                            {% elif reg.result.attended and reg.result.passed == False %}<span class="status status-failed">Failed</span>
+                            {% elif not reg.result.attended %}
+                                {% if reg_test_s %}<span class="status {{ reg_test_s.status.css_class }}">{{ reg_test_s.status.label }}</span>
+                                {% else %}<span class="status">Absent</span>{% endif %}
                             {% else %}<span class="status">Result Recorded</span>{% endif %}
                             {% if reg.result.score is not None %}<small>({{ reg.result.score }}%)</small>{% endif %}
                             {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
@@ -118,6 +128,7 @@
                                 <button type="submit" style="background: none; border: none; color: var(--danger); cursor: pointer;">Cancel</button>
                             </form>
                         {% endif %}
+                        {% endwith %}
                     {% endfor %}
                 {% elif test_date.scheduled_at >= now %}
                     {% if test_date.registration_deadline and now > test_date.registration_deadline %}

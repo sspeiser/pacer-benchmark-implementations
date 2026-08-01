@@ -57,10 +57,16 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
+                    {% if reg.result.attended and reg.result.passed == True %}
                         <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
+                    {% elif reg.result.attended and reg.result.passed == False %}
                         <span class="status status-failed">Failed</span>
+                    {% elif reg.result and not reg.result.attended %}
+                        {% if test_s %}
+                            <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                        {% else %}
+                            <span class="status status-pending">—</span>
+                        {% endif %}
                     {% elif reg %}
                         <span class="status status-registered">Registered</span>
                     {% elif test_s %}
