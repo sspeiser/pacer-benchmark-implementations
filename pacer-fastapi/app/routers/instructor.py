@@ -14,9 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor, require_course_access
+from app.deps import CourseContext, get_current_user, require_course_access, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
@@ -27,7 +26,6 @@ from app.models import (
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -610,7 +608,20 @@ def course_run_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed Tests", "Next Unit", "Next Test", "Status"]
+            [
+                "Name",
+                "Email",
+                "Pace",
+                "Completed Units",
+                "Total Units",
+                "Passed Tests",
+                "Total Tests",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
+                "Status",
+            ]
         )
         for p in participants:
             writer.writerow(
@@ -622,9 +633,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit.title if p.next_unit else "",
-                    p.next_test.title if p.next_test else "",
+                    p.total_test_failures,
+                    p.next_test_open_failures if p.next_test else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "✓" if p.has_registered_ahead else "",
                     p.status.value,
                 ]
             )
@@ -636,7 +648,12 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    summary = calc.get_run_next_test_summary(course_run_id)
+    base.update({
+        "course_run": course_run,
+        "participants": participants,
+        "summary": summary,
+    })
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
@@ -1290,7 +1307,7 @@ async def add_enrollment(
             url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
             status_code=302,
         )
-        add_flash(redirect, request, f"User already enrolled in this run.", "error")
+        add_flash(redirect, request, "User already enrolled in this run.", "error")
         return redirect
 
     enrollment = CourseRunEnrollment(
@@ -1410,7 +1427,7 @@ async def move_enrollment(
             url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
             status_code=302,
         )
-        add_flash(redirect, request, f"User already enrolled in the target run.", "error")
+        add_flash(redirect, request, "User already enrolled in the target run.", "error")
         return redirect
 
     enrollment.course_run_id = target_run_id
