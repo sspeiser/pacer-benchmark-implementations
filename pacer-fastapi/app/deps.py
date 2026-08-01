@@ -66,3 +66,17 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def require_staff_or_instructor(
+    current_user: User = Depends(get_current_user),
+    ctx: CourseContext = Depends(get_course_context),
+) -> CourseContext:
+    """Require the user to be either a staff user or an instructor of the course.
+
+    Per spec 003, non-goal: no fine-grained per-run access control. Any instructor
+    of the course (or a staff user) may create or edit any run of that course.
+    """
+    if current_user.is_staff or ctx.is_instructor:
+        return ctx
+    raise HTTPException(status_code=403, detail="Instructor or staff access required")

@@ -3,7 +3,12 @@
 {% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Course Runs</h1>
+<h1>Course runs</h1>
+
+<div class="flex" style="gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap;">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Manage runs (table view)</a>
+</div>
 
 {% if course_runs %}
   {% for run in course_runs %}
@@ -12,9 +17,20 @@
       <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
       <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
 
+      {% if run.status %}
+        {% if run.status == "active" %}
+          <span class="status status-green">Active</span>
+        {% elif run.status == "completed" %}
+          <span class="status status-grey">Completed</span>
+        {% else %}
+          <span class="status status-yellow">Demo</span>
+        {% endif %}
+      {% endif %}
+
       <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
         <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
         <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
+        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn">Edit</a>
       </div>
 
       {% if run.test_dates %}
