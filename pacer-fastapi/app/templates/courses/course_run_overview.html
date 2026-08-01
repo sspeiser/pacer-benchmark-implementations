@@ -26,6 +26,7 @@
     <thead>
       <tr>
         <th>Name</th>
+        <th>Course runs</th>
         <th>Email</th>
         <th>Units</th>
         <th>Tests</th>
@@ -40,8 +41,13 @@
         <tr>
           <td>{{ p.full_name }}</td>
           <td>{{ p.email }}</td>
-          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
-          <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          {% if p.enrollments_count is defined and enrollments_count_by_user_id[p.user.id] is not none %}
+            <span class="badge" style="background:#e2e8f0">{{ p.enrollments_count }} runs</span>
+          {% else %}
+            <td></span>
+          {% endif %}
+          <td>{{ p.completed_units }}</td>
+          <td>{{ p.passed_tests }}</td>
           <td>
             {% if p.failed_tests > 0 %}
               <span class="status status-red">{{ p.failed_tests }}</span>
