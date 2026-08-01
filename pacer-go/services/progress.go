@@ -641,6 +641,71 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	return
 }
 
+// ParticipantTestMetrics bundles the run-overview per-student test figures,
+// computed over the participant's whole history in the course (every run they
+// are or were enrolled in). Test results are keyed at the course level, so this
+// is simply every registration and result the participant has in the course.
+type ParticipantTestMetrics struct {
+	// TotalFailures is the total number of failed sittings across all tests —
+	// every attended-and-failing result, counting repeats.
+	TotalFailures int
+	// FailuresByTest maps a test's id to the participant's number of failed
+	// sittings of that test.
+	FailuresByTest map[int64]int
+	// LastAttended is the scheduled date of the most recent test the participant
+	// attended, or nil if they have never attended one.
+	LastAttended *time.Time
+	// RegisteredAhead reports whether the participant has any registration for a
+	// test date still in the future.
+	RegisteredAhead bool
+}
+
+// ComputeParticipantTestMetrics derives the per-student test figures for the run
+// overview from the participant's registrations and results in the course. A
+// failed sitting is a test the student attended and was graded as failing; a
+// non-attendance or an ungraded result is neither a failure nor an attendance.
+func (p *ProgressCalculator) ComputeParticipantTestMetrics(userID int64) (ParticipantTestMetrics, error) {
+	m := ParticipantTestMetrics{FailuresByTest: make(map[int64]int)}
+
+	rows, err := p.db.Query(`
+		SELECT tr.test_id, td.scheduled_at, res.attended, res.passed
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ?`, userID, p.course.ID)
+	if err != nil {
+		return m, err
+	}
+	defer rows.Close()
+
+	now := time.Now()
+	for rows.Next() {
+		var testID int64
+		var scheduledAt time.Time
+		var attended sql.NullBool
+		var passed sql.NullBool
+		if err := rows.Scan(&testID, &scheduledAt, &attended, &passed); err != nil {
+			return m, err
+		}
+
+		if scheduledAt.After(now) {
+			m.RegisteredAhead = true
+		}
+		if attended.Valid && attended.Bool {
+			if m.LastAttended == nil || scheduledAt.After(*m.LastAttended) {
+				d := scheduledAt
+				m.LastAttended = &d
+			}
+			if passed.Valid && !passed.Bool {
+				m.TotalFailures++
+				m.FailuresByTest[testID]++
+			}
+		}
+	}
+	return m, rows.Err()
+}
+
 // WeekEntry represents a single week in the course run schedule grid.
 type WeekEntry struct {
 	WeekNum    int
