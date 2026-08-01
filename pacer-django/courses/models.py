@@ -680,14 +680,39 @@ class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
+    Links to the registration and tracks attendance, percentage score (0-100), pass/fail.
+
+    The `percentage` field stores scores as 0-100 (may be fractional) for consistent
+    comparison across tests with different scales. Historical point-based values are
+    migrated during application startup using test-specific divisors:
+
+    - Tests 1, 2, 4, 5: divisor = 60 → percentage = points / 60 * 100
+    - Test 3, 6: divisor = 30 → percentage = points / 30 * 100
+
+    Scores outside the conversion formula are stored as-is for manual review.
     """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
+
+    # Legacy points field - retained for backwards compatibility during transition
+    # New scores should be entered as percentage in the 0-100 range.
+    # This may remain non-null after migration until deprecated.
     points = models.IntegerField(null=True, blank=True)
+
+    # Percentage score on a scale of 0-100 (may be fractional).
+    # Null if no result recorded yet or value only in legacy `points`.
+    percentage = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Percentage score",
+        help_text="Score as a percentage of 0-100 (e.g. 78.33)",
+    )
+
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
