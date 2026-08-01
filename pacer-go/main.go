@@ -304,6 +304,12 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *i
 		},
+		"formatPercentage": func(p *float64) string {
+			if p == nil {
+				return ""
+			}
+			return models.FormatPercentage(*p)
+		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
 		},

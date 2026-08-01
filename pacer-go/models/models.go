@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -208,11 +210,22 @@ type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Percentage         *float64
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
 	RecordedByID       int64
+}
+
+// FormatPercentage renders a percentage value for display, keeping up to two
+// decimal places and at least one (e.g. 75.0, 92.5, 71.67).
+func FormatPercentage(v float64) string {
+	s := strconv.FormatFloat(v, 'f', 2, 64)
+	s = strings.TrimRight(s, "0")
+	if strings.HasSuffix(s, ".") {
+		s += "0"
+	}
+	return s
 }
 
 // ActivityLog records user actions within a course.
