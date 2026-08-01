@@ -214,7 +214,7 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "registered";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -243,8 +243,11 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        // Attendance is authoritative: never registered, or recorded absent, is a test not
+        // taken — it may fall due, but it is never passed or failed regardless of any
+        // pass/fail value stored against it (see AGENTS.md "A test is failed only when...").
+        if (registration == null || (result != null && !result.isAttended())) {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
@@ -324,7 +327,7 @@ public class ProgressService {
         for (TestRegistration tr : registrations) {
             registrationByTestId.put(tr.getTest().getId(), tr);
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-            if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+            if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
         }
 
         Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);

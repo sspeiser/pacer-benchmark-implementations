@@ -129,13 +129,17 @@ List<Unit> findByCourseWithGoals(@Param("course") Course course);
 
 ## Domain: Test States
 
-| Status          | CSS Class        | Condition                                      |
-|-----------------|------------------|------------------------------------------------|
-| Not yet due     | `status-grey`    | Due date in future, not registered             |
-| Overdue         | `status-red`     | Due date passed, not registered                |
-| Registered      | `status-pending` | Registered, no result yet                      |
-| Passed          | `status-passed`  | Test passed                                    |
-| Failed          | `status-red`     | Test failed                                    |
+Attendance, grading and outcome are separate facts. A test is only ever **Failed**
+when the student attended *and* a failing result was recorded — never merely
+because it is ungraded or because the student was absent.
+
+| Status          | CSS Class          | Condition                                                  |
+|-----------------|--------------------|-------------------------------------------------------------|
+| Not yet due     | `status-grey`      | Due date in future, and either never registered or recorded absent |
+| Overdue         | `status-red`       | Due date passed, and either never registered or recorded absent |
+| Registered      | `status-registered`| Registered or attended, no pass/fail recorded yet (never Failed/Overdue, regardless of due date) |
+| Passed          | `status-passed`    | Attended, passing result recorded                          |
+| Failed          | `status-red`       | Attended, and a failing result recorded — never for an absence |
 
 ## Domain: Participant Overview Status
 
