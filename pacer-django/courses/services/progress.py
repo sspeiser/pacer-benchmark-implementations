@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -750,6 +751,261 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_instructor_overview_for_run(
+        self, course_run: CourseRun
+    ) -> list[ParticipantOverviewRow]:
+        """
+        Get comprehensive overview data for participants enrolled in a single run.
+
+        Same shape as get_instructor_overview() but scoped to one course run's
+        roster. Each participant's progress is calculated using only that run
+        (not all runs they happen to be in).
+
+        Args:
+            course_run: The CourseRun to scope the overview to
+
+        Returns:
+            List of ParticipantOverviewRow for the run's participants
+        """
+        from courses.models import (
+            CourseRunEnrollment,
+            CourseUser,
+            Test,
+            TestRegistration,
+            Unit,
+            UnitProgress,
+        )
+
+        # Get participants enrolled in this specific run
+        enrollments = CourseRunEnrollment.objects.filter(
+            course_run=course_run
+        ).select_related("user").order_by(
+            "user__last_name", "user__first_name", "user__username"
+        )
+
+        if not enrollments:
+            return []
+
+        # Gather user ids and look up pace from CourseUser
+        enrolled_user_ids = [e.user_id for e in enrollments]
+        course_users = CourseUser.objects.filter(
+            course=self.course, user_id__in=enrolled_user_ids, is_participant=True
+        )
+        pace_by_user: dict[int, str] = {cu.user_id: cu.pace or "normal" for cu in course_users}
+
+        # Load all units and tests
+        units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        # Batch load unit progress
+        all_progress = UnitProgress.objects.filter(
+            unit__course=self.course, user_id__in=enrolled_user_ids
+        )
+        progress_lookup: dict[tuple[int, int], UnitProgress] = {
+            (p.user_id, p.unit_id): p for p in all_progress
+        }
+
+        # Batch load test registrations with results
+        all_registrations = TestRegistration.objects.filter(
+            test__course=self.course,
+            user_id__in=enrolled_user_ids,
+        ).select_related("result", "test", "test_date")
+
+        registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        for reg in all_registrations:
+            if reg.user_id not in registration_lookup:
+                registration_lookup[reg.user_id] = {}
+            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            if existing is None or (reg.test_date and existing.test_date and
+                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
+                registration_lookup[reg.user_id][reg.test_id] = reg
+
+        # Build schedule for this run only
+        unit_schedule = self._build_schedule_for_run(course_run)
+        test_schedule = self._build_test_schedule_for_run(course_run)
+        now = timezone.now()
+
+        results: list[ParticipantOverviewRow] = []
+
+        for enrollment in enrollments:
+            user = enrollment.user
+            pace = pace_by_user.get(user.id, "normal")
+
+            # Calculate unit stats using run-scoped schedule
+            units_completed = 0
+            units_due = 0
+            overdue_units = 0
+            next_unit_number: int | None = None
+            next_unit_title: str | None = None
+
+            for unit in units:
+                due_date = unit_schedule.get(unit.id)
+                progress = progress_lookup.get((user.id, unit.id))
+                is_finished = progress and progress.finished_at
+
+                if due_date and due_date <= now:
+                    units_due += 1
+                    if is_finished:
+                        units_completed += 1
+                    else:
+                        overdue_units += 1
+
+                if not is_finished and next_unit_number is None:
+                    next_unit_number = unit.running_number
+                    next_unit_title = unit.title
+
+            # Calculate test stats
+            tests_completed = 0
+            tests_due = 0
+            tests_failed = 0
+            overdue_tests = 0
+            next_test_number: int | None = None
+            next_test_title: str | None = None
+
+            user_registrations = registration_lookup.get(user.id, {})
+
+            for test in tests:
+                due_date = test_schedule.get(test.id)
+                reg = user_registrations.get(test.id)
+
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
+                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+
+                if is_failed:
+                    tests_failed += 1
+
+                if due_date and due_date <= now:
+                    tests_due += 1
+                    if is_passed:
+                        tests_completed += 1
+                    elif not reg:
+                        overdue_tests += 1
+
+                if not is_passed and next_test_number is None:
+                    next_test_number = test.running_number
+                    next_test_title = test.title
+
+            # Determine overall status
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            results.append(
+                ParticipantOverviewRow(
+                    user_id=user.id,
+                    username=user.username,
+                    first_name=user.first_name,
+                    last_name=user.last_name,
+                    email=user.email,
+                    pace=pace,
+                    earliest_course_run=course_run.title,
+                    units_completed=units_completed,
+                    units_due=units_due,
+                    tests_completed=tests_completed,
+                    tests_due=tests_due,
+                    tests_failed=tests_failed,
+                    next_unit_number=next_unit_number,
+                    next_unit_title=next_unit_title,
+                    next_test_number=next_test_number,
+                    next_test_title=next_test_title,
+                    overdue_units=overdue_units,
+                    overdue_tests=overdue_tests,
+                    status=status,
+                )
+            )
+
+        return results
+
+    def _build_schedule_for_run(
+        self, course_run: CourseRun
+    ) -> dict[int, datetime]:
+        """
+        Build unit due dates based on a single course run.
+
+        Args:
+            course_run: The run to base the schedule on
+
+        Returns:
+            Dict mapping unit_id to due datetime
+        """
+        from courses.models import Unit
+
+        units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
+        if not units:
+            return {}
+
+        excluded_weeks_set = set(course_run.excluded_weeks or [])
+        non_excluded_weeks = [
+            w for w in range(1, course_run.weeks + 1)
+            if w not in excluded_weeks_set
+        ]
+        actual_weeks = len(non_excluded_weeks)
+
+        if actual_weeks == 0:
+            return {}
+
+        # Calculate Sunday of first week
+        start_date = course_run.start_date
+        days_until_sunday = (6 - start_date.weekday()) % 7
+        first_sunday = start_date + timedelta(days=days_until_sunday)
+
+        # Map logical week -> Sunday date
+        week_to_date: dict[int, date] = {}
+        overall_week = 1
+        week_num = 1
+        run_week = 0
+        current_sunday = first_sunday
+
+        while run_week < actual_weeks:
+            if week_num not in excluded_weeks_set:
+                week_to_date[overall_week] = current_sunday
+                overall_week += 1
+                run_week += 1
+            current_sunday += timedelta(days=7)
+            week_num += 1
+
+        schedule: dict[int, datetime] = {}
+        total_units = len(units)
+        weeks_per_unit = actual_weeks / total_units
+
+        for i, unit in enumerate(units):
+            # Use same algorithm as _build_schedule (floor for non-marathon)
+            due_week = min(math.floor(i * weeks_per_unit) + 1, actual_weeks)
+            if due_week in week_to_date:
+                due_date = week_to_date[due_week]
+                schedule[unit.id] = datetime.combine(
+                    due_date, time(23, 59, 59), tzinfo=timezone.get_current_timezone()
+                )
+
+        return schedule
+
+    def _build_test_schedule_for_run(
+        self, course_run: CourseRun
+    ) -> dict[int, datetime]:
+        """Build test due dates based on a single course run."""
+        from courses.models import Test
+
+        unit_schedule = self._build_schedule_for_run(course_run)
+        if not unit_schedule:
+            return {}
+
+        tests = list(
+            Test.objects.filter(course=self.course)
+            .select_related("after_unit")
+            .order_by("running_number")
+        )
+
+        schedule: dict[int, datetime] = {}
+        for test in tests:
+            after_unit_id = test.after_unit_id
+            if after_unit_id in unit_schedule:
+                schedule[test.id] = unit_schedule[after_unit_id]
+
+        return schedule
 
     def _get_user_pace(self, user: User) -> str:
         """Get the pace level for a user in this course."""
