@@ -46,6 +46,10 @@ def get_and_clear_flash(request: Request, response: Response) -> list[dict]:
     """Read flash messages and schedule cookie deletion."""
     messages = _read_flash_cookie(request)
     if messages:
+        # The injected ``response`` is discarded when a route returns a
+        # ``TemplateResponse`` directly, so flag the request for a middleware
+        # to clear the cookie on the actual response.
+        request.scope["_flash_consumed"] = True
         response.delete_cookie(FLASH_COOKIE_NAME)
     return messages
 

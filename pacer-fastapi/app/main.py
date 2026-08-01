@@ -1,22 +1,42 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
-from app.database import SessionLocal, engine
+from app.auth import FLASH_COOKIE_NAME, get_session_user_id
+from app.database import DATABASE_URL, SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
-# Create tables on startup (for dev; migrations handle prod)
-Base.metadata.create_all(bind=engine)
-
 BASE_DIR = Path(__file__).parent
+
+
+def _run_migrations() -> None:
+    """Apply pending Alembic migrations on startup.
+
+    This makes the one-time points -> percentage conversion apply automatically
+    even when the standard ``alembic upgrade head`` command is not run out of
+    band. It is idempotent: Alembic tracks applied revisions, so running it
+    against an already-migrated database is a no-op.
+    """
+    from alembic.config import Config
+
+    from alembic import command
+
+    cfg = Config(str(BASE_DIR.parent / "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
+    command.upgrade(cfg, "head")
+
+
+# Apply migrations before anything queries the schema (fresh or legacy DBs both
+# end up with the current shape), then create any tables not covered by
+# migrations for dev convenience.
+_run_migrations()
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
 
@@ -85,6 +105,17 @@ class AuthConsentMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class FlashCleanupMiddleware(BaseHTTPMiddleware):
+    """Clear the flash cookie on the actual response after it is consumed."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        if request.scope.get("_flash_consumed"):
+            response.delete_cookie(FLASH_COOKIE_NAME)
+        return response
+
+
+app.add_middleware(FlashCleanupMiddleware)
 app.add_middleware(AuthConsentMiddleware)
 
 

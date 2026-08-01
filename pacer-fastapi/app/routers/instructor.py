@@ -504,14 +504,19 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
     for reg in registrations:
+        result = reg.result
+        percentage: float | str = ""
+        if result is not None and result.percentage is not None:
+            percentage = result.percentage
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                percentage,
             ]
         )
 
@@ -577,23 +582,37 @@ async def test_results_post(
         .all()
     )
 
+    # Validate every entered score. Rows whose score is invalid are skipped so
+    # the previously stored value is left untouched; valid rows are saved.
+    errors: list[str] = []
+    parsed: list[tuple[TestRegistration, bool, float | None, bool | None, str]] = []
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
-        passed_str = form.get(passed_key, "")
+        percentage_str = str(form.get(percentage_key, ""))
+        passed_str = str(form.get(passed_key, ""))
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                percentage = float(percentage_str)
             except ValueError:
-                pass
+                errors.append(
+                    f"Score for {reg.user.full_name}: '{percentage_str}' is not a valid number. "
+                    "A score must be a number between 0 and 100."
+                )
+                continue
+            if percentage < 0 or percentage > 100:
+                errors.append(
+                    f"Score for {reg.user.full_name}: {percentage} is outside 0-100. "
+                    "A score must be between 0 and 100."
+                )
+                continue
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,9 +620,12 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        parsed.append((reg, attended, percentage, passed, notes))
+
+    for reg, attended, percentage, passed, notes in parsed:
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +634,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -625,5 +647,10 @@ async def test_results_post(
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+    if errors:
+        add_flash(redirect, request, " ".join(errors), "error")
+        if parsed:
+            add_flash(redirect, request, "Valid results were saved.", "success")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect
