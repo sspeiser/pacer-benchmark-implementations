@@ -11,15 +11,22 @@ import java.util.Optional;
 
 public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     List<CourseRun> findByCourseOrderByStartDate(Course course);
-    List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
 
-    // Eagerly loads the (nullable) instructor so the list can render its username
-    // without open-in-view; instructor is otherwise LAZY.
+    // Eagerly loads the (nullable) instructor so the list can render its username.
     @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course")
     List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
 
-    // Eagerly loads course (and the nullable instructor) so callers can read them
-    // without open-in-view; both are otherwise LAZY and their session closes with findById.
+    /** Returns all runs with enrollment open and Active status, ordered by start date. */
+    default List<CourseRun> getActiveRunsOrderedByStartDate(Course course) {
+        return this.findByCourseAndEnrollmentOpenTrueOrderByStartDate(course).stream()
+                .filter(r -> "active".equalsIgnoreCase(r.getStatus()))
+                .toList();
+    }
+
+    // Eagerly loads course (and the nullable instructor) so callers can read them.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    /** Returns all runs with enrollment open, ordered by start date (for Active + other statuses). */
+    List<CourseRun> findByCourseAndEnrollmentOpenTrueOrderByStartDate(Course course);
 }

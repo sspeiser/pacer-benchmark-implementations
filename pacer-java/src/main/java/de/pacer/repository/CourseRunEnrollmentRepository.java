@@ -13,8 +13,11 @@ import java.util.Optional;
 public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEnrollment, Long> {
     Optional<CourseRunEnrollment> findByUserAndCourseRun(User user, CourseRun courseRun);
 
-    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.courseRun WHERE e.user = :user AND e.courseRun.course.id = :courseId")
-    List<CourseRunEnrollment> findByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+    /** Get all enrollments for a specific run (scoped to that run's participants). */
+    @Query("SELECT e FROM CourseRunEnrollment e LEFT JOIN FETCH e.user WHERE e.courseRun.id = :runId")
+    List<CourseRunEnrollment> findByCourseRunWithUsers(@Param("runId") Long runId);
+
+
 
     long countByCourseRun(CourseRun courseRun);
 
