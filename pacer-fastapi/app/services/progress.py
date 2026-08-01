@@ -138,6 +138,19 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    # Figures computed over the participant's whole history in the course.
+    total_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
+
+
+@dataclass
+class NextTestSummaryRow:
+    test: Test
+    up_next: int
+    second_try: int
 
 
 class ProgressCalculator:
@@ -430,9 +443,75 @@ class ProgressCalculator:
 
         return result
 
+    def _history_metrics(self, user_id: int) -> dict:
+        """Figures derived from the participant's entire history in the course:
+        every registration across every run, and its recorded result.
+
+        Returns total failed sittings, the participant's next test (lowest-numbered
+        test with no recorded passing result), the number of failed sittings of
+        that next test, whole days since the most recently attended test, and
+        whether any registration is for a date still in the future.
+        """
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                Test.course_id == self.course.id,
+                TestRegistration.user_id == user_id,
+            )
+            .all()
+        )
+
+        now = datetime.now(tz=BERLIN_TZ)
+        failed_by_test: dict[int, int] = {}
+        passed_test_ids: set[int] = set()
+        total_failures = 0
+        last_attended: datetime | None = None
+        registered_ahead = False
+
+        for reg in registrations:
+            result = reg.result
+            scheduled = reg.test_date.scheduled_at
+            if scheduled is not None and scheduled.tzinfo is None:
+                scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+            if scheduled and scheduled > now:
+                registered_ahead = True
+            if result and result.attended:
+                if last_attended is None or scheduled > last_attended:
+                    last_attended = scheduled
+                if result.passed is True:
+                    passed_test_ids.add(reg.test_id)
+                elif result.passed is False:
+                    failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
+                    total_failures += 1
+
+        next_test = next(
+            (t for t in self.course.tests if t.id not in passed_test_ids), None
+        )
+        if next_test is None:
+            open_failures: int | None = None
+            next_test_id: int | None = None
+        else:
+            open_failures = failed_by_test.get(next_test.id, 0)
+            next_test_id = next_test.id
+
+        if last_attended is None:
+            days_since_last_attended: int | None = None
+        else:
+            days_since_last_attended = (now.date() - last_attended.date()).days
+
+        return {
+            "total_failures": total_failures,
+            "open_failures": open_failures,
+            "next_test_id": next_test_id,
+            "days_since_last_attended": days_since_last_attended,
+            "registered_ahead": registered_ahead,
+        }
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
+        history = self._history_metrics(user.id)
 
         # Number of runs the participant is enrolled in, excluding Demo runs, so
         # the count reads the same regardless of which run's overview is open.
@@ -507,7 +586,24 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_run_count=course_run_count,
+            total_failures=history["total_failures"],
+            open_failures=history["open_failures"],
+            days_since_last_attended=history["days_since_last_attended"],
+            registered_ahead=history["registered_ahead"],
+            next_test_id=history["next_test_id"],
         )
+
+    def next_test_summary(
+        self, participants: list[ParticipantInfo]
+    ) -> list[NextTestSummaryRow]:
+        """For each course test, how many of these participants have it up next,
+        and how many of those have at least one failed sitting of it."""
+        rows: list[NextTestSummaryRow] = []
+        for test in self.course.tests:
+            up = [p for p in participants if p.next_test_id == test.id]
+            second = sum(1 for p in up if (p.open_failures or 0) > 0)
+            rows.append(NextTestSummaryRow(test=test, up_next=len(up), second_try=second))
+        return rows
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
