@@ -129,6 +129,7 @@ button, .btn {
 button:hover, .btn:hover { background: var(--bg); }
 .btn-primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-primary:hover, button.primary:hover { background: #0052a3; }
+.btn-secondary { /* default button style applies */ }
 
 /* Status badges */
 .status {
@@ -145,6 +146,8 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-demo { background: var(--bg); color: var(--muted); }
 
 /* Alerts */
 .alert {

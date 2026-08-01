@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+
+{% block title %}Test dates - {{ course_run.title }} - {{ course.title }} - Pacer{% endblock %}
+
+{% block content %}
+
+<h1>Test dates</h1>
+
+<p class="muted mb">{{ course_run.title }} &mdash; {{ course_run.start_date|date:"d.m.Y" }} to {{ course_run.end_date|date:"d.m.Y" }}</p>
+
+<div class="messages">
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+</div>
+
+<div class="flex mb" style="gap: 0.5rem;">
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View Schedule</a>
+</div>
+
+{% if test_dates %}
+<table class="card">
+    <thead>
+        <tr>
+            <th>Date & Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for td in test_dates %}
+        <tr>
+            <td>{{ td.scheduled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                {% if td.registration_deadline %}
+                    {{ td.registration_deadline|date:"d.m.Y H:i" }}
+                {% else %}
+                    <span class="muted">&#8212;</span>
+                {% endif %}
+            </td>
+            <td>{{ td.num_registrations }}</td>
+            <td>
+                <a href="{% url 'courses:courserun_record_test_results' course.slug course_run.id td.id %}" class="btn">Record results</a>
+                <a href="{% url 'courses:courserun_export_test_date_registrations' course.slug course_run.id td.id %}" class="btn">Export CSV</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No test dates for this run yet.</p>
+{% endif %}
+
+<section class="card mt">
+    <h2>Create test dates</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="field">
+            <label for="{{ generate_form.first_date.id_for_label }}">First date</label>
+            {{ generate_form.first_date }}
+        </div>
+        <div class="field">
+            <label for="{{ generate_form.first_time.id_for_label }}">First time</label>
+            {{ generate_form.first_time }}
+        </div>
+        <div class="field">
+            <label for="{{ generate_form.interval.id_for_label }}">Interval (weeks)</label>
+            {{ generate_form.interval }}
+        </div>
+        <div class="field">
+            <label for="{{ generate_form.number_of_tests.id_for_label }}">Number of test dates</label>
+            {{ generate_form.number_of_tests }}
+        </div>
+        <button type="submit" class="btn-primary">Create test dates</button>
+    </form>
+</section>
+
+{% endblock %}

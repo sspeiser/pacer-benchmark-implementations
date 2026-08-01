@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Course runs - {{ course.title }} - Pacer{% endblock %}
+
+{% block content %}
+
+<h1>Course runs</h1>
+
+<div class="messages">
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+</div>
+
+<div class="flex" style="margin-bottom: 1rem; gap: 1rem; align-items: center;">
+    <a href="{% url 'courses:courserun_create' course.slug %}" class="btn-primary">Create course run</a>
+
+    <form method="get" style="display: flex; gap: 0.5rem; align-items: center;">
+        <label for="status-filter" style="display: inline;">Status:</label>
+        <select name="status" id="status-filter" onchange="this.form.submit()">
+            <option value="all"{% if status_filter == 'all' %} selected{% endif %}>All</option>
+            <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Active</option>
+            <option value="completed"{% if status_filter == 'completed' %} selected{% endif %}>Completed</option>
+            <option value="demo"{% if status_filter == 'demo' %} selected{% endif %}>Demo</option>
+        </select>
+
+        <label for="scope-filter" style="display: inline;">Scope:</label>
+        <select name="scope" id="scope-filter" onchange="this.form.submit()">
+            <option value="all"{% if scope == 'all' or not scope %} selected{% endif %}>All runs</option>
+            <option value="my"{% if scope == 'my' %} selected{% endif %}>My runs</option>
+        </select>
+    </form>
+</div>
+
+<table class="card">
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for run in course_runs %}
+        <tr>
+            <td>{% if run.semester %}{{ run.semester }}{% else %}Needs review{% endif %}</td>
+            <td>{% if run.study_program %}{{ run.get_study_program_display }}{% else %}Needs review{% endif %}</td>
+            <td>{% if run.course_level %}{{ run.get_course_level_display }}{% else %}Needs review{% endif %}</td>
+            <td>{{ run.title }}</td>
+            <td>{% if run.instructor %}{{ run.instructor.username }}{% else %}Needs review{% endif %}</td>
+            <td>
+                <span class="status status-{{ run.status }}">{{ run.get_status_display }}</span>
+            </td>
+            <td>{{ run.test_dates.count }}</td>
+            <td>{{ run.num_enrolled }}</td>
+            <td>
+                <a href="{% url 'courses:courserun_test_dates' course.slug run.id %}" class="btn">Create test dates</a>
+                <a href="{% url 'courses:courserun_edit' course.slug run.id %}" class="btn">Edit</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="9" class="muted">No course runs yet.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% endblock %}

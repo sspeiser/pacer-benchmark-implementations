@@ -429,6 +429,48 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity attributes
+    semester = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text='Semester identifier (e.g., "2026-WS", "2026-SS")',
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        help_text="Study program for this run",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        help_text="Course level for this run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="supervised_course_runs",
+        help_text="Assigned instructor/supervisor for this run",
+    )
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Status of this course run",
+    )
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
@@ -438,6 +480,22 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def is_completed(self) -> bool:
+        """Check if the run's scheduled period has ended."""
+        from django.utils import timezone
+
+        return self.end_date < timezone.now().date()
+
+    @staticmethod
+    def _validate_semester_format(semester: str | None) -> bool:
+        """Check if semester matches expected format YYYY-SS or YYYY-WS."""
+        import re
+
+        if not semester:
+            return False
+        return bool(re.match(r"^\d{4}-(SS|WS)$", semester))
 
     def generate_test_dates(
         self,

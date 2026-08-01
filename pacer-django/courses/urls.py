@@ -38,9 +38,24 @@ urlpatterns = [
     path('<slug:slug>/instructor/participants/', instructor_views.manage_participants, name='manage_participants'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/remove/', instructor_views.remove_participant, name='remove_participant'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/change-pace/', instructor_views.change_participant_pace, name='change_participant_pace'),
+
+    # Course runs management
     path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
+    path('<slug:slug>/instructor/courseruns/new/', instructor_views.courserun_create, name='courserun_create'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.courserun_edit, name='courserun_edit'),
+
+    # Per-run test dates page (run-scoped)
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='courserun_test_dates'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/export/<int:test_date_id>/', instructor_views.export_test_date_registrations, name='courserun_export_test_date_registrations'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/results/<int:test_date_id>/', instructor_views.record_test_results, name='courserun_record_test_results'),
+
+    # Per-run schedule
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
+
+    # Legacy: legacy create-test-dates endpoint (redirects to test-dates page on GET)
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
+
+    # Legacy: course-scoped test date actions (backward compatible)
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
 
