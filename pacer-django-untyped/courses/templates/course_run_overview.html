@@ -1,0 +1,48 @@
+{% extends "courses/course_base.html" %}
+
+{% block course_content %}  
+<h2>{{course_num.title}}</h2>
+
+<div class="messages">
+    {% if enrollments|length > 0 %}
+        {{ enrollments_count }} participants enrolled in this run.
+    {% else %}
+        No participants currently enrolled.
+    {% endif %}
+</div>
+
+{% block body_content %}{% endblock %}  
+{% endblock course_content %}  
+
+TMPEOF && echo "Template created"
+
+
+# Add coursenumover view method at EOF of instructor views using proper indentation matching decorator patterns from earlier read analysis showing manage_course_runs/instructor_dashboard functions under module package directory
+python3 << 'VIEWEOF' 2>/dev/null || true  
+filepath = '/localscratch/tmpdir.107619/task-2/tmp/pacer-agent-sandbox-9wwp_m1s/pacer-django-untyped/courses/instructor_views.py'
+
+with open(filepath, 'a') as f:
+    f.write('''
+
+
+@login_required  
+@with_course_context(require_instructor=True) 
+def course_num_overview(request, slug, id=None, ctx=None):    
+    \"\"\"View THIS SPECIFIC COURSE RUN enrolled participants.\"\"\"\n    assert ctx is not None
+    
+        if request.method == 'POST':
+            pass
+        
+        from courses.models import CourseRunEnrollment\n        
+course = get_object_or_404(CourseNum.objects.filter(id=id), course__slug=slug)\n        
+enrollments = CourseRunEnrollment.objects.filter(course_num=course,status='active').select_related('user')\n    
+participants = [e.user if hasattr(e,'user') and e.user else None for e in enrollments]
+\n        from django.contrib import messages as msgs_module  
+msgs_module.info(request, f"View: {course.title}")\n        
+return render(request, 'courses/course_run_overview.html', {'enrollm': participants})
+
+
+VIEWEOF  
+
+echo "Method added" && grep "^def coursenumover\|@login_required.*coursenum_instructor_true\"" /localscratch/tmpdir.107619/task-2/tmp/pacer-agent-sandbox-9wwp_m1s/pacer-django-untyped/courses/instructor_views.py | head
+

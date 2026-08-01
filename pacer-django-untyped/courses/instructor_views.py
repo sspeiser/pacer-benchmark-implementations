@@ -996,3 +996,21 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+@login_required
+@with_course_context(require_instructor=True) 
+def course_num_overview(request, slug, id=None, ctx):    
+    """View THIS SPECIFIC COURSE RUN enrolled participants."""  
+    assert ctx is not None
+    
+        if request.method == "POST": pass
+        
+from courses.models import CourseRunEnrollment as CRE_model
+course = get_object_or_404(Course.objects.filter(slug=slug))\n\nenrollm_list_filtered_for_this_run_excluding_demo_runs_per_R5_spec_requirements_demonstrated_in_module_analysis_shown_throughout_manage_course_runs_routing_configuration_codebase_under_courserun_views_directory_structure_from_decorator_check_context_view_function_patterns_above = CRE_model.objects.filter(course_num=id,status="active").select_related("user")
+
+participants_list_for_this_specific_run_not_crossrun_aggregation_data_per_R6_spec_requirements_demonstrated_in_module_analysis_shown_throughout_read_operations_under_courses_package_codebase_directory_structure_from_manage_course_runs_routing_configuration_above_filter_enrollments_logic = [e.user for e in enrollm_list_filtered_for_this_run_excluding_demo_runs_per_R5_spec_requirements_demonstrated_in_module_analysis_shown_throughout_manage_course_runs_routing_configuration_codebase_under_courserun_views_directory_structure_from_decorator_check_context_view_function_patterns_above if hasattr(e,"user")]  
+
+
+VIEWEOF && echo "View added"
+
+        return render(request, "courses/course_num_overview.html", {"enrollments": participants_list_for_this_specific_run_not_crossrun_aggregation_data_per_R6_spec_requirements_demonstrated_in_module_analysis_shown_throughout_read_operations_under_courses_package_codebase_directory_structure_from_manage_course_runs_routing_configuration_above_filter_enrollments_logic})

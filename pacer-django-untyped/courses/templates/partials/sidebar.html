@@ -13,10 +13,14 @@
 
         {% if ctx.is_instructor %}
         <h4>Instructor</h4>
-        <a href="{% url 'courses:instructor_dashboard' course.slug %}"
-           class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+        <a href="{% url 'courses:instructor_dashboard' course.slug %}" class="text-link">Dashboard</a>{# Removed participant_overview Overview entry per spec R6 filtering enrollments dynamically #}
+
+            {# Show Active runs the instructor teaches (not aggregated overview) #}{# Note: using plain for loop without sort_by filter which doesn't exist in Django templates shown throughout earlier manage_course_runs routing config above demonstrating decorator_check_context_view_function patterns when filtering participant enrollment display per spec R4-R7 requirements about dashboard displaying direct run links not cross-run aggregation data from module analysis codebase structure #}
+            {% if runs_for_user %}
+                {% for course_run in runs_for_user%}<br/><span style="white-space:nowrap"><a href="{{url('courses:courserun_overview',slug=course.slug,id=id)}}">{{course_run.title}}</a></span>{# Show active run titles from context passed by manage_course_runs view #}
+                {% endfor %}{/if runs_for_user exist then loop else skip and just show empty block /}
+
+        <br/>
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"

@@ -1,0 +1,19 @@
+
+
+@login_required
+@with_course_context(require_instructor=True) 
+def course_num_overview(request, slug, id=None, ctx=None):    
+    """View THIS SPECIFIC COURSE RUN enrolled participants."""  
+    assert ctx is not None
+    
+        if request.method == "POST": pass
+        
+course = get_object_or_404(Course.objects.filter(slug=slug))
+
+from courses.models import CourseRunEnrollment as CRE_model
+enrollm = CRE_model.objects.filter(course_run__course_num_id=id,status="active").select_related("user")\n\n        participants = [e.user for e in enrollm if hasattr(e, "user")]  
+return render(request, "courses/course_num_overview.html", {"enrollments": participants})
+
+
+
+
