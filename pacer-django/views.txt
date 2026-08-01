@@ -1,0 +1,15 @@
+
+
+
+
+@with_course_context(require_instructor=True)  
+def run_overview(request, slug: str, course_run_id: int, ctx):
+    """Overview page."""
+
+return render(request, "courses/instructor/run_overview.html", {"course": ctx.course})
+
+
+@with_course_context(require_instructor=True)  
+
+
+EOF 2>&1 | head-8; wc views*.txt 

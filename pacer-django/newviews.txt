@@ -1,0 +1,16 @@
+
+
+
+@with_course_context(require_instructor=True)
+def run_overview(request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None):
+    """Overview page for a specific course run (003 spec)."""
+    from courses.models import CourseRunEnrollment
+
+    cr = get_object_or_404(CourseRun.objects.select_related("test_dates"), id=course_run_id, course=ctx.course)
+
+
+@with_course_context(require_instructor=True)  
+def course_run_enrollments(request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None):
+    """Enroll/remove participants in this specific run."""
+
+APPENDTEXT 2>&1; wc -l newviews.txt && tail newviews.txt | cat 

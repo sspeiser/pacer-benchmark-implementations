@@ -1,0 +1,10 @@
+
+  
+def run_overview(request, slug, course_run_id, ctx=None):
+    """Overview page."""
+
+return render(request, "courses/instructor/run_overview.html", {"course": ctx.course})
+
+@with_course_context(require_instructor=True) def course_run_enrollments(request, slug: str, course_run_id: int, ctx=None):
+    """Enroll/remove participants."""
+return render(request, "courses/instructor/course_run_enrollments.html", {"course": ctx.course})

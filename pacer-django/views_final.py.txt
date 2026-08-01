@@ -1,0 +1,11 @@
+
+
+
+@with_course_context(require_instructor=True)  
+def run_overview(request, slug: str, course_run_id: int, ctx):
+    """Overview page."""
+
+
+return render(request, "courses/instructor/run_overview.html", {"course": ctx.course})
+
+ENDOFBLOCK; echo "---FILE WRITTEN---"; wc -l views*.txt | tail-5 

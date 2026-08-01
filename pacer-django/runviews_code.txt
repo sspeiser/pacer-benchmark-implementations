@@ -1,0 +1,12 @@
+@with_course_context(require_instructor=True)
+def run_overview(request, slug, course_run_id, ctx=None):
+"""Overview page for a specific course run (003 spec)."""\n
+
+
+
+@with_course_context(require_instructor=True)
+def course_run_enrollments(request, slug: str, course_run_id: int, ctx):
+
+
+
+VIEWCODE2 2>&1 | head-4; tail -7 runviews_code.txt | cat 

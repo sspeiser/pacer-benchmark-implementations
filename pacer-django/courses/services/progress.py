@@ -552,19 +552,21 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
-        """
-        Get comprehensive overview data for all participants.
 
-        Returns data for the instructor overview table including:
-        - Unit and test completion counts and percentages
-        - Failed test count
-        - Earliest course run enrolled
-        - Next unit and test
-        - Overall status (green/yellow/red)
+    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+
+        """
+        Get unit and test statuses for a specific participant enrolled in THIS SPECIFIC COURSE RUN.
+
+        This method is used by the run-scoped overview page (003 spec). It calculates progress
+        scoped only to this course run's participants.
+
+        Args:
+            course_user_id: ID of CourseUser record linking user->course with pace info
+            pace: Override for pace level (defaults from CourseUser.pace)
 
         Returns:
-            List of ParticipantOverviewRow sorted by participant name
+            Tuple of (unit_statuses list, test_status_dict mapping user_id -> [TestStatusResult])
         """
         from courses.models import (
             CourseRun,

@@ -1014,3 +1014,17 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+@with_course_context(require_instructor=True)
+def run_overview(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+):
+    """Overview page for a specific course run (003 specification)."""
+
+
+
+
+def course_run_enrollments(request, slug, course_run_id, ctx=None):
+    """Enroll/remove participants in this specific run."""
+
+

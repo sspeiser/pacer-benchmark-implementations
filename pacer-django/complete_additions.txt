@@ -1,0 +1,2 @@
+@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=True)
