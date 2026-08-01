@@ -401,16 +401,42 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    Identity attributes: semester, study program, course level, instructor, status.
     """
+
+    # Status choices for badges
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    # Identity attributes (R1)
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text="Semester identifier in YYYY-WS or YYYY-SS format (e.g., 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        blank=True,
+        help_text="Study program code: BIF or BWI",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        blank=True,
+        help_text="Course level: PRO-1 or PRO-2",
+    )
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"', blank=True)
     start_date = models.DateField()
     end_date = models.DateField()
 
-    # Scheduling parameters
+    # Scheduling parameters (R1 - schedule unchanged from existing spec)
     weeks = models.IntegerField(
         default=12,
         help_text="Number of weeks in this course run (default: 12)",
@@ -425,6 +451,22 @@ class CourseRun(models.Model):
         help_text="Number of test dates in this course run (default: 6)",
     )
 
+    # Assignment and status
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Assigned instructor for this course run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text='Run status: "Active" (default), "Completed", or "Demo"',
+    )
+
     # Enrollment settings
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
@@ -432,13 +474,16 @@ class CourseRun(models.Model):
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-start_date"]
         indexes = [
-            models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["course", "-semester"]),
+            models.Index(fields=["course", "status"]),
         ]
 
     def __str__(self) -> str:
-        return f"{self.course.title} - {self.title}"
+        if self.title:
+            return f"{self.course.title} - {self.title}"
+        return super().__str__()
 
     def generate_test_dates(
         self,
@@ -446,7 +491,7 @@ class CourseRun(models.Model):
         first_date: date,
         first_time: time,
         interval_weeks: int,
-        number_of_tests: int,
+        number_of_tests: int | None = None,  # If not provided, uses test_date_count from model
         skip_dates: set[date] | None = None,
         remove_existing: bool = False,
     ) -> None:
@@ -457,12 +502,17 @@ class CourseRun(models.Model):
             first_date: Date of the first test
             first_time: Time of day for tests
             interval_weeks: Weeks between tests
-            number_of_tests: Total number of test dates to generate
+            number_of_tests: Total number of test dates to generate (defaults to self.test_date_count)
             skip_dates: Dates to skip when scheduling
             remove_existing: Whether to remove existing test dates without registrations
+
+        Note: If number_of_tests is None, uses value from self.test_date_count.
         """
         if skip_dates is None:
             skip_dates = set()
+
+        # Use test_date_count from model as default for number_of_tests (only when not explicitly provided)
+        effective_number = self.test_date_count if (number_of_tests is None or isinstance(number_of_tests, type(None))) else int(number_of_tests)
 
         if remove_existing:
             self.test_dates.filter(registrations__isnull=True).delete()
@@ -473,7 +523,7 @@ class CourseRun(models.Model):
 
         test_datetimes: list[datetime] = []
 
-        while len(test_datetimes) < number_of_tests:
+        while len(test_datetimes) < effective_number:
             while current_date in skip_dates:
                 current_date += week_delta
 
