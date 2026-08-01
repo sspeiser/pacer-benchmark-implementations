@@ -31,6 +31,15 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// ActiveRuns is populated on instructor pages: active course runs where
+	// the signed-in user is the assigned instructor (for sidebar navigation).
+	ActiveRuns []InstructorRunLink
+}
+
+// InstructorRunLink represents a single run link in the instructor sidebar.
+type InstructorRunLink struct {
+	ID    int64
+	Title string
 }
 
 // FlashMessage is a single-use UI notification.
