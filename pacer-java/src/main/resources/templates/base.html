@@ -58,14 +58,15 @@
         <nav>
             <a th:href="@{/courses/{slug}/instructor(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-dashboard'} ? 'active' : ''">Dashboard</a>
-            <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-overview'} ? 'active' : ''">Overview</a>
+
+<!-- Run links for Active runs the user is instructor of -->
+<div th:id="run-links-container" style="margin-left:0;">
+    <span th:text="'Run entries will be rendered here'" th:inline="text"></span>
+    <!-- Each run title becomes a menu item. See InstructorController to populate model with active runs where user has instructor role -->
+</div>
+
             <a th:href="@{/courses/{slug}/instructor/requests(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-requests'} ? 'active' : ''">Access Requests</a>
-            <a th:href="@{/courses/{slug}/instructor/participants(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-participants'} ? 'active' : ''">Participants</a>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
         </nav>
     </div>
 </aside>
