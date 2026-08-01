@@ -205,15 +205,20 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// Attendance is authoritative (see AGENTS.md spec on test states): a result
+// recorded against a registration the student did not attend is treated as
+// "not taken", exactly like never having registered, regardless of any
+// score or pass/fail value that happens to be stored alongside it.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
+	if reg == nil || (result != nil && !result.Attended) {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
+	if result != nil && result.Passed != nil {
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
