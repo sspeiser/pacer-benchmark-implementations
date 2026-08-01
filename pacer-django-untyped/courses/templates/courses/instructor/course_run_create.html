@@ -1,0 +1,36 @@
+{% extends 'courses/base.html' %}
+
+{% block course_content %}
+
+<div class="flex items-start" style="gap: 1.5rem;">
+    <h2>Create course run</h2>
+
+    {% if form.errors %}
+        {% for field in form %}
+            {% for error in field.errors %}
+                <div class="alert alert-error mb"> {{error}}</div>
+            {% endfor %}
+        {% endfor %}
+    {% endif %}
+
+    <form method="post" style="display:inline;">
+        {% csrf_token %}
+
+        <h3 style="margin-top:0.5rem; font-size:1rem;">Basic info</h3>
+
+        {{ form.title }}<br/>
+        Semester{% if not ctx.is_staff or user is staff%}: format 2026-WS or 2026-SS{% endif %}:<br/>
+        <div style="color:gray; font-size:0.85rem;">For Demo runs, semester can be omitted.</div> {{ form.semester }}<br/>
+
+        Study program:<br/>
+        {{ form.study_program }}<br/>
+
+Course level:<br/>
+{{ form.course_level }}<br/>
+
+Instructor:*% <button type="submit" name="course_run_id">Create course run</button></div>
+
+
+    {% endif %}
+
+{% endblock %}

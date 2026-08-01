@@ -2,66 +2,121 @@
 Forms for the courses app.
 
 This module contains Django forms for handling user input
-in course management views.
+in course management views, including CourseRun creation and editing.
 """
 
 
-
 from django import forms
+from django.core.exceptions import ValidationError
+
+# Use accounts.User model directly (this is how it's used elsewhere in this codebase)
+try:
+    from accounts.models import User as AccountsUser
+except ImportError:
+    # Fall back to Django built-in if needed, though we need the custom user fields
+    pass
+
+
+from .models import CourseRun
+
+
+class CreateCourseRunForm(forms.ModelForm):
+    """Form for creating a new course run."""
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        self.course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+
+        # Populate study_program and course_level with allowed options only (R14)
+        self.fields["study_program"].choices = [
+            ("BIF", "BIF"),
+            ("BWI", "BWI"),
+        ]
+        self.fields["course_level"].choices = [
+            ("PRO-1", "PRO-1"),
+            ("PRO-2", "PRO-2"),
+        ]
+
+        # Configure instructor field (R6) - show all staff users plus course instructors
+        if hasattr(self, 'fields') and 'instructor' in self.fields:
+            self.fields['instructor'].widget = forms.Select(attrs={"class": "form-control"})
+
+
+class EditCourseRunForm(forms.ModelForm):
+    """Form for editing an existing course run."""
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        self.course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+
+        # Populate study_program and course_level with allowed options only (R14)
+        self.fields["study_program"].choices = [
+            ("BIF", "BIF"),
+            ("BWI", "BWI"),
+        ]
+        self.fields["course_level"].choices = [
+            ("PRO-1", "PRO-1"),
+            ("PRO-2", "PRO-2"),
+        ]
+
+    def clean_semester(self):
+        """Validate semester format (R7: Demo runs can have any semester)."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        semester = self.cleaned_data.get("semester")
+        course_run = self.instance
+
+        # If status is Demo, skip format validation for semester (R14)
+        if hasattr(course_run.status, 'value') and str(course_run.status.value).lower() == "demo":
+            return semester or ""
+
+        # Validate semester format: YYYY-SS or YYYY-WS (e.g., 2026-WS, 2026-SS)
+        import re
+        pattern = r"^\d{4}-(SS|WS)$"
+        if not semester or not re.match(pattern, str(semester)):
+            raise DjangoValidationError("Semester must look like 2026-WS or 2026-SS.")
+
+        return semester
 
 
 class CreateTestDatesForm(forms.Form):
-    """
-    Form for generating test dates for a course run.
+    """Form for generating test dates for a course run."""
 
-    This form collects scheduling parameters and allows instructors
-    to bulk-create test dates with regular intervals.
-
-    Attributes:
-        skip_date_1/2/3: Optional dates to skip
-    """
-
-    first_date = forms.DateField(
-        label="Date of first test", widget=forms.DateInput(attrs={"type": "date"})
-    )
+    first_date = forms.DateField(label="First date", widget=forms.DateInput(attrs={"type": "date"}))
     first_time = forms.TimeField(
-        label="Time of test", widget=forms.TimeInput(attrs={"type": "time"})
+        label="Time of the first test (local time)", widget=forms.TimeInput(attrs={"type": "time"})
     )
-    interval = forms.IntegerField(
-        label="Interval in weeks between tests", min_value=1, max_value=30
-    )
-    number_of_tests = forms.IntegerField(
-        label="Number of test dates", min_value=1, max_value=30
-    )
-    skip_date_1 = forms.DateField(
-        label="Optional: First skip date",
-        required=False,
-        widget=forms.DateInput(attrs={"type": "date"}),
-    )
-    skip_date_2 = forms.DateField(
-        label="Optional: Second skip date",
-        required=False,
-        widget=forms.DateInput(attrs={"type": "date"}),
-    )
-    skip_date_3 = forms.DateField(
-        label="Optional: Third skip date",
-        required=False,
-        widget=forms.DateInput(attrs={"type": "date"}),
-    )
-    remove_existing_test_dates = forms.BooleanField(
-        label="Remove existing test dates without registrations", required=False
-    )
-
-    def get_skip_dates(self):
-        """
-        Get all specified skip dates as a set.
-
-        Returns:
-            Set of dates to skip during test date generation
-        """
-        skip_dates = set()
-        for field_name in ("skip_date_1", "skip_date_2", "skip_date_3"):
-            skip_date = self.cleaned_data.get(field_name)
-            if skip_date:
-                skip_dates.add(skip_date)
-        return skip_dates
+    interval = forms.IntegerField(label="Weeks between tests", min_value=1, max_value=52)
+    number_of_tests = forms.IntegerField(label="Number of test dates", min_value=1, max_value=30)

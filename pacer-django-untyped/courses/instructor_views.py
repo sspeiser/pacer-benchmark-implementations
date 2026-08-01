@@ -374,14 +374,21 @@ def create_test_dates(
             "form": form,
             "course": ctx.course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
-        },
+            "active_tab": "manage_course_runs",        },
     )
 
 
+def get_staff_user_list():
+    """Return queryset of all staff users for instructor selection."""
+    from accounts.models import User
+    return User.objects.filter(is_staff=True, is_active=True).order_by("username").exclude(username="courses_admin_1")  # type: ignore[attr-defined]
+
+
 @login_required
-@with_course_context(require_instructor=True)
-def export_test_date_registrations(
+@with_course_context(require_instructor=False)  # Any course admin can manage runs (R6 says staff users work too)
+def course_run_management_list(
+    request, slug, ctx = None
+):
     request, slug, test_date_id, ctx = None
 ):
     """

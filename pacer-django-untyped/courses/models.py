@@ -393,12 +393,53 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes (41) - R1: semester, study program, course level, assigned instructor
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Semester identifier in format YYYY-SS or YYYY-WS (e.g., 2026-Ws)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        blank=True,
+        help_text="Study program code",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        blank=True,
+        help_text="Course level (e.g., PRO-1, PRO-2)",
+    )
+
+    # R2: Status attribute - Active, Completed or Demo
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Course run status",
+    )
+
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Assigned instructor for this course run (staff or course instructor)",
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -422,9 +463,20 @@ class CourseRun(models.Model):
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-semester", "study_program", "course_level", "-start_date"]
         indexes = [
-            models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["course"]),
+            models.Index(fields=["status"]),
+            models.Index(fields=["instructor"]),
+            models.Index(
+                fields=[
+                    "course",
+                    "-start_date",
+                    "semester",
+                    "study_program",
+                    "course_level",
+                ]
+            ),
         ]
 
     def __str__(self):
