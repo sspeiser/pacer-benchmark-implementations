@@ -391,14 +391,62 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Each run carries identity attributes: semester, study program, course level,
+    assigned instructor, and status for distinguishing one offering from another.
     """
+
+    STATUS_CHOICES = [
+        ("active", "Active"),
+        ("completed", "Completed"),
+        ("demo", "Demo"),
+    ]
+
+    SEMESTER_REGEX = r"^\d{4}-(SS|WS)$"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(max_length=255, help_text='e.g., "2026-WS_BIF_PRO-1"', blank=True)
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes for distinguishing course runs
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text="Semester identifier (e.g., '2026-WS', '2026-SS')",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        blank=True,
+        help_text="Study program (e.g., 'BIF', 'BWI')",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        blank=True,
+        help_text="Course level (e.g., 'PRO-1', 'PRO-2')",
+    )
+
+    # Instructor assigned to this course run
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_course_runs",
+        help_text="Instructor supervising this course run (staff or course instructor)",
+    )
+
+    # Status of the course run
+    status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default="active",
+        help_text="Status: Active, Completed, or Demo"
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -415,20 +463,58 @@ class CourseRun(models.Model):
         help_text="Number of test dates in this course run (default: 6)",
     )
 
-    # Enrollment settings
+    # Enrollment settings - renamed for clarity but keeping same column name as original model structure
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
     )
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-semester", "study_program", "course_level"]
         indexes = [
-            models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["course"]),
+            models.Index(fields=["course", "-start_date"]),
         ]
 
     def __str__(self):
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def is_demo(self):
+        """Check if this run has demo status."""
+        return self.status == "demo"
+
+    def needs_review_semester(self) -> bool:
+        """
+        Check if the semester attribute needs review.
+
+        Returns True for Demo runs (always exempt from format), or when:
+        - Semester is blank, OR
+        - Semester doesn't match required regex pattern
+        """
+        # Demo runs are always exempt from validation requirements
+        if self.is_demo:
+            return False
+
+        # Check other statuses require valid semester
+        if not self.semester:
+            return True
+
+        import re
+        return bool(re.match(self.SEMESTER_REGEX, self.semester)) is False
+
+    def needs_review_study_program(self) -> bool:
+        """Check if study program attribute is missing (needs review)."""
+        return not self.study_program
+
+    def needs_review_course_level(self) -> bool:
+        """Check if course level attribute is missing (needs review)."""
+        return not self.course_level
+
+    def has_instructor_assigned(self) -> bool:
+        """Check if an instructor has been assigned."""
+        return self.instructor is not None
+
 
     def generate_test_dates(
         self,
