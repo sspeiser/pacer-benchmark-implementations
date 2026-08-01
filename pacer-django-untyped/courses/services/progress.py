@@ -18,7 +18,6 @@ Usage:
     overview = calc.get_participant_overview()
 """
 
-
 import math
 from datetime import datetime, time, timedelta
 from enum import Enum
@@ -100,7 +99,16 @@ class TestStatus(Enum):
 class UnitStatusResult:
     """Result of status calculation for a single unit."""
 
-    def __init__(self, unit_id, unit_number, unit_title, status, due_date=None, started_at=None, finished_at=None):
+    def __init__(
+        self,
+        unit_id,
+        unit_number,
+        unit_title,
+        status,
+        due_date=None,
+        started_at=None,
+        finished_at=None,
+    ):
         self.unit_id = unit_id
         self.unit_number = unit_number
         self.unit_title = unit_title
@@ -118,7 +126,16 @@ class UnitStatusResult:
 class TestStatusResult:
     """Result of status calculation for a single test."""
 
-    def __init__(self, test_id, test_number, test_title, status, due_date=None, test_date=None, graded_at=None):
+    def __init__(
+        self,
+        test_id,
+        test_number,
+        test_title,
+        status,
+        due_date=None,
+        test_date=None,
+        graded_at=None,
+    ):
         self.test_id = test_id
         self.test_number = test_number
         self.test_title = test_title
@@ -239,9 +256,7 @@ class ProgressCalculator:
         self._test_dates = None
         self._tests_by_after_unit = None
 
-    def get_statuses_for_user(
-        self, user, pace = None
-    ):
+    def get_statuses_for_user(self, user, pace=None):
         """
         Get status for all units for a single user.
 
@@ -260,21 +275,25 @@ class ProgressCalculator:
         schedule = self._build_schedule(pace, user=user)
 
         # Load units with user's progress and test results in single query
-        units = Unit.objects.filter(course=self.course).prefetch_related(
-            Prefetch(
-                "progress_records",
-                queryset=UnitProgress.objects.filter(user=user),
-                to_attr="user_progress",
-            ),
-            Prefetch(
-                "tests_after__registrations",
-                queryset=TestRegistration.objects.filter(
-                    user=user, test_date__course_run__course=self.course
-                ).select_related("result"),
-                to_attr="user_registrations",
-            ),
-            "tests_after",
-        ).order_by("running_number")
+        units = (
+            Unit.objects.filter(course=self.course)
+            .prefetch_related(
+                Prefetch(
+                    "progress_records",
+                    queryset=UnitProgress.objects.filter(user=user),
+                    to_attr="user_progress",
+                ),
+                Prefetch(
+                    "tests_after__registrations",
+                    queryset=TestRegistration.objects.filter(
+                        user=user, test_date__course_run__course=self.course
+                    ).select_related("result"),
+                    to_attr="user_registrations",
+                ),
+                "tests_after",
+            )
+            .order_by("running_number")
+        )
 
         now = timezone.now()
         results = []
@@ -357,9 +376,7 @@ class ProgressCalculator:
             unit__course=self.course, user_id__in=participant_ids
         )
         # Build lookup: {(user_id, unit_id): UnitProgress}
-        progress_lookup = {
-            (p.user_id, p.unit_id): p for p in all_progress
-        }
+        progress_lookup = {(p.user_id, p.unit_id): p for p in all_progress}
 
         # Batch load all test registrations with results
         all_registrations = TestRegistration.objects.filter(
@@ -380,7 +397,7 @@ class ProgressCalculator:
 
         # Calculate status for each participant
         results = {}
-        
+
         for user_id in participant_ids:
             pace = pace_by_user.get(user_id, "normal")
             runs = user_runs_map.get(user_id, [])
@@ -483,7 +500,9 @@ class ProgressCalculator:
             # Check if they have enrolled in the latest available run
             user_runs = user_enrollments.get(user_id, [])
             enrolled_in_latest = any(
-                e.course_run_id == latest_available_run.id if latest_available_run else False
+                e.course_run_id == latest_available_run.id
+                if latest_available_run
+                else False
                 for e in user_runs
             )
 
@@ -574,9 +593,7 @@ class ProgressCalculator:
         """
         from courses.models import Test, TestRegistration
 
-        tests = list(
-            Test.objects.filter(course=self.course).order_by("running_number")
-        )
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
 
         if not tests:
             return None
@@ -585,9 +602,7 @@ class ProgressCalculator:
             user=user, test__course=self.course
         ).select_related("result", "test")
 
-        registrations_by_test_id = {
-            reg.test_id: reg for reg in test_registrations
-        }
+        registrations_by_test_id = {reg.test_id: reg for reg in test_registrations}
 
         for test in tests:
             reg = registrations_by_test_id.get(test.id)
@@ -629,9 +644,13 @@ class ProgressCalculator:
         )
 
         # Get all participants, excluding staff-role users
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True, user__is_staff=False
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        participants = (
+            CourseUser.objects.filter(
+                course=self.course, is_participant=True, user__is_staff=False
+            )
+            .select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
 
         if not participants:
             return []
@@ -639,11 +658,14 @@ class ProgressCalculator:
         participant_ids = [p.user_id for p in participants]
 
         # Get all enrollments for all participants, excluding Demo runs
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).exclude(
-            course_run__status=CourseRun.Status.DEMO
-        ).select_related("course_run").order_by("user_id", "sequence")
+        enrollments = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=participant_ids
+            )
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .select_related("course_run")
+            .order_by("user_id", "sequence")
+        )
 
         # Group runs by user, count runs per user
         user_runs_map = {}
@@ -663,17 +685,17 @@ class ProgressCalculator:
         all_progress = UnitProgress.objects.filter(
             unit__course=self.course, user_id__in=participant_ids
         )
-        progress_lookup = {
-            (p.user_id, p.unit_id): p for p in all_progress
-        }
+        progress_lookup = {(p.user_id, p.unit_id): p for p in all_progress}
 
         # Batch load all test registrations with results, excluding Demo runs
-        all_registrations = TestRegistration.objects.filter(
-            test__course=self.course,
-            user_id__in=participant_ids,
-        ).exclude(
-            test_date__course_run__status=CourseRun.Status.DEMO
-        ).select_related("result", "test", "test_date")
+        all_registrations = (
+            TestRegistration.objects.filter(
+                test__course=self.course,
+                user_id__in=participant_ids,
+            )
+            .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+            .select_related("result", "test", "test_date")
+        )
 
         # Build lookups for test data, aggregated by test number (not test_id)
         # {user_id: {test_running_number: {'attended': bool, 'passed': bool|None}}}
@@ -709,7 +731,9 @@ class ProgressCalculator:
             # Get or build schedules for this configuration
             if cache_key not in schedule_cache:
                 schedule_cache[cache_key] = self._build_schedule(pace, runs=runs)
-                test_schedule_cache[cache_key] = self._build_test_schedule(pace, runs=runs)
+                test_schedule_cache[cache_key] = self._build_test_schedule(
+                    pace, runs=runs
+                )
 
             unit_schedule = schedule_cache[cache_key]
             test_schedule = test_schedule_cache[cache_key]
@@ -838,17 +862,21 @@ class ProgressCalculator:
         """Get course runs the user is enrolled in, ordered by sequence."""
         from courses.models import CourseRunEnrollment
 
-        enrollments = CourseRunEnrollment.objects.filter(
-            user=user, course_run__course=self.course
-        ).select_related("course_run").order_by("sequence")
+        enrollments = (
+            CourseRunEnrollment.objects.filter(
+                user=user, course_run__course=self.course
+            )
+            .select_related("course_run")
+            .order_by("sequence")
+        )
 
         return [e.course_run for e in enrollments]
 
     def _build_schedule(
         self,
         pace,
-        user = None,
-        runs = None,
+        user=None,
+        runs=None,
     ):
         """
         Build unit and test due dates based on pace level.
@@ -1030,9 +1058,7 @@ class ProgressCalculator:
 
         return UnitStatus.NOT_STARTED
 
-    def get_test_statuses_for_user(
-        self, user, pace = None
-    ):
+    def get_test_statuses_for_user(self, user, pace=None):
         """
         Get status for all tests for a single user.
 
@@ -1051,15 +1077,19 @@ class ProgressCalculator:
         test_schedule = self._build_test_schedule(pace, user=user)
 
         # Load tests with user's registrations and results
-        tests = Test.objects.filter(course=self.course).prefetch_related(
-            Prefetch(
-                "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
-                to_attr="user_registrations",
+        tests = (
+            Test.objects.filter(course=self.course)
+            .prefetch_related(
+                Prefetch(
+                    "registrations",
+                    queryset=TestRegistration.objects.filter(user=user).select_related(
+                        "result", "test_date"
+                    ),
+                    to_attr="user_registrations",
+                )
             )
-        ).order_by("running_number")
+            .order_by("running_number")
+        )
 
         now = timezone.now()
         results = []
@@ -1080,7 +1110,9 @@ class ProgressCalculator:
                     test_title=test.title,
                     status=status,
                     due_date=due_date,
-                    test_date=registration.test_date.scheduled_at if registration else None,
+                    test_date=registration.test_date.scheduled_at
+                    if registration
+                    else None,
                     graded_at=(
                         registration.result.recorded_at
                         if registration and hasattr(registration, "result")
@@ -1094,8 +1126,8 @@ class ProgressCalculator:
     def _build_test_schedule(
         self,
         pace,
-        user = None,
-        runs = None,
+        user=None,
+        runs=None,
     ):
         """
         Build test due dates based on pace level.
@@ -1193,3 +1225,182 @@ class ProgressCalculator:
 
         # Registered late and not graded
         return TestStatus.REGISTERED_NOT_GRADED
+
+    def get_total_test_failures(self, user):
+        """
+        Get the total number of failed sittings for a user across all history.
+
+        A failed sitting is a test the user attended (result.attended=True) and failed (result.passed=False).
+
+        Args:
+            user: User instance
+
+        Returns:
+            Integer count of failed sittings
+        """
+        from courses.models import TestRegistration
+
+        registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("result")
+
+        failed_count = 0
+        for reg in registrations:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.attended and reg.result.passed is False:
+                    failed_count += 1
+
+        return failed_count
+
+    def get_open_failures(self, user, next_test):
+        """
+        Get the number of failed sittings for a user's next test.
+
+        Args:
+            user: User instance
+            next_test: Test instance (the user's next test), or None if all passed
+
+        Returns:
+            Integer count of failed sittings on the next test, or None if no next test
+        """
+        if next_test is None:
+            return None
+
+        from courses.models import TestRegistration
+
+        registrations = TestRegistration.objects.filter(
+            user=user, test=next_test
+        ).select_related("result")
+
+        failed_count = 0
+        for reg in registrations:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.attended and reg.result.passed is False:
+                    failed_count += 1
+
+        return failed_count
+
+    def get_days_since_last_attended(self, user):
+        """
+        Get the number of days since the user last attended a test.
+
+        Looks at all test registrations with a result where attended=True.
+
+        Args:
+            user: User instance
+
+        Returns:
+            Integer number of whole days since last attended, or None if never attended
+        """
+        from courses.models import TestRegistration
+        from django.utils import timezone
+
+        registrations = (
+            TestRegistration.objects.filter(user=user, test__course=self.course)
+            .select_related("result", "test_date")
+            .order_by("-test_date__scheduled_at")
+        )
+
+        for reg in registrations:
+            if hasattr(reg, "result") and reg.result and reg.result.attended:
+                days_diff = (
+                    timezone.now().date() - reg.test_date.scheduled_at.date()
+                ).days
+                return days_diff
+
+        return None
+
+    def has_future_registration(self, user, today=None):
+        """
+        Check if a user has any test registration for a future date.
+
+        Args:
+            user: User instance
+            today: Date to check against (defaults to today)
+
+        Returns:
+            Boolean, True if they have at least one future registration
+        """
+        from courses.models import TestRegistration
+        from django.utils import timezone
+
+        if today is None:
+            today = timezone.now().date()
+
+        registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("test_date")
+
+        for reg in registrations:
+            if reg.test_date.scheduled_at.date() > today:
+                return True
+
+        return False
+
+    def get_run_next_test_summary(self, course_run):
+        """
+        Get a summary of next tests for a course run's participants.
+
+        For each test in the course, counts how many participants in this run have it as their next test
+        and how many of those are on a second-or-later try (have at least one failed sitting).
+
+        Args:
+            course_run: CourseRun instance
+
+        Returns:
+            List of dicts with keys: test_id, test_number, test_title, up_next_count, second_or_later_count
+        """
+        from courses.models import (
+            CourseRunEnrollment,
+            Test,
+            TestRegistration,
+        )
+
+        # Get all participants enrolled in this run
+        enrolled_users = CourseRunEnrollment.objects.filter(
+            course_run=course_run
+        ).values_list("user_id", flat=True)
+
+        # Get all tests for this course
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        results = []
+
+        for test in tests:
+            up_next_count = 0
+            second_or_later_count = 0
+
+            for user_id in enrolled_users:
+                from django.contrib.auth import get_user_model
+
+                User = get_user_model()
+                user = User.objects.get(id=user_id)
+
+                # Get this user's next test
+                next_test = self.get_next_not_yet_passed_test(user)
+
+                if next_test and next_test.id == test.id:
+                    up_next_count += 1
+
+                    # Check if they have failed sittings of this test
+                    registrations = TestRegistration.objects.filter(
+                        user=user, test=test
+                    ).select_related("result")
+
+                    for reg in registrations:
+                        if hasattr(reg, "result") and reg.result:
+                            if reg.result.attended and reg.result.passed is False:
+                                second_or_later_count += 1
+                                break  # Only count once per user
+
+            results.append(
+                {
+                    "test_id": test.id,
+                    "test_number": test.running_number,
+                    "test_title": test.title,
+                    "up_next_count": up_next_count,
+                    "second_or_later_count": second_or_later_count,
+                }
+            )
+
+        return results
