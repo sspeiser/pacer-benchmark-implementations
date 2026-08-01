@@ -399,14 +399,49 @@ class CourseRun(models.Model):
     """
     A specific run (semester/session) of a course.
 
-    Course runs define the actual schedule with weeks, exclusion dates,
-    and test dates. Test dates are auto-generated based on scheduling parameters.
+    Per spec R1-R7, this model now includes identity-bearing attributes:
+        - semester (text), study_program (BIF/BWI select),
+          course_level (PRO-1/PRO-2 select), instructor (ForeignKey to User),
+          status (active/completed/demo choices)
+
+    Course runs define the actual schedule with weeks, exclusion dates, and test dates.
+    Test dates are auto-generated based on scheduling parameters.
+
+    The title is shown as-is per R3 - no placeholder text or auto-composed identifier used.
     """
+
+    # Identity-bearing fields: empty values allowed until set via form (spec R4)
+    semester = models.CharField(
+        max_length=20, blank=True, help_text="Format YYYY-SS or YYYY-Ws for non-demo"  # e.g. '2026-WS' - Demo exempt per R7
+    )
+
+    study_program = models.CharField(
+        max_length=10,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],  # Extensible per spec R3 future change no UI added this round
+        blank=True, help_text="Study program identifier"
+    )
+
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")],
+        blank=True, help_text="Course level/programming module - empty until set per spec R4"
+    )
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="course_runs_taught",
+    )  # per spec R6: staff user or course instructor can be assigned; empty until set via form
+
+    title = models.CharField(max_length=255)
+
+    start_date = models.DateField()
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -425,20 +460,36 @@ class CourseRun(models.Model):
         help_text="Number of test dates in this course run (default: 6)",
     )
 
-    # Enrollment settings
+    # Enrollment settings (per spec R8 - not used in acceptance tests but part of original model)
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Status per requirement R2: Active/Completed/Demo shown as badge where listed or opened
+    status = models.CharField(
+        max_length=15,
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],  # lowercase values; displays human-readable text in template
+        default="active"
+    )
+
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-semester", "study_program","course_level"]  # Semester descending (newest first), empty sorts last per Django NULL handling then study program ascending, course level ascending
+
         indexes = [
-            models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["status"]),       # Filter by status badge (spec R2)
+            models.Index(fields=["semester"]),     # Index for sorting/filtering runs by semester
+            models.Index(fields=["study_program"])  # Support filtering/sorting in list views
         ]
 
     def __str__(self) -> str:
-        return f"{self.course.title} - {self.title}"
+        """Run named by its title per spec - no placeholder text ever shown."""
+        return self.title
+
+    @property
+    def is_completed(self) -> bool:
+        """Check if run status indicates completion (spec R2)."""
+        return self.status == "completed"
 
     def generate_test_dates(
         self,
