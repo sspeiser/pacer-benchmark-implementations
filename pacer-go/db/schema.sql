@@ -84,14 +84,26 @@ CREATE TABLE IF NOT EXISTS tests (
 CREATE TABLE IF NOT EXISTS course_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  start_date TEXT NOT NULL,
-  end_date TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+
+  -- Identity attributes per specification - optional fields shown as "Needs review" when empty until populated via UI form:
+  semester TEXT,               -- YYYY-(SS|WS) uppercase format; Demo runs (status='demo') exempt from validation requirement
+  study_program TEXT,          -- BIF or BWI values stored UPPERCASE per spec, NULL initially for existing data
+  course_level TEXT,           -- PRO-1 or PRO-2 uppercase values, NULL initially for existing data
+  instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,      -- FK to staff/instructor; NULL when not yet assigned
+
+  status TEXT DEFAULT 'active' CHECK(status IN ('active', 'completed', 'demo')),  -- lowercase storage (badge renders TitleCase: Active/Completed/Demo); migration sets based on run end_date for pre-existing records
+  start_date TEXT NOT NULL DEFAULT '',
+  end_date TEXT NOT NULL DEFAULT '',
+
   weeks INTEGER NOT NULL DEFAULT 12,
   excluded_weeks TEXT NOT NULL DEFAULT '[]',
   test_date_count INTEGER NOT NULL DEFAULT 6,
-  enrollment_open INTEGER NOT NULL DEFAULT 1
+  enrollment_open INTEGER NOT NULL DEFAULT 0  -- default per spec that new runs have open enrollment; existing run keeps its computed status from migration
+
 );
+
+CREATE INDEX IF NOT EXISTS idx_course_runs_status ON course_runs(status);
 
 CREATE TABLE IF NOT EXISTS course_run_enrollments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

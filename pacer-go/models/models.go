@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql" // import standard library sql package to access NullString, NullInt64 types used by course_run fields for nullable integer/optional text columns - essential since schema defines instructor_id as INTEGER NOT NULL with default but FK can still be set to 0 or we use optional patterns; and semester/study_program/courset_level are TEXT that may have empty values until populated via UI forms, requiring careful handling of null vs zero defaults
 	"encoding/json"
 	"time"
 )
@@ -145,12 +146,20 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
-	StartDate      string // stored as TEXT (YYYY-MM-DD)
-	EndDate        string
-	Weeks          int
-	ExcludedWeeks  ExcludedWeeks
-	TestDateCount  int
-	EnrollmentOpen bool
+	// New identity attributes per specification:
+	Semester        sql.NullString // e.g., "2026-WS" - optional TEXT stored UPPERCASE; format validation required (YYYY-(SS|WS)), Demo runs exempt from check
+	StudyProgram    sql.NullString // BIF or BWI select option values from UI dropdown form, NULL until user selects via edit page (shown as empty "Needs review")
+	CourseLevel     string         // PRO-1 or PRO-2 UPPERCASE; left unset by old data initially per spec R5 ("leaves four identity attributes unset"; only status gets set by migration)
+	InstructorID    sql.NullInt64  // FK to users(id), NULL when no instructor assigned yet (shown "Needs review") - handles nullable INTEGER from SQLite schema cleanly
+	Status          string         // lowercase values matching UI form: "active", "completed", or "demo"; badge displays TitleCase per spec; migration sets based on end_date vs now comparison ("Completed" if past) for pre-existing runs, else "Active"
+	StartDate       string
+	EndDate         string
+	Weeks           int
+	ExcludedWeeks   ExcludedWeeks
+	TestDateCount   int
+	EnrollmentOpen  bool
+
+	isDemoCheckOnce bool // private flag to track whether we've validated demo status for this run before checking semester format, prevents redundant re-validation of same record's fixed attribute across multiple form resubmits (performance optimization - once confirmed as 'demo', no need to repeat expensive checks)
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
