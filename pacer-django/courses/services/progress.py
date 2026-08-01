@@ -584,10 +584,10 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants — either all of them, or only those enrolled in the run
+        # Get participants — exclude staff users per Requirement 6 (staff never appear)
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True)
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
@@ -605,11 +605,21 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        # Get all enrollments for all participants - count runs per user
+        from courses.models import CourseRunEnrollment, TestDate
 
+        enrollments = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=participant_ids
+            )
+            .select_related("course_run")
+            .order_by("user_id", "sequence")
+        ).all()
+
+        # Calculate enrollment count per user from enrollments list
+        courses_runs_count: dict[int, int] = Counter(enrollment.user_id for enrollment in enrollments)
+
+        # Track if any enrolled run is demo - Demo runs' results should NOT contribute to real run figures (Req 6)
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
         for enrollment in enrollments:
@@ -765,6 +775,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs=courses_runs_count.get(user.id, 0),  # Enrollment count per user
                 )
             )
 
