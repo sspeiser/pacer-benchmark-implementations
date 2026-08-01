@@ -12,13 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -468,7 +467,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percentage"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +800,38 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors: list[str] = []
+        scored_data: dict[int, dict[str, Any]] = {}
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            # Check existing score for this registration (if any)
+            existing_score: float | None = None
+            if hasattr(reg, "result"):
+                existing_score = reg.result.score
+
+            score_val: float | None = None
+            if score_str:
+                try:
+                    score_val = float(score_str)
+                except ValueError:
+                    errors.append(
+                        f'Invalid score for {reg.user.get_full_name() or reg.user.username}'
+                    )
+                    continue
+                # Reject new out-of-range scores, but allow unchanged ones that
+                # were migrated from a scale we don't know about (data quality issue).
+                if (score_val < 0 or score_val > 100) and score_val != existing_score:
+                    errors.append(
+                        f'Score must be between 0 and 100 '
+                        f'(got {score_val}) for {reg.user.get_full_name() or reg.user.username}'
+                    )
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,15 +839,45 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            scored_data[reg.id] = {
+                "attended": attended,
+                "score": score_val,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+                "registration": reg,
+            }
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            anomalous_scores_error = [
+                {
+                    "name": r.user.get_full_name() or r.user.username,
+                    "test_title": r.test.title,
+                    "score": r.result.score,
+                }
+                for r in registrations
+                if hasattr(r, "result") and r.result.anomalous_score
+            ]
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "anomalous_scores": anomalous_scores_error,
+                },
+            )
+
+        for data in scored_data.values():
+            reg = data.pop("registration")
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=data,
             )
 
         messages.success(request, "Test results saved successfully.")
@@ -836,6 +886,17 @@ def record_test_results(
             slug=slug,
             test_date_id=test_date_id,
         )
+
+    # Collect anomalous scores for warning display
+    anomalous_scores = [
+        {
+            "name": r.user.get_full_name() or r.user.username,
+            "test_title": r.test.title,
+            "score": r.result.score,
+        }
+        for r in registrations
+        if hasattr(r, "result") and r.result.anomalous_score
+    ]
 
     return render(
         request,
@@ -846,5 +907,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "anomalous_scores": anomalous_scores,
         },
     )

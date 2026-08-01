@@ -687,7 +687,11 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    score = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Score as a percentage (0-100)",
+    )
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
@@ -707,6 +711,15 @@ class TestResult(models.Model):
     def __str__(self) -> str:
         status = "Passed" if self.passed else "Failed"
         return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
+
+    @property
+    def anomalous_score(self) -> bool:
+        """Return True if score is outside expected 0-100 range.
+
+        This flags results whose historical points were never on their test's
+        scale, so the conversion produced an out-of-range percentage.
+        """
+        return self.score is not None and (self.score < 0 or self.score > 100)
 
 
 class ActivityLog(models.Model):

@@ -15,6 +15,19 @@
     {% endfor %}
 {% endif %}
 
+{% if anomalous_scores %}
+<div class="alert alert-warning">
+    <strong>Data quality warning:</strong> The following scores fall outside the
+    expected 0–100 range. These were converted from historical data and have not
+    been clamped — review manually.
+    <ul>
+    {% for entry in anomalous_scores %}
+        <li>{{ entry.name }} — {{ entry.test_title }}: {{ entry.score }}%</li>
+    {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -24,7 +37,7 @@
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Score</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -43,10 +56,15 @@
                 </td>
                 <td>
                     <input type="number"
-                           name="reg_{{ reg.id }}_points"
-                           value="{% if reg.result and reg.result.points is not None %}{{ reg.result.points }}{% endif %}"
+                           name="reg_{{ reg.id }}_score"
+                           value="{% if reg.result and reg.result.score is not None %}{{ reg.result.score }}{% endif %}"
                            min="0"
+                           max="100"
+                           step="any"
                            style="width: 5rem;">
+                    {% if reg.result and reg.result.score is not None and reg.result.anomalous_score %}
+                        <br><small class="muted">(score outside expected range)</small>
+                    {% endif %}
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
