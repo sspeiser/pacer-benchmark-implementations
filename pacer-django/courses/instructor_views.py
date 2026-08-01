@@ -1282,6 +1282,16 @@ def course_run_overview(
     all_participants = calc.get_instructor_overview()
     participants = [p for p in all_participants if p.user_id in enrolled_user_ids]
 
+    # Compute the new metrics for each participant
+    for p in participants:
+        p.total_test_failures = calc.get_total_test_failures(p.user_id)
+        p.open_failures = calc.get_open_failures(p.user_id)
+        p.days_since_last_attended = calc.get_days_since_last_attended(p.user_id)
+        p.has_registered_ahead = calc.has_registered_ahead(p.user_id)
+
+    # Get next-test summary for this run
+    test_summary = calc.get_run_next_test_summary(course_run_id)
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1298,9 +1308,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -1314,9 +1325,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "✓" if p.has_registered_ahead else "",
                 p.status.label,
             ])
 
@@ -1337,6 +1349,7 @@ def course_run_overview(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
