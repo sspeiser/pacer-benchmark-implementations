@@ -42,15 +42,18 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if reg.result.attended and reg.result.passed == True %}
                     <span class="status status-passed">Passed</span>
                     {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                {% elif reg.result.attended and reg.result.passed == False %}
                     <span class="status status-failed">Failed</span>
                     {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                {% elif reg and not reg.result %}
+                    <span class="status status-registered">Registered</span>
+                    <small>{{ reg.test_date.scheduled_at|date }}</small>
+                {% elif reg.result.attended %}
                     <span class="status status-registered">Registered</span>
                     <small>{{ reg.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
@@ -105,8 +108,8 @@
                     {% for reg in test_date.user_registrations %}
                         {{ reg.test.title }}
                         {% if reg.result %}
-                            {% if reg.result.passed %}<span class="status status-passed">Passed</span>
-                            {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
+                            {% if reg.result.attended and reg.result.passed %}<span class="status status-passed">Passed</span>
+                            {% elif reg.result.attended and reg.result.passed == False %}<span class="status status-failed">Failed</span>
                             {% else %}<span class="status">Result Recorded</span>{% endif %}
                             {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                             {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
