@@ -1,0 +1,23 @@
+
+
+# ---- Course run overview (run-specific participant roster) ---
+
+@router.get(/{slug}/instructor/courseruns/{course_run_id}/overview/)  
+def course_run_overview_get(
+    slug: str,
+    course_run_id: int,
+
+request: Request,
+response: Response,
+
+    response: Response,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+
+    ctx: CourseContext = Depends(require_instructor),
+    db: Session = Depends(get_db),
+)
+    response: Response,\n\tctx: CourseContext = Depends(require_instructor),\n"current_user: User = Depends(get_current_user),\n"\tdb: Session = Depends(get_db),)\:\ncourse_run\n=\ndb.get(CourseRun, course_run_id)\nif not course_run or course_run.course_id != ctx.course.id:\n    raise HTTPException(status_code=404)

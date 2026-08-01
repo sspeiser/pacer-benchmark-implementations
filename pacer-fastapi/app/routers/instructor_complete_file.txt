@@ -1,0 +1,15 @@
+
+
+    # Implementation of course_run_overview_get - stub for now until full spec implemented
+    base["course_runs"] = []  # Empty list since we're showing only run-specific participants
+
+    from app.models import CourseRunEnrollment, TestRegistration
+    enrollment_ids = [e.user_id for e in db.query(CourseRunEnrollment).filter(
+        CourseRunEnrollment.course_run_id == course_run_id)]
+
+
+# ---- Course run enrollments (per-run enrollment management relocated) ---
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/")
+def course_run_enrollments_get(
+    slug: str,

@@ -1,0 +1,8 @@
+
+
+# ---- Course run overview (run-specific participant roster) ---
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/overview/")
+def course_run_overview_get(
+    slug: str,
+    course_run_id: int,

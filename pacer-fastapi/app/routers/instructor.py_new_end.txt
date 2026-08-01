@@ -1,0 +1,15 @@
+
+
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base["course_runs"] = []  # placeholder until full implementation needed
+
+# ---- Course run enrollments (per-run enrollment management relocated from tests view) ---
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/")
+def course_run_enrollments_get(
+

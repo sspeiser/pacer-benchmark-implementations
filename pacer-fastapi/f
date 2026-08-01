@@ -1,0 +1,11 @@
+
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+
+# ---- Course run enrollments (per-run enrollment management relocated from tests view) ---
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/")
+def course_run_enrollments_get(
+    slug: str,
+COMPLETION; python3 -c "f=open('app/routers/instructor.py','a+')" && wc app/routers/instructor.py | head -1

@@ -1,0 +1,10 @@
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Get all enrollments for this specific run only (not all CourseUsers in the course)
+    from app.models import CourseRunEnrollment, TestRegistration
+
+    enrollment_ids = set()
