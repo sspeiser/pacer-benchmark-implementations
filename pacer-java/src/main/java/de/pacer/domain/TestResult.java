@@ -18,11 +18,11 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    /** Score as a percentage in range [0-100], may be fractional for precision. Replaces legacy "points" field which had unscaled max values (60 or 30 depending on test). Converted via migration from existing historical data, entered directly by instructors going forward. */
+    @Column(name = "score")
+    private Double score;
 
-    @Column
-    private Boolean passed;
+    /** Whether the test was passed based on this score. */
 
     @Column(columnDefinition = "TEXT")
     private String notes;
