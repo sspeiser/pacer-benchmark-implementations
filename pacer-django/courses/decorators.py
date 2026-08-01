@@ -18,6 +18,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 
 from .context import CourseContext
+from .models import CourseRun
 
 P = ParamSpec("P")
 R = TypeVar("R", bound=HttpResponse)
@@ -88,6 +89,24 @@ def with_course_context(
                 return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
+
+            # Inject active runs for instructor sidebar navigation
+            if ctx.course and request.user.is_authenticated:
+                if ctx.is_instructor:
+                    from accounts.utils import get_authenticated_user
+                    user = get_authenticated_user(request)
+                    ctx.instructor_active_runs = list(
+                        CourseRun.objects.filter(
+                            course=ctx.course,
+                            instructor=user,
+                            status=CourseRun.Status.ACTIVE,
+                        ).order_by("-start_date")
+                    )
+                else:
+                    ctx.instructor_active_runs = []
+            else:
+                ctx.instructor_active_runs = []
+
             return view_func(request, slug, *args, **kwargs)
 
         return wrapper
