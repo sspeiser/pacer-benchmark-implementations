@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -303,6 +304,21 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		// formatScore renders a percentage with one decimal place ("75.0").
+		"formatScore": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			return strconv.FormatFloat(*f, 'f', 1, 64)
+		},
+		// formatScoreInput pre-fills the record-results input with the stored
+		// score, using the same one-decimal rendering as the rest of the UI.
+		"formatScoreInput": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			return strconv.FormatFloat(*f, 'f', 1, 64)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)

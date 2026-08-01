@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Apply any pending data migrations (idempotent).
+	if err := Migrate(database); err != nil {
+		return nil, fmt.Errorf("apply migrations: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

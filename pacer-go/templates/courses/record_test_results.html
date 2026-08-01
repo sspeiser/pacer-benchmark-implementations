@@ -16,14 +16,14 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/" novalidate>
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -44,8 +44,8 @@
                 </select>
             </td>
             <td>
-                <input type="number" name="points_{{$regID}}" min="0" max="100" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Points}}{{derefIntPtr .Result.Points}}{{end}}{{end}}">
+                <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
+                    value="{{if .Result}}{{if .Result.Score}}{{formatScoreInput .Result.Score}}{{end}}{{end}}">
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
