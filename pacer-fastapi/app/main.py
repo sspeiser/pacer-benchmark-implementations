@@ -1,22 +1,39 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
+from alembic.config import Config
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
+from alembic import command
+from app.auth import get_session_user_id
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+BASE_DIR = Path(__file__).parent
+
+
+def run_migrations() -> None:
+    """Apply pending Alembic migrations before serving requests.
+
+    Idempotent: Alembic tracks the current revision, so this is a no-op when the
+    database is already up to date. Running it here (as well as via the standard
+    ``alembic upgrade head`` command) makes the one-time points -> percentage
+    conversion apply automatically against pre-existing data.
+    """
+    cfg = Config(str(BASE_DIR.parent / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BASE_DIR.parent / "alembic"))
+    command.upgrade(cfg, "head")
+
+
+run_migrations()
+
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
-
-BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
 
