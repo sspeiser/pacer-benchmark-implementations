@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -294,7 +295,17 @@ public class ProgressService {
             String nextUnit,
             String nextTest,
             ParticipantStatus status,
-            int courseRunsCount
+            int courseRunsCount,
+            int totalFailedSittings,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead
+    ) {}
+
+    public record NextTestSummaryRow(
+            Test test,
+            int upNextCount,
+            int secondOrLaterTryCount
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -351,10 +362,12 @@ public class ProgressService {
             }
 
             // Next test: the first (by running number) not yet passed; "—" if all passed.
+            Test nextTestObj = null;
             String nextTest = "—";
             for (Test test : tests) {
                 if (!passedTestSet.contains(test.getRunningNumber())) {
                     nextTest = test.getTitle();
+                    nextTestObj = test;
                     break;
                 }
             }
@@ -391,9 +404,65 @@ public class ProgressService {
 
             long courseRunsCount = courseRunEnrollmentRepository.countByUserAndCourse(user, course.getId());
 
+            // New metrics for run overview
+            int totalFailedSittings = testResultRepository.countFailedSittingsByUserAndCourse(user, course.getId());
+
+            Integer openFailures = null;
+            if (nextTestObj != null) {
+                openFailures = testResultRepository.countFailedSittingsByUserAndTestAndCourse(user, nextTestObj.getRunningNumber(), course.getId());
+            }
+
+            Long daysSinceLastAttended = null;
+            LocalDateTime lastAttendedDate = testResultRepository.findMostRecentAttendedDateByUserAndCourse(user, course.getId());
+            if (lastAttendedDate != null) {
+                daysSinceLastAttended = ChronoUnit.DAYS.between(lastAttendedDate.toLocalDate(), LocalDate.now(BERLIN));
+            }
+
+            boolean registeredAhead = testRegistrationRepository.countFutureRegistrationsByUserAndCourse(user, course.getId(), now) > 0;
+
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, (int) courseRunsCount));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, (int) courseRunsCount,
+                    totalFailedSittings, openFailures, daysSinceLastAttended, registeredAhead));
         }
         return rows;
+    }
+
+    public List<NextTestSummaryRow> getNextTestSummary(Course course, List<ParticipantOverviewRow> rows) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+
+        for (Test test : tests) {
+            int upNextCount = 0;
+            int secondOrLaterTryCount = 0;
+
+            for (ParticipantOverviewRow row : rows) {
+                if (row.nextUnit().equals("—")) continue;
+                if (row.openFailures() == null) continue;
+
+                List<Integer> passedTestNumbers = testResultRepository.findPassedTestNumbersByUserAndCourse(row.user(), course.getId());
+                Set<Integer> passedTestSet = new HashSet<>(passedTestNumbers);
+
+                if (!passedTestSet.contains(test.getRunningNumber())) {
+                    Test nextTestObj = null;
+                    for (Test t : tests) {
+                        if (!passedTestSet.contains(t.getRunningNumber())) {
+                            nextTestObj = t;
+                            break;
+                        }
+                    }
+
+                    if (nextTestObj != null && nextTestObj.getId().equals(test.getId())) {
+                        upNextCount++;
+                        if (row.openFailures() > 0) {
+                            secondOrLaterTryCount++;
+                        }
+                    }
+                }
+            }
+
+            summary.add(new NextTestSummaryRow(test, upNextCount, secondOrLaterTryCount));
+        }
+
+        return summary;
     }
 }

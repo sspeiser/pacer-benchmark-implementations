@@ -695,10 +695,13 @@ public class InstructorController {
             return null;
         }
 
+        List<ProgressService.NextTestSummaryRow> summary = progressService.getNextTestSummary(course, rows);
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
