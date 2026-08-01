@@ -47,4 +47,29 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
            "WHERE treg.user = :user AND cr.course.id = :courseId AND cr.status != 'demo' " +
            "AND tr.attended = true AND tr.passed = false")
     List<Integer> findFailedTestNumbersByUserAndCourse(@Param("user") User user, @Param("courseId") Long courseId);
+
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration treg " +
+           "JOIN treg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE treg.user = :user AND cr.course.id = :courseId AND cr.status != 'demo' " +
+           "AND tr.attended = true AND tr.passed = false")
+    int countFailedSittingsByUserAndCourse(@Param("user") User user, @Param("courseId") Long courseId);
+
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration treg " +
+           "JOIN treg.test t " +
+           "JOIN treg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE treg.user = :user AND t.id = :testId AND cr.course.id = :courseId AND cr.status != 'demo' " +
+           "AND tr.attended = true AND tr.passed = false")
+    int countFailedSittingsByUserAndTestAndCourse(@Param("user") User user, @Param("testId") Long testId, @Param("courseId") Long courseId);
+
+    @Query("SELECT MAX(td.scheduledAt) FROM TestResult tr " +
+           "JOIN tr.testRegistration treg " +
+           "JOIN treg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE treg.user = :user AND cr.course.id = :courseId AND cr.status != 'demo' " +
+           "AND tr.attended = true")
+    Optional<java.time.LocalDateTime> findLastAttendedTestDateTime(@Param("user") User user, @Param("courseId") Long courseId);
 }

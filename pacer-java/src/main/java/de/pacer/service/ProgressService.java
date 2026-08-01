@@ -294,8 +294,40 @@ public class ProgressService {
             String nextUnit,
             String nextTest,
             ParticipantStatus status,
-            int courseRunsCount
+            int courseRunsCount,
+            int totalTestFailures,
+            Integer openFailures,
+            Integer daysSinceLastAttended,
+            boolean registeredAhead,
+            Test nextTestObj
     ) {}
+
+    public record NextTestSummaryRow(
+            Test test,
+            int upNextCount,
+            int secondOrLaterTryCount
+    ) {}
+
+    public List<NextTestSummaryRow> getNextTestSummary(CourseRun run, List<ParticipantOverviewRow> rows) {
+        Course course = run.getCourse();
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+
+        for (Test test : tests) {
+            int upNextCount = 0;
+            int secondOrLaterTryCount = 0;
+            for (ParticipantOverviewRow row : rows) {
+                if (row.nextTestObj() != null && row.nextTestObj().getId().equals(test.getId())) {
+                    upNextCount++;
+                    if (row.openFailures() != null && row.openFailures() > 0) {
+                        secondOrLaterTryCount++;
+                    }
+                }
+            }
+            summary.add(new NextTestSummaryRow(test, upNextCount, secondOrLaterTryCount));
+        }
+        return summary;
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
@@ -350,11 +382,13 @@ public class ProgressService {
                 }
             }
 
-            // Next test: the first (by running number) not yet passed; "—" if all passed.
+            // Next test: the first (by running number) not yet passed; null if all passed.
+            Test nextTestObj = null;
             String nextTest = "—";
             for (Test test : tests) {
                 if (!passedTestSet.contains(test.getRunningNumber())) {
                     nextTest = test.getTitle();
+                    nextTestObj = test;
                     break;
                 }
             }
@@ -391,8 +425,25 @@ public class ProgressService {
 
             long courseRunsCount = courseRunEnrollmentRepository.countByUserAndCourse(user, course.getId());
 
+            // New metrics for run overview
+            int totalTestFailures = testResultRepository.countFailedSittingsByUserAndCourse(user, course.getId());
+
+            Integer openFailures = null;
+            if (nextTestObj != null) {
+                openFailures = testResultRepository.countFailedSittingsByUserAndTestAndCourse(user, nextTestObj.getId(), course.getId());
+            }
+
+            Integer daysSinceLastAttended = null;
+            var lastAttendedOpt = testResultRepository.findLastAttendedTestDateTime(user, course.getId());
+            if (lastAttendedOpt.isPresent()) {
+                daysSinceLastAttended = (int) java.time.temporal.ChronoUnit.DAYS.between(lastAttendedOpt.get().toLocalDate(), LocalDate.now());
+            }
+
+            boolean registeredAhead = testRegistrationRepository.countFutureRegistrations(user, now) > 0;
+
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, (int) courseRunsCount));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, (int) courseRunsCount,
+                    totalTestFailures, openFailures, daysSinceLastAttended, registeredAhead, nextTestObj));
         }
         return rows;
     }
