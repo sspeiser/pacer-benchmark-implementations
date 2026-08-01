@@ -7,10 +7,12 @@
 {{$testDates := index .Data "TestDates"}}
 {{$slug := .Course.Slug}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates - {{$run.Title}}</h1>
 
 <div class="card mb">
+    <div style="margin-bottom:0.5rem;">
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">Back to course run</a>
+    </div>
     <h3>Test dates</h3>
     {{if not $testDates}}
     <div class="alert alert-info">No test dates for this run yet.</div>
@@ -81,7 +83,7 @@
 </div>
 
 <div class="mt">
-    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">Back to course run</a>
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">Schedule</a>
 </div>
 {{end}}
