@@ -27,6 +27,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final CourseUserRepository courseUserRepository;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -37,7 +38,8 @@ public class ProgressService {
                            TestRegistrationRepository testRegistrationRepository,
                            TestResultRepository testResultRepository,
                            CourseRunRepository courseRunRepository,
-                           CourseRunEnrollmentRepository courseRunEnrollmentRepository) {
+                           CourseRunEnrollmentRepository courseRunEnrollmentRepository,
+                           CourseUserRepository courseUserRepository) {
         this.objectMapper = objectMapper;
         this.unitRepository = unitRepository;
         this.unitProgressRepository = unitProgressRepository;
@@ -48,6 +50,7 @@ public class ProgressService {
         this.testResultRepository = testResultRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
+        this.courseUserRepository = courseUserRepository;
     }
 
     // =========================================================================
@@ -286,10 +289,21 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
+            String nextUnitTitle,
+            String nextTestTitle,
             ParticipantStatus status
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+        return getInstructorOverviewForParticipants(course, participants, null);
+    }
+
+    /** Shared computation for both course-wide and run-scoped overview. */
+    private List<ParticipantOverviewRow> getInstructorOverviewForParticipants(
+            Course course,
+            List<de.pacer.domain.CourseUser> participants,
+            Long runId) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
@@ -320,7 +334,13 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            // Test registrations: run-scoped if runId provided, else course-wide
+            List<TestRegistration> registrations;
+            if (runId != null) {
+                registrations = testRegistrationRepository.findByUserAndCourseRunId(user, runId);
+            } else {
+                registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            }
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
@@ -328,6 +348,43 @@ public class ProgressService {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+            }
+
+            // Failed count: run-scoped when runId is provided, otherwise course-wide via registrations
+            int failed;
+            if (runId != null) {
+                failed = (int) testResultRepository.countFailedByUserAndRunId(user, runId);
+            } else {
+                failed = 0;
+                for (TestRegistration tr : registrations) {
+                    Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                    if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                }
+            }
+
+            // Next unit: first unit not yet completed
+            String nextUnitTitle = null;
+            for (Unit unit : units) {
+                UnitProgress up = progressByUnitId.get(unit.getId());
+                if (up == null || up.getFinishedAt() == null) {
+                    nextUnitTitle = unit.getTitle();
+                    break;
+                }
+            }
+
+            // Next test: first test in this scope that the user hasn't passed yet
+            String nextTestTitle = null;
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                if (reg == null) {
+                    nextTestTitle = test.getTitle();
+                    break;
+                }
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                if (!result.isPresent() || !Boolean.TRUE.equals(result.get().getPassed())) {
+                    nextTestTitle = test.getTitle();
+                    break;
+                }
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -356,8 +413,37 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnitTitle, nextTestTitle, overall));
         }
         return rows;
+    }
+
+    /** Run-scoped overview: participants enrolled in the given run. */
+    public List<ParticipantOverviewRow> getInstructorOverviewForRun(Course course, CourseRun run) {
+        // Get enrollments for this run to know which users are in it
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+
+        // Build a list of CourseUser records for those enrolled — include ALL enrolled users
+        // (staff-role users who are enrolled still appear per spec non-goals)
+        List<de.pacer.domain.CourseUser> participants = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (CourseRunEnrollment enrollment : enrollments) {
+            Long userId = enrollment.getUser().getId();
+            if (!seen.add(userId)) continue; // deduplicate
+            courseUserRepository.findByUserAndCourse(enrollment.getUser(), course)
+                    .ifPresentOrElse(
+                            participants::add,
+                            () -> {
+                                // User enrolled in run but has no CourseUser record — create a temporary one for computation
+                                de.pacer.domain.CourseUser synthetic = new de.pacer.domain.CourseUser();
+                                synthetic.setUser(enrollment.getUser());
+                                synthetic.setCourse(course);
+                                synthetic.setParticipant(true);
+                                synthetic.setPace("normal");
+                                participants.add(synthetic);
+                            });
+        }
+
+        return getInstructorOverviewForParticipants(course, participants, run.getId());
     }
 }
