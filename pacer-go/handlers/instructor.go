@@ -130,6 +130,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Status    string
 			UnitsDone int
 			TotalUnits int
+			Failed     int
 		}
 
 		// Get total units count
@@ -152,6 +153,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				JOIN units u ON u.id = up.unit_id
 				WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
 				p.User.ID, course.ID).Scan(&p.UnitsDone)
+
+			// Count failed tests: only attended-and-graded-as-fail tests count.
+			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
+			for _, t := range tests {
+				if t.Status == services.StatusFailed {
+					p.Failed++
+				}
+			}
 
 			// Compute RAG status
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)

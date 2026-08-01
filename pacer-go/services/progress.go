@@ -204,15 +204,18 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// Attendance and pass/fail are separate facts. A test is Passed or Failed only
+// when the student is recorded as having attended AND a pass/fail result exists.
+// An attended test with no pass/fail recorded (even with a score) is awaiting a
+// grade. A recorded absence is treated exactly like a test that was not taken:
+// not-yet-due before its due date, overdue after it — never a pass or a failure.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
-		if dueDate == nil || now.Before(*dueDate) {
-			return StatusNotYetDue
+	if result != nil && result.Attended {
+		if result.Passed == nil {
+			return StatusRegisteredNotGraded
 		}
-		return StatusOverdue
-	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
@@ -220,7 +223,16 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusFailed
 	}
-	return StatusRegisteredNotGraded
+	// Registered (or attended-with-a-blank-result) but nothing graded yet: the
+	// instructor's outstanding work, never the student's failure or overdue.
+	if reg != nil && result == nil {
+		return StatusRegisteredNotGraded
+	}
+	// Never registered, or recorded absent: follows the plain due-date schedule.
+	if dueDate == nil || now.Before(*dueDate) {
+		return StatusNotYetDue
+	}
+	return StatusOverdue
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
