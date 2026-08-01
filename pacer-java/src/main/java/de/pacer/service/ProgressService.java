@@ -242,16 +242,34 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    // Attendance is authoritative (see spec "attended-and-graded-as-fail"). A test is
+    // PASSED/FAILED only when the student is recorded as having attended AND a pass/fail
+    // has been recorded. An absence — or a graded outcome recorded with no attendance —
+    // is treated as a test that was not taken: NOT_REGISTERED before the due date, OVERDUE
+    // after it. A registered-or-attended test with no pass/fail yet is awaiting a grade
+    // (REGISTERED), never failed and never overdue.
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
-            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
-        }
-        if (result != null) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but not yet graded -> awaiting a grade.
+            return TestStatus.REGISTERED;
         }
-        return TestStatus.REGISTERED;
+
+        if (result != null) {
+            // A result exists but the student was recorded absent: the test was not taken.
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+
+        if (registration != null) {
+            // Registered, nothing recorded yet -> awaiting a grade, never overdue.
+            return TestStatus.REGISTERED;
+        }
+
+        // Never registered.
+        return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
     }
 
     // =========================================================================
@@ -294,10 +312,12 @@ public class ProgressService {
     ) {}
 
     // Aggregation rank for a test's outcome: passed (2) beats failed (1) beats
-    // registered-without-result (0). Used to fold several registrations for the same
-    // test number (e.g. a retake in a later run) into one per-test outcome.
+    // not-yet-resolved (0). Used to fold several registrations for the same test number
+    // (e.g. a retake in a later run) into one per-test outcome. Attendance is
+    // authoritative: a pass/fail recorded without attendance is not an outcome (rank 0),
+    // so a stray graded-but-absent record never counts as passed or failed.
     private static int resultRank(TestResult result) {
-        if (result == null) return 0;
+        if (result == null || !result.isAttended()) return 0;
         if (Boolean.TRUE.equals(result.getPassed())) return 2;
         if (Boolean.FALSE.equals(result.getPassed())) return 1;
         return 0;

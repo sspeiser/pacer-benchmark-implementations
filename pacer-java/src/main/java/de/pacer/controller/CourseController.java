@@ -448,7 +448,9 @@ public class CourseController {
             if (demoRunIds.contains(tr.getTestDate().getCourseRun().getId())) continue;
             Long testId = tr.getTest().getId();
             TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
-            int rank = result == null ? 0
+            // Attendance is authoritative: a pass/fail recorded without attendance is not
+            // an outcome, so it never wins the best-outcome selection over a real result.
+            int rank = (result == null || !result.isAttended()) ? 0
                     : (Boolean.TRUE.equals(result.getPassed()) ? 2
                     : (Boolean.FALSE.equals(result.getPassed()) ? 1 : 0));
             Integer prev = bestRankByTestId.get(testId);
