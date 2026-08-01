@@ -274,13 +274,27 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Attendance is authoritative. A pass or a fail is only reported when the
+        # student actually attended and a pass/fail decision was recorded.
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
+            # Attended but no pass/fail recorded yet -> awaiting a grade.
+            return TestStatus.REGISTERED_NOT_GRADED
+        if result and not result.attended:
+            # A recorded absence is treated as a test that was not taken: it can
+            # fall due and become overdue, but it is never a failure — whatever
+            # pass/fail value happens to be stored against it.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
         if registration:
+            # Registered but no result recorded yet -> awaiting a grade, never
+            # overdue, even once the due date has passed.
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
