@@ -504,14 +504,25 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Attended", "Score (%)", "Passed", "Notes"])
     for reg in registrations:
+        result = reg.result
+        passed_label = ""
+        if result:
+            if result.passed is True:
+                passed_label = "Passed"
+            elif result.passed is False:
+                passed_label = "Failed"
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                "Yes" if (result and result.attended) else "No",
+                result.percentage if result and result.percentage is not None else "",
+                passed_label,
+                result.notes if result else "",
             ]
         )
 
@@ -577,23 +588,33 @@ async def test_results_post(
         .all()
     )
 
+    # Validate all percentage values before saving anything
+    validation_errors: list[str] = []
+
+    parsed_data: list[dict] = []
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = str(form.get(percentage_key, ""))
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                percentage = float(percentage_str)
             except ValueError:
                 pass
+
+        # Validate range 0-100
+        if percentage is not None and (percentage < 0 or percentage > 100):
+            validation_errors.append(
+                f"Score must be between 0 and 100 for {reg.user.full_name}."
+            )
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,20 +622,40 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        parsed_data.append(
+            {
+                "reg": reg,
+                "attended": attended,
+                "percentage": percentage,
+                "passed": passed,
+                "notes": notes,
+            }
+        )
+
+    # If any validation errors, reject entire submission
+    if validation_errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(redirect, request, "; ".join(validation_errors), "error")
+        return redirect
+
+    for data in parsed_data:
+        reg = data["reg"]
         if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
+            reg.result.attended = data["attended"]
+            reg.result.percentage = data["percentage"]
+            reg.result.passed = data["passed"]
+            reg.result.notes = data["notes"]
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
             result = TestResult(
                 test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
+                attended=data["attended"],
+                percentage=data["percentage"],
+                passed=data["passed"],
+                notes=data["notes"],
                 recorded_at=datetime.utcnow(),
                 recorded_by_id=current_user.id,
             )
