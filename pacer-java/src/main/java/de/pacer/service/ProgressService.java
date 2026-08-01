@@ -289,26 +289,32 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRunsCount
     ) {}
 
-    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
-        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
-        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
-        int totalUnits = units.size();
-        LocalDateTime now = LocalDateTime.now();
+    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<CourseUser> participants) {
+        // Filter out staff users and demo-run enrollments from figures per Req 6.
+        Map<Long, CourseRunEnrollment> activeCourseRuns = new HashMap<>();
 
-        // Precompute goal counts per unit
-        int totalGoals = 0;
-        Map<Long, Integer> goalCountByUnit = new HashMap<>();
-        for (Unit unit : units) {
-            int count = learningGoalRepository.findByUnitOrderByDisplayOrder(unit).size();
-            goalCountByUnit.put(unit.getId(), count);
-            totalGoals += count;
-        }
+        for (CourseUser cu : participants) {
+            User user = cu.getUser();
+            if (user.isStaff()) continue; // Staff never appear on overviews at all
 
-        List<ParticipantOverviewRow> rows = new ArrayList<>();
-        for (de.pacer.domain.CourseUser cu : participants) {
+            List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
+
+            boolean hasNonDemoEnrollment = false;
+            for (CourseRunEnrollment e : enrollments) {
+                if (!"demo".equalsIgnoreCase(e.getCourseRun().getStatus())) {
+                    activeCourseRuns.put(user.getId(), e); // keep one non-demo enrollment per user/course combo
+                                                            // to track the first/earliest they joined a real run
+                    hasNonDemoEnrollment = true;
+                } else if (activeCourseRuns.containsKey(user.getId()) && "demo".equals(activeCourseRuns.get(user.getId()).getCourseRun().getStatus())) {
+                    activeCourseRuns.putIfAbsent(user.getId(), e); // prefer non-demo over demo enrollment when counting course runs
+                }
+            }
+
+            for (int i = 0; i < enrollments.size(); ) {
             User user = cu.getUser();
             String pace = cu.getPace();
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
