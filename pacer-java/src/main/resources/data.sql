@@ -11,3 +11,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_unit_progress_user_unit ON unit_progress (u
 CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (user_id, learning_goal_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
+
+-- Migration: set status for existing course runs that do not yet have one.
+-- Completed if the run's end date has already passed, otherwise Active.
+-- Idempotent: only affects rows whose status is NULL.
+UPDATE course_runs SET status = 'completed' WHERE status IS NULL AND end_date < date('now');
+UPDATE course_runs SET status = 'active' WHERE status IS NULL AND end_date >= date('now');
