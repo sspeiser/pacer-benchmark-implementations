@@ -35,6 +35,9 @@ func Open(path string) (*sql.DB, error) {
 	if err := MigrateTestResultsToPercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
+	if err := MigrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 

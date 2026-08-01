@@ -112,6 +112,67 @@ func MigrateTestResultsToPercentage(db *sql.DB) error {
 	return nil
 }
 
+// MigrateCourseRunIdentity brings course runs from the old shape (title + dates
+// only) into the new shape that carries a semester, a study program, a course
+// level, an assigned instructor and a status.
+//
+// It adds the five identity columns when they are missing and otherwise does
+// nothing, so it is idempotent: a second run changes nothing observable.
+//
+// Status is the only attribute it derives: every pre-existing run is assigned
+// "completed" if its scheduled offering period has already ended, else
+// "active". This is a pure function of the run's existing start/end dates and
+// is tied to no particular dataset. The four identity attributes are left
+// unset (empty / NULL) — the migration fabricates no value — so pre-existing
+// runs surface a "Needs review" indicator until a person completes them via
+// the edit form. The existing title and all results, registrations,
+// enrollments and participants are left untouched.
+func MigrateCourseRunIdentity(db *sql.DB) error {
+	type columnDef struct {
+		name string
+		ddl  string
+	}
+	columns := []columnDef{
+		{"semester", "ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''"},
+		{"study_program", "ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''"},
+		{"course_level", "ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''"},
+		{"instructor_id", "ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL"},
+		{"status", "ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	addedStatus := false
+	for _, c := range columns {
+		exists, err := columnExists(db, "course_runs", c.name)
+		if err != nil {
+			return fmt.Errorf("check course_runs columns: %w", err)
+		}
+		if !exists {
+			if _, err := db.Exec(c.ddl); err != nil {
+				return fmt.Errorf("add course_runs.%s: %w", c.name, err)
+			}
+			if c.name == "status" {
+				addedStatus = true
+			}
+		}
+	}
+
+	// Assign a status to pre-existing runs only at the moment the status column
+	// first appears (old-shape data). Once present, the column is authoritative
+	// and a later run must not recompute (an instructor may have changed a
+	// status through the UI in the meantime).
+	if addedStatus {
+		if _, err := db.Exec(`
+			UPDATE course_runs SET status =
+				CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END
+		`); err != nil {
+			return fmt.Errorf("assign initial course run status: %w", err)
+		}
+		log.Printf("Assigned initial status to pre-existing course runs.")
+	}
+
+	return nil
+}
+
 // columnExists reports whether table has a column with the given name.
 func columnExists(db *sql.DB, table, column string) (bool, error) {
 	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
