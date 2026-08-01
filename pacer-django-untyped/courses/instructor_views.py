@@ -378,7 +378,9 @@ def create_course_run(
     assert ctx is not None
 
     if request.method == "POST":
-        form = CourseRunForm(request.POST, course=ctx.course)
+        from .models import CourseUser
+
+
         if form.is_valid():
             course_run = form.save(commit=False)
             course_run.course = ctx.course
@@ -558,10 +560,21 @@ def course_run_enrollments(
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Only instructors can change enrollments; non-instructors see the roster but no controls.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    # Determine if user has instructor role - for showing message to participants without it
+    request_user_has_instructor_role = (ctx.is_instructor and
+                                        CourseUser.objects.filter(
+                                            id=ctx.user_id,
+                                            course=course
+                                        ).exists()) or ctx.is_staff
+
+    is_noninstructor_participant = not request_user_has_instructor_role
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -624,6 +637,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_rows": enrolled_rows,
             "available_participants": available_participants,
+            "is_noninstructor_participant": is_noninstructor_participant,
         },
     )
 

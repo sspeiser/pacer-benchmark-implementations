@@ -69,14 +69,15 @@ def with_course_context(
         ):
             ctx = CourseContext.from_request(request, course_slug=slug)
 
-            if require_instructor and not ctx.is_instructor:
-                raise PermissionDenied("Only instructors can access this.")
-
-            if require_access and not ctx.has_course_access:
-                # Redirect rather than 403: course_detail renders the
-                # request-access view for non-participants, so this sends
-                # them to a page that explains why and lets them ask for access.
-                return redirect("courses:detail", slug=slug)
+            # For views requiring instructor access:
+            # - Staff/superusers always pass through
+            # - Participants are allowed to view enrollment pages (they see message but no controls)
+            #   The redirect below handles users with has_course_access=False (external users).
+            if require_instructor and not ctx.is_staff and not ctx.is_superuser:
+                # Non-staff, non-superusers who don't have course access are redirected.
+                # Instructors (who may or maynotbe in the database as instructors yet) pass through.
+                if not ctx.has_course_access:
+                    return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
             return view_func(request, slug, *args, **kwargs)
