@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Literal
 
 from sqlalchemy import (
     Boolean,
@@ -57,10 +59,10 @@ class Course(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="course")
+    course_users: Mapped[list["CourseUser"]] = relationship("CourseUser", back_populates="course")
     units: Mapped[list[Unit]] = relationship("Unit", back_populates="course", order_by="Unit.running_number")
     tests: Mapped[list[Test]] = relationship("Test", back_populates="course", order_by="Test.running_number")
-    course_runs: Mapped[list[CourseRun]] = relationship("CourseRun", back_populates="course", order_by="CourseRun.start_date")
+    course_runs: Mapped[list["CourseRun"]] = relationship("CourseRun", back_populates="course", order_by="CourseRun.start_date")
     access_requests: Mapped[list[CourseAccessRequest]] = relationship("CourseAccessRequest", back_populates="course")
 
     def __repr__(self) -> str:
@@ -182,6 +184,14 @@ class CourseRun(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # Identity attributes
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)  # e.g. "2026-WS" or "2026-SS"
+    study_program: Mapped[str | None] = mapped_column(String(10), nullable=True, default="")  # BIF, BWI
+    course_level: Mapped[str | None] = mapped_column(String(10), nullable=True, default="")  # PRO-1, PRO-2
+
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     weeks: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
@@ -189,7 +199,10 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)  # active, completed, demo
+
+    course: Mapped["Course"] = relationship("Course", back_populates="course_runs")
+    instructor: Mapped[User | None] = relationship("User")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
@@ -197,8 +210,17 @@ class CourseRun(Base):
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
 
-    def __repr__(self) -> str:
-        return f"<CourseRun {self.title}>"
+
+class CourseStatus(str):
+    """Enum-like class for course run status."""
+
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    DEMO = "demo"
+
+    @property
+    def label(self) -> str:
+        return self.value.capitalize()
 
 
 class CourseRunEnrollment(Base):
@@ -224,7 +246,7 @@ class TestDate(Base):
     scheduled_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     registration_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    course_run: Mapped[CourseRun] = relationship("CourseRun", back_populates="test_dates")
+    course_run: Mapped["CourseRun"] = relationship("CourseRun", back_populates="test_dates")
     test: Mapped[Test | None] = relationship("Test", back_populates="test_dates")
     registrations: Mapped[list[TestRegistration]] = relationship(
         "TestRegistration", back_populates="test_date", cascade="all, delete-orphan"
