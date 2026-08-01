@@ -160,8 +160,8 @@ class CourseRunEnrollmentInline(admin.TabularInline):
 
 @admin.register(CourseRun)
 class CourseRunAdmin(admin.ModelAdmin):
-    list_display = ('course', 'title', 'start_date', 'end_date', 'weeks', 'enrollment_open', 'test_dates_count')
-    list_filter = ('course', 'enrollment_open', 'start_date')
+    list_display = ('course', 'title', 'semester', 'study_program', 'course_level', 'instructor', 'status', 'start_date', 'end_date', 'enrollment_open')
+    list_filter = ('course', 'status', 'study_program', 'course_level', 'enrollment_open', 'start_date')
     search_fields = ('title', 'course__title')
     date_hierarchy = 'start_date'
     inlines = [TestDateInline, CourseRunEnrollmentInline]
@@ -170,6 +170,9 @@ class CourseRunAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {
             'fields': ('course', 'title', 'enrollment_open')
+        }),
+        ('Identity', {
+            'fields': ('semester', 'study_program', 'course_level', 'instructor', 'status'),
         }),
         ('Schedule', {
             'fields': ('start_date', 'end_date', 'weeks', 'excluded_weeks'),
