@@ -194,15 +194,32 @@ func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
 }
 
-// CourseRunEnrollment links a user to a course run.
-type CourseRunEnrollment struct {
-	ID          int64
-	UserID      int64
-	CourseRunID int64
-	Sequence    int
-	EnrolledAt  time.Time
-	// Populated on join
-	CourseRun *CourseRun
+// CourseRunStatus represents a course run's status (active, completed, demo).
+type CourseRunStatus string
+
+const (
+	CourseRunActive    = "active"
+	CourseRunCompleted = "completed"
+	CourseRunDemo      = "demo"
+)
+
+func (crs *CourseRunStatus) IsDemo() bool {
+	return *crs == CourseRunDemo
+}
+
+// EnrollmentWithCourse combines a course run enrollment with its associated status.
+type EnrollmentWithCourse struct {
+	Enrollment  *CourseRunEnrollment
+	Run         *CourseRun
+	User        models.User // for quick access to user info in templates/handlers
+	CourseUsers []*models.CourseUser // cached lookup of all enrollments' users' course_user records
+}
+
+// CourseRunStatusBadge holds the status label and class needed by UI elements.
+type CourseRunStatusBadge struct {
+	Label string
+	Class string
+	IsDemo bool
 }
 
 // TestDate represents a scheduled test date.
