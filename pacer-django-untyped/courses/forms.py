@@ -1,13 +1,92 @@
-"""
-Forms for the courses app.
-
-This module contains Django forms for handling user input
-in course management views.
-"""
-
-
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun, CourseUser
+
+
+class CourseRunForm(forms.ModelForm):
+    """Form for creating and editing a course run with identity attributes."""
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"type": "text"}),
+            "semester": forms.TextInput(attrs={"type": "text"}),
+            "study_program": forms.Select(),
+            "course_level": forms.Select(),
+            "instructor": forms.Select(),
+            "status": forms.Select(),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+        if course:
+            self._populate_instructor_choices()
+        # Make semester optional
+        self.fields["semester"].required = False
+
+    def _populate_instructor_choices(self):
+        """Populate instructor choices with staff users and course instructors."""
+        User = get_user_model()
+        candidates = set()
+
+        # All staff users
+        candidates.update(User.objects.filter(is_staff=True).values_list("id", flat=True))
+
+        # All instructors of the course
+        if self.course:
+            instructor_ids = CourseUser.objects.filter(
+                course=self.course, is_instructor=True
+            ).values_list("user_id", flat=True)
+            candidates.update(instructor_ids)
+
+        # Always include current run's instructor if any
+        if self.instance and self.instance.instructor_id:
+            candidates.add(self.instance.instructor_id)
+
+        # Build choices
+        users = User.objects.filter(id__in=candidates).order_by("username")
+        choices = [("", "—")] + [(u.id, u.username) for u in users]
+        self.fields["instructor"].choices = choices
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester")
+        status = cleaned.get("status")
+
+        # Demo runs are exempt from semester format validation
+        if status != CourseRun.Status.DEMO and semester:
+            pattern = re.compile(r"^\d{4}-(SS|WS)$")
+            if not pattern.match(semester):
+                self.add_error(
+                    "semester",
+                    "Semester must look like 2026-WS or 2026-SS.",
+                )
+        return cleaned
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        # Set the course from context (not in form fields)
+        if self.course:
+            instance.course = self.course
+        if commit:
+            instance.save()
+        return instance
 
 
 class CreateTestDatesForm(forms.Form):

@@ -19,15 +19,16 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Case, Count, IntegerField, Prefetch, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -317,15 +318,38 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Lists all course runs in a sortable table with filtering.
     """
     assert ctx is not None
 
-    course_runs = (
+    # Base query - all runs of the course
+    queryset = (
         CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        .annotate(
+            num_test_dates=Count("test_dates"),
+            num_enrolled=Count("enrollments"),
+        )
     )
+
+    # Status filter
+    status_filter = request.GET.get("status", "")
+    if status_filter:
+        queryset = queryset.filter(status=status_filter)
+
+    # Scope filter - "my runs" shows runs assigned to current user
+    scope = request.GET.get("scope", "")
+    if scope == "my":
+        queryset = queryset.filter(instructor=request.user)
+
+    # Sort: semester descending, then study program ascending, course level ascending
+    # Runs with NULL semester sort last
+    queryset = queryset.annotate(
+        has_semester=Case(
+            When(semester__isnull=False, then=0),
+            default=1,
+            output_field=IntegerField(),
+        )
+    ).order_by("has_semester", "-semester", "study_program", "course_level")
 
     return render(
         request,
@@ -334,7 +358,108 @@ def manage_course_runs(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": queryset,
+            "status_filter": status_filter,
+            "scope": scope,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request, slug, ctx = None
+):
+    """Create a new course run."""
+    assert ctx is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=ctx.course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=ctx.course)
+
+    return render(
+        request,
+        "courses/create_course_run.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request, slug, course_run_id, ctx = None
+):
+    """Edit an existing course run."""
+    assert ctx is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=ctx.course
+    )
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, course=ctx.course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=ctx.course)
+
+    return render(
+        request,
+        "courses/edit_course_run.html",
+        {
+            "form": form,
+            "course_run": course_run,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def run_test_dates(
+    request, slug, course_run_id, ctx = None
+):
+    """Show test dates for a specific course run."""
+    assert ctx is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=ctx.course
+    )
+
+    test_dates = (
+        TestDate.objects.filter(course_run=course_run)
+        .prefetch_related(
+            Prefetch(
+                "registrations",
+                queryset=TestRegistration.objects.select_related("user", "test"),
+            )
+        )
+        .order_by("scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/run_test_dates.html",
+        {
+            "course_run": course_run,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "test_dates": test_dates,
         },
     )
 
@@ -364,7 +489,7 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect("courses:run_test_dates", slug=slug, course_run_id=course_run_id)
     else:
         form = CreateTestDatesForm()
 
@@ -790,6 +915,9 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Collect all prefix data first, validating before any DB writes
+        errors = []
+        reg_data = {}
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -797,61 +925,67 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            percentage = None
+            # Convert percentage — only validate the range when the user typed a value.
+            percentage_delta = None  # None means "don't touch this field"
             if percentage_str:
                 try:
                     pct_val = float(percentage_str)
                 except ValueError:
-                    messages.error(
-                        request,
+                    errors.append(
                         f"Invalid score for {reg.user.username}: "
-                        f"'{percentage_str}' is not a number.",
+                        f"'{percentage_str}' is not a number."
                     )
-                    return render(
-                        request,
-                        "courses/instructor/record_test_results.html",
-                        {
-                            "course": course,
-                            "ctx": ctx,
-                            "active_tab": "manage_course_runs",
-                            "test_date": test_date,
-                            "registrations": registrations,
-                        },
-                    )
+                    continue
                 if pct_val < 0 or pct_val > 100:
-                    messages.error(
-                        request,
+                    errors.append(
                         f"Score for {reg.user.username} must be between 0 and 100. "
-                        f"'{percentage_str}' is out of range.",
+                        f"'{percentage_str}' is out of range."
                     )
-                    return render(
-                        request,
-                        "courses/instructor/record_test_results.html",
-                        {
-                            "course": course,
-                            "ctx": ctx,
-                            "active_tab": "manage_course_runs",
-                            "test_date": test_date,
-                            "registrations": registrations,
-                        },
-                    )
-                percentage = Decimal(percentage_str)
+                    continue
+                percentage_delta = Decimal(percentage_str)
 
-            passed = None
+            passed_value = None
             if passed_str == "true":
-                passed = True
+                passed_value = True
             elif passed_str == "false":
-                passed = False
+                passed_value = False
+
+            reg_data[reg] = {
+                "attended": attended,
+                "percentage": percentage_delta,
+                "passed": passed_value,
+                "notes": notes,
+            }
+
+        if errors:
+            for msg in errors:
+                messages.error(request, msg)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
+        # Persist — only touch the percentage field when a new value was entered
+        for reg, data in reg_data.items():
+            defaults = {
+                "attended": data["attended"],
+                "passed": data["passed"],
+                "notes": data["notes"],
+                "recorded_by": request.user,
+            }
+            if data["percentage"] is not None:
+                defaults["percentage"] = data["percentage"]
 
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "percentage": percentage,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=defaults,
             )
 
         messages.success(request, "Test results saved successfully.")
