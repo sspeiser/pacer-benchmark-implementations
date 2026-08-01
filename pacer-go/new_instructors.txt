@@ -1,0 +1,14 @@
+func nullIntToStr(n sql.NullInt64) string { if !n.Valid { return "" } return strconv.FormatInt(n.Int64, 10) }
+
+func nullFloatToStr(n sql.NullFloat64) string { if !n.Valid { return "" } return strconv.FormatFloat(n.Float64, 'f', -1, 64) }
+
+func nullIntToBool(n sql.NullInt64) string { if !n.Valid { return "" } if n.Int64 == 1 { return "Yes" } return "No" }
+
+// InstructorCourseRunOverview shows a course run overview page with participants from this specific run only (not all course-wide participants).
+func InstructorCourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+		flash := ConsumeFlash(w, r)
