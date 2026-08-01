@@ -146,6 +146,14 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
 
+/* Course run status badges */
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-completed { background: #dcfce7; color: var(--success); }
+.status.status-demo { background: #f3e8ff; color: #7e22ce; }
+
+/* Needs review indicator */
+.needs-review { color: var(--warning); font-style: italic; }
+
 /* Alerts */
 .alert {
     padding: 0.75rem 1rem;
