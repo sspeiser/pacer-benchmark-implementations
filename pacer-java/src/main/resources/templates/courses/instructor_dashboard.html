@@ -38,6 +38,8 @@
             <thead>
                 <tr>
                     <th>Title</th>
+                    <th>Semester</th>
+                    <th>Status</th>
                     <th>Start</th>
                     <th>End</th>
                     <th>Enrollment</th>
@@ -47,6 +49,12 @@
             <tbody>
                 <tr th:each="run : ${runs}">
                     <td th:text="${run.title}">–</td>
+                    <td th:text="${run.semester != null and !run.semester.isEmpty()} ? ${run.semester} : 'Needs review'">–</td>
+                    <td>
+                        <span class="status"
+                              th:classappend="${run.status == 'completed'} ? 'status-completed' : (${run.status == 'demo'} ? 'status-pending' : 'status-green')"
+                              th:text="${#strings.capitalize(run.status)}">Active</span>
+                    </td>
                     <td th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</td>
                     <td th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</td>
                     <td>
