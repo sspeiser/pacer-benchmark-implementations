@@ -39,7 +39,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ProgressCalculator, get_next_not_yet_passed_tests
 
 if TYPE_CHECKING:
     from .context import CourseContext
@@ -1109,6 +1109,97 @@ def course_run_schedule(
     )
 
 
+def _add_walkin_registration(
+    request: HttpRequest, slug: str, course: Course, test_date: TestDate
+) -> HttpResponseRedirect:
+    """Register a participant who was not registered for a test on this date."""
+    user_id = request.POST.get("participant_user_id")
+    test_id = request.POST.get("test_id", "").strip()
+
+    course_user = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    test: Test | None
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        test = get_next_not_yet_passed_tests(course, [user])[user.id]
+        if test is None:
+            messages.error(
+                request,
+                f"{user.username} has no next not-yet-passed test. Choose a test explicitly.",
+            )
+            return redirect(
+                "courses:record_test_results", slug=slug, test_date_id=test_date.id
+            )
+
+    if TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).exists():
+        messages.error(
+            request,
+            f"{user.username} is already registered for {test.title} on this date.",
+        )
+        return redirect(
+            "courses:record_test_results", slug=slug, test_date_id=test_date.id
+        )
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(request, f"Registered {user.username} for {test.title}.")
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
+
+def _change_registration_test(
+    request: HttpRequest,
+    slug: str,
+    course: Course,
+    test_date: TestDate,
+    registration_id: str,
+) -> HttpResponseRedirect:
+    """Change which test an existing registration is for, on the same date."""
+    test_id = request.POST.get(f"new_test_{registration_id}", "").strip()
+
+    reg = get_object_or_404(
+        TestRegistration, id=registration_id, test_date=test_date
+    )
+
+    test: Test | None
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        test = get_next_not_yet_passed_tests(course, [reg.user])[reg.user_id]
+        if test is None:
+            messages.error(
+                request,
+                f"{reg.user.username} has no next not-yet-passed test. Choose a test explicitly.",
+            )
+            return redirect(
+                "courses:record_test_results", slug=slug, test_date_id=test_date.id
+            )
+
+    if (
+        TestRegistration.objects.filter(user=reg.user, test=test, test_date=test_date)
+        .exclude(id=reg.id)
+        .exists()
+    ):
+        messages.error(
+            request,
+            f"{reg.user.username} is already registered for {test.title} on this date.",
+        )
+        return redirect(
+            "courses:record_test_results", slug=slug, test_date_id=test_date.id
+        )
+
+    reg.test = test
+    reg.save(update_fields=["test"])
+    messages.success(
+        request, f"Moved {reg.user.username}'s registration to {test.title}."
+    )
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1120,8 +1211,10 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
-    GET: Shows form pre-filled with existing results.
-    POST: Creates or updates TestResult for each registration.
+    GET: Shows form pre-filled with existing results, plus controls to add a
+    walk-in registration or change an existing registration's test.
+    POST: Creates or updates TestResult for each registration, or handles an
+    add-participant / change-test action.
     """
     assert ctx is not None
     course = ctx.course
@@ -1138,6 +1231,16 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        if request.POST.get("action") == "add_participant":
+            return _add_walkin_registration(request, slug, course, test_date)
+
+        do_action = request.POST.get("do_action", "save_results")
+        if do_action.startswith("change_test_"):
+            registration_id = do_action[len("change_test_") :]
+            return _change_registration_test(
+                request, slug, course, test_date, registration_id
+            )
+
         errors: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
@@ -1191,6 +1294,23 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    course_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    users_by_id = {cu.user_id: cu.user for cu in participants}
+    users_by_id.update({reg.user_id: reg.user for reg in registrations})
+    next_test_map = get_next_not_yet_passed_tests(course, list(users_by_id.values()))
+    next_test_id_by_user = {
+        user_id: (test.id if test else None) for user_id, test in next_test_map.items()
+    }
+    participant_next_test_json = {
+        str(cu.user_id): next_test_id_by_user.get(cu.user_id) for cu in participants
+    }
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1200,5 +1320,9 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "course_tests": course_tests,
+            "participants": participants,
+            "next_test_id_by_user": next_test_id_by_user,
+            "participant_next_test_json": participant_next_test_json,
         },
     )

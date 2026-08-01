@@ -24,6 +24,7 @@ from .progress import (
     UnitStatus,
     UnitStatusResult,
 )
+from .registrations import get_next_not_yet_passed_tests
 
 __all__ = [
     "ParticipantOverviewRow",
@@ -33,5 +34,6 @@ __all__ = [
     "TestStatusResult",
     "UnitStatus",
     "UnitStatusResult",
+    "get_next_not_yet_passed_tests",
     "log_activity",
 ]

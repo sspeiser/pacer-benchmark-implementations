@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -18,6 +19,10 @@
 {% if registrations %}
 <form method="post" novalidate>
     {% csrf_token %}
+    <div class="mt mb">
+        <button type="submit" name="do_action" value="save_results" class="btn-primary">Save Results</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+    </div>
     <table>
         <thead>
             <tr>
@@ -27,6 +32,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change Test</th>
             </tr>
         </thead>
         <tbody>
@@ -62,17 +68,67 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {% with default_test_id=next_test_id_by_user|get_item:reg.user_id %}
+                    <select name="new_test_{{ reg.id }}">
+                        <option value="">Select test...</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}" {% if test.id == default_test_id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endwith %}
+                    <button type="submit" name="do_action" value="change_test_{{ reg.id }}" class="btn-secondary">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-    </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
+{% endif %}
+
+{% if participants %}
+<h2 class="mt">Add Participant</h2>
+{{ participant_next_test_json|json_script:"participant-next-test-map" }}
+<form method="post" class="flex" id="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <select name="participant_user_id" id="add-participant-select" required>
+        {% for cu in participants %}
+        <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+    </select>
+    <select name="test_id" id="add-participant-test-select">
+        <option value="">Select test...</option>
+        {% for test in course_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+<script>
+(function () {
+    var mapEl = document.getElementById('participant-next-test-map');
+    var participantSelect = document.getElementById('add-participant-select');
+    var testSelect = document.getElementById('add-participant-test-select');
+    if (!mapEl || !participantSelect || !testSelect) {
+        return;
+    }
+    var nextTestByUser = JSON.parse(mapEl.textContent);
+
+    function applyDefault() {
+        var nextTestId = nextTestByUser[participantSelect.value];
+        testSelect.value = nextTestId ? String(nextTestId) : "";
+    }
+
+    participantSelect.addEventListener('change', applyDefault);
+    applyDefault();
+})();
+</script>
+{% endif %}
+
+{% if not registrations and not participants %}
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
