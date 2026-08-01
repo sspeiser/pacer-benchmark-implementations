@@ -321,9 +321,7 @@ def manage_course_runs(
     assert ctx is not None
 
     course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        CourseRun.objects.filter(course=ctx.course).order_by("-semester", "study_program", "course_level").annotate(num_test_dates=Count("test_dates"), num_enrollments=Count('enrollments')).prefetch_related("test_dates")
     )
 
     return render(
