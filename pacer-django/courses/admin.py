@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 
 from .models import (
@@ -226,9 +227,28 @@ class TestRegistrationAdmin(admin.ModelAdmin):
     autocomplete_fields = ['user', 'test', 'test_date']
 
 
+class TestResultForm(forms.ModelForm):
+    """Admin form for test results.
+
+    Rejects percentage scores outside the valid 0-100 range so the admin UI
+    follows the same rule as the instructor-facing record-results form.
+    """
+
+    class Meta:
+        model = TestResult
+        fields = "__all__"
+
+    def clean_percentage(self) -> float | None:
+        value = self.cleaned_data.get("percentage")
+        if value is not None and not (0 <= value <= 100):
+            raise forms.ValidationError("Score must be between 0 and 100.")
+        return value
+
+
 @admin.register(TestResult)
 class TestResultAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'get_test', 'attended', 'points', 'passed', 'recorded_at', 'recorded_by')
+    list_display = ('get_user', 'get_test', 'attended', 'percentage', 'passed', 'recorded_at', 'recorded_by')
+    form = TestResultForm
     list_filter = ('attended', 'passed', 'recorded_at')
     search_fields = ('test_registration__user__username', 'test_registration__test__title')
     autocomplete_fields = ['test_registration', 'recorded_by']
