@@ -1,0 +1,15 @@
+# Changes for course_run_enrollments function
+
+@login_required
+@with_course_context(require_instructor=False)  # changed from require_instructor=True to False
+def course_run_enrollments(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """Manage the participants enrolled in one course run.
+
+    Only instructors and staff can change enrollments (enroll, move, remove). The view
+    shows roster to anyone with access but only offers controls when show_controls=True.
+
+    Staff users bypass instructor checks entirely via @with_course_context's logic. When
+    a non-instructor arrives, they see the page with "Only instructors can change
+    enrollments." message from template context."""
