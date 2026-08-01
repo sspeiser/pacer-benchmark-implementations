@@ -242,15 +242,30 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    // Attendance and grading are separate facts. A test is FAILED only when the
+    // student attended and a failing result was recorded; anything else that has no
+    // recorded pass/fail is awaiting a grade (REGISTERED), and a recorded absence is
+    // treated as a test that was not taken. See AGENTS.md "Domain: Test States".
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        // Never registered: not yet due before the due date, overdue after it.
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
+        // Attendance is authoritative. A recorded absence is a test that was not taken:
+        // it can fall due and become overdue, but it is never a failure — regardless of
+        // any stray pass/fail value stored against it.
+        if (result != null && !result.isAttended()) {
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        // Attended with a recorded pass/fail decision.
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
+        // Registered or attended but no pass/fail recorded yet: awaiting a grade. Never
+        // failed and never overdue, even once the due date has passed. A recorded score
+        // alone is not a pass/fail decision, so it stays here too.
         return TestStatus.REGISTERED;
     }
 
@@ -297,7 +312,9 @@ public class ProgressService {
     // registered-without-result (0). Used to fold several registrations for the same
     // test number (e.g. a retake in a later run) into one per-test outcome.
     private static int resultRank(TestResult result) {
-        if (result == null) return 0;
+        // A pass or fail only counts when the student actually attended (Requirement 1/2):
+        // an absence, or an outcome recorded without attendance, ranks as registered-only.
+        if (result == null || !result.isAttended()) return 0;
         if (Boolean.TRUE.equals(result.getPassed())) return 2;
         if (Boolean.FALSE.equals(result.getPassed())) return 1;
         return 0;
