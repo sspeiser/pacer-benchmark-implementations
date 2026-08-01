@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -140,12 +142,27 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]int(e))
 }
 
+// CSV renders the excluded week numbers as a comma-separated list for display
+// in a form field.
+func (e ExcludedWeeks) CSV() string {
+	parts := make([]string, len(e))
+	for i, w := range e {
+		parts[i] = strconv.Itoa(w)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // CourseRun represents a course run (a scheduled occurrence of a course).
 type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
-	StartDate      string // stored as TEXT (YYYY-MM-DD)
+	Semester       *string // identity attribute; nil means unset ("Needs review")
+	StudyProgram   *string // identity attribute; nil means unset ("Needs review")
+	CourseLevel    *string // identity attribute; nil means unset ("Needs review")
+	InstructorID   *int64  // identity attribute; nil means unset ("Needs review")
+	Status         string  // one of "active", "completed", "demo" (lowercase)
+	StartDate      string  // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
@@ -156,6 +173,34 @@ type CourseRun struct {
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
+}
+
+// StatusLabel returns the display form of the run's status for badges.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// StatusClass returns the CSS badge class for the run's status.
+func (cr *CourseRun) StatusClass() string {
+	switch cr.Status {
+	case "active":
+		return "status-active"
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-demo"
+	default:
+		return "status-grey"
+	}
 }
 
 // CourseRunEnrollment links a user to a course run.

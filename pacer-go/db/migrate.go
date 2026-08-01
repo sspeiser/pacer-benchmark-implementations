@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"time"
 )
 
 // testScoreDivisors maps a test's position within its course (its running
@@ -109,6 +110,74 @@ func MigrateTestResultsToPercentage(db *sql.DB) error {
 	}
 
 	log.Printf("Migrated test results from points to percentage scores (%d rows converted).", len(conversions))
+	return nil
+}
+
+// MigrateCourseRunIdentity brings pre-existing course_runs rows into the new
+// identity-bearing shape introduced when course runs became addressable
+// entities.
+//
+// The new shape adds four identity attributes — semester, study program,
+// course level and assigned instructor — and a status. For every pre-existing
+// run the migration:
+//
+//   - assigns a status of "completed" if the run's scheduled offering period
+//     has already ended (a pure function of the run's existing end date),
+//     otherwise leaves it "active";
+//   - leaves the four identity attributes unset. It fabricates no value and
+//     derives none from data that does not determine it, so every pre-existing
+//     run starts flagged "Needs review" until completed through the UI;
+//   - keeps the existing free-text title untouched;
+//   - alters, re-grades, clamps or deletes no recorded result, registration,
+//     enrollment or participant.
+//
+// It runs on startup and is idempotent: it detects whether the course_runs
+// table already carries the new columns and does nothing otherwise. This makes
+// it safe against a freshly created database (whose schema already includes the
+// columns) and against running a second time.
+func MigrateCourseRunIdentity(db *sql.DB) error {
+	hasSemester, err := columnExists(db, "course_runs", "semester")
+	if err != nil {
+		return fmt.Errorf("check course_runs columns: %w", err)
+	}
+	if hasSemester {
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration: %w", err)
+	}
+	defer tx.Rollback()
+
+	statements := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("add course run identity column: %w", err)
+		}
+	}
+
+	// A run whose offering period has already ended is Completed; everything
+	// else (including runs still ahead) stays Active. Compare against today's
+	// date in the app's own timezone.
+	today := time.Now().Format("2006-01-02")
+	if _, err := tx.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < ?`, today); err != nil {
+		return fmt.Errorf("set course run status: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
+	}
+
+	var count int
+	db.QueryRow(`SELECT COUNT(*) FROM course_runs`).Scan(&count)
+	log.Printf("Migrated course runs to identity-bearing shape (%d runs).", count)
 	return nil
 }
 
