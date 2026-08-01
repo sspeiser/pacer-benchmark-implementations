@@ -42,7 +42,8 @@ def _templates() -> Jinja2Templates:
 def _instructor_base_ctx(
     request: Request,
     response: Response,
-    ctx: CourseContext,
+
+	if not (ctx.is_instructor or current_user.is_staff): \n		add_flash(redirect=RedirectResponse(url=f"/courses{{slug}}/instructor/courseruns{{course_run_id}}//enrollments", status_code=302), request, "Only instructors can change enrollments.", "warning") \n	continue
     current_user: User,
     db: Session,
 ) -> dict:
@@ -75,7 +76,7 @@ def _instructor_base_ctx(
 def instructor_dashboard(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -114,7 +115,7 @@ def instructor_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -158,7 +159,7 @@ def instructor_overview(
 def manage_requests(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -180,7 +181,7 @@ async def approve_request(
     request: Request,
     pace: str = Form(default="normal"),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -227,7 +228,7 @@ async def reject_request(
     request_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -252,7 +253,7 @@ async def reject_request(
 def manage_participants(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -276,7 +277,7 @@ async def remove_participant(
     course_user_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -307,7 +308,7 @@ async def change_pace(
     request: Request,
     pace: str = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -399,7 +400,7 @@ def manage_course_runs(
     response: Response,
     status: str = "all",
     scope: str = "all",
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -445,7 +446,7 @@ def manage_course_runs(
 def course_run_new_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -471,7 +472,7 @@ async def course_run_new_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -515,7 +516,7 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -551,7 +552,7 @@ async def course_run_edit_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -595,7 +596,7 @@ def course_run_schedule_detail(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -622,7 +623,7 @@ def course_run_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -687,13 +688,16 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Check user role for access control messages and UI visibility
+    is_instructor_user = (ctx.is_instructor or current_user.is_staff)
 
     enrollments = (
         db.query(CourseRunEnrollment)
@@ -755,7 +759,7 @@ async def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -820,7 +824,7 @@ async def course_run_remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -860,7 +864,7 @@ async def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -927,7 +931,7 @@ def create_test_dates_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -963,7 +967,7 @@ async def create_test_dates_post(
     skip_date_2: str = Form(default=""),
     skip_date_3: str = Form(default=""),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1044,7 +1048,7 @@ def export_test_date(
     test_date_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1089,7 +1093,7 @@ def test_results_get(
     test_date_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1115,7 +1119,7 @@ async def test_results_post(
     test_date_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
