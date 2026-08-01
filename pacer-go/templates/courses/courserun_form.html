@@ -1,0 +1,94 @@
+{{define "courses/courserun_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{if (index .Data "IsEdit")}}Edit course run{{else}}Create course run{{end}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$isEdit := index .Data "IsEdit"}}
+{{$instructors := index .Data "Instructors"}}
+
+<h1>{{if $isEdit}}Edit course run{{else}}Create course run{{end}}</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="card">
+    <form method="post" action="{{if $isEdit}}/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit{{else}}/courses/{{$.Course.Slug}}/instructor/courseruns/new{{end}}">
+        <div class="grid grid-2">
+            <!-- Title -->
+            <div class="field">
+                <label for="title">Title</label>
+                <input type="text" id="title" name="title" required
+                    value="{{if $isEdit}}{{$run.Title}}{{end}}">
+            </div>
+
+            <!-- Semester -->
+            <div class="field">
+                <label for="semester">Semester (e.g. 2026-WS)</label>
+                <input type="text" id="semester" name="semester"
+                    placeholder="YYYY-SS or YYYY-WS"
+                    value="{{if $isEdit}}{{with $run.Semester}}{{.String}}{{end}}{{end}}">
+            </div>
+
+            <!-- Study program -->
+            <div class="field">
+                <label for="study_program">Study program</label>
+                <select id="study_program" name="study_program">
+                    <option value="">—</option>
+                    <option value="BIF" {{if $isEdit}}{{if eq $run.StudyProgram.String "BIF"}}selected{{end}}{{end}}>BIF</option>
+                    <option value="BWI" {{if $isEdit}}{{if eq $run.StudyProgram.String "BWI"}}selected{{end}}{{end}}>BWI</option>
+                </select>
+            </div>
+
+            <!-- Course level -->
+            <div class="field">
+                <label for="course_level">Course level</label>
+                <select id="course_level" name="course_level">
+                    <option value="">—</option>
+                    <option value="PRO-1" {{if $isEdit}}{{if eq $run.CourseLevel.String "PRO-1"}}selected{{end}}{{end}}>PRO-1</option>
+                    <option value="PRO-2" {{if $isEdit}}{{if eq $run.CourseLevel.String "PRO-2"}}selected{{end}}{{end}}>PRO-2</option>
+                </select>
+            </div>
+
+            <!-- Instructor -->
+            <div class="field">
+                <label for="instructor">Instructor</label>
+                <select id="instructor" name="instructor">
+                    <option value="">— None —</option>
+                    {{range $instructors}}
+                    <option value="{{.ID}}" {{if and $isEdit $run.InstructorID.Valid (eq $run.InstructorID.Int64 .ID)}}selected{{end}}>{{.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+
+            <!-- Status -->
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="active" {{if not $isEdit}}selected{{end}}{{if $isEdit}}{{if eq $run.Status "active"}}selected{{end}}{{end}}>Active</option>
+                    <option value="completed" {{if $isEdit}}{{if eq $run.Status "completed"}}selected{{end}}{{end}}>Completed</option>
+                    <option value="demo" {{if $isEdit}}{{if eq $run.Status "demo"}}selected{{end}}{{end}}>Demo</option>
+                </select>
+            </div>
+
+            <!-- Start date -->
+            <div class="field">
+                <label for="start_date">Start date</label>
+                <input type="date" id="start_date" name="start_date" required
+                    value="{{if $isEdit}}{{$run.StartDate}}{{end}}">
+            </div>
+
+            <!-- End date -->
+            <div class="field">
+                <label for="end_date">End date</label>
+                <input type="date" id="end_date" name="end_date" required
+                    value="{{if $isEdit}}{{$run.EndDate}}{{end}}">
+            </div>
+        </div>
+
+        <button type="submit" class="btn-primary">{{if $isEdit}}Update course run{{else}}Create course run{{end}}</button>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">&larr; Course runs</a>
+</div>
+{{end}}

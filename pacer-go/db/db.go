@@ -56,6 +56,11 @@ func runMigrations(database *sql.DB) error {
 		return fmt.Errorf("convert points to percentages: %w", err)
 	}
 
+	// Migration: Add identity attributes and status to course_runs.
+	if err := addCourseRunIdentityColumns(database); err != nil {
+		return fmt.Errorf("add course run identity columns: %w", err)
+	}
+
 	return nil
 }
 
@@ -149,5 +154,59 @@ func convertPointsToPercentages(database *sql.DB) error {
 	}
 
 	log.Printf("Migration: converted %d test results from points to percentages (%d warnings)", converted, warned)
+	return nil
+}
+
+// addCourseRunIdentityColumns adds semester, study_program, course_level,
+// instructor_id, and status columns to the course_runs table if missing.
+// Sets status for existing runs: "completed" if end_date has passed, else "active".
+// Identity attributes are left NULL (unset).
+func addCourseRunIdentityColumns(database *sql.DB) error {
+	// Add each column if it does not exist
+	cols := []struct {
+		name    string
+		colDef  string
+	}{
+		{"semester", "TEXT DEFAULT NULL"},
+		{"study_program", "TEXT DEFAULT NULL"},
+		{"course_level", "TEXT DEFAULT NULL"},
+		{"instructor_id", "INTEGER DEFAULT NULL REFERENCES users(id)"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	for _, col := range cols {
+		var count int
+		err := database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = ?`, col.name).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("check column %s: %w", col.name, err)
+		}
+		if count > 0 {
+			continue // Already exists
+		}
+
+		// SQLite ALTER TABLE doesn't support NOT NULL with a default for existing rows
+		// when there are already rows. We need to handle this carefully.
+		stmt := fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", col.name, col.colDef)
+		_, err = database.Exec(stmt)
+		if err != nil {
+			return fmt.Errorf("add column %s: %w", col.name, err)
+		}
+		log.Printf("Migration: added column %s to course_runs", col.name)
+	}
+
+	// Set status for existing runs that still have the default 'active' but should be 'completed'
+	// A run is completed if its end_date has already passed.
+	result, err := database.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE status = 'active' AND end_date < date('now')
+	`)
+	if err != nil {
+		return fmt.Errorf("backfill completed runs: %w", err)
+	}
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected > 0 {
+		log.Printf("Migration: marked %d course runs as completed", rowsAffected)
+	}
+
 	return nil
 }

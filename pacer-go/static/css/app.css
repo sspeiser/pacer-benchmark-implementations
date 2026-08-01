@@ -54,6 +54,11 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+.status-active.badge-active { background: #dbeafe; color: var(--accent); }
+.status-completed.badge-completed { background: #dcfce7; color: var(--success); }
+.status-demo.badge-demo { background: var(--bg); color: var(--muted); border: 1px dashed var(--border); }
+.needs-review { color: var(--warning); font-style: italic; font-size: 0.85rem; }
+.btn-sm { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); }
 .alert-error { background: #fee2e2; color: var(--danger); }
