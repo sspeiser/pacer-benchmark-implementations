@@ -274,13 +274,22 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Attendance is authoritative: only an attended test can be passed or
+        # failed. A test with a graded outcome but no recorded attendance is
+        # contradictory and is treated as "not taken" (see requirement 2).
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if result.passed is False:
+                return TestStatus.FAILED
+            # Attended but no pass/fail decision recorded yet: awaiting a grade.
+            return TestStatus.REGISTERED_NOT_GRADED
+        # Registered (or attended) with no result recorded yet: awaiting a grade,
+        # never overdue. An absence (result present, not attended) falls through
+        # to the date-based branch and is treated as a test that was not taken.
+        if registration is not None and result is None:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE

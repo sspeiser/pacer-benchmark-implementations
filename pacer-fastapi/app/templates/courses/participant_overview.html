@@ -19,6 +19,7 @@
         <th>Pace</th>
         <th>Units</th>
         <th>Tests</th>
+        <th>Failed</th>
         <th>Overdue Units</th>
         <th>Overdue Tests</th>
         <th>Status</th>
@@ -32,6 +33,7 @@
           <td>{{ p.pace }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          <td>{{ p.failed_tests }}</td>
           <td>
             {% if p.overdue_units > 0 %}
               <span class="status status-red">{{ p.overdue_units }}</span>
