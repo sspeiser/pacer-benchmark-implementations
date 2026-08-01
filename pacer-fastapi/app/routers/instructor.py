@@ -588,10 +588,15 @@ async def test_results_post(
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Validate percentage: must be between 0 and 100 (inclusive) or empty/null for ungraded results
+        percent_val: float | None = None
+        if points_str.strip():
             try:
-                points = int(points_str)
+                percent_val = float(points_str)
+                if percent_val < 0 or percent_val > 100:
+                    raise HTTPException(
+                        status_code=422, detail=f"Percentage must be between 0 and 100 (got {points_str})"
+                    )
             except ValueError:
                 pass
 
@@ -603,16 +608,16 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percent_val
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
-            result = TestResult(
+            result = TestResult(  # type: ignore[call-arg]
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percent_val,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),

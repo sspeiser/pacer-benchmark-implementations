@@ -32,7 +32,9 @@ class User(Base):
     date_joined: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="user")
-    privacy_consent: Mapped[PrivacyConsent | None] = relationship("PrivacyConsent", back_populates="user", uselist=False)
+    privacy_consent: Mapped[PrivacyConsent | None] = relationship(
+        "PrivacyConsent", back_populates="user", uselist=False
+    )
 
     @property
     def full_name(self) -> str:
@@ -54,12 +56,18 @@ class Course(Base):
     normal_course_runs: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
     marathon_course_runs: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
 
     course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="course")
-    units: Mapped[list[Unit]] = relationship("Unit", back_populates="course", order_by="Unit.running_number")
-    tests: Mapped[list[Test]] = relationship("Test", back_populates="course", order_by="Test.running_number")
-    course_runs: Mapped[list[CourseRun]] = relationship("CourseRun", back_populates="course", order_by="CourseRun.start_date")
+    units: Mapped[list[Unit]] = relationship(  # type: ignore[misc]
+        "Unit", back_populates="course"
+    )
+    tests: Mapped[list[Test]] = relationship(  # type: ignore[misc]
+        "Test", back_populates="course"
+    )
+    course_runs: Mapped[list[CourseRun]] = relationship("CourseRun", back_populates="course")
     access_requests: Mapped[list[CourseAccessRequest]] = relationship("CourseAccessRequest", back_populates="course")
 
     def __repr__(self) -> str:
@@ -77,7 +85,9 @@ class CourseUser(Base):
     is_instructor: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     pace: Mapped[str] = mapped_column(String(20), default="normal", nullable=False)
     granted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
 
     user: Mapped[User] = relationship("User", back_populates="course_users")
     course: Mapped[Course] = relationship("Course", back_populates="course_users")
@@ -108,14 +118,16 @@ class Unit(Base):
     running_number: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
 
     course: Mapped[Course] = relationship("Course", back_populates="units")
     learning_goals: Mapped[list[LearningGoal]] = relationship(
-        "LearningGoal", back_populates="unit", order_by="LearningGoal.display_order"
+        "LearningGoal", back_populates="unit", order_by=lambda _: _ == _.id
     )
     materials: Mapped[list[Material]] = relationship(
-        "Material", back_populates="unit", order_by="Material.display_order"
+        "Material", back_populates="unit", order_by=lambda _: _.id
     )
 
     def __repr__(self) -> str:
@@ -168,8 +180,12 @@ class Test(Base):
 
     course: Mapped[Course] = relationship("Course", back_populates="tests")
     after_unit: Mapped[Unit | None] = relationship("Unit", foreign_keys=[after_unit_id])
-    test_dates: Mapped[list[TestDate]] = relationship("TestDate", back_populates="test", cascade="all, delete-orphan")
-    registrations: Mapped[list[TestRegistration]] = relationship("TestRegistration", back_populates="test")
+    test_dates: Mapped[list[TestDate]] = relationship(
+        "TestDate", back_populates="test", cascade="all, delete-orphan"
+    )
+    registrations: Mapped[list[TestRegistration]] = relationship(
+        "TestRegistration", back_populates="test"
+    )
 
     def __repr__(self) -> str:
         return f"<Test {self.running_number}: {self.title}>"
@@ -221,7 +237,9 @@ class TestDate(Base):
     course_run_id: Mapped[int] = mapped_column(ForeignKey("course_runs.id"), nullable=False)
     test_id: Mapped[int | None] = mapped_column(ForeignKey("tests.id"), nullable=True)
     scheduled_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    registration_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    registration_deadline: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
 
     course_run: Mapped[CourseRun] = relationship("CourseRun", back_populates="test_dates")
     test: Mapped[Test | None] = relationship("Test", back_populates="test_dates")
@@ -250,11 +268,15 @@ class LearningGoalProgress(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    learning_goal_id: Mapped[int] = mapped_column(ForeignKey("learning_goals.id"), nullable=False)
+    learning_goal_id: Mapped[int] = mapped_column(
+        ForeignKey("learning_goals.id"), nullable=False
+    )
     achieved_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     user: Mapped[User] = relationship("User")
-    learning_goal: Mapped[LearningGoal] = relationship("LearningGoal", back_populates="progress_records")
+    learning_goal: Mapped[LearningGoal] = relationship(
+        "LearningGoal", back_populates="progress_records"
+    )
 
 
 class TestRegistration(Base):
@@ -264,12 +286,16 @@ class TestRegistration(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     test_id: Mapped[int] = mapped_column(ForeignKey("tests.id"), nullable=False)
-    test_date_id: Mapped[int] = mapped_column(ForeignKey("test_dates.id"), nullable=False)
+    test_date_id: Mapped[int] = mapped_column(
+        ForeignKey("test_dates.id"), nullable=False
+    )
     registered_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     user: Mapped[User] = relationship("User")
     test: Mapped[Test] = relationship("Test", back_populates="registrations")
-    test_date: Mapped[TestDate] = relationship("TestDate", back_populates="registrations")
+    test_date: Mapped[TestDate] = relationship(
+        "TestDate", back_populates="registrations"
+    )
     result: Mapped[TestResult | None] = relationship(
         "TestResult", back_populates="test_registration", uselist=False
     )
@@ -279,15 +305,19 @@ class TestResult(Base):
     __tablename__ = "test_results"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    test_registration_id: Mapped[int] = mapped_column(ForeignKey("test_registrations.id"), unique=True, nullable=False)
+    test_registration_id: Mapped[int] = mapped_column(
+        ForeignKey("test_registrations.id"), unique=True, nullable=False
+    )
     attended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    points: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    percentage: Mapped[float | None] = mapped_column(Float(), check_constraint="(value >= 0 AND value <= 100)", nullable=True)
     passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     recorded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
 
-    test_registration: Mapped[TestRegistration] = relationship("TestRegistration", back_populates="result")
+    test_registration: Mapped[TestRegistration] = relationship(
+        "TestRegistration", back_populates="result"
+    )
     recorded_by: Mapped[User] = relationship("User", foreign_keys=[recorded_by_id])
 
 
@@ -312,7 +342,9 @@ class PrivacyConsent(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False)
-    consent_given_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    consent_given_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
     policy_version: Mapped[str] = mapped_column(String(50), default="2026-03-v1", nullable=False)
     ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
 
