@@ -461,7 +461,8 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                if hasattr(past_reg.result, 'score') and past_reg.result.score is not None:
+                    history_entry["percentage_score"] = round(float(past_reg.result.score), 2)
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -793,14 +794,26 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            # Validate and parse percentage (0-100, may be fractional)
+            score = None
+            if score_str:
+                try:
+                    float_score = float(score_str)
+                    with contextlib.suppress(ValueError):
+                        if 0 <= float_score <= 100:
+                            # Round to 2 decimal places for display precision
+                            score = round(float_score, 2)
+                        else:
+                            messages.error(
+                                request,
+                                f"Invalid percentage '{score_str}' - must be between 0 and 100."
+                            )
+                except (ValueError, TypeError):
+                    pass
 
             passed = None
             if passed_str == "true":
@@ -812,7 +825,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,

@@ -345,6 +345,11 @@ class Test(models.Model):
     def __str__(self):
         return f"{self.course.title} - Test {self.running_number}: {self.title}"
 
+    @property
+    def number(self) -> int:
+        """Return the test's sequential position within its course."""
+        return self.running_number
+
     def get_result_for_user(self, user):
         """
         Get user's best/latest result for this test.
@@ -672,7 +677,10 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    # Score is stored as a percentage (0-100), may be fractional. Historical data used IntegerPoints field and gets converted via RunPython migration.
+    score = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, default=None, help_text="Test result percentage (0-100)"
+    )
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
