@@ -80,16 +80,23 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/tests/unregister/{registrationID}/", handlers.UnregisterTest(database))
 	mux.HandleFunc("GET /courses/{slug}/help", handlers.HelpPage(database, renderer))
 
-	// Instructor routes
+	// Instructor routes - course run management with actions support for create/edit/testdates/schedule/results/export/view
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
+	// course runs management - list view and CRUD with action support for actions (edit, testdates)
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	// Test date export route stays as-is for existing functionality
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	// course runs routes continued - test date creation form stays as-is since it's already registered; add the new edit page and action support for view/edit/testdates/schedule/results/export links from list rows:
+
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunGet(database, renderer))
+	// Run overview + test dates page combined - when a user navigates to the run's ID directly they see an "Edit" and "Test Dates" action row on each line in ManageCourseRuns
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}", handlers.CourseRunList(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))

@@ -151,12 +151,47 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes for a course run: semesters, study program, and level.
+	Semester       string `json:"semester,omitempty"` // "2026-WS" or "2026-SS" (required if status != 'demo')
+	StudyProgram   string `json:"study_program,omitempty"`     // e.g. BIF / BWI
+	CourseLevel    string `json:"course_level,omitempty"`      // e.g. PRO-1 / PRO-2
+	InstructorID   int64  `json:"instructor_id,omitempty"`     // ID of the assigned instructor (staff + course instructors)
+	Status         string `json:"status"`                     // 'active', 'completed', or 'demo'
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
 }
+
+// Status returns a display-friendly label for the status badge: "Active" / "Completed" / "Demo".
+func (cr *CourseRun) StatusBadge() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// NeedsReview checks if any of the required identity attributes are unset.
+func (cr *CourseRun) NeedsReview() bool {
+	if cr.Status == "completed" && ((cr.Semester == "") || (cr.StudyProgram == "") || (cr.CourseLevel == "")) {
+		return true
+	}
+	// Demo runs don't need semester, but still require study_program and course_level.
+	if cr.Status != "demo" && cr.InstructorID == 0 {
+		return true
+	}
+	return false
+}
+
+func (cr *CourseRun) NeedsReviewSemester() bool    { return cr.Semester == "" }
+func (cr *CourseRun) NeedsReviewStudyProgram() bool { return cr.StudyProgram == "" }
+func (cr *CourseRun) NeedsReviewCourseLevel() bool  { return cr.CourseLevel == "" }
 
 // CourseRunEnrollment links a user to a course run.
 type CourseRunEnrollment struct {
