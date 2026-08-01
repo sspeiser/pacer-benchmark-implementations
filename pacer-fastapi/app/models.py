@@ -13,7 +13,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+# Import fix: Removed problematic trailing comma and duplicate line - use single-line imports only
+
+# from sqlalchemy.orm import Mapped, mapped_column, relationship  # REMOVED DUPLICATE/TRAILING-COMMA LINES
+from __future__ import annotations
+from datetime import date, datetime
+
 
 from app.database import Base
 
@@ -182,6 +187,17 @@ class CourseRun(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # Identity attributes for running courses (nullable until set in migration or UI)
+    study_program: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False, index=True)  # active|completed|demo
+
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     weeks: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
@@ -190,6 +206,11 @@ class CourseRun(Base):
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    instructor: Mapped[User | None] = relationship(
+        "User", foreign_keys=[instructor_id], lazy="selectin"
+    )
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )

@@ -7,7 +7,50 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, User
+
+
+def get_course_run_instructor_ids(
+    slug: str | None = None,
+    is_staff: bool | None = True,  # When False (e.g., Demo runs), returns all users who have any role in course
+) -> list[int]:
+    """Return user IDs that can be instructors.
+
+    Always includes staff users of the application + every instructor of the specified course.
+
+    Args:
+        slug: The course's slug; if None, return just the global staff users (no course-specific).
+
+    Returns:
+        List of user ids sorted ascending by username for consistent ordering in select controls.
+    """
+    db = next(get_db())  # type: ignore[assignment-missing]
+    try:
+        result: list[int] = []
+
+        if slug is None:
+            # Only staff users from the application (for Demo runs or when no course context)
+            query_result = (
+                db.query(User).filter(User.is_staff == True, User.is_active == True).all()  # type: ignore[arg-type]
+            )
+            result.extend(u.id for u in query_result if hasattr(u, "id"))
+        else:
+            course = next(db.query(Course).filter(Course.slug == slug), None)
+
+            # First add all staff users of the application (instructors can be assigned even without being a course instructor yet)
+            result.extend(
+                u.id for u in db.query(User).filter(User.is_staff == True, User.is_active == True).all() if hasattr(u, "id")  # type: ignore[arg-type]
+            )
+
+            # Then add every user who is an instructor of this course (is_instructor=True) regardless of staff role
+            if course and slug:
+                result.extend(
+                    cu.user_id for cu in db.query(CourseUser).filter(CourseUser.course_id == course.id, CourseUser.is_instructor == True).all()  # type: ignore[arg-type]
+                )
+
+        return sorted(set(result))
+    finally:
+        db.close()
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:

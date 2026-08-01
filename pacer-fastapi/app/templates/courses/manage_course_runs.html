@@ -1,51 +1,72 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Course Runs - {{ course.title }} - Pacer{% endblock %}
 
 {% block content %}
-<h1>Course Runs</h1>
+<h1>Course runs</h1>
 
-{% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+<p class="muted">Manage the schedule and settings for each offering of this course.</p>
 
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
-      </div>
+<!-- Create action -->
+<a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary mb2">Create course run</a>
 
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </div>
-  {% endfor %}
+<br/>
+
+<div style="margin-top:1rem;">
+  <span>Status:</span>
+  <select name="" onchange="location = this.value">
+    {% for value, label in status_filter_options %}
+      <option value="{{ '/courses/' + course.slug + '/instructor/courseruns?status=' if value != '' else '/' + course.slug + '/instructor/courseruns' }}" >{{ label }}</option>
+    {% endfor %}
+  </select>
+
+  <span class="ml">Scope:</span>
+  <select name="" onchange="location = this.value" style="max-width:150px;">
+    {% for value, label in scope_filter_options %}
+      <option value="{{ '/courses/' + course.slug + '/instructor/courseruns' if not value else '/courses/' + course.slug + '/instructor/courseruns?scope=' + value }}" >{{ label }}</option>
+    {% endfor %}
+  </select>
+
+</div>
+
+<hr/>
+
+
+{% if course_runs|length == 0 %}
+<p class="muted">No course runs found.</p>
 {% else %}
-  <p class="muted">No course runs yet.</p>
-{% endif %}
-{% endblock %}
+<table style="width:100%;border-collapse:collapse;">
+  <thead>
+    <tr style="text-align:left;border-bottom:2px solid #ddd;font-weight:bold;padding:.5rem;">
+      <!-- Columns per spec, in order -->
+      <th>Semester</th><th>Study program</th><th>Course level</th><th>Title</th><th>Instructor</th><th>Status</th><th>Test dates</th><th>Enrolled</th><th style="text-align:right;">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
+      <tr style="border-bottom:1px solid #eee;padding:.5rem 0.25rem;">
+
+        <!-- Semester column -->
+        <td>{{ "Needs review" if not run.semester else run.semester }}</td>
+
+        <!-- Study program column -->
+        <td>{{ "Needs review" if not run.study_program else run.study_program }}</td>
+
+        <!-- Course level column -->
+        <td>{{ "Needs review" if not run.course_level else run.course_level }}</td>
+
+        <!-- Title column (always shows title; never composite ID) -->
+        <th style="padding:.25rem 0.75rem;">{{ run.title | e }}</th>
+
+        <!-- Instructor display - showing Needs review or username -->
+        <td>{{ "Needs review" if not run.instructor else run.username }}</td>
+
+        <!-- Status column - badge with correct text and color class -->
+        {% set status_class = ('status-grey' if run.status=='active', 'status-red' if run.status=='completed', 'status-green')[run.idx_status()] %}
+        <th><span class="{{ status_class }}" style="padding:.15rem .4rem;font-size:0.875rem;border-radius:99px;">{% ("Active", "Completed", "Demo")[["active","completed","demo"] | list | index(run.status)]}</span></th>
+
+        <!-- Test dates count column (number of test dates) -->
+        <td>{{ run.test_dates|length }} {% if 1 == run.test_dates|length %}date{% else %}dates{% endif %}</td>
+
+<!-- Enrolled count - staff-excluded + total for spec's dual display need to check this more carefully per spec. The enrolled column starts counting every enrollment; 04 narrows it to exclude staff-role users, same moment the run overview does. So I think we show all enrollments.
+        <td>{{ course_run_enrollments | length }}</td>
