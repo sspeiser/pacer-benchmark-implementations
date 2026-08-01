@@ -1272,6 +1272,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
     - Run title, instructor, and status
     - Participants enrolled in this run only
     - Links to schedule, test dates, and enrollments
+    - New test failure metrics and next-test summary
     """
     assert ctx is not None
     course = ctx.course
@@ -1297,6 +1298,9 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
     enrolled_user_ids = set(enrolled)
     run_participants = [p for p in all_overview if p.user_id in enrolled_user_ids]
 
+    # Get next-test summary for this run
+    next_test_summary = calc.get_next_test_summary(course_run)
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1314,9 +1318,10 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -1331,9 +1336,10 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_test_failures if p.open_test_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "✓" if p.has_registered_ahead else "",
                 p.status.label,
             ])
 
@@ -1366,6 +1372,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 

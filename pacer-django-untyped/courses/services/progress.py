@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=0,
+        total_test_failures=0,
+        open_test_failures=0,
+        days_since_last_attended=None,
+        has_registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,10 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs_count = course_runs_count
+        self.total_test_failures = total_test_failures
+        self.open_test_failures = open_test_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.has_registered_ahead = has_registered_ahead
 
     @property
     def units_percentage(self):
@@ -695,6 +703,68 @@ class ProgressCalculator:
         test_schedule_cache = {}
         now = timezone.now()
 
+        # Batch load test failure and attendance data
+        all_test_registrations = TestRegistration.objects.filter(
+            user_id__in=participant_ids,
+            test__course=self.course
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        ).select_related("result", "test", "test_date")
+
+        # Build lookups for test failure metrics
+        # {user_id: total_failures}
+        total_failures_lookup = {}
+        # {user_id: {test_id: open_failures_count}}
+        open_failures_by_test = {}
+        # {user_id: last_attended_date}
+        last_attended_lookup = {}
+        # {user_id: has_future_registration}
+        has_registered_ahead_lookup = {}
+
+        for reg in all_test_registrations:
+            user_id = reg.user_id
+            result = getattr(reg, "result", None)
+
+            # Track total failures
+            if result and result.attended and result.passed is False:
+                total_failures_lookup[user_id] = total_failures_lookup.get(user_id, 0) + 1
+
+            # Track last attended date
+            if result and result.attended:
+                current_last = last_attended_lookup.get(user_id)
+                test_datetime = reg.test_date.scheduled_at
+                if current_last is None or test_datetime > current_last:
+                    last_attended_lookup[user_id] = test_datetime
+
+            # Track if has future registration
+            if reg.test_date.scheduled_at > now:
+                has_registered_ahead_lookup[user_id] = True
+
+        # Calculate next test for each participant to determine open failures
+        # {user_id: test_id}
+        next_test_lookup = {}
+        for user_id in participant_ids:
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            try:
+                user = User.objects.get(id=user_id)
+                next_test = self.get_next_not_yet_passed_test(user)
+                if next_test:
+                    next_test_lookup[user_id] = next_test.id
+            except User.DoesNotExist:
+                pass
+
+        # Calculate open failures based on next test
+        for reg in all_test_registrations:
+            user_id = reg.user_id
+            result = getattr(reg, "result", None)
+            if result and result.attended and result.passed is False:
+                next_test_id = next_test_lookup.get(user_id)
+                if next_test_id == reg.test_id:
+                    if user_id not in open_failures_by_test:
+                        open_failures_by_test[user_id] = {}
+                    open_failures_by_test[user_id][reg.test_id] = open_failures_by_test[user_id].get(reg.test_id, 0) + 1
+
         results = []
 
         for participant in participants:
@@ -795,6 +865,21 @@ class ProgressCalculator:
             earliest_run_title = runs[0].title if runs else None
             course_runs_count = user_runs_count.get(user.id, 0)
 
+            # Get new metrics for this participant
+            total_test_failures = total_failures_lookup.get(user.id, 0)
+            next_test_id = next_test_lookup.get(user.id)
+            if next_test_id:
+                open_test_failures = open_failures_by_test.get(user.id, {}).get(next_test_id, 0)
+            else:
+                open_test_failures = None
+
+            days_since_last_attended = None
+            if user.id in last_attended_lookup:
+                last_test_datetime = last_attended_lookup[user.id]
+                days_since_last_attended = (now - last_test_datetime).days
+
+            has_registered_ahead = has_registered_ahead_lookup.get(user.id, False)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -817,6 +902,10 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs_count=course_runs_count,
+                    total_test_failures=total_test_failures,
+                    open_test_failures=open_test_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_registered_ahead=has_registered_ahead,
                 )
             )
 
@@ -1193,3 +1282,155 @@ class ProgressCalculator:
 
         # Registered late and not graded
         return TestStatus.REGISTERED_NOT_GRADED
+
+    def get_total_test_failures(self, user):
+        """
+        Get total count of failed sittings for a user across all tests in the course.
+
+        A failed sitting = attended test with passed=False
+        """
+        from courses.models import TestRegistration
+
+        registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("result")
+
+        failed_count = 0
+        for reg in registrations:
+            result = getattr(reg, "result", None)
+            if result and result.attended and result.passed is False:
+                failed_count += 1
+
+        return failed_count
+
+    def get_open_test_failures(self, user):
+        """
+        Get count of failed sittings for the user's next (unpassed) test.
+
+        Returns 0 if the next test has no failures, or None if no next test exists.
+        """
+        from courses.models import TestRegistration
+
+        next_test = self.get_next_not_yet_passed_test(user)
+        if next_test is None:
+            return None
+
+        registrations = TestRegistration.objects.filter(
+            user=user, test=next_test
+        ).select_related("result")
+
+        failed_count = 0
+        for reg in registrations:
+            result = getattr(reg, "result", None)
+            if result and result.attended and result.passed is False:
+                failed_count += 1
+
+        return failed_count
+
+    def get_days_since_last_attended(self, user):
+        """
+        Get number of whole days since the user last attended a test.
+
+        Returns None if the user has never attended a test.
+        """
+        from courses.models import TestRegistration
+
+        attended_registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).filter(
+            result__attended=True
+        ).select_related("test_date").order_by("-test_date__scheduled_at")
+
+        if not attended_registrations.exists():
+            return None
+
+        last_attended = attended_registrations.first()
+        last_test_date = last_attended.test_date.scheduled_at
+        now = timezone.now()
+
+        days_diff = (now - last_test_date).days
+        return days_diff
+
+    def get_has_registered_ahead(self, user):
+        """
+        Check if the user has any test registration for a future date.
+
+        Returns True if at least one registration is for a date still in the future.
+        """
+        from courses.models import TestRegistration
+
+        now = timezone.now()
+        future_registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course,
+            test_date__scheduled_at__gt=now
+        )
+
+        return future_registrations.exists()
+
+    def get_next_test_summary(self, course_run):
+        """
+        Get summary of which tests participants have next for a specific course run.
+
+        Returns list of dicts:
+        [
+            {
+                'test_id': ...,
+                'test_number': ...,
+                'test_title': ...,
+                'up_next_count': ...,
+                'second_or_later_try_count': ...,
+            },
+            ...
+        ]
+        """
+        from courses.models import CourseRunEnrollment, Test, TestRegistration
+
+        # Get users enrolled in this run
+        enrolled_users = CourseRunEnrollment.objects.filter(
+            course_run=course_run
+        ).values_list("user_id", flat=True)
+
+        # Get all tests for the course
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        results = []
+
+        for test in tests:
+            up_next_count = 0
+            second_or_later_try_count = 0
+
+            for user_id in enrolled_users:
+                # Get the user's next test
+                from django.contrib.auth import get_user_model
+                User = get_user_model()
+                try:
+                    user = User.objects.get(id=user_id)
+                except User.DoesNotExist:
+                    continue
+
+                next_test = self.get_next_not_yet_passed_test(user)
+
+                # If this test is the user's next test
+                if next_test and next_test.id == test.id:
+                    up_next_count += 1
+
+                    # Check if they have at least one failed sitting of this test
+                    registrations = TestRegistration.objects.filter(
+                        user=user, test=test
+                    ).select_related("result")
+
+                    for reg in registrations:
+                        result = getattr(reg, "result", None)
+                        if result and result.attended and result.passed is False:
+                            second_or_later_try_count += 1
+                            break  # Count this user only once
+
+            results.append({
+                'test_id': test.id,
+                'test_number': test.running_number,
+                'test_title': test.title,
+                'up_next_count': up_next_count,
+                'second_or_later_try_count': second_or_later_try_count,
+            })
+
+        return results
