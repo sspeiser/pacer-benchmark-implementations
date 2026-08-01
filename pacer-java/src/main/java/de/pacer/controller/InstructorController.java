@@ -463,13 +463,18 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Percentage,Registered At");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String percentage = result != null && result.getPercentage() != null
+                    ? String.valueOf(result.getPercentage())
+                    : "";
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
+                    percentage,
                     reg.getRegisteredAt().format(fmt));
         }
     }
@@ -523,6 +528,32 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate every submitted score first so an out-of-range or non-numeric
+        // value rejects the whole submission and no partial data is saved.
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue;
+
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr == null || percentageStr.isBlank()) continue;
+
+            Double value;
+            try {
+                value = Double.parseDouble(percentageStr.trim());
+            } catch (NumberFormatException e) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Score \"" + percentageStr + "\" is not a number and was not saved.");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+            if (!Double.isFinite(value) || value < 0 || value > 100) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Score \"" + percentageStr + "\" is outside the valid range 0-100 and was not saved.");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +566,9 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                result.setPercentage(Double.parseDouble(percentageStr.trim()));
             }
 
             String passedStr = params.get(prefix + "passed");
