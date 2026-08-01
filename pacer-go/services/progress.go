@@ -602,13 +602,18 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	// Load results for those registrations
 	for _, regID := range regIDs {
 		var res models.TestResult
+		var score sql.NullFloat64
 		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, points, passed, notes, recorded_at, recorded_by_id
+			SELECT id, test_registration_id, attended, score, passed, notes, recorded_at, recorded_by_id
 			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Points, &res.Passed,
+			&res.ID, &res.TestRegistrationID, &res.Attended, &score, &res.Passed,
 			&res.Notes, &res.RecordedAt, &res.RecordedByID,
 		)
 		if scanErr == nil {
+			if score.Valid {
+				s := score.Float64
+				res.Score = &s
+			}
 			copy := res
 			resultMap[regID] = &copy
 		}
