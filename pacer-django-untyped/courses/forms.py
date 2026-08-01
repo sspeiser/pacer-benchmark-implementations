@@ -6,8 +6,104 @@ in course management views.
 """
 
 
+import re
 
 from django import forms
+
+from accounts.models import User
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Create or edit a course run's identity and schedule.
+
+    The run's course is fixed by the page's course and is not a form field.
+    The instructor select offers every staff user together with every
+    instructor of the course; the currently assigned instructor is always
+    among the options. Semester format is enforced unless the run is a Demo.
+    """
+
+    excluded_weeks = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "e.g. 3, 7"}),
+        help_text="Comma-separated week numbers to omit from scheduling",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+
+        if course is not None:
+            staff_users = User.objects.filter(is_staff=True)
+            course_instructors = User.objects.filter(
+                course_users__course=course, course_users__is_instructor=True
+            )
+            candidates = (staff_users | course_instructors).distinct()
+            current_id = self.instance.instructor_id
+            if current_id is not None and not candidates.filter(pk=current_id).exists():
+                candidates = (candidates | User.objects.filter(pk=current_id)).distinct()
+            self.fields["instructor"].queryset = candidates
+
+        if self.instance and self.instance.pk:
+            weeks = self.instance.excluded_weeks or []
+            self.fields["excluded_weeks"].initial = ", ".join(str(w) for w in weeks)
+
+    def clean_semester(self):
+        """
+        Enforce the semester format unless the run's status is Demo.
+
+        The status field is cleaned after semester, so read its raw value
+        rather than the not-yet-populated cleaned_data.
+        """
+        semester = self.cleaned_data.get("semester") or ""
+        status = self["status"].value()
+        if status == CourseRun.Status.DEMO:
+            return semester
+        if re.match(r"^\d{4}-(SS|WS)$", semester):
+            return semester
+        raise forms.ValidationError("Semester must look like 2026-WS or 2026-SS.")
+
+    def clean_excluded_weeks(self):
+        """
+        Parse a comma-separated list of week numbers into a JSON-safe list.
+        """
+        raw = self.cleaned_data.get("excluded_weeks") or ""
+        if not raw.strip():
+            return []
+        result = []
+        for part in str(raw).split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                result.append(int(part))
+            except ValueError:
+                raise forms.ValidationError(
+                    "Excluded weeks must be comma-separated week numbers."
+                ) from None
+        return result
 
 
 class CreateTestDatesForm(forms.Form):
