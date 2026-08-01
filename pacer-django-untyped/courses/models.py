@@ -11,12 +11,77 @@ This module defines the core domain models:
 """
 
 
+import math
+from decimal import Decimal
+
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
+
+
+# Test score divisors by test number (1-indexed): tests 1-2 and 4-5 out of 60; tests 3 and 6 out of 30
+TEST_DIVISORS = {
+    1: Decimal("60"),
+    2: Decimal("60"),
+    3: Decimal("30"),
+    4: Decimal("60"),
+    5: Decimal("60"),
+    6: Decimal("30"),
+}
+
+
+def points_to_percentage(points, test_running_number):
+    """Convert stored integer points to percentage using the appropriate divisor.
+
+    Args:
+        points: The original integer score (e.g., 45)
+        test_running_number: Sequential number of this test in its course (1-6+)
+
+    Returns:
+        Decimal percentage value or None if no known scale for this test number
+    """
+    divisor = TEST_DIVISORS.get(test_running_number)
+    if divisor is None:
+        return None  # No known scale, leave unconverted
+    return points / divisor * Decimal("100")
+
+
+def record_points_to_percentage(points_str, test):
+    """Parse and convert a raw score input to percentage.
+
+    If an integer string that fits the historical pattern (e.g., "45" for 60-point tests),
+    converts it using points_to_percentage(). Otherwise treats as-is as a direct percentage.
+
+    Returns:
+        Tuple of (percentage_value, is_historical_conversion)
+    """
+    if not points_str or not isinstance(points_str, str):
+        return None, False
+
+    try:
+        raw_val = int(float(points_str.strip()))
+    except ValueError:
+        return None, False
+
+    # Check for integer inputs that match historical scale pattern (0-60)
+    divisor = TEST_DIVISORS.get(test.running_number)
+    if divisor is not None and 0 <= raw_val <= float(divisor):
+        pct = points_to_percentage(raw_val, test.running_number)
+        return round(pct, 2), True
+
+    # Otherwise treat as direct percentage input (must be 0-100)
+    if Decimal("0") <= raw_val <= Decimal("100"):
+        return Decimal(str(raw_val)), False
+
+    return None, False
+
+
+def divisors_to_list():
+    """Helper for record_points_to_percentage divisor range checks."""
+    return {k: v for k, v in TEST_DIVISORS.items()}
 
 
 class Course(models.Model):
@@ -665,14 +730,26 @@ class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
-    """
+    Links to the registration and tracks attendance, percentage score (0-100), pass/fail.
+
+    Scores are stored as percentages from 0 to 100 with up to 2 decimal places for precision.
+    Historical point-based scores have been migrated using per-test divisors during deployment:
+        - Tests 1-2 and 4-5 (out of 60): points / 60 * 100 = percentage
+        - Tests 3, 6 (out of 30):   points / 30 * 100 = percentage
+
+    Args:
+            test_registration=OneToOneField to TestRegistration
+            score=None or Decimal value between 0-100 inclusive with up to 2 decimal places
+        """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+
+    # Test score stored as percentage (0-100). May contain fractional values like Decimal("75.67").
+    points = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, help_text="Test score as a percentage from 0 to 100")
+
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
