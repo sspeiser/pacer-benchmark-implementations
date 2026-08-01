@@ -59,6 +59,11 @@
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
         </tr>
+        {{if .Result}}{{if not .Result.Attended}}{{if not (isNil .Result.Passed)}}
+        <tr>
+            <td colspan="6"><span class="alert alert-info" style="display:block;">Data-quality: a pass/fail result is recorded for {{.User.FirstName}} {{.User.LastName}} on this test although they are marked absent. It is being reported as not taken; please review.</span></td>
+        </tr>
+        {{end}}{{end}}{{end}}
         {{end}}
         </tbody>
     </table>

@@ -205,20 +205,37 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// Attendance is authoritative (Requirement 2): a result recorded without
+// attendance is treated as a test not taken, whatever pass/fail value it
+// also carries. A test is FAILED only when both attended and a failing
+// result were recorded (Requirement 1); until a pass/fail decision is
+// recorded it is REGISTERED_NOT_GRADED, never FAILED or OVERDUE
+// (Requirement 3).
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
+	notTaken := func() string {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
+
+	if reg == nil {
+		return notTaken()
+	}
+	if result == nil {
+		return StatusRegisteredNotGraded
+	}
+	if !result.Attended {
+		return notTaken()
+	}
+	if result.Passed != nil && *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
 		}
+		return StatusPassedOnTime
+	}
+	if result.Passed != nil && !*result.Passed {
 		return StatusFailed
 	}
 	return StatusRegisteredNotGraded
