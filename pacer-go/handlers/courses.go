@@ -557,6 +557,7 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 // EnrollCourseRun enrolls user in a course run.
+//
 func EnrollCourseRun(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -567,7 +568,8 @@ func EnrollCourseRun(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		if cu == nil || !cu.IsParticipant {
+		if !cu.IsInstructor {
+		http.Error(w, "Only instructors can change enrollments.", http.StatusForbidden)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -658,7 +660,8 @@ func RegisterTest(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		if cu == nil || !cu.IsParticipant {
+		if !cu.IsInstructor {
+		http.Error(w, "Only instructors can change enrollments.", http.StatusForbidden)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
