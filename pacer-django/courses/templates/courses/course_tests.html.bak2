@@ -1,0 +1,183 @@
+{% extends 'courses/course_base.html' %}
+{% load course_extras %}
+
+{% block breadcrumb_extra %} / Tests{% endblock %}
+
+{% block course_content %}
+<h1>Tests</h1>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<h2>Your Test Status</h2>
+{% if tests %}
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>Test</th>
+            <th>After Unit</th>
+            <th>Due Date</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for test in tests %}
+        {% with reg=test.user_registrations.0 test_s=test_status_map|get_item:test.id %}
+        <tr>
+            <td>{{ test.running_number }}</td>
+            <td>
+                <strong>{{ test.title }}</strong>
+                {% if test.description %}
+                <br><small class="muted">{{ test.description|truncatewords:15 }}</small>
+                {% endif %}
+            </td>
+            <td>Unit {{ test.after_unit.running_number }}</td>
+            <td class="muted">
+                {% if test_s.due_date %}
+                    {{ test_s.due_date|date }}
+                {% endif %}
+            </td>
+            <td>
+                {% if reg.result.passed == True %}
+                    <span class="status status-passed">Passed</span>
+                    {% if reg.result.points is not None %}<small>({{reg.result.score_percentage|floatformat:2}}%}</small>{% endif %}
+                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                {% elif reg.result.passed == False %}
+                    <span class="status status-failed">Failed</span>
+                    {% if reg.result.points is not None %}<small>({{reg.result.score_percentage|floatformat:2}}%}</small>{% endif %}
+                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                {% elif reg %}
+                    <span class="status status-registered">Registered</span>
+                    <small>{{ reg.test_date.scheduled_at|date }}</small>
+                {% elif test_s %}
+                    <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                {% else %}
+                    <span class="status">Not Registered</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endwith %}
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No tests defined for this course.</p>
+{% endif %}
+
+<h2 class="mt">Course Runs</h2>
+
+{% if ctx.is_participant %}
+<p class="muted mb">Enroll in a course run to access test dates and register for tests.</p>
+
+{% if enrolled_runs %}
+<h3>Your Enrolled Runs</h3>
+{% for run in enrolled_runs %}
+<div class="card">
+    <div class="flex flex-between mb">
+        <strong>{{ run.title }}</strong>
+        <span class="muted small">{{ run.start_date|date }} - {{ run.end_date|date }}</span>
+    </div>
+
+    {% if run.all_test_dates %}
+    <table>
+        <thead><tr><th>Date</th><th>Time</th><th>Registration Deadline</th><th>Registration</th></tr></thead>
+        <tbody>
+        {% for test_date in run.all_test_dates %}
+        <tr{% if test_date.scheduled_at < now %} style="opacity: 0.6;"{% endif %}>
+            <td>
+                {{ test_date.scheduled_at|date }}
+                {% if test_date.scheduled_at < now %}<small class="muted">(past)</small>{% endif %}
+            </td>
+            <td>{{ test_date.scheduled_at|time }}</td>
+            <td>
+                {% if test_date.registration_deadline %}
+                    {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if test_date.user_registrations %}
+                    {% for reg in test_date.user_registrations %}
+                        {{ reg.test.title }}
+                        {% if reg.result %}
+                            {% if reg.result.passed %}<span class="status status-passed">Passed</span>
+                            {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
+                            {% else %}<span class="status">Result Recorded</span>{% endif %}
+                            {% if reg.result.points is not None %}<small>({{reg.result.score_percentage|floatformat:2}}%}</small>{% endif %}
+                            {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                        {% elif test_date.scheduled_at < now %}
+                            <span class="status">Awaiting Result</span>
+                        {% else %}
+                            <form method="post" action="{% url 'courses:unregister_from_test' course.slug reg.id %}" class="inline">
+                                {% csrf_token %}
+                                <button type="submit" style="background: none; border: none; color: var(--danger); cursor: pointer;">Cancel</button>
+                            </form>
+                        {% endif %}
+                    {% endfor %}
+                {% elif test_date.scheduled_at >= now %}
+                    {% if test_date.registration_deadline and now > test_date.registration_deadline %}
+                        <span class="muted">Registration closed</span>
+                    {% else %}
+                        <form method="post" action="{% url 'courses:register_for_test' course.slug %}" class="flex">
+                            {% csrf_token %}
+                            <input type="hidden" name="test_date_id" value="{{ test_date.id }}">
+                            <select name="test_id" style="width: auto;" required>
+                                <option value="">Select test...</option>
+                                {% for test in tests %}
+                                <option value="{{ test.id }}">{{ test.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-primary">Register</button>
+                        </form>
+                    {% endif %}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates scheduled for this run.</p>
+    {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if available_runs %}
+<h3>Available Course Runs</h3>
+{% for run in available_runs %}
+<div class="card flex flex-between">
+    <div>
+        <strong>{{ run.title }}</strong>
+        <div class="muted small">{{ run.start_date|date }} - {{ run.end_date|date }}</div>
+    </div>
+    <form method="post" action="{% url 'courses:enroll_in_course_run' course.slug %}">
+        {% csrf_token %}
+        <input type="hidden" name="course_run_id" value="{{ run.id }}">
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if not enrolled_runs and not available_runs %}
+<p class="muted">No course runs available. Check back later or contact an instructor.</p>
+{% endif %}
+
+{% elif ctx.is_instructor %}
+<div class="alert alert-info">
+    As an instructor, manage course runs in the <a href="{% url 'admin:courses_courserun_changelist' %}">Admin</a>.
+    Create a course run, set the first test date and interval, then use "Generate test dates" action.
+</div>
+{% else %}
+<div class="alert alert-info">You need to be enrolled as a participant to register for tests.</div>
+{% endif %}
+
+{% endblock %}

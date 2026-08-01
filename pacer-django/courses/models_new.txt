@@ -1,0 +1,14 @@
+
+
+#!/usr/bin/env python3 """Create new model with score_percentage field and migration logic."""
+import sys, os, subprocess
+
+# Get clean model from git and update it
+with open('/tmp/clean_models.txt') as f: content = ''.join(f.readlines())
+
+new_content = [l for l in content.split('\n')]  # copy all lines
+for i,l in enumerate(new_content):
+    if 'points = models.IntegerField(null=True' in l.replace(' ', '').replace('\t', '') or False:
+        pass
+
+print("Model processing")
