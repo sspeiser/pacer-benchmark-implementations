@@ -35,9 +35,11 @@
 
     <main class="app-main">
       {% if messages %}
-        {% for msg in messages %}
-          <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
-        {% endfor %}
+        <div class="messages">
+          {% for msg in messages %}
+            <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
+          {% endfor %}
+        </div>
       {% endif %}
       {% block content %}{% endblock %}
     </main>
