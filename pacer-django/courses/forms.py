@@ -7,9 +7,97 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import TYPE_CHECKING, Any, cast
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import CourseRun
+
+if TYPE_CHECKING:
+    from .models import Course
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
+
+
+class InstructorChoiceField(forms.ModelChoiceField):  # type: ignore[type-arg]
+    """ModelChoiceField whose option text is the user's username."""
+
+    def label_from_instance(self, obj: Any) -> str:
+        return str(obj.username)
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    """Create/edit form for a course run's identity and scheduling fields."""
+
+    instructor: InstructorChoiceField = InstructorChoiceField(
+        queryset=get_user_model().objects.none(),
+        required=False,
+        empty_label="---------",
+        help_text="Every staff user and every instructor of the course.",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.TextInput(
+                attrs={
+                    "placeholder": '[3, 7] — leave empty for none',
+                }
+            ),
+        }
+
+    def __init__(self, *args: Any, course: Course | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if course is not None:
+            users = get_user_model().objects.filter(
+                Q(is_staff=True)
+                | Q(course_users__course=course, course_users__is_instructor=True)
+            )
+            # The currently assigned instructor, if any, is always an option.
+            instance = self.instance
+            if instance is not None and instance.instructor_id:
+                users = users | get_user_model().objects.filter(pk=instance.instructor_id)
+            instructor_field = cast(InstructorChoiceField, self.fields["instructor"])
+            instructor_field.queryset = users.distinct()
+
+    def clean_excluded_weeks(self) -> list[int]:
+        """Default an empty input to an empty list."""
+        value = self.cleaned_data.get("excluded_weeks")
+        if value in (None, ""):
+            return []
+        if isinstance(value, list):
+            return [int(item) for item in value]
+        return []
+
+    def clean(self) -> dict[str, Any]:
+        """Enforce the semester format for every status except Demo."""
+        cleaned_data = super().clean()
+        assert cleaned_data is not None
+        semester = (cleaned_data.get("semester") or "").strip()
+        status = cleaned_data.get("status")
+        if status != CourseRun.Status.DEMO and semester and not SEMESTER_RE.fullmatch(semester):
+            self.add_error("semester", SEMESTER_ERROR)
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
