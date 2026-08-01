@@ -406,9 +406,36 @@ class CourseRun(models.Model):
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"', blank=True)
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes - makes course runs distinguishable from each other
+    semester = models.CharField(
+        max_length=10, blank=True, help_text="Semester in format YYYY-WS (Winter) or YYYY-SS (Summer)"
+    )
+    study_program = models.CharField(
+        max_length=5,
+        choices=[("BIF", "Bachelor of Informatics"), ("BWI", "Bachelor with Internship")],
+        blank=True, help_text="Study program identifier"
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")],
+        blank=True, help_text="Course level (programming module)"
+    )
+
+    # Instructor assignment - staff users can supervise any course
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="Instructor supervising this run (staff or course instructor)"
+    )
+
+    # Run status - active runs are ongoing/expected, completed is finished, demo for testing
+    STATUS_CHOICES = [("active", "Active"), ("completed", "Completed"), ("demo", "Demo")]
+    status = models.CharField(
+        max_length=10, choices=STATUS_CHOICES, default="active", help_text="Current state of this run"
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -432,7 +459,7 @@ class CourseRun(models.Model):
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["status", "-semester", "study_program", "course_level"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
