@@ -1,6 +1,6 @@
 {% extends 'courses/course_base.html' %}
 
-{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record results{% endblock %}
 
 {% block course_content %}
 <h1>Record Test Results</h1>
@@ -16,7 +16,7 @@
 {% endif %}
 
 {% if registrations %}
-<form method="post">
+<form method="post" novalidate>
     {% csrf_token %}
     <table>
         <thead>
@@ -24,7 +24,7 @@
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -43,9 +43,11 @@
                 </td>
                 <td>
                     <input type="number"
-                           name="reg_{{ reg.id }}_points"
-                           value="{% if reg.result and reg.result.points is not None %}{{ reg.result.points }}{% endif %}"
+                           name="reg_{{ reg.id }}_percentage"
+                           value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
                            min="0"
+                           max="100"
+                           step="any"
                            style="width: 5rem;">
                 </td>
                 <td>

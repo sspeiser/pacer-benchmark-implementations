@@ -40,7 +40,7 @@
                     </td>
                     <td>{{ test_date.registrations.all|length }}</td>
                     <td>
-                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
+                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
                         <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
                     </td>
                 </tr>
