@@ -1,0 +1,54 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{block "title" .}}Pacer{{end}}</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="app-header">
+    <button class="sidebar-toggle" onclick="document.body.classList.toggle('sidebar-collapsed')" aria-label="Toggle sidebar">☰</button>
+    <a href="/courses/" class="app-title">Pacer</a>
+    <nav class="app-nav">
+        {{if .Course}}
+        <a href="/courses/{{.Course.Slug}}" {{if eq .ActiveTab "overview"}}class="active"{{end}}>Overview</a>
+        <a href="/courses/{{.Course.Slug}}/units" {{if eq .ActiveTab "units"}}class="active"{{end}}>Units</a>
+        <a href="/courses/{{.Course.Slug}}/tests" {{if eq .ActiveTab "tests"}}class="active"{{end}}>Tests</a>
+        {{if .CourseUser}}{{if .CourseUser.IsInstructor}}
+        <a href="/courses/{{.Course.Slug}}/instructor" {{if eq .ActiveTab "instructor"}}class="active"{{end}}>Instructor</a>
+        {{end}}{{end}}
+        <a href="/courses/{{.Course.Slug}}/help" {{if eq .ActiveTab "help"}}class="active"{{end}}>Help</a>
+        {{end}}
+    </nav>
+    <div class="app-user">
+        {{if .User}}
+        <span>{{.User.DisplayName}}</span>
+        <a href="/accounts/profile">Profile</a>
+        <a href="/logout" style="color:var(--accent);padding:0.4rem 0.6rem;">Logout</a>
+        {{else}}
+        <a href="/accounts/login">Login</a>
+        {{end}}
+    </div>
+</header>
+
+<div class="app-layout">
+    {{block "sidebar" .}}
+    <aside class="app-sidebar">
+        {{if .Course}}
+        <h3>{{.Course.Title}}</h3>
+        <nav>
+            <a href="/courses/{{.Course.Slug}}" {{if eq .ActiveTab "overview"}}class="active"{{end}}>Overview</a>
+            <a href="/courses/{{.Course.Slug}}/units" {{if eq .ActiveTab "units"}}class="active"{{end}}>Units</a>
+            <a href="/courses/{{.Course.Slug}}/tests" {{if eq .ActiveTab "tests"}}class="active"{{end}}>Tests</a>
+            <a href="/courses/{{.Course.Slug}}/help" {{if eq .ActiveTab "help"}}class="active"{{end}}>Help</a>
+            {{if .CourseUser}}{{if .CourseUser.IsInstructor}}
+            <h4>Instructor</h4>
+
+            <!-- Active run links -->
+            {{range $i, $run := index (index $.Data "ActiveRuns") ""}}</span></body><footer class="app-footer">
+
+<script>// Sidebar toggle persistence if(localStorage.getItem('sidebarCollapsed') === 'true'){document.body.classList.add('sidebar-collapsed')}</script>
+</body>
+</html>{{end}}
+

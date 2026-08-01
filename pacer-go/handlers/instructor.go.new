@@ -1,0 +1,18 @@
+package handlers
+
+import (
+	"database/sql"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"pacer/models"
+)
+
+// semesterFormat is the required shape for a course run's semester: a
+// four-digit year, a hyphen, then SS (summer) or WS (winter).
+var semesterFormat = regexp.MustCompile(`^\d{4}-(SS|WS)$`)
