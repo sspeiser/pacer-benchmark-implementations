@@ -74,7 +74,8 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 // loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
-		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		SELECT cr.id, cr.course_id, cr.title, cr.semester, cr.study_program, cr.course_level,
+		       cr.assigned_instructor_id, cr.status, cr.start_date, cr.end_date,
 		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
 		       cre.sequence
 		FROM course_runs cr
@@ -91,12 +92,28 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		var cr models.CourseRun
 		var excludedJSON string
 		var seq int
+		var semester, studyProgram, courseLevel sql.NullString
+		var assignedInstructorID sql.NullInt64
 		if err := rows.Scan(
-			&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+			&cr.ID, &cr.CourseID, &cr.Title,
+			&semester, &studyProgram, &courseLevel, &assignedInstructorID, &cr.Status,
+			&cr.StartDate, &cr.EndDate,
 			&cr.Weeks, &excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
 			&seq,
 		); err != nil {
 			return nil, err
+		}
+		if semester.Valid {
+			cr.Semester = &semester.String
+		}
+		if studyProgram.Valid {
+			cr.StudyProgram = &studyProgram.String
+		}
+		if courseLevel.Valid {
+			cr.CourseLevel = &courseLevel.String
+		}
+		if assignedInstructorID.Valid {
+			cr.AssignedInstructorID = &assignedInstructorID.Int64
 		}
 		_ = json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
 		runs = append(runs, cr)

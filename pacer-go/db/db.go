@@ -56,6 +56,12 @@ func runMigrations(database *sql.DB) error {
 		return fmt.Errorf("convert points to percentages: %w", err)
 	}
 
+	// Migration: Add identity columns to course_runs (semester, study_program,
+	// course_level, assigned_instructor_id, status).
+	if err := addCourseRunIdentityColumns(database); err != nil {
+		return fmt.Errorf("add course run identity columns: %w", err)
+	}
+
 	return nil
 }
 
@@ -149,5 +155,59 @@ func convertPointsToPercentages(database *sql.DB) error {
 	}
 
 	log.Printf("Migration: converted %d test results from points to percentages (%d warnings)", converted, warned)
+	return nil
+}
+
+// addCourseRunIdentityColumns adds semester, study_program, course_level,
+// assigned_instructor_id, and status columns to the course_runs table.
+// Existing runs get their status derived from end_date (Completed if past, Active otherwise).
+// Identity attributes are left NULL — they show "Needs review" until filled via the UI.
+func addCourseRunIdentityColumns(database *sql.DB) error {
+	cols := []string{"semester", "study_program", "course_level", "assigned_instructor_id", "status"}
+	for _, col := range cols {
+		var count int
+		err := database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = ?`, col).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("check column %s: %w", col, err)
+		}
+		if count > 0 {
+			continue // Already exists
+		}
+
+		switch col {
+		case "semester":
+			_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT DEFAULT NULL`)
+			if err != nil {
+				return fmt.Errorf("add semester column: %w", err)
+			}
+		case "study_program":
+			_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT DEFAULT NULL`)
+			if err != nil {
+				return fmt.Errorf("add study_program column: %w", err)
+			}
+		case "course_level":
+			_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT DEFAULT NULL`)
+			if err != nil {
+				return fmt.Errorf("add course_level column: %w", err)
+			}
+		case "assigned_instructor_id":
+			_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN assigned_instructor_id INTEGER DEFAULT NULL REFERENCES users(id)`)
+			if err != nil {
+				return fmt.Errorf("add assigned_instructor_id column: %w", err)
+			}
+		case "status":
+			// Add the column with a default of 'active' to avoid leaving it NULL on existing rows
+			_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+			if err != nil {
+				return fmt.Errorf("add status column: %w", err)
+			}
+			// Update existing rows: set status based on whether end_date has already passed
+			_, err = database.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < date('now')`)
+			if err != nil {
+				return fmt.Errorf("set initial status from end_date: %w", err)
+			}
+		}
+		log.Printf("Migration: added column '%s' to course_runs", col)
+	}
 	return nil
 }

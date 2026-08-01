@@ -492,7 +492,8 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		rows, err := db.Query(`
-			SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+			SELECT cr.id, cr.course_id, cr.title, cr.semester, cr.study_program, cr.course_level,
+			       cr.assigned_instructor_id, cr.status, cr.start_date, cr.end_date,
 			       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
 			       cre.id, cre.sequence
 			FROM course_runs cr
@@ -509,9 +510,12 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var item CourseRunItem
 			var excludedJSON string
-			var creID, creSeq sql.NullInt64
+			var semester, studyProgram, courseLevel sql.NullString
+			var assignedInstructorID, creID, creSeq sql.NullInt64
 			if err := rows.Scan(
-				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
+				&item.Run.ID, &item.Run.CourseID, &item.Run.Title,
+				&semester, &studyProgram, &courseLevel, &assignedInstructorID, &item.Run.Status,
+				&item.Run.StartDate, &item.Run.EndDate,
 				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
 				&creID, &creSeq,
 			); err != nil {
@@ -519,6 +523,18 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				return
 			}
 			json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
+			if semester.Valid {
+				item.Run.Semester = &semester.String
+			}
+			if studyProgram.Valid {
+				item.Run.StudyProgram = &studyProgram.String
+			}
+			if courseLevel.Valid {
+				item.Run.CourseLevel = &courseLevel.String
+			}
+			if assignedInstructorID.Valid {
+				item.Run.AssignedInstructorID = &assignedInstructorID.Int64
+			}
 			if creID.Valid {
 				item.Enrollment = &models.CourseRunEnrollment{
 					ID:          creID.Int64,
