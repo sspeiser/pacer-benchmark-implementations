@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -27,6 +28,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
+from app.services.formatting import format_percentage
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -504,14 +506,18 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
     for reg in registrations:
+        percentage = ""
+        if reg.result and reg.result.percentage is not None:
+            percentage = format_percentage(reg.result.percentage)
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                percentage,
             ]
         )
 
@@ -577,23 +583,45 @@ async def test_results_post(
         .all()
     )
 
+    redirect_url = f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/"
+
+    # Parse and validate every score before touching the database. A score
+    # outside 0-100 (or not a number) rejects the whole submission so no
+    # partial state is written.
+    parsed: list[tuple[TestRegistration, bool, float | None, bool | None, str]] = []
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = form.get(percentage_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                percentage = float(percentage_str)
             except ValueError:
-                pass
+                redirect = RedirectResponse(url=redirect_url, status_code=302)
+                add_flash(
+                    redirect,
+                    request,
+                    f"Score for {reg.user.full_name} must be a number; '{percentage_str}' was not saved.",
+                    "error",
+                )
+                return redirect
+            if math.isnan(percentage) or percentage < 0 or percentage > 100:
+                redirect = RedirectResponse(url=redirect_url, status_code=302)
+                add_flash(
+                    redirect,
+                    request,
+                    f"Score for {reg.user.full_name} must be between 0 and 100; '{percentage_str}' was not saved.",
+                    "error",
+                )
+                return redirect
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,9 +629,12 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        parsed.append((reg, attended, percentage, passed, notes))
+
+    for reg, attended, percentage, passed, notes in parsed:
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +643,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),

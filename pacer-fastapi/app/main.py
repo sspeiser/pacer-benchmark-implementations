@@ -12,6 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
+from app.services.formatting import format_percentage
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
@@ -46,6 +47,7 @@ def format_datetime(dt: datetime | None) -> str:
 
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_percentage"] = format_percentage
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
