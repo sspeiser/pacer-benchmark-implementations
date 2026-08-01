@@ -1,0 +1,15 @@
+./src/main/java/de/pacer/controller/CourseController.java
+./src/main/java/de/pacer/web/CourseContext.java
+./src/main/java/de/pacer/domain/CourseRunEnrollment.java
+./src/main/java/de/pacer/domain/Course.java
+./src/main/java/de/pacer/domain/CourseRunStatus.java
+./src/main/java/de/pacer/domain/CourseRun.java
+./src/main/java/de/pacer/domain/CourseAccessRequest.java
+./src/main/java/de/pacer/domain/CourseUser.java
+./src/main/java/de/pacer/repository/CourseRunRepository.java
+./src/main/java/de/pacer/repository/CourseUserRepository.java
+./src/main/java/de/pacer/repository/CourseRunEnrollmentRepository.java
+./src/main/java/de/pacer/repository/CourseRepository.java
+./src/main/java/de/pacer/repository/CourseAccessRequestRepository.java
+./src/main/java/de/pacer/config/CourseRunIdentity*.java
+./src/main/java/de/pacer/config/Course*TestResult*.java

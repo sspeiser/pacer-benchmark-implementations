@@ -1,0 +1,22 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------------< de.pacer:pacer >---------------------------
+[INFO] Building pacer 0.1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ pacer ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 22 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ pacer ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 54 source files with javac [debug parameters release 21] to target/classes
+[INFO] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java uses or overrides a deprecated API.
+[INFO] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java: Recompile with -Xlint:deprecation for details.
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.106 s
+[INFO] Finished at: 2026-08-01T22:34:02Z
+[INFO] ------------------------------------------------------------------------

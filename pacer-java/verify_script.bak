@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Check your work against the acceptance tests.
+#
+# This runs the tests the way your work will actually be judged: the database is
+# restored to its current, pre-change state, your migration is applied to it, the
+# application is started, and the acceptance suite is run against it. So a
+# migration that only works on an empty database will be caught here, as it
+# should be.
+#
+# It reports which tests pass and which do not. You cannot read the tests
+# themselves — implement the specification, not the tests.
+#
+# Run it as often as you like. The database is restored every time, so nothing you
+# do to the data carries over, and nothing you do to it can affect the outcome.
+# Any server you left running will be stopped first.
+
+set -uo pipefail
+echo "Running the acceptance suite against your current code (this takes a couple of minutes)..."
+echo
+OUT=$(curl -sS -X POST --max-time 1800 "http://127.0.0.1:44561/verify")
+echo "$OUT"
+grep -q "ALL ACCEPTANCE TESTS PASS" <<< "$OUT"

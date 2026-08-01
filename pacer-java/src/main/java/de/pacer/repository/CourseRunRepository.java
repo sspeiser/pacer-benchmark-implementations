@@ -1,7 +1,6 @@
 package de.pacer.repository;
 
-import de.pacer.domain.Course;
-import de.pacer.domain.CourseRun;
+import de.pacer.domain.*;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,4 +16,15 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // course is otherwise LAZY and its session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    List<CourseRun> findByCourseOrderBySemesterDescStudyProgramAscCourseLevelAscIdDesc(Course course);
+
+    // Filtered queries for the list page with status filter (status is case-insensitive, stored as lowercase)
+    @Query("""
+        SELECT r FROM CourseRun r
+        WHERE r.course = :course
+          AND (:statusParam IS NULL OR lower(r.status) = :statusParam.toLowerCase())
+        ORDER BY r.semester DESC, COALESCE(r.studyProgram, '') ASC, COALESCE(r.courseLevel, '') ASC, r.id DESC""")
+    List<CourseRun> findByCourseWithStatusFilter(@Param("course") Course course, @Param("statusParam") String status);
+
 }

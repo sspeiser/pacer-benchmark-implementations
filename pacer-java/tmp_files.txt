@@ -1,0 +1,7 @@
+src/main/java/de/pacer/config/Course*TestResult*.java
+src/main/java/de/pacer/config/CourseRunIdentity*.java
+src/main/java/de/pacer/config/CourseRunIdentityMigration.java
+src/main/java/de/pacer/config/PrivacyConsentInterceptor.java
+src/main/java/de/pacer/config/SecurityConfig.java
+src/main/java/de/pacer/config/TestResultPercentageMigration.java
+src/main/java/de/pacer/config/WebMvcConfig.java

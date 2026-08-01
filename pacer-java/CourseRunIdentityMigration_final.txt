@@ -1,0 +1,5 @@
+package de.pacer.config;
+
+--
+@Component
+public class TestResultPercentageMigration implements ApplicationRunner {

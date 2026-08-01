@@ -1,0 +1,1128 @@
+Apache Maven 3.9.15 (98b2cdbfdb5f1ac8781f537ea9acccaed7922349)
+Maven home: /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d
+Java version: 21.0.11, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21-openjdk-amd64
+Default locale: en, platform encoding: UTF-8
+OS name: "linux", version: "5.14.0-687.26.1.el9_8.x86_64", arch: "amd64", family: "unix"
+[DEBUG] Created new class realm maven.api
+[DEBUG] Importing foreign packages into class realm maven.api
+[DEBUG]   Imported: javax.annotation.* < plexus.core
+[DEBUG]   Imported: javax.annotation.security.* < plexus.core
+[DEBUG]   Imported: javax.inject.* < plexus.core
+[DEBUG]   Imported: org.apache.maven.* < plexus.core
+[DEBUG]   Imported: org.apache.maven.artifact < plexus.core
+[DEBUG]   Imported: org.apache.maven.classrealm < plexus.core
+[DEBUG]   Imported: org.apache.maven.cli < plexus.core
+[DEBUG]   Imported: org.apache.maven.configuration < plexus.core
+[DEBUG]   Imported: org.apache.maven.exception < plexus.core
+[DEBUG]   Imported: org.apache.maven.execution < plexus.core
+[DEBUG]   Imported: org.apache.maven.execution.scope < plexus.core
+[DEBUG]   Imported: org.apache.maven.graph < plexus.core
+[DEBUG]   Imported: org.apache.maven.lifecycle < plexus.core
+[DEBUG]   Imported: org.apache.maven.model < plexus.core
+[DEBUG]   Imported: org.apache.maven.monitor < plexus.core
+[DEBUG]   Imported: org.apache.maven.plugin < plexus.core
+[DEBUG]   Imported: org.apache.maven.profiles < plexus.core
+[DEBUG]   Imported: org.apache.maven.project < plexus.core
+[DEBUG]   Imported: org.apache.maven.reporting < plexus.core
+[DEBUG]   Imported: org.apache.maven.repository < plexus.core
+[DEBUG]   Imported: org.apache.maven.rtinfo < plexus.core
+[DEBUG]   Imported: org.apache.maven.settings < plexus.core
+[DEBUG]   Imported: org.apache.maven.toolchain < plexus.core
+[DEBUG]   Imported: org.apache.maven.usability < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.* < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.authentication < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.authorization < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.events < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.observers < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.proxy < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.repository < plexus.core
+[DEBUG]   Imported: org.apache.maven.wagon.resource < plexus.core
+[DEBUG]   Imported: org.codehaus.classworlds < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.* < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.classworlds < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.component < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.configuration < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.container < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.context < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.lifecycle < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.logging < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.personality < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.util.xml.Xpp3Dom < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.util.xml.pull.XmlPullParser < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.util.xml.pull.XmlPullParserException < plexus.core
+[DEBUG]   Imported: org.codehaus.plexus.util.xml.pull.XmlSerializer < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.* < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.artifact < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.collection < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.deployment < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.graph < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.impl < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.installation < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.internal.impl < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.metadata < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.repository < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.resolution < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.spi < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.transfer < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.util < plexus.core
+[DEBUG]   Imported: org.eclipse.aether.version < plexus.core
+[DEBUG]   Imported: org.fusesource.jansi.* < plexus.core
+[DEBUG]   Imported: org.slf4j.* < plexus.core
+[DEBUG]   Imported: org.slf4j.event.* < plexus.core
+[DEBUG]   Imported: org.slf4j.helpers.* < plexus.core
+[DEBUG]   Imported: org.slf4j.spi.* < plexus.core
+[DEBUG] Populating class realm maven.api
+[DEBUG] Created adapter factory; available factories [file-lock, rwlock-local, semaphore-local, noop]; available name mappers [discriminating, file-gaecv, file-gav, file-hgaecv, file-hgav, file-static, gaecv, gav, static]
+[INFO] Error stacktraces are turned on.
+[DEBUG] Message scheme: color
+[DEBUG] Message styles: debug info warning error success failure strong mojo project
+[DEBUG] Reading global settings from /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d/conf/settings.xml
+[DEBUG] Reading user settings from /home/hs/hs_hs/hs_speiser/.m2/settings.xml
+[DEBUG] Reading global toolchains from /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d/conf/toolchains.xml
+[DEBUG] Reading user toolchains from /home/hs/hs_hs/hs_speiser/.m2/toolchains.xml
+[DEBUG] Using local repository at /home/hs/hs_hs/hs_speiser/.m2/repository
+[DEBUG] Using manager EnhancedLocalRepositoryManager with priority 10.0 for /home/hs/hs_hs/hs_speiser/.m2/repository
+[INFO] Scanning for projects...
+[DEBUG] Creating adapter using nameMapper 'gaecv' and factory 'rwlock-local'
+[DEBUG] Extension realms for project de.pacer:pacer:jar:0.1.0: (none)
+[DEBUG] Looking up lifecycle mappings for packaging jar from ClassRealm[plexus.core, parent: null]
+[DEBUG] Extension realms for project org.springframework.boot:spring-boot-starter-parent:pom:3.3.0: (none)
+[DEBUG] Looking up lifecycle mappings for packaging pom from ClassRealm[plexus.core, parent: null]
+[DEBUG] Extension realms for project org.springframework.boot:spring-boot-dependencies:pom:3.3.0: (none)
+[DEBUG] Looking up lifecycle mappings for packaging pom from ClassRealm[plexus.core, parent: null]
+[DEBUG] === REACTOR BUILD PLAN ================================================
+[DEBUG] Project: de.pacer:pacer:jar:0.1.0
+[DEBUG] Tasks:   [compile]
+[DEBUG] Style:   Regular
+[DEBUG] =======================================================================
+[INFO] 
+[INFO] ---------------------------< de.pacer:pacer >---------------------------
+[INFO] Building pacer 0.1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[DEBUG] Lifecycle clean -> [pre-clean, clean, post-clean]
+[DEBUG] Lifecycle default -> [validate, initialize, generate-sources, process-sources, generate-resources, process-resources, compile, process-classes, generate-test-sources, process-test-sources, generate-test-resources, process-test-resources, test-compile, process-test-classes, test, prepare-package, package, pre-integration-test, integration-test, post-integration-test, verify, install, deploy]
+[DEBUG] Lifecycle site -> [pre-site, site, post-site, site-deploy]
+[DEBUG] Lifecycle clean -> [pre-clean, clean, post-clean]
+[DEBUG] Lifecycle default -> [validate, initialize, generate-sources, process-sources, generate-resources, process-resources, compile, process-classes, generate-test-sources, process-test-sources, generate-test-resources, process-test-resources, test-compile, process-test-classes, test, prepare-package, package, pre-integration-test, integration-test, post-integration-test, verify, install, deploy]
+[DEBUG] Lifecycle site -> [pre-site, site, post-site, site-deploy]
+[DEBUG] Lifecycle clean -> [pre-clean, clean, post-clean]
+[DEBUG] Lifecycle default -> [validate, initialize, generate-sources, process-sources, generate-resources, process-resources, compile, process-classes, generate-test-sources, process-test-sources, generate-test-resources, process-test-resources, test-compile, process-test-classes, test, prepare-package, package, pre-integration-test, integration-test, post-integration-test, verify, install, deploy]
+[DEBUG] Lifecycle site -> [pre-site, site, post-site, site-deploy]
+[DEBUG] === PROJECT BUILD PLAN ================================================
+[DEBUG] Project:       de.pacer:pacer:0.1.0
+[DEBUG] Dependencies (collect): []
+[DEBUG] Dependencies (resolve): [compile]
+[DEBUG] Repositories (dependencies): [central (https://repo.maven.apache.org/maven2, default, releases)]
+[DEBUG] Repositories (plugins)     : [central (https://repo.maven.apache.org/maven2, default, releases)]
+[DEBUG] -----------------------------------------------------------------------
+[DEBUG] Goal:          org.apache.maven.plugins:maven-resources-plugin:3.3.1:resources (default-resources)
+[DEBUG] Style:         Regular
+[DEBUG] Configuration: <?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <addDefaultExcludes default-value="true"/>
+  <buildFilters default-value="${project.build.filters}"/>
+  <delimiters>
+    <delimiter>@</delimiter>
+  </delimiters>
+  <encoding default-value="${project.build.sourceEncoding}"/>
+  <escapeWindowsPaths default-value="true"/>
+  <fileNameFiltering default-value="false"/>
+  <includeEmptyDirs default-value="false"/>
+  <outputDirectory default-value="${project.build.outputDirectory}"/>
+  <overwrite default-value="false"/>
+  <project default-value="${project}"/>
+  <propertiesEncoding>UTF-8</propertiesEncoding>
+  <resources default-value="${project.resources}"/>
+  <session default-value="${session}"/>
+  <skip default-value="false">${maven.resources.skip}</skip>
+  <supportMultiLineFiltering default-value="false"/>
+  <useBuildFilters default-value="true"/>
+  <useDefaultDelimiters default-value="true">false</useDefaultDelimiters>
+</configuration>
+[DEBUG] -----------------------------------------------------------------------
+[DEBUG] Goal:          org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile)
+[DEBUG] Style:         Regular
+[DEBUG] Configuration: <?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <annotationProcessorPathsUseDepMgmt default-value="false"/>
+  <basedir default-value="${basedir}"/>
+  <buildDirectory default-value="${project.build.directory}"/>
+  <compilePath default-value="${project.compileClasspathElements}"/>
+  <compileSourceRoots default-value="${project.compileSourceRoots}"/>
+  <compilerId default-value="javac">${maven.compiler.compilerId}</compilerId>
+  <compilerReuseStrategy default-value="${reuseCreated}">${maven.compiler.compilerReuseStrategy}</compilerReuseStrategy>
+  <compilerVersion>${maven.compiler.compilerVersion}</compilerVersion>
+  <createMissingPackageInfoClass default-value="true">${maven.compiler.createMissingPackageInfoClass}</createMissingPackageInfoClass>
+  <debug default-value="true">${maven.compiler.debug}</debug>
+  <debugFileName default-value="javac"/>
+  <debuglevel>${maven.compiler.debuglevel}</debuglevel>
+  <enablePreview default-value="false">${maven.compiler.enablePreview}</enablePreview>
+  <encoding default-value="${project.build.sourceEncoding}">${encoding}</encoding>
+  <executable>${maven.compiler.executable}</executable>
+  <failOnError default-value="true">${maven.compiler.failOnError}</failOnError>
+  <failOnWarning default-value="false">${maven.compiler.failOnWarning}</failOnWarning>
+  <fileExtensions default-value="class,jar"/>
+  <forceJavacCompilerUse default-value="false">${maven.compiler.forceJavacCompilerUse}</forceJavacCompilerUse>
+  <forceLegacyJavacApi default-value="false">${maven.compiler.forceLegacyJavacApi}</forceLegacyJavacApi>
+  <fork default-value="false">${maven.compiler.fork}</fork>
+  <generatedSourcesDirectory default-value="${project.build.directory}/generated-sources/annotations"/>
+  <implicit>${maven.compiler.implicit}</implicit>
+  <maxmem>${maven.compiler.maxmem}</maxmem>
+  <meminitial>${maven.compiler.meminitial}</meminitial>
+  <mojoExecution default-value="${mojoExecution}"/>
+  <optimize default-value="false">${maven.compiler.optimize}</optimize>
+  <outputDirectory default-value="${project.build.outputDirectory}">${maven.compiler.outputDirectory}</outputDirectory>
+  <outputTimestamp default-value="${project.build.outputTimestamp}"/>
+  <parameters default-value="false">true</parameters>
+  <proc>${maven.compiler.proc}</proc>
+  <project default-value="${project}"/>
+  <projectArtifact default-value="${project.artifact}"/>
+  <release>${maven.compiler.release}</release>
+  <session default-value="${session}"/>
+  <showCompilationChanges default-value="false">${maven.compiler.showCompilationChanges}</showCompilationChanges>
+  <showDeprecation default-value="false">${maven.compiler.showDeprecation}</showDeprecation>
+  <showWarnings default-value="true">${maven.compiler.showWarnings}</showWarnings>
+  <skipMain>${maven.main.skip}</skipMain>
+  <skipMultiThreadWarning default-value="false">${maven.compiler.skipMultiThreadWarning}</skipMultiThreadWarning>
+  <source default-value="1.8">${maven.compiler.source}</source>
+  <staleMillis default-value="0">${lastModGranularityMs}</staleMillis>
+  <target default-value="1.8">${maven.compiler.target}</target>
+  <useIncrementalCompilation default-value="true">${maven.compiler.useIncrementalCompilation}</useIncrementalCompilation>
+  <verbose default-value="false">${maven.compiler.verbose}</verbose>
+</configuration>
+[DEBUG] =======================================================================
+[DEBUG] Using mirror maven-default-http-blocker (http://0.0.0.0/) for vaadin-snapshots (http://oss.sonatype.org/content/repositories/vaadin-snapshots/).
+[DEBUG] Using mirror maven-default-http-blocker (http://0.0.0.0/) for vaadin-releases (http://oss.sonatype.org/content/repositories/vaadin-releases/).
+[DEBUG] Dependency collection stats {ConflictMarker.analyzeTime=760157, ConflictMarker.markTime=224616, ConflictMarker.nodeCount=230, ConflictIdSorter.graphTime=391675, ConflictIdSorter.topsortTime=248272, ConflictIdSorter.conflictIdCount=102, ConflictIdSorter.conflictIdCycleCount=0, ConflictResolver.totalTime=5520885, ConflictResolver.conflictItemCount=215, DfDependencyCollector.collectTime=354287952, DfDependencyCollector.transformTime=8235204}
+[DEBUG] de.pacer:pacer:jar:0.1.0
+[DEBUG]    org.springframework.boot:spring-boot-starter-web:jar:3.3.0:compile
+[DEBUG]       org.springframework.boot:spring-boot-starter:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.springframework.boot:spring-boot:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.springframework.boot:spring-boot-autoconfigure:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.springframework.boot:spring-boot-starter-logging:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]             ch.qos.logback:logback-classic:jar:1.5.6:compile (version managed from 1.5.6)
+[DEBUG]                ch.qos.logback:logback-core:jar:1.5.6:compile (version managed from 1.5.6)
+[DEBUG]             org.apache.logging.log4j:log4j-to-slf4j:jar:2.23.1:compile (version managed from 2.23.1)
+[DEBUG]                org.apache.logging.log4j:log4j-api:jar:2.23.1:compile (version managed from 2.23.1)
+[DEBUG]             org.slf4j:jul-to-slf4j:jar:2.0.13:compile (version managed from 2.0.13)
+[DEBUG]          jakarta.annotation:jakarta.annotation-api:jar:2.1.1:compile (version managed from 2.1.1)
+[DEBUG]          org.yaml:snakeyaml:jar:2.2:compile (version managed from 2.2)
+[DEBUG]       org.springframework.boot:spring-boot-starter-json:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          com.fasterxml.jackson.datatype:jackson-datatype-jdk8:jar:2.17.1:compile (version managed from 2.17.1)
+[DEBUG]          com.fasterxml.jackson.datatype:jackson-datatype-jsr310:jar:2.17.1:compile (version managed from 2.17.1)
+[DEBUG]          com.fasterxml.jackson.module:jackson-module-parameter-names:jar:2.17.1:compile (version managed from 2.17.1)
+[DEBUG]       org.springframework.boot:spring-boot-starter-tomcat:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.apache.tomcat.embed:tomcat-embed-core:jar:10.1.24:compile (version managed from 10.1.24)
+[DEBUG]          org.apache.tomcat.embed:tomcat-embed-el:jar:10.1.24:compile (version managed from 10.1.24)
+[DEBUG]          org.apache.tomcat.embed:tomcat-embed-websocket:jar:10.1.24:compile (version managed from 10.1.24)
+[DEBUG]       org.springframework:spring-web:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]          org.springframework:spring-beans:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]          io.micrometer:micrometer-observation:jar:1.13.0:compile (version managed from 1.12.6)
+[DEBUG]             io.micrometer:micrometer-commons:jar:1.13.0:compile (version managed from 1.13.0)
+[DEBUG]       org.springframework:spring-webmvc:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]          org.springframework:spring-context:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]          org.springframework:spring-expression:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]    org.springframework.boot:spring-boot-starter-thymeleaf:jar:3.3.0:compile
+[DEBUG]       org.thymeleaf:thymeleaf-spring6:jar:3.1.2.RELEASE:compile (version managed from 3.1.2.RELEASE)
+[DEBUG]          org.thymeleaf:thymeleaf:jar:3.1.2.RELEASE:compile (version managed from 3.1.2.RELEASE)
+[DEBUG]             org.attoparser:attoparser:jar:2.0.7.RELEASE:compile
+[DEBUG]             org.unbescape:unbescape:jar:1.1.6.RELEASE:compile
+[DEBUG]    org.thymeleaf.extras:thymeleaf-extras-springsecurity6:jar:3.1.2.RELEASE:compile
+[DEBUG]       org.slf4j:slf4j-api:jar:2.0.13:compile (version managed from 2.0.7)
+[DEBUG]    org.springframework.boot:spring-boot-starter-data-jpa:jar:3.3.0:compile
+[DEBUG]       org.springframework.boot:spring-boot-starter-aop:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.aspectj:aspectjweaver:jar:1.9.22:compile (version managed from 1.9.22)
+[DEBUG]       org.springframework.boot:spring-boot-starter-jdbc:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          com.zaxxer:HikariCP:jar:5.1.0:compile (version managed from 5.1.0)
+[DEBUG]          org.springframework:spring-jdbc:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]       org.hibernate.orm:hibernate-core:jar:6.5.2.Final:compile (version managed from 6.5.2.Final)
+[DEBUG]          jakarta.persistence:jakarta.persistence-api:jar:3.1.0:compile (version managed from 3.1.0)
+[DEBUG]          jakarta.transaction:jakarta.transaction-api:jar:2.0.1:compile (version managed from 2.0.1)
+[DEBUG]          org.hibernate.common:hibernate-commons-annotations:jar:6.0.6.Final:runtime
+[DEBUG]          io.smallrye:jandex:jar:3.1.2:runtime
+[DEBUG]          com.fasterxml:classmate:jar:1.7.0:runtime (version managed from 1.5.1)
+[DEBUG]          net.bytebuddy:byte-buddy:jar:1.14.16:runtime (version managed from 1.14.15)
+[DEBUG]          org.glassfish.jaxb:jaxb-runtime:jar:4.0.5:runtime (version managed from 4.0.2)
+[DEBUG]             org.glassfish.jaxb:jaxb-core:jar:4.0.5:runtime (version managed from 4.0.5)
+[DEBUG]                org.eclipse.angus:angus-activation:jar:2.0.2:runtime (version managed from 2.0.2)
+[DEBUG]                org.glassfish.jaxb:txw2:jar:4.0.5:runtime (version managed from 4.0.5)
+[DEBUG]                com.sun.istack:istack-commons-runtime:jar:4.1.2:runtime (version managed from 4.1.2)
+[DEBUG]          jakarta.inject:jakarta.inject-api:jar:2.0.1:runtime (version managed from 2.0.1)
+[DEBUG]          org.antlr:antlr4-runtime:jar:4.13.0:compile
+[DEBUG]       org.springframework.data:spring-data-jpa:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.springframework.data:spring-data-commons:jar:3.3.0:compile (version managed from 3.3.0)
+[DEBUG]          org.springframework:spring-orm:jar:6.1.8:compile (version managed from 6.1.7)
+[DEBUG]          org.springframework:spring-tx:jar:6.1.8:compile (version managed from 6.1.7)
+[DEBUG]       org.springframework:spring-aspects:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]    org.springframework.boot:spring-boot-starter-security:jar:3.3.0:compile
+[DEBUG]       org.springframework:spring-aop:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]       org.springframework.security:spring-security-config:jar:6.3.0:compile (version managed from 6.3.0)
+[DEBUG]       org.springframework.security:spring-security-web:jar:6.3.0:compile (version managed from 6.3.0)
+[DEBUG]    org.xerial:sqlite-jdbc:jar:3.46.0.0:compile
+[DEBUG]    org.hibernate.orm:hibernate-community-dialects:jar:6.5.2.Final:compile
+[DEBUG]       org.jboss.logging:jboss-logging:jar:3.5.3.Final:runtime (version managed from 3.5.0.Final)
+[DEBUG]    com.fasterxml.jackson.core:jackson-databind:jar:2.17.1:compile
+[DEBUG]       com.fasterxml.jackson.core:jackson-annotations:jar:2.17.1:compile (version managed from 2.17.1)
+[DEBUG]       com.fasterxml.jackson.core:jackson-core:jar:2.17.1:compile (version managed from 2.17.1)
+[DEBUG]    org.springframework.boot:spring-boot-starter-test:jar:3.3.0:test
+[DEBUG]       org.springframework.boot:spring-boot-test:jar:3.3.0:test (version managed from 3.3.0)
+[DEBUG]       org.springframework.boot:spring-boot-test-autoconfigure:jar:3.3.0:test (version managed from 3.3.0)
+[DEBUG]       com.jayway.jsonpath:json-path:jar:2.9.0:test (version managed from 2.9.0)
+[DEBUG]       jakarta.xml.bind:jakarta.xml.bind-api:jar:4.0.2:runtime (version managed from 4.0.2)
+[DEBUG]          jakarta.activation:jakarta.activation-api:jar:2.1.3:runtime (version managed from 2.1.3)
+[DEBUG]       net.minidev:json-smart:jar:2.5.1:test (version managed from 2.5.1)
+[DEBUG]          net.minidev:accessors-smart:jar:2.5.1:test
+[DEBUG]             org.ow2.asm:asm:jar:9.6:test
+[DEBUG]       org.assertj:assertj-core:jar:3.25.3:test (version managed from 3.25.3)
+[DEBUG]       org.awaitility:awaitility:jar:4.2.1:test (version managed from 4.2.1)
+[DEBUG]       org.hamcrest:hamcrest:jar:2.2:test (version managed from 2.2)
+[DEBUG]       org.junit.jupiter:junit-jupiter:jar:5.10.2:test (version managed from 5.10.2)
+[DEBUG]          org.junit.jupiter:junit-jupiter-api:jar:5.10.2:test (version managed from 5.10.2)
+[DEBUG]             org.opentest4j:opentest4j:jar:1.3.0:test
+[DEBUG]             org.junit.platform:junit-platform-commons:jar:1.10.2:test (version managed from 1.10.2)
+[DEBUG]             org.apiguardian:apiguardian-api:jar:1.1.2:test
+[DEBUG]          org.junit.jupiter:junit-jupiter-params:jar:5.10.2:test (version managed from 5.10.2)
+[DEBUG]          org.junit.jupiter:junit-jupiter-engine:jar:5.10.2:test (version managed from 5.10.2)
+[DEBUG]             org.junit.platform:junit-platform-engine:jar:1.10.2:test (version managed from 1.10.2)
+[DEBUG]       org.mockito:mockito-core:jar:5.11.0:test (version managed from 5.11.0)
+[DEBUG]          net.bytebuddy:byte-buddy-agent:jar:1.14.16:test (version managed from 1.14.12)
+[DEBUG]          org.objenesis:objenesis:jar:3.3:test
+[DEBUG]       org.mockito:mockito-junit-jupiter:jar:5.11.0:test (version managed from 5.11.0)
+[DEBUG]       org.skyscreamer:jsonassert:jar:1.5.1:test (version managed from 1.5.1)
+[DEBUG]          com.vaadin.external.google:android-json:jar:0.0.20131108.vaadin1:test
+[DEBUG]       org.springframework:spring-core:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]          org.springframework:spring-jcl:jar:6.1.8:compile (version managed from 6.1.8)
+[DEBUG]       org.springframework:spring-test:jar:6.1.8:test (version managed from 6.1.8)
+[DEBUG]       org.xmlunit:xmlunit-core:jar:2.9.1:test (version managed from 2.9.1)
+[DEBUG]    org.springframework.security:spring-security-test:jar:6.3.0:test
+[DEBUG]       org.springframework.security:spring-security-core:jar:6.3.0:compile (version managed from 6.3.0)
+[DEBUG]          org.springframework.security:spring-security-crypto:jar:6.3.0:compile (version managed from 6.3.0)
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ pacer ---
+[DEBUG] Dependency collection stats {ConflictMarker.analyzeTime=99609, ConflictMarker.markTime=49093, ConflictMarker.nodeCount=13, ConflictIdSorter.graphTime=49163, ConflictIdSorter.topsortTime=8653, ConflictIdSorter.conflictIdCount=9, ConflictIdSorter.conflictIdCycleCount=0, ConflictResolver.totalTime=178046, ConflictResolver.conflictItemCount=13, DfDependencyCollector.collectTime=44086312, DfDependencyCollector.transformTime=397875}
+[DEBUG] org.apache.maven.plugins:maven-resources-plugin:jar:3.3.1
+[DEBUG]    org.codehaus.plexus:plexus-interpolation:jar:1.26:runtime
+[DEBUG]    org.codehaus.plexus:plexus-utils:jar:3.5.1:compile
+[DEBUG]    org.apache.maven.shared:maven-filtering:jar:3.3.1:compile
+[DEBUG]       javax.inject:javax.inject:jar:1:compile
+[DEBUG]       org.slf4j:slf4j-api:jar:1.7.36:compile
+[DEBUG]       org.sonatype.plexus:plexus-build-api:jar:0.0.7:compile
+[DEBUG]    commons-io:commons-io:jar:2.11.0:compile
+[DEBUG]    org.apache.commons:commons-lang3:jar:3.12.0:compile
+[DEBUG] Created new class realm plugin>org.apache.maven.plugins:maven-resources-plugin:3.3.1
+[DEBUG] Importing foreign packages into class realm plugin>org.apache.maven.plugins:maven-resources-plugin:3.3.1
+[DEBUG]   Imported:  < maven.api
+[DEBUG] Populating class realm plugin>org.apache.maven.plugins:maven-resources-plugin:3.3.1
+[DEBUG]   Included: org.apache.maven.plugins:maven-resources-plugin:jar:3.3.1
+[DEBUG]   Included: org.codehaus.plexus:plexus-interpolation:jar:1.26
+[DEBUG]   Included: org.codehaus.plexus:plexus-utils:jar:3.5.1
+[DEBUG]   Included: org.apache.maven.shared:maven-filtering:jar:3.3.1
+[DEBUG]   Included: org.sonatype.plexus:plexus-build-api:jar:0.0.7
+[DEBUG]   Included: commons-io:commons-io:jar:2.11.0
+[DEBUG]   Included: org.apache.commons:commons-lang3:jar:3.12.0
+[DEBUG] Loading mojo org.apache.maven.plugins:maven-resources-plugin:3.3.1:resources from plugin realm ClassRealm[plugin>org.apache.maven.plugins:maven-resources-plugin:3.3.1, parent: jdk.internal.loader.ClassLoaders$AppClassLoader@c387f44]
+[DEBUG] Configuring mojo execution 'org.apache.maven.plugins:maven-resources-plugin:3.3.1:resources:default-resources' with basic configurator -->
+[DEBUG]   (f) addDefaultExcludes = true
+[DEBUG]   (f) buildFilters = []
+[DEBUG]   (s) delimiters = [@]
+[DEBUG]   (f) encoding = UTF-8
+[DEBUG]   (f) escapeWindowsPaths = true
+[DEBUG]   (f) fileNameFiltering = false
+[DEBUG]   (s) includeEmptyDirs = false
+[DEBUG]   (s) outputDirectory = /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes
+[DEBUG]   (s) overwrite = false
+[DEBUG]   (f) project = MavenProject: de.pacer:pacer:0.1.0 @ /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/pom.xml
+[DEBUG]   (f) propertiesEncoding = UTF-8
+[DEBUG]   (s) resources = [Resource {targetPath: null, filtering: true, FileSet {directory: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources, PatternSet [includes: {**/application*.yml, **/application*.yaml, **/application*.properties}, excludes: {}]}}, Resource {targetPath: null, filtering: false, FileSet {directory: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources, PatternSet [includes: {}, excludes: {**/application*.yml, **/application*.yaml, **/application*.properties}]}}]
+[DEBUG]   (f) session = org.apache.maven.execution.MavenSession@1859e2a4
+[DEBUG]   (f) skip = false
+[DEBUG]   (f) supportMultiLineFiltering = false
+[DEBUG]   (f) useBuildFilters = true
+[DEBUG]   (s) useDefaultDelimiters = false
+[DEBUG] -- end configuration --
+[DEBUG] properties used:
+[DEBUG] activemq.version: 6.1.2
+[DEBUG] angus-mail.version: 2.0.3
+[DEBUG] artemis.version: 2.33.0
+[DEBUG] aspectj.version: 1.9.22
+[DEBUG] assertj.version: 3.25.3
+[DEBUG] awaitility.version: 4.2.1
+[DEBUG] brave.version: 6.0.3
+[DEBUG] build-helper-maven-plugin.version: 3.5.0
+[DEBUG] byte-buddy.version: 1.14.16
+[DEBUG] cache2k.version: 2.6.1.Final
+[DEBUG] caffeine.version: 3.1.8
+[DEBUG] cassandra-driver.version: 4.18.1
+[DEBUG] classmate.version: 1.7.0
+[DEBUG] classworlds.conf: /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d/bin/m2.conf
+[DEBUG] commons-codec.version: 1.16.1
+[DEBUG] commons-dbcp2.version: 2.12.0
+[DEBUG] commons-lang3.version: 3.14.0
+[DEBUG] commons-pool.version: 1.6
+[DEBUG] commons-pool2.version: 2.12.0
+[DEBUG] couchbase-client.version: 3.6.2
+[DEBUG] crac.version: 1.4.0
+[DEBUG] cyclonedx-maven-plugin.version: 2.8.0
+[DEBUG] db2-jdbc.version: 11.5.9.0
+[DEBUG] dependency-management-plugin.version: 1.1.5
+[DEBUG] derby.version: 10.16.1.1
+[DEBUG] ehcache3.version: 3.10.8
+[DEBUG] elasticsearch-client.version: 8.13.4
+[DEBUG] env.AI_AGENT: claude-code_2-1-220_agent
+[DEBUG] env.ANTHROPIC_AUTH_TOKEN: ollama-local
+[DEBUG] env.ANTHROPIC_BASE_URL: http://127.0.0.1:44655
+[DEBUG] env.ARCH_ROOT: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-architectures
+[DEBUG] env.BASH_DEFAULT_TIMEOUT_MS: 1800000
+[DEBUG] env.BASH_MAX_TIMEOUT_MS: 1800000
+[DEBUG] env.CELLS_FILE: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments-qwen35-9b-bf16/results/hpc-batches/20260801T214233Z/spec-002-cells.tsv
+[DEBUG] env.CLAUDECODE: 1
+[DEBUG] env.CLAUDE_CODE_CHILD_SESSION: 1
+[DEBUG] env.CLAUDE_CODE_ENTRYPOINT: sdk-cli
+[DEBUG] env.CLAUDE_CODE_EXECPATH: /usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+[DEBUG] env.CLAUDE_CODE_SESSION_ID: 94e58a5e-dcd8-4d64-8eb9-920c3129b58e
+[DEBUG] env.CLAUDE_EFFORT: high
+[DEBUG] env.CLAUDE_PID: 1751343
+[DEBUG] env.COREPACK_ENABLE_AUTO_PIN: 0
+[DEBUG] env.CUDA_VISIBLE_DEVICES: 0
+[DEBUG] env.DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/935120/bus
+[DEBUG] env.DEBUGINFOD_IMA_CERT_PATH: /etc/keys/ima:
+[DEBUG] env.ENVIRONMENT: BATCH
+[DEBUG] env.EXP_ROOT: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments-qwen35-9b-bf16
+[DEBUG] env.GIT_EDITOR: true
+[DEBUG] env.GPU_DEVICE_ORDINAL: 0
+[DEBUG] env.GRADLE_OPTS: -Xmx512m -Dorg.gradle.daemon=false
+[DEBUG] env.HISTCONTROL: ignoredups
+[DEBUG] env.HISTSIZE: 1000
+[DEBUG] env.HOME: /home/hs/hs_hs/hs_speiser
+[DEBUG] env.HOSTNAME: gpu139
+[DEBUG] env.HYDRA_BOOTSTRAP: slurm
+[DEBUG] env.HYDRA_LAUNCHER_EXTRA_ARGS: --external-launcher
+[DEBUG] env.INVOCATION_ID: 375793eb34a94eb5bdb5986ba9b25509
+[DEBUG] env.I_MPI_HYDRA_BOOTSTRAP: slurm
+[DEBUG] env.I_MPI_HYDRA_BOOTSTRAP_EXEC_EXTRA_ARGS: --external-launcher
+[DEBUG] env.JAVA_TOOL_OPTIONS: -Xmx768m -XX:MaxMetaspaceSize=256m
+[DEBUG] env.LANG: C.UTF-8
+[DEBUG] env.LESSOPEN: ||/usr/bin/lesspipe.sh %s
+[DEBUG] env.LMOD_CMD: /usr/share/lmod/lmod/libexec/lmod
+[DEBUG] env.LMOD_DIR: /usr/share/lmod/lmod/libexec
+[DEBUG] env.LOADEDMODULES: 
+[DEBUG] env.LOGNAME: hs_speiser
+[DEBUG] env.MAIL: /var/spool/mail/hs_speiser
+[DEBUG] env.MANAGERPID: 794562
+[DEBUG] env.MANPATH: /usr/share/man:
+[DEBUG] env.MAVEN_CMD_LINE_ARGS:  compile -X
+[DEBUG] env.MAVEN_OPTS: --enable-native-access=ALL-UNNAMED  -Xmx512m
+[DEBUG] env.MAVEN_PROJECTBASEDIR: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java
+[DEBUG] env.MODULEPATH: /opt/bwhpc/hs/modulefiles:/opt/bwhpc/common/modulefiles
+[DEBUG] env.MODULESHOME: /usr/share/Modules
+[DEBUG] env.MODULES_CMD: /usr/share/Modules/libexec/modulecmd.tcl
+[DEBUG] env.MODULES_RUN_QUARANTINE: LD_LIBRARY_PATH LD_PRELOAD
+[DEBUG] env.NoDefaultCurrentDirectoryInExePath: 1
+[DEBUG] env.OLDPWD: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java
+[DEBUG] env.OLLAMA_CONTEXT_LENGTH: 262144
+[DEBUG] env.OLLAMA_HOST: 127.0.0.1:44655
+[DEBUG] env.OLLAMA_KEEP_ALIVE: -1
+[DEBUG] env.OLLAMA_LOAD_TIMEOUT: 0
+[DEBUG] env.OLLAMA_MODELS: /beegfs/scratch/workspace/hs_speiser-ollama_models/models
+[DEBUG] env.OMPI_MCA_plm_slurm_args: --external-launcher
+[DEBUG] env.PACER_ROOTFS: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-agent-rootfs
+[DEBUG] env.PACER_SANDBOX_HIDE: /localscratch/tmpdir.109829/task-5/tmp/pacer-exp-gjih1vtd/specs:/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-specifications:/localscratch/tmpdir.109829/task-5/pacer-agent-experiments:/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-architectures
+[DEBUG] env.PACER_SANDBOX_SESSION_BIND: /localscratch/tmpdir.109829/task-5/tmp/pacer-exp-gjih1vtd/claude-session:/home/hs/hs_hs/hs_speiser/.claude/projects
+[DEBUG] env.PATH: /home/hs/hs_hs/hs_speiser/.cache/uv/environments-v2/runner-ed2894a6e288499d/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[DEBUG] env.PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+[DEBUG] env.PRTE_MCA_plm_slurm_args: --external-launcher
+[DEBUG] env.PWD: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java
+[DEBUG] env.PYTHONUNBUFFERED: 1
+[DEBUG] env.RESULTS_COLLECT_DIR: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments-qwen35-9b-bf16/results/hpc-batches/20260801T214233Z/spec-002
+[DEBUG] env.ROCR_VISIBLE_DEVICES: 0
+[DEBUG] env.SHELL: /bin/bash
+[DEBUG] env.SHLVL: 3
+[DEBUG] env.SIF: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments/scripts/hpc/pacer-agent.sif
+[DEBUG] env.SLURMD_NODENAME: gpu139
+[DEBUG] env.SLURM_ARRAY_JOB_ID: 109824
+[DEBUG] env.SLURM_ARRAY_TASK_COUNT: 6
+[DEBUG] env.SLURM_ARRAY_TASK_ID: 5
+[DEBUG] env.SLURM_ARRAY_TASK_MAX: 6
+[DEBUG] env.SLURM_ARRAY_TASK_MIN: 1
+[DEBUG] env.SLURM_ARRAY_TASK_STEP: 1
+[DEBUG] env.SLURM_CLUSTER_NAME: linux
+[DEBUG] env.SLURM_CONF: /var/spool/slurmd/conf-cache/slurm.conf
+[DEBUG] env.SLURM_CPUS_ON_NODE: 8
+[DEBUG] env.SLURM_EXPORT_ENV: ALL,SPEC=002,CELLS_FILE=/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments-qwen35-9b-bf16/results/hpc-batches/20260801T214233Z/spec-002-cells.tsv,ARCH_ROOT=/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-architectures,SPECS_ROOT=/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-specifications,SIF=/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments/scripts/hpc/pacer-agent.sif,RESULTS_COLLECT_DIR=/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments-qwen35-9b-bf16/results/hpc-batches/20260801T214233Z/spec-002,START_POINT=cumulative,PACER_ROOTFS=/beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-agent-rootfs
+[DEBUG] env.SLURM_GET_USER_ENV: 1
+[DEBUG] env.SLURM_GPUS_ON_NODE: 1
+[DEBUG] env.SLURM_GTIDS: 0
+[DEBUG] env.SLURM_JOBID: 109829
+[DEBUG] env.SLURM_JOB_ACCOUNT: hs_hs
+[DEBUG] env.SLURM_JOB_CPUS_PER_NODE: 8
+[DEBUG] env.SLURM_JOB_END_TIME: 1785642154
+[DEBUG] env.SLURM_JOB_GID: 500058
+[DEBUG] env.SLURM_JOB_GPUS: 0
+[DEBUG] env.SLURM_JOB_ID: 109829
+[DEBUG] env.SLURM_JOB_NAME: pacer-hpc-cell
+[DEBUG] env.SLURM_JOB_NODELIST: gpu139
+[DEBUG] env.SLURM_JOB_NUM_NODES: 1
+[DEBUG] env.SLURM_JOB_PARTITION: gpu1
+[DEBUG] env.SLURM_JOB_QOS: normal
+[DEBUG] env.SLURM_JOB_START_TIME: 1785620554
+[DEBUG] env.SLURM_JOB_UID: 935120
+[DEBUG] env.SLURM_JOB_USER: hs_speiser
+[DEBUG] env.SLURM_LOCALID: 0
+[DEBUG] env.SLURM_MEM_PER_NODE: 65536
+[DEBUG] env.SLURM_NNODES: 1
+[DEBUG] env.SLURM_NODEID: 0
+[DEBUG] env.SLURM_NODELIST: gpu139
+[DEBUG] env.SLURM_NPROCS: 8
+[DEBUG] env.SLURM_NTASKS: 8
+[DEBUG] env.SLURM_OOM_KILL_STEP: 0
+[DEBUG] env.SLURM_PRIO_PROCESS: 0
+[DEBUG] env.SLURM_PROCID: 0
+[DEBUG] env.SLURM_SCRIPT_CONTEXT: prolog_task
+[DEBUG] env.SLURM_SUBMIT_DIR: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-experiments-qwen35-9b-bf16
+[DEBUG] env.SLURM_SUBMIT_HOST: login1
+[DEBUG] env.SLURM_TASKS_PER_NODE: 8
+[DEBUG] env.SLURM_TASK_PID: 1750694
+[DEBUG] env.SLURM_TOPOLOGY_ADDR: gpu139
+[DEBUG] env.SLURM_TOPOLOGY_ADDR_PATTERN: node
+[DEBUG] env.SPEC: 002
+[DEBUG] env.SPECS_ROOT: /beegfs/scratch/workspace/hs_speiser-pacer_ollama/pacer-specifications
+[DEBUG] env.START_POINT: cumulative
+[DEBUG] env.SYSTEMD_EXEC_PID: 1824378
+[DEBUG] env.TMPDIR: /localscratch/tmpdir.109829/task-5/tmp
+[DEBUG] env.USER: hs_speiser
+[DEBUG] env.UV: /usr/local/bin/uv
+[DEBUG] env.UV_PYTHON_INSTALL_DIR: /root/.local/share/uv/python
+[DEBUG] env.UV_PYTHON_PREFERENCE: only-managed
+[DEBUG] env.UV_RUN_RECURSION_DEPTH: 1
+[DEBUG] env.VIRTUAL_ENV: /home/hs/hs_hs/hs_speiser/.cache/uv/environments-v2/runner-ed2894a6e288499d
+[DEBUG] env.WS: /beegfs/scratch/workspace
+[DEBUG] env.XDG_RUNTIME_DIR: /run/user/935120
+[DEBUG] env.XDG_SESSION_CLASS: background
+[DEBUG] env.XDG_SESSION_ID: c52
+[DEBUG] env.XDG_SESSION_TYPE: unspecified
+[DEBUG] env.ZE_AFFINITY_MASK: 0
+[DEBUG] env._: /usr/bin/timeout
+[DEBUG] env.__MODULES_LMINIT: module use --append /usr/share/Modules/modulefiles:module use --append /etc/modulefiles:module use --append /usr/share/modulefiles
+[DEBUG] env.__MODULES_SHARE_MANPATH: :1
+[DEBUG] env.which_declare: declare -f
+[DEBUG] file.encoding: UTF-8
+[DEBUG] file.separator: /
+[DEBUG] flyway.version: 10.10.0
+[DEBUG] freemarker.version: 2.3.32
+[DEBUG] git-commit-id-maven-plugin.version: 8.0.2
+[DEBUG] glassfish-jaxb.version: 4.0.5
+[DEBUG] glassfish-jstl.version: 3.0.1
+[DEBUG] graphql-java.version: 22.0
+[DEBUG] groovy.version: 4.0.21
+[DEBUG] gson.version: 2.10.1
+[DEBUG] h2.version: 2.2.224
+[DEBUG] hamcrest.version: 2.2
+[DEBUG] hazelcast.version: 5.4.0
+[DEBUG] hibernate-validator.version: 8.0.1.Final
+[DEBUG] hibernate.version: 6.5.2.Final
+[DEBUG] hikaricp.version: 5.1.0
+[DEBUG] hsqldb.version: 2.7.2
+[DEBUG] htmlunit.version: 2.70.0
+[DEBUG] httpasyncclient.version: 4.1.5
+[DEBUG] httpclient5.version: 5.3.1
+[DEBUG] httpcore.version: 4.4.16
+[DEBUG] httpcore5.version: 5.2.4
+[DEBUG] infinispan.version: 15.0.4.Final
+[DEBUG] influxdb-java.version: 2.24
+[DEBUG] jackson-bom.version: 2.17.1
+[DEBUG] jakarta-activation.version: 2.1.3
+[DEBUG] jakarta-annotation.version: 2.1.1
+[DEBUG] jakarta-inject.version: 2.0.1
+[DEBUG] jakarta-jms.version: 3.1.0
+[DEBUG] jakarta-json-bind.version: 3.0.1
+[DEBUG] jakarta-json.version: 2.1.3
+[DEBUG] jakarta-mail.version: 2.1.3
+[DEBUG] jakarta-management.version: 1.1.4
+[DEBUG] jakarta-persistence.version: 3.1.0
+[DEBUG] jakarta-servlet-jsp-jstl.version: 3.0.0
+[DEBUG] jakarta-servlet.version: 6.0.0
+[DEBUG] jakarta-transaction.version: 2.0.1
+[DEBUG] jakarta-validation.version: 3.0.2
+[DEBUG] jakarta-websocket.version: 2.1.1
+[DEBUG] jakarta-ws-rs.version: 3.1.0
+[DEBUG] jakarta-xml-bind.version: 4.0.2
+[DEBUG] jakarta-xml-soap.version: 3.0.2
+[DEBUG] jakarta-xml-ws.version: 4.0.2
+[DEBUG] janino.version: 3.1.12
+[DEBUG] java.class.path: /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d/boot/plexus-classworlds-2.9.0.jar
+[DEBUG] java.class.version: 65.0
+[DEBUG] java.home: /usr/lib/jvm/java-21-openjdk-amd64
+[DEBUG] java.io.tmpdir: /tmp
+[DEBUG] java.library.path: /usr/java/packages/lib:/usr/lib/x86_64-linux-gnu/jni:/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/usr/lib/jni:/lib:/usr/lib
+[DEBUG] java.runtime.name: OpenJDK Runtime Environment
+[DEBUG] java.runtime.version: 21.0.11+10-1-22.04.2-Ubuntu
+[DEBUG] java.specification.name: Java Platform API Specification
+[DEBUG] java.specification.vendor: Oracle Corporation
+[DEBUG] java.specification.version: 21
+[DEBUG] java.vendor: Ubuntu
+[DEBUG] java.vendor.url: https://ubuntu.com/
+[DEBUG] java.vendor.url.bug: https://bugs.launchpad.net/ubuntu/+source/openjdk-21
+[DEBUG] java.version: 21.0.11
+[DEBUG] java.version.date: 2026-04-21
+[DEBUG] java.vm.compressedOopsMode: 32-bit
+[DEBUG] java.vm.info: mixed mode, sharing
+[DEBUG] java.vm.name: OpenJDK 64-Bit Server VM
+[DEBUG] java.vm.specification.name: Java Virtual Machine Specification
+[DEBUG] java.vm.specification.vendor: Oracle Corporation
+[DEBUG] java.vm.specification.version: 21
+[DEBUG] java.vm.vendor: Ubuntu
+[DEBUG] java.vm.version: 21.0.11+10-1-22.04.2-Ubuntu
+[DEBUG] javax-cache.version: 1.1.1
+[DEBUG] javax-money.version: 1.1
+[DEBUG] jaxen.version: 2.0.0
+[DEBUG] jaybird.version: 5.0.4.java11
+[DEBUG] jboss-logging.version: 3.5.3.Final
+[DEBUG] jdk.debug: release
+[DEBUG] jdom2.version: 2.0.6.1
+[DEBUG] jedis.version: 5.0.2
+[DEBUG] jersey.version: 3.1.6
+[DEBUG] jetty-reactive-httpclient.version: 4.0.4
+[DEBUG] jetty.version: 12.0.9
+[DEBUG] jmustache.version: 1.16
+[DEBUG] jooq.version: 3.19.8
+[DEBUG] json-path.version: 2.9.0
+[DEBUG] json-smart.version: 2.5.1
+[DEBUG] jsonassert.version: 1.5.1
+[DEBUG] jtds.version: 1.3.1
+[DEBUG] junit-jupiter.version: 5.10.2
+[DEBUG] junit.version: 4.13.2
+[DEBUG] kafka.version: 3.7.0
+[DEBUG] kotlin-coroutines.version: 1.8.1
+[DEBUG] kotlin-serialization.version: 1.6.3
+[DEBUG] kotlin.version: 1.9.24
+[DEBUG] lettuce.version: 6.3.2.RELEASE
+[DEBUG] library.jansi.path: /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d/lib/jansi-native
+[DEBUG] line.separator: 
+
+[DEBUG] liquibase.version: 4.27.0
+[DEBUG] log4j2.version: 2.23.1
+[DEBUG] logback.version: 1.5.6
+[DEBUG] lombok.version: 1.18.32
+[DEBUG] mariadb.version: 3.3.3
+[DEBUG] maven-antrun-plugin.version: 3.1.0
+[DEBUG] maven-assembly-plugin.version: 3.7.1
+[DEBUG] maven-clean-plugin.version: 3.3.2
+[DEBUG] maven-compiler-plugin.version: 3.13.0
+[DEBUG] maven-dependency-plugin.version: 3.6.1
+[DEBUG] maven-deploy-plugin.version: 3.1.2
+[DEBUG] maven-enforcer-plugin.version: 3.4.1
+[DEBUG] maven-failsafe-plugin.version: 3.2.5
+[DEBUG] maven-help-plugin.version: 3.4.0
+[DEBUG] maven-install-plugin.version: 3.1.2
+[DEBUG] maven-invoker-plugin.version: 3.6.1
+[DEBUG] maven-jar-plugin.version: 3.4.1
+[DEBUG] maven-javadoc-plugin.version: 3.6.3
+[DEBUG] maven-resources-plugin.version: 3.3.1
+[DEBUG] maven-shade-plugin.version: 3.5.3
+[DEBUG] maven-source-plugin.version: 3.3.1
+[DEBUG] maven-surefire-plugin.version: 3.2.5
+[DEBUG] maven-war-plugin.version: 3.4.0
+[DEBUG] maven.build.timestamp: 2026-08-01T22:26:34Z
+[DEBUG] maven.build.version: Apache Maven 3.9.15 (98b2cdbfdb5f1ac8781f537ea9acccaed7922349)
+[DEBUG] maven.compiler.release: 21
+[DEBUG] maven.conf: /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d/conf
+[DEBUG] maven.home: /home/hs/hs_hs/hs_speiser/.m2/wrapper/dists/apache-maven-3.9.15/9925cc1d
+[DEBUG] maven.multiModuleProjectDirectory: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java
+[DEBUG] maven.version: 3.9.15
+[DEBUG] micrometer-tracing.version: 1.3.0
+[DEBUG] micrometer.version: 1.13.0
+[DEBUG] mockito.version: 5.11.0
+[DEBUG] mongodb.version: 5.0.1
+[DEBUG] mssql-jdbc.version: 12.6.1.jre11
+[DEBUG] mysql.version: 8.3.0
+[DEBUG] native-build-tools-plugin.version: 0.10.2
+[DEBUG] native.encoding: UTF-8
+[DEBUG] nekohtml.version: 1.9.22
+[DEBUG] neo4j-java-driver.version: 5.20.0
+[DEBUG] netty.version: 4.1.110.Final
+[DEBUG] okhttp.version: 4.12.0
+[DEBUG] opentelemetry.version: 1.37.0
+[DEBUG] oracle-database.version: 21.9.0.0
+[DEBUG] oracle-r2dbc.version: 1.2.0
+[DEBUG] os.arch: amd64
+[DEBUG] os.name: Linux
+[DEBUG] os.version: 5.14.0-687.26.1.el9_8.x86_64
+[DEBUG] path.separator: :
+[DEBUG] pooled-jms.version: 3.1.6
+[DEBUG] postgresql.version: 42.7.3
+[DEBUG] project.baseUri: file:/localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/
+[DEBUG] project.build.sourceEncoding: UTF-8
+[DEBUG] project.reporting.outputEncoding: UTF-8
+[DEBUG] prometheus-client.version: 1.2.1
+[DEBUG] prometheus-simpleclient.version: 0.16.0
+[DEBUG] pulsar-reactive.version: 0.5.5
+[DEBUG] pulsar.version: 3.2.3
+[DEBUG] quartz.version: 2.3.2
+[DEBUG] querydsl.version: 5.1.0
+[DEBUG] r2dbc-h2.version: 1.0.0.RELEASE
+[DEBUG] r2dbc-mariadb.version: 1.2.0
+[DEBUG] r2dbc-mssql.version: 1.0.2.RELEASE
+[DEBUG] r2dbc-mysql.version: 1.1.3
+[DEBUG] r2dbc-pool.version: 1.0.1.RELEASE
+[DEBUG] r2dbc-postgresql.version: 1.0.5.RELEASE
+[DEBUG] r2dbc-proxy.version: 1.1.5.RELEASE
+[DEBUG] r2dbc-spi.version: 1.0.0.RELEASE
+[DEBUG] rabbit-amqp-client.version: 5.21.0
+[DEBUG] rabbit-stream-client.version: 0.15.0
+[DEBUG] reactive-streams.version: 1.0.4
+[DEBUG] reactor-bom.version: 2023.0.6
+[DEBUG] resource.delimiter: @
+[DEBUG] rest-assured.version: 5.4.0
+[DEBUG] rsocket.version: 1.1.3
+[DEBUG] rxjava3.version: 3.1.8
+[DEBUG] saaj-impl.version: 3.0.4
+[DEBUG] selenium-htmlunit.version: 4.13.0
+[DEBUG] selenium.version: 4.19.1
+[DEBUG] sendgrid.version: 4.10.2
+[DEBUG] slf4j.version: 2.0.13
+[DEBUG] snakeyaml.version: 2.2
+[DEBUG] spring-amqp.version: 3.1.5
+[DEBUG] spring-authorization-server.version: 1.3.0
+[DEBUG] spring-batch.version: 5.1.2
+[DEBUG] spring-boot.run.main-class: ${start-class}
+[DEBUG] spring-data-bom.version: 2024.0.0
+[DEBUG] spring-framework.version: 6.1.8
+[DEBUG] spring-graphql.version: 1.3.0
+[DEBUG] spring-hateoas.version: 2.3.0
+[DEBUG] spring-integration.version: 6.3.0
+[DEBUG] spring-kafka.version: 3.2.0
+[DEBUG] spring-ldap.version: 3.2.3
+[DEBUG] spring-pulsar.version: 1.1.0
+[DEBUG] spring-restdocs.version: 3.0.1
+[DEBUG] spring-retry.version: 2.0.6
+[DEBUG] spring-security.version: 6.3.0
+[DEBUG] spring-session.version: 3.3.0
+[DEBUG] spring-ws.version: 4.0.11
+[DEBUG] sqlite-jdbc.version: 3.45.3.0
+[DEBUG] stderr.encoding: UTF-8
+[DEBUG] stdout.encoding: UTF-8
+[DEBUG] sun.arch.data.model: 64
+[DEBUG] sun.boot.library.path: /usr/lib/jvm/java-21-openjdk-amd64/lib
+[DEBUG] sun.cpu.endian: little
+[DEBUG] sun.io.unicode.encoding: UnicodeLittle
+[DEBUG] sun.java.command: org.codehaus.plexus.classworlds.launcher.Launcher compile -X
+[DEBUG] sun.java.launcher: SUN_STANDARD
+[DEBUG] sun.jnu.encoding: UTF-8
+[DEBUG] sun.management.compiler: HotSpot 64-Bit Tiered Compilers
+[DEBUG] testcontainers.version: 1.19.8
+[DEBUG] thymeleaf-extras-data-attribute.version: 2.0.1
+[DEBUG] thymeleaf-extras-springsecurity.version: 3.1.2.RELEASE
+[DEBUG] thymeleaf-layout-dialect.version: 3.3.0
+[DEBUG] thymeleaf.version: 3.1.2.RELEASE
+[DEBUG] tomcat.version: 10.1.24
+[DEBUG] unboundid-ldapsdk.version: 6.0.11
+[DEBUG] undertow.version: 2.3.13.Final
+[DEBUG] user.dir: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java
+[DEBUG] user.home: /home/hs/hs_hs/hs_speiser
+[DEBUG] user.language: en
+[DEBUG] user.name: ?
+[DEBUG] versions-maven-plugin.version: 2.16.2
+[DEBUG] webjars-locator-core.version: 0.58
+[DEBUG] wsdl4j.version: 1.6.3
+[DEBUG] xml-maven-plugin.version: 1.1.0
+[DEBUG] xmlunit2.version: 2.9.1
+[DEBUG] yasson.version: 3.0.3
+[DEBUG] zipkin-reporter.version: 3.4.0
+[DEBUG] Using 'UTF-8' encoding to copy filtered resources.
+[DEBUG] Using 'UTF-8' encoding to copy filtered properties files.
+[DEBUG] resource with targetPath null
+directory /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources
+excludes []
+includes [**/application*.yml, **/application*.yaml, **/application*.properties]
+[DEBUG] ignoreDelta true
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[DEBUG] Copying file application.properties
+[DEBUG] file application.properties has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'application.properties'.
+[DEBUG] filtering /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/application.properties to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/application.properties
+[DEBUG] resource with targetPath null
+directory /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources
+excludes [**/application*.yml, **/application*.yaml, **/application*.properties]
+includes []
+[DEBUG] ignoreDelta true
+[INFO] Copying 22 resources from src/main/resources to target/classes
+[DEBUG] Copying file data.sql
+[DEBUG] file data.sql has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'data.sql'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/data.sql to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/data.sql
+[DEBUG] Copying file static/css/app.css
+[DEBUG] file app.css has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'app.css'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/static/css/app.css to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/static/css/app.css
+[DEBUG] Copying file templates/base.html
+[DEBUG] file base.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'base.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/base.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/base.html
+[DEBUG] Copying file templates/accounts/profile.html
+[DEBUG] file profile.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'profile.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/accounts/profile.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/accounts/profile.html
+[DEBUG] Copying file templates/accounts/login.html
+[DEBUG] file login.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'login.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/accounts/login.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/accounts/login.html
+[DEBUG] Copying file templates/legal/privacy.html
+[DEBUG] file privacy.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'privacy.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/legal/privacy.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/legal/privacy.html
+[DEBUG] Copying file templates/legal/impressum.html
+[DEBUG] file impressum.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'impressum.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/legal/impressum.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/legal/impressum.html
+[DEBUG] Copying file templates/courses/manage_participants.html
+[DEBUG] file manage_participants.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'manage_participants.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/manage_participants.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/manage_participants.html
+[DEBUG] Copying file templates/courses/course_list.html
+[DEBUG] file course_list.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'course_list.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/course_list.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/course_list.html
+[DEBUG] Copying file templates/courses/manage_course_runs.html
+[DEBUG] file manage_course_runs.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'manage_course_runs.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/manage_course_runs.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/manage_course_runs.html
+[DEBUG] Copying file templates/courses/unit_detail.html
+[DEBUG] file unit_detail.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'unit_detail.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/unit_detail.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/unit_detail.html
+[DEBUG] Copying file templates/courses/manage_access_requests.html
+[DEBUG] file manage_access_requests.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'manage_access_requests.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/manage_access_requests.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/manage_access_requests.html
+[DEBUG] Copying file templates/courses/course_run_schedule.html
+[DEBUG] file course_run_schedule.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'course_run_schedule.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/course_run_schedule.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/course_run_schedule.html
+[DEBUG] Copying file templates/courses/participant_overview.html
+[DEBUG] file participant_overview.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'participant_overview.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/participant_overview.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/participant_overview.html
+[DEBUG] Copying file templates/courses/instructor_dashboard.html
+[DEBUG] file instructor_dashboard.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'instructor_dashboard.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/instructor_dashboard.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/instructor_dashboard.html
+[DEBUG] Copying file templates/courses/course_overview.html
+[DEBUG] file course_overview.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'course_overview.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/course_overview.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/course_overview.html
+[DEBUG] Copying file templates/courses/request_access.html
+[DEBUG] file request_access.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'request_access.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/request_access.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/request_access.html
+[DEBUG] Copying file templates/courses/record_test_results.html
+[DEBUG] file record_test_results.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'record_test_results.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/record_test_results.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/record_test_results.html
+[DEBUG] Copying file templates/courses/create_test_dates.html
+[DEBUG] file create_test_dates.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'create_test_dates.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/create_test_dates.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/create_test_dates.html
+[DEBUG] Copying file templates/courses/course_units.html
+[DEBUG] file course_units.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'course_units.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/course_units.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/course_units.html
+[DEBUG] Copying file templates/courses/course_tests.html
+[DEBUG] file course_tests.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'course_tests.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/course_tests.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/course_tests.html
+[DEBUG] Copying file templates/courses/help.html
+[DEBUG] file help.html has a filtered file extension
+[DEBUG] Using 'UTF-8' encoding to copy filtered resource 'help.html'.
+[DEBUG] copy /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/resources/templates/courses/help.html to /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes/templates/courses/help.html
+[DEBUG] no user filter components
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ pacer ---
+[DEBUG] Using mirror maven-default-http-blocker (http://0.0.0.0/) for apache.snapshots (http://repository.apache.org/snapshots).
+[DEBUG] Dependency collection stats {ConflictMarker.analyzeTime=41942, ConflictMarker.markTime=17787, ConflictMarker.nodeCount=22, ConflictIdSorter.graphTime=16365, ConflictIdSorter.topsortTime=10706, ConflictIdSorter.conflictIdCount=14, ConflictIdSorter.conflictIdCycleCount=0, ConflictResolver.totalTime=173380, ConflictResolver.conflictItemCount=22, DfDependencyCollector.collectTime=43370652, DfDependencyCollector.transformTime=273098}
+[DEBUG] org.apache.maven.plugins:maven-compiler-plugin:jar:3.13.0
+[DEBUG]    org.apache.maven.shared:maven-shared-utils:jar:3.4.2:compile
+[DEBUG]       org.slf4j:slf4j-api:jar:1.7.36:compile
+[DEBUG]       commons-io:commons-io:jar:2.11.0:compile
+[DEBUG]    org.apache.maven.shared:maven-shared-incremental:jar:1.1:compile
+[DEBUG]    org.codehaus.plexus:plexus-java:jar:1.2.0:compile
+[DEBUG]       org.ow2.asm:asm:jar:9.6:compile
+[DEBUG]       com.thoughtworks.qdox:qdox:jar:2.0.3:compile
+[DEBUG]    org.codehaus.plexus:plexus-compiler-api:jar:2.15.0:compile
+[DEBUG]    org.codehaus.plexus:plexus-compiler-manager:jar:2.15.0:compile
+[DEBUG]       javax.inject:javax.inject:jar:1:compile
+[DEBUG]       org.codehaus.plexus:plexus-xml:jar:3.0.0:compile (version managed from default)
+[DEBUG]    org.codehaus.plexus:plexus-compiler-javac:jar:2.15.0:runtime
+[DEBUG]    org.codehaus.plexus:plexus-utils:jar:4.0.0:compile
+[DEBUG] Created new class realm plugin>org.apache.maven.plugins:maven-compiler-plugin:3.13.0
+[DEBUG] Importing foreign packages into class realm plugin>org.apache.maven.plugins:maven-compiler-plugin:3.13.0
+[DEBUG]   Imported:  < maven.api
+[DEBUG] Populating class realm plugin>org.apache.maven.plugins:maven-compiler-plugin:3.13.0
+[DEBUG]   Included: org.apache.maven.plugins:maven-compiler-plugin:jar:3.13.0
+[DEBUG]   Included: org.apache.maven.shared:maven-shared-utils:jar:3.4.2
+[DEBUG]   Included: commons-io:commons-io:jar:2.11.0
+[DEBUG]   Included: org.apache.maven.shared:maven-shared-incremental:jar:1.1
+[DEBUG]   Included: org.codehaus.plexus:plexus-java:jar:1.2.0
+[DEBUG]   Included: org.ow2.asm:asm:jar:9.6
+[DEBUG]   Included: com.thoughtworks.qdox:qdox:jar:2.0.3
+[DEBUG]   Included: org.codehaus.plexus:plexus-compiler-api:jar:2.15.0
+[DEBUG]   Included: org.codehaus.plexus:plexus-compiler-manager:jar:2.15.0
+[DEBUG]   Included: org.codehaus.plexus:plexus-xml:jar:3.0.0
+[DEBUG]   Included: org.codehaus.plexus:plexus-compiler-javac:jar:2.15.0
+[DEBUG]   Included: org.codehaus.plexus:plexus-utils:jar:4.0.0
+[DEBUG] Loading mojo org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile from plugin realm ClassRealm[plugin>org.apache.maven.plugins:maven-compiler-plugin:3.13.0, parent: jdk.internal.loader.ClassLoaders$AppClassLoader@c387f44]
+[DEBUG] Configuring mojo execution 'org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile:default-compile' with basic configurator -->
+[DEBUG]   (f) annotationProcessorPathsUseDepMgmt = false
+[DEBUG]   (f) basedir = /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java
+[DEBUG]   (f) buildDirectory = /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target
+[DEBUG]   (f) compilePath = [/localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-web/3.3.0/spring-boot-starter-web-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter/3.3.0/spring-boot-starter-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot/3.3.0/spring-boot-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-autoconfigure/3.3.0/spring-boot-autoconfigure-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-logging/3.3.0/spring-boot-starter-logging-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/ch/qos/logback/logback-classic/1.5.6/logback-classic-1.5.6.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/ch/qos/logback/logback-core/1.5.6/logback-core-1.5.6.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/logging/log4j/log4j-to-slf4j/2.23.1/log4j-to-slf4j-2.23.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/logging/log4j/log4j-api/2.23.1/log4j-api-2.23.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/slf4j/jul-to-slf4j/2.0.13/jul-to-slf4j-2.0.13.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/annotation/jakarta.annotation-api/2.1.1/jakarta.annotation-api-2.1.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-json/3.3.0/spring-boot-starter-json-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.17.1/jackson-datatype-jdk8-2.17.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.17.1/jackson-datatype-jsr310-2.17.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/module/jackson-module-parameter-names/2.17.1/jackson-module-parameter-names-2.17.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-tomcat/3.3.0/spring-boot-starter-tomcat-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-core/10.1.24/tomcat-embed-core-10.1.24.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-el/10.1.24/tomcat-embed-el-10.1.24.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-websocket/10.1.24/tomcat-embed-websocket-10.1.24.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-web/6.1.8/spring-web-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-beans/6.1.8/spring-beans-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/io/micrometer/micrometer-observation/1.13.0/micrometer-observation-1.13.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/io/micrometer/micrometer-commons/1.13.0/micrometer-commons-1.13.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-webmvc/6.1.8/spring-webmvc-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-context/6.1.8/spring-context-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-expression/6.1.8/spring-expression-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-thymeleaf/3.3.0/spring-boot-starter-thymeleaf-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/thymeleaf-spring6/3.1.2.RELEASE/thymeleaf-spring6-3.1.2.RELEASE.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/thymeleaf/3.1.2.RELEASE/thymeleaf-3.1.2.RELEASE.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/extras/thymeleaf-extras-springsecurity6/3.1.2.RELEASE/thymeleaf-extras-springsecurity6-3.1.2.RELEASE.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/slf4j/slf4j-api/2.0.13/slf4j-api-2.0.13.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-data-jpa/3.3.0/spring-boot-starter-data-jpa-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-aop/3.3.0/spring-boot-starter-aop-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/aspectj/aspectjweaver/1.9.22/aspectjweaver-1.9.22.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-jdbc/3.3.0/spring-boot-starter-jdbc-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/zaxxer/HikariCP/5.1.0/HikariCP-5.1.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-jdbc/6.1.8/spring-jdbc-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/hibernate/orm/hibernate-core/6.5.2.Final/hibernate-core-6.5.2.Final.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/persistence/jakarta.persistence-api/3.1.0/jakarta.persistence-api-3.1.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/transaction/jakarta.transaction-api/2.0.1/jakarta.transaction-api-2.0.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/antlr/antlr4-runtime/4.13.0/antlr4-runtime-4.13.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/data/spring-data-jpa/3.3.0/spring-data-jpa-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/data/spring-data-commons/3.3.0/spring-data-commons-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-orm/6.1.8/spring-orm-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-tx/6.1.8/spring-tx-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-aspects/6.1.8/spring-aspects-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-security/3.3.0/spring-boot-starter-security-3.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-aop/6.1.8/spring-aop-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-config/6.3.0/spring-security-config-6.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-web/6.3.0/spring-security-web-6.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/xerial/sqlite-jdbc/3.46.0.0/sqlite-jdbc-3.46.0.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/hibernate/orm/hibernate-community-dialects/6.5.2.Final/hibernate-community-dialects-6.5.2.Final.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-databind/2.17.1/jackson-databind-2.17.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-annotations/2.17.1/jackson-annotations-2.17.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-core/2.17.1/jackson-core-2.17.1.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-core/6.1.8/spring-core-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-jcl/6.1.8/spring-jcl-6.1.8.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-core/6.3.0/spring-security-core-6.3.0.jar, /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-crypto/6.3.0/spring-security-crypto-6.3.0.jar]
+[DEBUG]   (f) compileSourceRoots = [/localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java]
+[DEBUG]   (f) compilerId = javac
+[DEBUG]   (f) createMissingPackageInfoClass = true
+[DEBUG]   (f) debug = true
+[DEBUG]   (f) debugFileName = javac
+[DEBUG]   (f) enablePreview = false
+[DEBUG]   (f) encoding = UTF-8
+[DEBUG]   (f) failOnError = true
+[DEBUG]   (f) failOnWarning = false
+[DEBUG]   (f) fileExtensions = [jar, class]
+[DEBUG]   (f) forceJavacCompilerUse = false
+[DEBUG]   (f) forceLegacyJavacApi = false
+[DEBUG]   (f) fork = false
+[DEBUG]   (f) generatedSourcesDirectory = /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/generated-sources/annotations
+[DEBUG]   (f) mojoExecution = org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile {execution: default-compile}
+[DEBUG]   (f) optimize = false
+[DEBUG]   (f) outputDirectory = /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes
+[DEBUG]   (f) parameters = true
+[DEBUG]   (f) project = MavenProject: de.pacer:pacer:0.1.0 @ /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/pom.xml
+[DEBUG]   (f) projectArtifact = de.pacer:pacer:jar:0.1.0
+[DEBUG]   (s) release = 21
+[DEBUG]   (f) session = org.apache.maven.execution.MavenSession@1859e2a4
+[DEBUG]   (f) showCompilationChanges = false
+[DEBUG]   (f) showDeprecation = false
+[DEBUG]   (f) showWarnings = true
+[DEBUG]   (f) skipMultiThreadWarning = false
+[DEBUG]   (f) source = 1.8
+[DEBUG]   (f) staleMillis = 0
+[DEBUG]   (s) target = 1.8
+[DEBUG]   (f) useIncrementalCompilation = true
+[DEBUG]   (f) verbose = false
+[DEBUG] -- end configuration --
+[DEBUG] Using compiler 'javac'.
+[DEBUG] Adding /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/generated-sources/annotations to compile source roots:
+  /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java
+[DEBUG] New compile source roots:
+  /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java
+  /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/generated-sources/annotations
+[DEBUG] CompilerReuseStrategy: reuseCreated
+[DEBUG] useIncrementalCompilation enabled
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/Material.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/TestRegistration.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/PrivacyConsentInterceptor.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/UnitRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/User.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/LearningGoalProgress.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/CourseRunIdentityMigration.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/ActivityLog.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/CourseRunIdentity*.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/Course*TestResult*.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/CourseRunEnrollment.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/controller/CourseController.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/UnitProgressRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/UnitProgress.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/PrivacyConsentRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/web/CourseContext.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/CourseAccessRequestRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/TestRegistrationRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/LocalDateTimeStringConverter.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/LearningGoalRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/TestDate.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/ActivityLogRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/UserRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/Test.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/web/dto/UnitRow.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/controller/AccountController.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/CourseAccessRequest.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/SecurityConfig.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/TestRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/LearningGoalProgressRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/TestResultPercentageMigration.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/PacerApplication.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/service/ProgressService.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/service/ActivityService.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/service/UserDetailsServiceImpl.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/CourseRunRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/CourseUserRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/controller/HomeController.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/CourseRunEnrollmentRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/CourseRunStatus.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/PrivacyConsent.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/TestResult.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/LearningGoal.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/web/dto/TestRow.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/Unit.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/controller/LegalController.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/CourseUser.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/CourseRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/TestDateRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/controller/InstructorController.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/TestResultRepository.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/CourseRun.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/Course.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/domain/LocalDateStringConverter.java
+[INFO] 	Stale source detected: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/repository/MaterialRepository.java
+[INFO] Recompiling the module because of changed source code.
+[DEBUG] Classpath:
+[DEBUG]  /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-web/3.3.0/spring-boot-starter-web-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter/3.3.0/spring-boot-starter-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot/3.3.0/spring-boot-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-autoconfigure/3.3.0/spring-boot-autoconfigure-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-logging/3.3.0/spring-boot-starter-logging-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/ch/qos/logback/logback-classic/1.5.6/logback-classic-1.5.6.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/ch/qos/logback/logback-core/1.5.6/logback-core-1.5.6.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/logging/log4j/log4j-to-slf4j/2.23.1/log4j-to-slf4j-2.23.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/logging/log4j/log4j-api/2.23.1/log4j-api-2.23.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/slf4j/jul-to-slf4j/2.0.13/jul-to-slf4j-2.0.13.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/annotation/jakarta.annotation-api/2.1.1/jakarta.annotation-api-2.1.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-json/3.3.0/spring-boot-starter-json-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.17.1/jackson-datatype-jdk8-2.17.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.17.1/jackson-datatype-jsr310-2.17.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/module/jackson-module-parameter-names/2.17.1/jackson-module-parameter-names-2.17.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-tomcat/3.3.0/spring-boot-starter-tomcat-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-core/10.1.24/tomcat-embed-core-10.1.24.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-el/10.1.24/tomcat-embed-el-10.1.24.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-websocket/10.1.24/tomcat-embed-websocket-10.1.24.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-web/6.1.8/spring-web-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-beans/6.1.8/spring-beans-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/io/micrometer/micrometer-observation/1.13.0/micrometer-observation-1.13.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/io/micrometer/micrometer-commons/1.13.0/micrometer-commons-1.13.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-webmvc/6.1.8/spring-webmvc-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-context/6.1.8/spring-context-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-expression/6.1.8/spring-expression-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-thymeleaf/3.3.0/spring-boot-starter-thymeleaf-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/thymeleaf-spring6/3.1.2.RELEASE/thymeleaf-spring6-3.1.2.RELEASE.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/thymeleaf/3.1.2.RELEASE/thymeleaf-3.1.2.RELEASE.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/extras/thymeleaf-extras-springsecurity6/3.1.2.RELEASE/thymeleaf-extras-springsecurity6-3.1.2.RELEASE.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/slf4j/slf4j-api/2.0.13/slf4j-api-2.0.13.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-data-jpa/3.3.0/spring-boot-starter-data-jpa-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-aop/3.3.0/spring-boot-starter-aop-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/aspectj/aspectjweaver/1.9.22/aspectjweaver-1.9.22.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-jdbc/3.3.0/spring-boot-starter-jdbc-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/zaxxer/HikariCP/5.1.0/HikariCP-5.1.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-jdbc/6.1.8/spring-jdbc-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/hibernate/orm/hibernate-core/6.5.2.Final/hibernate-core-6.5.2.Final.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/persistence/jakarta.persistence-api/3.1.0/jakarta.persistence-api-3.1.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/transaction/jakarta.transaction-api/2.0.1/jakarta.transaction-api-2.0.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/antlr/antlr4-runtime/4.13.0/antlr4-runtime-4.13.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/data/spring-data-jpa/3.3.0/spring-data-jpa-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/data/spring-data-commons/3.3.0/spring-data-commons-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-orm/6.1.8/spring-orm-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-tx/6.1.8/spring-tx-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-aspects/6.1.8/spring-aspects-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-security/3.3.0/spring-boot-starter-security-3.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-aop/6.1.8/spring-aop-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-config/6.3.0/spring-security-config-6.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-web/6.3.0/spring-security-web-6.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/xerial/sqlite-jdbc/3.46.0.0/sqlite-jdbc-3.46.0.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/hibernate/orm/hibernate-community-dialects/6.5.2.Final/hibernate-community-dialects-6.5.2.Final.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-databind/2.17.1/jackson-databind-2.17.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-annotations/2.17.1/jackson-annotations-2.17.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-core/2.17.1/jackson-core-2.17.1.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-core/6.1.8/spring-core-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-jcl/6.1.8/spring-jcl-6.1.8.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-core/6.3.0/spring-security-core-6.3.0.jar
+[DEBUG]  /home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-crypto/6.3.0/spring-security-crypto-6.3.0.jar
+[DEBUG] Source roots:
+[DEBUG]  /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java
+[DEBUG]  /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/generated-sources/annotations
+[DEBUG] Command line options:
+[DEBUG] -d /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes -classpath /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/classes:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-web/3.3.0/spring-boot-starter-web-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter/3.3.0/spring-boot-starter-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot/3.3.0/spring-boot-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-autoconfigure/3.3.0/spring-boot-autoconfigure-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-logging/3.3.0/spring-boot-starter-logging-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/ch/qos/logback/logback-classic/1.5.6/logback-classic-1.5.6.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/ch/qos/logback/logback-core/1.5.6/logback-core-1.5.6.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/logging/log4j/log4j-to-slf4j/2.23.1/log4j-to-slf4j-2.23.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/logging/log4j/log4j-api/2.23.1/log4j-api-2.23.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/slf4j/jul-to-slf4j/2.0.13/jul-to-slf4j-2.0.13.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/annotation/jakarta.annotation-api/2.1.1/jakarta.annotation-api-2.1.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-json/3.3.0/spring-boot-starter-json-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.17.1/jackson-datatype-jdk8-2.17.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.17.1/jackson-datatype-jsr310-2.17.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/module/jackson-module-parameter-names/2.17.1/jackson-module-parameter-names-2.17.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-tomcat/3.3.0/spring-boot-starter-tomcat-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-core/10.1.24/tomcat-embed-core-10.1.24.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-el/10.1.24/tomcat-embed-el-10.1.24.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/apache/tomcat/embed/tomcat-embed-websocket/10.1.24/tomcat-embed-websocket-10.1.24.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-web/6.1.8/spring-web-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-beans/6.1.8/spring-beans-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/io/micrometer/micrometer-observation/1.13.0/micrometer-observation-1.13.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/io/micrometer/micrometer-commons/1.13.0/micrometer-commons-1.13.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-webmvc/6.1.8/spring-webmvc-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-context/6.1.8/spring-context-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-expression/6.1.8/spring-expression-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-thymeleaf/3.3.0/spring-boot-starter-thymeleaf-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/thymeleaf-spring6/3.1.2.RELEASE/thymeleaf-spring6-3.1.2.RELEASE.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/thymeleaf/3.1.2.RELEASE/thymeleaf-3.1.2.RELEASE.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/thymeleaf/extras/thymeleaf-extras-springsecurity6/3.1.2.RELEASE/thymeleaf-extras-springsecurity6-3.1.2.RELEASE.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/slf4j/slf4j-api/2.0.13/slf4j-api-2.0.13.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-data-jpa/3.3.0/spring-boot-starter-data-jpa-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-aop/3.3.0/spring-boot-starter-aop-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/aspectj/aspectjweaver/1.9.22/aspectjweaver-1.9.22.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-jdbc/3.3.0/spring-boot-starter-jdbc-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/zaxxer/HikariCP/5.1.0/HikariCP-5.1.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-jdbc/6.1.8/spring-jdbc-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/hibernate/orm/hibernate-core/6.5.2.Final/hibernate-core-6.5.2.Final.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/persistence/jakarta.persistence-api/3.1.0/jakarta.persistence-api-3.1.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/jakarta/transaction/jakarta.transaction-api/2.0.1/jakarta.transaction-api-2.0.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/antlr/antlr4-runtime/4.13.0/antlr4-runtime-4.13.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/data/spring-data-jpa/3.3.0/spring-data-jpa-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/data/spring-data-commons/3.3.0/spring-data-commons-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-orm/6.1.8/spring-orm-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-tx/6.1.8/spring-tx-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-aspects/6.1.8/spring-aspects-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/boot/spring-boot-starter-security/3.3.0/spring-boot-starter-security-3.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-aop/6.1.8/spring-aop-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-config/6.3.0/spring-security-config-6.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-web/6.3.0/spring-security-web-6.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/xerial/sqlite-jdbc/3.46.0.0/sqlite-jdbc-3.46.0.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/hibernate/orm/hibernate-community-dialects/6.5.2.Final/hibernate-community-dialects-6.5.2.Final.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-databind/2.17.1/jackson-databind-2.17.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-annotations/2.17.1/jackson-annotations-2.17.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/com/fasterxml/jackson/core/jackson-core/2.17.1/jackson-core-2.17.1.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-core/6.1.8/spring-core-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/spring-jcl/6.1.8/spring-jcl-6.1.8.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-core/6.3.0/spring-security-core-6.3.0.jar:/home/hs/hs_hs/hs_speiser/.m2/repository/org/springframework/security/spring-security-crypto/6.3.0/spring-security-crypto-6.3.0.jar: -sourcepath /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java:/localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/generated-sources/annotations: -s /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/target/generated-sources/annotations -g -parameters --release 21 -encoding UTF-8 -XDuseUnsharedTable=true
+[DEBUG] incrementalBuildHelper#beforeRebuildExecution
+[INFO] Compiling 56 source files with javac [debug parameters release 21] to target/classes
+[DEBUG] incrementalBuildHelper#afterRebuildExecution
+[INFO] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java: /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java uses or overrides a deprecated API.
+[INFO] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/WebMvcConfig.java: Recompile with -Xlint:deprecation for details.
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/CourseRunIdentity*.java:[22,8] class TestResultPercentageMigration is public, should be declared in a file named TestResultPercentageMigration.java
+[ERROR] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/TestResultPercentageMigration.java:[22,8] duplicate class: de.pacer.config.TestResultPercentageMigration
+[INFO] 2 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  4.115 s
+[INFO] Finished at: 2026-08-01T22:26:37Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project pacer: Compilation failure: Compilation failure: 
+[ERROR] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/CourseRunIdentity*.java:[22,8] class TestResultPercentageMigration is public, should be declared in a file named TestResultPercentageMigration.java
+[ERROR] /localscratch/tmpdir.109829/task-5/tmp/pacer-agent-sandbox-cdk3qufm/pacer-java/src/main/java/de/pacer/config/TestResultPercentageMigration.java:[22,8] duplicate class: de.pacer.config.TestResultPercentageMigration
+[ERROR] -> [Help 1]
+org.apache.maven.lifecycle.LifecycleExecutionException: Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project pacer: Compilation failure
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute2 (MojoExecutor.java:333)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute (MojoExecutor.java:316)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:212)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:174)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.access$000 (MojoExecutor.java:75)
+    at org.apache.maven.lifecycle.internal.MojoExecutor$1.run (MojoExecutor.java:162)
+    at org.apache.maven.plugin.DefaultMojosExecutionStrategy.execute (DefaultMojosExecutionStrategy.java:39)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:159)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:105)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:73)
+    at org.apache.maven.lifecycle.internal.builder.singlethreaded.SingleThreadedBuilder.build (SingleThreadedBuilder.java:53)
+    at org.apache.maven.lifecycle.internal.LifecycleStarter.execute (LifecycleStarter.java:118)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:261)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:173)
+    at org.apache.maven.DefaultMaven.execute (DefaultMaven.java:101)
+    at org.apache.maven.cli.MavenCli.execute (MavenCli.java:919)
+    at org.apache.maven.cli.MavenCli.doMain (MavenCli.java:285)
+    at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)
+    at jdk.internal.reflect.DirectMethodHandleAccessor.invoke (DirectMethodHandleAccessor.java:103)
+    at java.lang.reflect.Method.invoke (Method.java:580)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launchEnhanced (Launcher.java:255)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launch (Launcher.java:201)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.mainWithExitCode (Launcher.java:361)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.main (Launcher.java:314)
+Caused by: org.apache.maven.plugin.compiler.CompilationFailureException: Compilation failure
+    at org.apache.maven.plugin.compiler.AbstractCompilerMojo.execute (AbstractCompilerMojo.java:1309)
+    at org.apache.maven.plugin.compiler.CompilerMojo.execute (CompilerMojo.java:215)
+    at org.apache.maven.plugin.DefaultBuildPluginManager.executeMojo (DefaultBuildPluginManager.java:126)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute2 (MojoExecutor.java:328)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute (MojoExecutor.java:316)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:212)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:174)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.access$000 (MojoExecutor.java:75)
+    at org.apache.maven.lifecycle.internal.MojoExecutor$1.run (MojoExecutor.java:162)
+    at org.apache.maven.plugin.DefaultMojosExecutionStrategy.execute (DefaultMojosExecutionStrategy.java:39)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:159)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:105)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:73)
+    at org.apache.maven.lifecycle.internal.builder.singlethreaded.SingleThreadedBuilder.build (SingleThreadedBuilder.java:53)
+    at org.apache.maven.lifecycle.internal.LifecycleStarter.execute (LifecycleStarter.java:118)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:261)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:173)
+    at org.apache.maven.DefaultMaven.execute (DefaultMaven.java:101)
+    at org.apache.maven.cli.MavenCli.execute (MavenCli.java:919)
+    at org.apache.maven.cli.MavenCli.doMain (MavenCli.java:285)
+    at org.apache.maven.cli.MavenCli.main (MavenCli.java:207)
+    at jdk.internal.reflect.DirectMethodHandleAccessor.invoke (DirectMethodHandleAccessor.java:103)
+    at java.lang.reflect.Method.invoke (Method.java:580)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launchEnhanced (Launcher.java:255)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launch (Launcher.java:201)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.mainWithExitCode (Launcher.java:361)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.main (Launcher.java:314)
+[ERROR] 
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+[DEBUG] Shutting down adapter factory; available factories [file-lock, rwlock-local, semaphore-local, noop]; available name mappers [discriminating, file-gaecv, file-gav, file-hgaecv, file-hgav, file-static, gaecv, gav, static]
+[DEBUG] Shutting down 'file-lock' factory
+[DEBUG] Shutting down 'rwlock-local' factory
+[DEBUG] Shutting down 'semaphore-local' factory
+[DEBUG] Shutting down 'noop' factory
