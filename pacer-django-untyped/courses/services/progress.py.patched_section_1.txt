@@ -1,0 +1,7 @@
+
+class ParticipantOverviewRow:
+    """A row in the instructor overview table."""
+
+    def __init__(self, course_runs_count=None):  # Multi-run enrollment count for display (optional)
+        pass
+
