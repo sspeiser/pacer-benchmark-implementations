@@ -23,7 +23,7 @@ import math
 from datetime import datetime, time, timedelta
 from enum import Enum
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 
@@ -156,28 +156,12 @@ class ParticipantOverviewRow:
     """A row in the instructor overview table."""
 
     def __init__(
-        self,
-        user_id,
-        username,
-        first_name,
-        last_name,
-        email,
-        pace,
-        earliest_course_run,
-        units_completed,
-        units_due,
-        tests_completed,
-        tests_due,
-        tests_failed,
-        next_unit_number,
-        next_unit_title,
-        next_test_number,
-        next_test_title,
-        overdue_units,
-        overdue_tests,
-        status,
-    ):
+        self, user_id, username, first_name, last_name, email, pace, earliest_course_run=None, units_completed=0,
+        units_due=6, tests_completed=0, tests_failed=0, next_unit_number=None, next_unit_title="",
+        next_test_number=None, next_test_title="", overdue_units=0, overdue_tests=0, status="green", course_runs_count=None):
+        self.course_runs_count = course_runs_count
         self.user_id = user_id
+
         self.username = username
         self.first_name = first_name
         self.last_name = last_name
@@ -196,6 +180,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -738,7 +723,6 @@ class ProgressCalculator:
                 status = ParticipantStatus.GREEN
 
             # Get earliest course run (first in the list as it's sorted)
-            earliest_run_title = runs[0].title if runs else None
 
             results.append(
                 ParticipantOverviewRow(
