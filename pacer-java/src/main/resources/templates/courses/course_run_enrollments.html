@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Enrollments')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-enrollments')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <h1>Enrollments &mdash; <span th:text="${run.title}">Run</span></h1>
+
+        <!-- Back to course run link -->
+        <div class="mb">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}">Back to course run</a>
+        </div>
+
+        <!-- Enroll participant form -->
+        <div class="card container-md mb">
+            <h2>Enroll participant</h2>
+            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enroll/(slug=${course.slug},id=${run.id})}"
+                  method="post">
+                <div class="field">
+                    <label for="course_user_id">Participant</label>
+                    <select id="course_user_id" name="course_user_id" required>
+                        <option value="">-- Select participant --</option>
+                        <option th:each="p : ${availableParticipants}"
+                                th:value="${p.id}"
+                                th:text="${p.user.username} + ' (' + ${p.user.email} + ')'">
+                            participant
+                        </option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Enroll</button>
+            </form>
+        </div>
+
+        <!-- Current enrollments -->
+        <h2>Enrolled participants</h2>
+
+        <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+
+        <table th:unless="${enrollments.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Enrolled</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="e : ${enrollments}">
+                    <td th:text="${e.user.username}">&ndash;</td>
+                    <td th:text="${e.user.email}">&ndash;</td>
+                    <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">&ndash;</td>
+                    <td>
+                        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/remove-enrollment/(slug=${course.slug},id=${run.id})}"
+                              method="post" style="display:inline;">
+                            <input type="hidden" name="user_id" th:value="${e.user.id}"/>
+                            <button type="submit" class="btn">Remove from run</button>
+                        </form>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
