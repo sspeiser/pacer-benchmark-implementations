@@ -1,0 +1,59 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>Enrollments — {{ course_run.title }}</h1>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">&larr; Back to course run</a>
+</div>
+
+<div class="card mb">
+  <h3>Enroll participant</h3>
+  {% if available_course_users %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enroll/" class="flex" style="gap:0.5rem;align-items:flex-end;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field" style="margin:0;flex:1;">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id" style="min-width:240px;">
+          {% for cu in available_course_users %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  {% else %}
+    <p class="muted">No course participants left to enroll in this run.</p>
+  {% endif %}
+</div>
+
+<h2>Enrolled participants</h2>
+{% if enrollments %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for enrollment in enrollments %}
+        <tr>
+          <td>{{ enrollment.user.full_name }}</td>
+          <td>{{ enrollment.user.email }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove/" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}

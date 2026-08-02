@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, CourseRun, CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -69,3 +69,20 @@ def require_instructor(
     if not (ctx.is_instructor or current_user.is_staff):
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def get_assigned_runs(db: Session, course: Course, user: User) -> list[CourseRun]:
+    """Active course runs the given user is the assigned instructor of.
+
+    Used to build the per-run entries in the instructor menu.
+    """
+    return (
+        db.query(CourseRun)
+        .filter(
+            CourseRun.course_id == course.id,
+            CourseRun.instructor_id == user.id,
+            CourseRun.status == "active",
+        )
+        .order_by(CourseRun.start_date, CourseRun.id)
+        .all()
+    )

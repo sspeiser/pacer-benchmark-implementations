@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user
+from app.deps import CourseContext, get_assigned_runs, get_course_context, get_current_user
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -129,6 +129,7 @@ def course_overview(
             "test_infos": test_infos,
             "messages": messages,
             "csrf_token": csrf_token,
+            "assigned_runs": get_assigned_runs(db, ctx.course, current_user),
         },
     )
 
@@ -225,6 +226,7 @@ def course_units(
             "ctx": ctx,
             "unit_infos": unit_infos,
             "messages": messages,
+            "assigned_runs": get_assigned_runs(db, ctx.course, current_user),
         },
     )
 
@@ -312,6 +314,7 @@ def unit_detail(
             "next_unit": next_unit,
             "messages": messages,
             "csrf_token": csrf_token,
+            "assigned_runs": get_assigned_runs(db, ctx.course, current_user),
         },
     )
 
@@ -547,6 +550,7 @@ def course_tests(
             "open_runs": open_runs,
             "messages": messages,
             "csrf_token": csrf_token,
+            "assigned_runs": get_assigned_runs(db, ctx.course, current_user),
         },
     )
 
@@ -790,6 +794,7 @@ def course_help(
             "course": ctx.course,
             "ctx": ctx,
             "messages": messages,
+            "assigned_runs": get_assigned_runs(db, ctx.course, current_user),
         },
     )
 
@@ -830,5 +835,6 @@ def course_run_schedule(
             "ctx": ctx,
             "enrollments": enrollments,
             "messages": messages,
+            "assigned_runs": get_assigned_runs(db, ctx.course, current_user),
         },
     )

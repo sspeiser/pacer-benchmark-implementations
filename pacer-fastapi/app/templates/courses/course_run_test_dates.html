@@ -3,8 +3,7 @@
 {% block title %}Test Dates – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Test Dates</h1>
-<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+<h1>Test dates — {{ course_run.title }}</h1>
 
 <div class="mb">
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/create-test-dates/" class="btn btn-primary">Create test dates</a>
@@ -42,5 +41,5 @@
   <p class="muted">No test dates yet.</p>
 {% endif %}
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 {% endblock %}
