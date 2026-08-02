@@ -1,0 +1,47 @@
+{% extends 'courses/course_base.html' %}
+
+{% block title %}{% if is_edit %}Edit course run{% else %}Create course run{% endif %} - {{ course.title }} - Pacer{% endblock %}
+
+{% block course_content %}
+<h1>{% if is_edit %}Edit course run{% else %}Create course run{% endif %}</h1>
+
+{% if messages %}
+<div class="messages">
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<form method="post" class="container-md">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        {% for error in form.non_field_errors %}
+        <p>{{ error }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% for field in form %}
+    <div class="field">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}
+        <div class="alert alert-error" style="margin-top: 0.25rem; margin-bottom: 0;">
+            {% for error in field.errors %}
+            <small>{{ error }}</small>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="mt">
+        <button type="submit" class="btn-primary">{% if is_edit %}Update{% else %}Create{% endif %}</button>
+        <a href="{% url 'courses:course_run_list' course.slug %}" class="btn-secondary">Cancel</a>
+    </div>
+</form>
+
+{% endblock %}

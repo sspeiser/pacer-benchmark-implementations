@@ -62,7 +62,7 @@ disallow_untyped_defs = false
 disable_error_code = ["no-untyped-call"]
 
 [[tool.mypy.overrides]]
-module = ["courses.views", "courses.instructor_views", "legal.views"]
+module = ["courses.views", "courses.instructor_views", "courses.forms", "legal.views"]
 # @login_required guarantees authentication, but mypy doesn't understand this
 # Use get_authenticated_user() from accounts.utils for strict typing
 disable_error_code = ["misc", "arg-type", "no-untyped-call", "attr-defined", "no-any-return"]
