@@ -18,6 +18,10 @@
 </div>
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 <section>
     <h2>Enrolled Participants</h2>
 
@@ -36,6 +40,7 @@
                 <td>{{ e.user.username }}</td>
                 <td>{{ e.user.email }}</td>
                 <td>
+                    {% if ctx.is_instructor %}
                     <form method="post" action="." style="display: inline;">
                         {% csrf_token %}
                         <input type="hidden" name="remove_enrollment_id" value="{{ e.id }}">
@@ -55,6 +60,7 @@
                             </form>
                         {% endif %}
                     {% endwith %}
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -65,6 +71,7 @@
     {% endif %}
 </section>
 
+{% if ctx.is_instructor %}
 <section>
     <h2>Enroll participant</h2>
 
@@ -85,4 +92,5 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
     {% endif %}
 </section>
+{% endif %}
 {% endblock %}

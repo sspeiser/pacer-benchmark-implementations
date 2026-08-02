@@ -375,7 +375,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -383,6 +383,19 @@ def create_course_run(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "form": None,
+                "heading": "Create course run",
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=course)
@@ -409,7 +422,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -417,6 +430,20 @@ def edit_course_run(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "form": None,
+                "heading": "Edit course run",
+                "course_run": None,
+            },
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1022,7 +1049,7 @@ def record_test_results(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -1114,7 +1141,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -1128,6 +1155,14 @@ def course_run_enrollments(
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Non-instructors can see the roster but cannot change enrollments
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.warning(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
 
     # Handle enroll action
     if request.method == "POST" and "course_user_id" in request.POST:
