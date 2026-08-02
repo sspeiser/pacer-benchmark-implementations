@@ -15,6 +15,9 @@ var schemaSQL string
 //go:embed migrate_points_to_score.sql
 var migrationSQL string
 
+//go:embed migrate_course_run_identity.sql
+var courseRunIdentitySQL string
+
 var DB *sql.DB
 
 // Open initializes the SQLite database connection with pragmas and schema.
@@ -41,6 +44,10 @@ func Open(path string) (*sql.DB, error) {
 	// Run data migrations
 	if err := migratePointsToScore(database); err != nil {
 		log.Printf("WARNING: migration points→score failed: %v", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		log.Printf("WARNING: migration course_run identity failed: %v", err)
 	}
 
 	log.Printf("Database opened: %s", path)
@@ -126,4 +133,40 @@ func getDivisor(runningNumber int) int {
 	default:
 		return 0
 	}
+}
+
+// migrateCourseRunIdentity adds identity columns (semester, study_program, course_level, instructor_id, status)
+// to the course_runs table if they don't exist. Pre-existing runs get status derived from end_date;
+// identity attributes are left unset. The migration is idempotent.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if the "semester" column already exists
+	var count int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&count)
+	if err != nil {
+		return fmt.Errorf("check course_runs columns: %w", err)
+	}
+	if count > 0 {
+		// Columns already exist — nothing to do
+		return nil
+	}
+
+	log.Println("Migrating course_runs: adding identity columns")
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(courseRunIdentitySQL)
+	if err != nil {
+		return fmt.Errorf("execute migration SQL: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration tx: %w", err)
+	}
+
+	log.Println("Migration course_runs identity columns complete")
+	return nil
 }

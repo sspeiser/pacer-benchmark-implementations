@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"html/template"
@@ -14,6 +15,7 @@ import (
 	"pacer/db"
 	"pacer/handlers"
 	"pacer/models"
+	"pacer/types"
 
 	_ "modernc.org/sqlite"
 )
@@ -88,10 +90,80 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Course run management — dispatcher to avoid ServeMux specificity conflicts
+	// between literal subtree patterns ("new/") and wildcard ones ("{id}/edit/").
+	// We use method-specific catch-all {rest:...} patterns and dispatch by parsing the remaining path.
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		rest := r.PathValue("rest")
+		path := "/" + rest // reconstruct: "new/" → "/new/", "" → "/", "5/edit/" → "/5/edit/"
+
+		switch {
+		case path == "/" || path == "":
+			handlers.ManageCourseRuns(database, renderer).ServeHTTP(w, r)
+		case path == "/new" || path == "/new/":
+			handlers.CreateCourseRunForm(database, renderer).ServeHTTP(w, r)
+		default:
+			segments := strings.Split(strings.Trim(path, "/"), "/")
+			if len(segments) < 2 {
+				http.NotFound(w, r)
+				return
+			}
+			idStr := segments[0]
+			action := "/" + strings.Join(segments[1:], "/")
+
+			switch action {
+			case "/edit", "/edit/":
+				r = setPathID(r, idStr)
+				handlers.EditCourseRunForm(database, renderer).ServeHTTP(w, r)
+			case "/testdates", "/testdates/":
+				r = setPathID(r, idStr)
+				handlers.RunTestDates(database, renderer).ServeHTTP(w, r)
+			case "/schedule":
+				r = setPathID(r, idStr)
+				handlers.CourseRunSchedule(database, renderer).ServeHTTP(w, r)
+			case "/create-test-dates", "/create-test-dates/":
+				r = setPathID(r, idStr)
+				handlers.CreateTestDatesForm(database, renderer).ServeHTTP(w, r)
+			default:
+				http.NotFound(w, r)
+			}
+		}
+	})
+
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		rest := r.PathValue("rest")
+		path := "/" + rest
+
+		switch {
+		case path == "/new" || path == "/new/":
+			handlers.CreateCourseRunPost(database).ServeHTTP(w, r)
+		default:
+			segments := strings.Split(strings.Trim(path, "/"), "/")
+			if len(segments) < 2 {
+				http.NotFound(w, r)
+				return
+			}
+			idStr := segments[0]
+			action := "/" + strings.Join(segments[1:], "/")
+
+			switch action {
+			case "/edit", "/edit/":
+				r = setPathID(r, idStr)
+				handlers.EditCourseRunPost(database).ServeHTTP(w, r)
+			case "/create-test-dates", "/create-test-dates/":
+				r = setPathID(r, idStr)
+				handlers.CreateTestDatesPost(database).ServeHTTP(w, r)
+			default:
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			}
+		}
+	})
+
+	// Handle exact /courseruns (no trailing slash) - redirect to trailing slash
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Path+"/", http.StatusMovedPermanently)
+	})
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -188,6 +260,12 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -344,4 +422,9 @@ func getenv(key, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// setPathID stores a run ID in the request context so handler functions can retrieve it.
+func setPathID(r *http.Request, id string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), types.PathIDKey, id))
 }
