@@ -635,8 +635,8 @@ def course_run_overview(
 
     Shows a table with comprehensive participant data including:
     - Unit and test completion with percentages
-    - Failed tests count
-    - Next unit and test
+    - Total failed sittings and open failures on their current test
+    - Days since last attended test and whether a future one is registered
     - Overall status (green/yellow/red)
 
     Supports CSV export via ?format=csv query parameter.
@@ -706,6 +706,18 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Next-test summary: for each test, how many of this run's participants
+    # have it as their next test, and how many of those are on a repeat try.
+    next_test_summary = []
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        up_next = [p for p in participants if p.next_test_number == test.running_number]
+        second_or_later = sum(1 for p in up_next if (p.open_failures or 0) > 0)
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(up_next),
+            "second_or_later": second_or_later,
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -715,6 +727,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
