@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -306,7 +307,9 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		// isNil detects truly nil values including typed pointers with zeroed body (SQL NULLs).
+		// A pointer field passed from DB query as NULL becomes (*bool)(nil), which reflect.IsNil treats as nil.
+		"isNil": func(v interface{}) bool { return v == nil || reflect.ValueOf(v).IsValid() && reflect.ValueOf(v).IsNil() },
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
