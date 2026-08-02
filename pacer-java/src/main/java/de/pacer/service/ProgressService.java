@@ -289,6 +289,23 @@ public class ProgressService {
             ParticipantStatus status
     ) {}
 
+    /** Run-scoped participant row: includes failed test count and next-un/next-test titles. */
+    public record RunParticipantOverviewRow(
+            User user,
+            String pace,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int goalsAchieved,
+            int totalGoals,
+            int testsRegistered,
+            int testsPassed,
+            int testsFailed,
+            ParticipantStatus status,
+            String nextUnitTitle,
+            String nextTestTitle
+    ) {}
+
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
@@ -357,6 +374,160 @@ public class ProgressService {
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, overall));
+        }
+        return rows;
+    }
+
+    // =========================================================================
+    // Run-scoped participant overview
+    // =========================================================================
+
+    /**
+     * Like getInstructorOverview but scoped to a single course run. Uses the run's
+     * schedule for computing due dates (single-run buildWeekToDateMap). Each row
+     * includes failed-test count and the title of the next unit/test that is not
+     * yet completed/registered, so the template can surface them.
+     */
+    public List<RunParticipantOverviewRow> getRunParticipantOverview(
+            CourseRun run, List<de.pacer.domain.CourseUser> participants) {
+        Course course = run.getCourse();
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        int totalUnits = units.size();
+        LocalDateTime now = LocalDateTime.now();
+
+        // Precompute goal counts per unit
+        int totalGoals = 0;
+        Map<Long, Integer> goalCountByUnit = new HashMap<>();
+        for (Unit unit : units) {
+            int count = learningGoalRepository.findByUnitOrderByDisplayOrder(unit).size();
+            goalCountByUnit.put(unit.getId(), count);
+            totalGoals += count;
+        }
+
+        // Enrolled participants for this run, as a set of user ids for quick lookup
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+        Set<Long> enrolledUserIds = new HashSet<>();
+        for (CourseRunEnrollment e : enrollments) {
+            enrolledUserIds.add(e.getUser().getId());
+        }
+
+        // Week-to-date map for this single run
+        Map<Long, LocalDateTime> unitDueDates = new LinkedHashMap<>();
+        Map<Integer, LocalDate> weekToDate = buildWeekToDateMap(List.of(run));
+        if (!weekToDate.isEmpty()) {
+            int T = weekToDate.size();
+            int N = units.size();
+            for (int i = 0; i < N; i++) {
+                String pace = "normal"; // per-run uses run's own weeks, not multi-run pacing
+                int dueWeek = computeDueWeek(i, N, T, pace);
+                LocalDate weekEnd = weekToDate.get(dueWeek);
+                if (weekEnd != null) {
+                    unitDueDates.put(units.get(i).getId(),
+                        weekEnd.atTime(23, 59, 59).atZone(BERLIN).toLocalDateTime());
+                }
+            }
+        }
+
+        // Test due dates: each test after its afterUnit's due date or last real week
+        LocalDateTime lastDate = weekToDate.isEmpty()
+                ? LocalDateTime.now()
+                : weekToDate.get(weekToDate.size()).atTime(23, 59, 59).atZone(BERLIN).toLocalDateTime();
+        Map<Long, LocalDateTime> testDueDates = new LinkedHashMap<>();
+        for (Test test : tests) {
+            if (test.getAfterUnit() != null) {
+                testDueDates.put(test.getId(), unitDueDates.getOrDefault(test.getAfterUnit().getId(), lastDate));
+            } else {
+                testDueDates.put(test.getId(), lastDate);
+            }
+        }
+
+        List<RunParticipantOverviewRow> rows = new ArrayList<>();
+        for (de.pacer.domain.CourseUser cu : participants) {
+            User user = cu.getUser();
+
+            // Skip if not enrolled in this run
+            if (!enrolledUserIds.contains(user.getId())) continue;
+
+            String pace = cu.getPace();
+            List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+            Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+            int started = 0, completed = 0;
+            for (UnitProgress up : unitProgresses) {
+                progressByUnitId.put(up.getUnit().getId(), up);
+                if (up.getStartedAt() != null) started++;
+                if (up.getFinishedAt() != null) completed++;
+            }
+
+            List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
+            int goalsAchieved = goalProgresses.size();
+
+            // Only count registrations tied to this run's test dates
+            List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseRunId(user, run.getId());
+            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+            int registered = 0, passed = 0, failed = 0;
+            for (TestRegistration tr : allRegistrations) {
+                registrationByTestId.put(tr.getTest().getId(), tr);
+                registered++;
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                }
+            }
+
+            // Compute overdue counts for status
+            int unitsOverdue = 0;
+            String nextUnitTitle = null;
+            for (Unit unit : units) {
+                UnitStatus status = calculateUnitStatus(
+                    progressByUnitId.get(unit.getId()), unitDueDates.get(unit.getId()), now);
+                if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
+                if (nextUnitTitle == null && status != UnitStatus.COMPLETED && status != UnitStatus.NOT_STARTED) {
+                    nextUnitTitle = unit.getTitle();
+                } else if (nextUnitTitle == null && status == UnitStatus.NOT_STARTED) {
+                    // First not-started-and-due unit
+                    if (unitDueDates.containsKey(unit.getId()) && now.isAfter(unitDueDates.get(unit.getId()))) {
+                        nextUnitTitle = unit.getTitle();
+                    } else if (nextUnitTitle == null) {
+                        // Track but don't set yet — keep going to find the first upcoming one
+                    }
+                }
+            }
+            // If still null, pick first not-completed unit as "next"
+            if (nextUnitTitle == null) {
+                for (Unit unit : units) {
+                    UnitProgress up = progressByUnitId.get(unit.getId());
+                    if (up == null || up.getFinishedAt() == null) {
+                        nextUnitTitle = unit.getTitle();
+                        break;
+                    }
+                }
+            }
+
+            int testsOverdue = 0;
+            String nextTestTitle = null;
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                TestStatus status = calculateTestStatus(reg, result, testDueDates.get(test.getId()), now);
+                if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                if (nextTestTitle == null && status != TestStatus.PASSED) {
+                    nextTestTitle = test.getTitle();
+                }
+            }
+
+            ParticipantStatus overall;
+            if (unitsOverdue >= 4 || testsOverdue >= 2) {
+                overall = ParticipantStatus.RED;
+            } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+                overall = ParticipantStatus.YELLOW;
+            } else {
+                overall = ParticipantStatus.GREEN;
+            }
+
+            rows.add(new RunParticipantOverviewRow(user, pace, started, completed, totalUnits,
+                    goalsAchieved, totalGoals, registered, passed, failed, overall, nextUnitTitle, nextTestTitle));
         }
         return rows;
     }
