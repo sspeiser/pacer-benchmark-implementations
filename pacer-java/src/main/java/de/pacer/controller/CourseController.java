@@ -96,6 +96,24 @@ public class CourseController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    /**
+     * The instructor menu's per-run entries: each Active run the signed-in user is
+     * the assigned instructor of, in start-date order. Empty for anyone who is not
+     * an instructor of this course. Added to every page this controller renders;
+     * the course list (no slug) gets an empty list.
+     */
+    @ModelAttribute("instructorRuns")
+    public List<CourseRun> instructorRuns(@PathVariable(required = false) String slug,
+                                          @AuthenticationPrincipal UserDetails principal) {
+        if (slug == null || principal == null) return List.of();
+        Course course = courseRepository.findBySlug(slug).orElse(null);
+        if (course == null) return List.of();
+        User user = resolveUser(principal);
+        CourseContext ctx = buildContext(user, course);
+        if (!ctx.canInstruct()) return List.of();
+        return courseRunRepository.findByCourseAndInstructorAndStatusOrderByStartDate(course, user, "active");
+    }
+
     // =========================================================================
     // Course list
     // =========================================================================
