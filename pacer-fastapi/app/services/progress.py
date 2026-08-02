@@ -150,6 +150,7 @@ class RunParticipantInfo:
     next_unit_label: str  # "Unit N — Title" or "—"
     next_test_label: str  # "Test N — Title" or "—"
     status: ParticipantStatus
+    course_run_count: int  # Number of runs the participant is enrolled in (course-wide)
 
 
 class ProgressCalculator:
@@ -347,8 +348,12 @@ class ProgressCalculator:
 
         return result
 
-    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+    def get_test_progress_for_user(self, user_id: int, *, exclude_demo: bool = False) -> list[TestInfo]:
+        """Return TestInfo list for a participant.
+
+        When *exclude_demo* is True, test registrations from demo runs are
+        omitted so that demo-run results never leak into cross-run figures.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -374,14 +379,23 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
-        registrations = (
+        # Build test registrations and results — exclude demo-run registrations
+        # so that demo enrollments never contribute to progression figures.
+        reg_query = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
-            .all()
         )
+        if exclude_demo:
+            reg_query = (
+                reg_query
+                .join(TestRegistration.test_date)
+                .join(TestDate.course_run)
+                .filter(CourseRun.status != "demo")
+            )
+        registrations = reg_query.all()
+
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             # Keep the most recent
@@ -495,16 +509,34 @@ class ProgressCalculator:
             .all()
         )
 
+        enrolled_user_ids = [e.user_id for e in enrollments]
+
+        # Pre-compute per-user enrollment counts across ALL runs of this course
+        user_enrollment_counts: dict[int, int] = {}
+        if enrolled_user_ids and self.course.id:
+            count_records = (
+                self.db.query(CourseRunEnrollment.user_id)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id.in_(enrolled_user_ids),
+                    CourseRun.course_id == self.course.id,
+                )
+                .all()
+            )
+            for rec in count_records:
+                user_enrollment_counts[rec.user_id] = user_enrollment_counts.get(rec.user_id, 0) + 1
+
         participants: list[RunParticipantInfo] = []
         for enrollment in enrollments:
             user = enrollment.user
 
-            # Get CourseUser to determine pace (not needed here; schedule
-            # is built by get_unit_progress_for_user from the user's enrollments)
+            # Exclude staff-role users from overview (Requirement 6)
+            if user.is_staff:
+                continue
 
-            # Build schedule using this specific run only
+            # Cross-run test progress — exclude demo-run registrations (R6)
             unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id, exclude_demo=True)
 
             overdue_units = sum(
                 1
@@ -568,6 +600,7 @@ class ProgressCalculator:
                     next_unit_label=next_unit_label,
                     next_test_label=next_test_label,
                     status=status,
+                    course_run_count=user_enrollment_counts.get(user.id, 1),
                 )
             )
 
