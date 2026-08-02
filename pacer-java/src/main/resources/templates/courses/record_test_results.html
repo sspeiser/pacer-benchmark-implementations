@@ -12,9 +12,9 @@
             <h1>Test Results – <span th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">Date</span></h1>
             <div>
                 <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
-                   class="btn">Export CSV</a>
-                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${testDate.courseRun.id})}"
-                   class="btn">← Back</a>
+                   class="btn" name="Export CSV">Export CSV</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${testDate.courseRun.id})}"
+                   class="btn">&larr; Back</a>
             </div>
         </div>
 
@@ -39,9 +39,9 @@
                 </thead>
                 <tbody>
                     <tr th:each="reg : ${registrations}">
-                        <td th:text="${reg.user.displayName}">–</td>
-                        <td th:text="${reg.user.email}">–</td>
-                        <td th:text="${reg.test.title}">–</td>
+                        <td th:text="${reg.user.displayName}">&mdash;</td>
+                        <td th:text="${reg.user.email}">&mdash;</td>
+                        <td th:text="${reg.test.title}">&mdash;</td>
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
@@ -56,7 +56,7 @@
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
-                                <option value="">–</option>
+                                <option value="">&mdash;</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
                                 <option value="false"
