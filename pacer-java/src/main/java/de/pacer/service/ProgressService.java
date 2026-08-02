@@ -260,6 +260,28 @@ public class ProgressService {
         return TestStatus.PENDING_GRADE;
     }
 
+    public Test getNextNotYetPassedTest(User user, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<TestRegistration> registrations =
+                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+
+        Set<Long> passedTestIds = new HashSet<>();
+        for (TestRegistration tr : registrations) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {
+                passedTestIds.add(tr.getTest().getId());
+            }
+        }
+
+        for (Test test : tests) {
+            if (!passedTestIds.contains(test.getId())) {
+                return test;
+            }
+        }
+        return null;
+    }
+
+
     // =========================================================================
     // Instructor overview
     // =========================================================================
