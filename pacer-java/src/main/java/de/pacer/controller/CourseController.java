@@ -96,6 +96,14 @@ public class CourseController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    /** Returns active course runs where the given user is the assigned instructor. */
+    private List<de.pacer.domain.CourseRun> getInstructorRuns(Course course, User user) {
+        return courseRunRepository.findByCourseWithInstructor(course).stream()
+                .filter(r -> "active".equals(r.getStatus()))
+                .filter(r -> r.getInstructor() != null && r.getInstructor().getId().equals(user.getId()))
+                .toList();
+    }
+
     // =========================================================================
     // Course list
     // =========================================================================
@@ -161,6 +169,8 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
+        model.addAttribute("instructorRuns", getInstructorRuns(course, user));
+        model.addAttribute("activeRunId", (Long)null);
         model.addAttribute("currentUser", user);
         return "courses/course_overview";
     }
@@ -240,6 +250,8 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
+        model.addAttribute("instructorRuns", getInstructorRuns(course, user));
+        model.addAttribute("activeRunId", (Long)null);
         model.addAttribute("currentUser", user);
         return "courses/course_units";
     }
@@ -301,6 +313,8 @@ public class CourseController {
         model.addAttribute("prevUnit", prevUnit);
         model.addAttribute("nextUnit", nextUnit);
         model.addAttribute("allGoalsAchieved", allGoalsAchieved);
+        model.addAttribute("instructorRuns", getInstructorRuns(course, user));
+        model.addAttribute("activeRunId", (Long)null);
         model.addAttribute("currentUser", user);
         return "courses/unit_detail";
     }
@@ -464,6 +478,8 @@ public class CourseController {
         model.addAttribute("userEnrollments", enrollmentByCourseRunId);
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
         model.addAttribute("now", now);
+        model.addAttribute("instructorRuns", getInstructorRuns(course, user));
+        model.addAttribute("activeRunId", (Long)null);
         model.addAttribute("currentUser", user);
         return "courses/course_tests";
     }
@@ -636,6 +652,8 @@ public class CourseController {
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
+        model.addAttribute("instructorRuns", getInstructorRuns(course, user));
+        model.addAttribute("activeRunId", (Long)null);
         model.addAttribute("currentUser", user);
         return "courses/help";
     }
