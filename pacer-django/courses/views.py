@@ -473,7 +473,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (cross-run aggregation)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -482,12 +482,36 @@ def course_tests(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result", "test_date"
+                ).exclude(
+                    test_date__course_run__status=CourseRun.Status.DEMO
                 ),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+
+    # Build best-result lookup per test: prefer pass, else most recent
+    best_registration_map: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        if not regs:
+            best_registration_map[test.id] = None
+            continue
+        # Pick a passing registration if one exists
+        passed_reg = None
+        latest_reg = None
+        for reg in regs:
+            has_passed = (
+                hasattr(reg, "result")
+                and reg.result is not None
+                and reg.result.passed
+            )
+            if has_passed and passed_reg is None:
+                passed_reg = reg
+            if latest_reg is None:
+                latest_reg = reg
+        best_registration_map[test.id] = passed_reg or latest_reg
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +559,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_registration_map": best_registration_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
