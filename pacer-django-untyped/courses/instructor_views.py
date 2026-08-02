@@ -558,10 +558,19 @@ def course_run_enrollments(
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Only instructors can use controls; non-instructors see roster but no action buttons.
+    POST actions show error message when attempted by participants.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    # Allow rendering for GET (show roster), block modifications with messages on POST
+    if request.method == "POST" and not ctx.is_instructor:
+        messages.error(
+            request, "Only instructors can change enrollments."
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -638,6 +647,13 @@ def enroll_in_run(
     course = ctx.course
     assert course is not None
 
+    # Only instructors can change enrollments - check before proceeding with action
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
@@ -680,6 +696,13 @@ def remove_from_run(
     course = ctx.course
     assert course is not None
 
+    # Only instructors can change enrollments - check before proceeding with action
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
@@ -715,10 +738,19 @@ def move_to_another_run(
     The participant's previously recorded results are left untouched: only the
     run enrollment moves, so pass/fail by test number and the aggregate counts
     read the same after the move.
+
+    Only instructors can perform moves; non-instructors see an error message.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    # Only instructors can change enrollments - check before proceeding with action
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
