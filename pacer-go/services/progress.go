@@ -23,7 +23,7 @@ const (
 	StatusPassedOnTime         = "PASSED_ON_TIME"
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -204,22 +204,39 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
+	// Attendance is authoritative (Req 2).
+	// A record that carries a result but is not marked as attended is treated as "not taken".
+	if result != nil && !result.Attended {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+
+	// Check if a pass/fail decision has been recorded (Req 3).
+	hasGradedResult := (result != nil && result.Passed != nil)
+	if !hasGradedResult {
+		if reg == nil {
+			// Never registered: Not Yet Due before, Overdue after (Req 5).
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
 			}
-			return StatusPassedOnTime
+			return StatusOverdue
 		}
-		return StatusFailed
+		// Registered or Attended, but not graded yet (Req 3).
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Now we know they have a graded result and were attended.
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+
+	// Attended and failing result recorded (Req 1).
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
