@@ -18,6 +18,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -468,7 +469,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +802,31 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage: Decimal | None = None
+            if percentage_str:
+                try:
+                    percentage = Decimal(percentage_str)
+                except (InvalidOperation, ValueError):
+                    errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username}: "
+                        f"'{percentage_str}' is not a valid number."
+                    )
+                    continue
+
+            if percentage is not None and (percentage < 0 or percentage > 100):
+                errors.append(
+                    f"{reg.user.get_full_name() or reg.user.username}: "
+                    f"percentage must be between 0 and 100 (got {percentage})."
+                )
+                continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,14 +838,18 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
