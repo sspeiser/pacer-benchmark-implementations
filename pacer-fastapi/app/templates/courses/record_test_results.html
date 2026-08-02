@@ -14,18 +14,56 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Add a participant who showed up but was not registered (a walk-in). This is a
+   correction tool: no deadline or timing check applies, and it never records a
+   grade — the added registration starts with no result. #}
+<div class="card mb">
+  <h2>Add participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      Participant
+      <select name="participant_id">
+        {% for cu in participants %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Test
+      <select name="test_id">
+        <option value="" selected>Next not-yet-passed test</option>
+        {% for t in tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+
 {% if registrations %}
+  {# The grade grid records attendance, score, pass/fail and notes for every
+     registration, committed together by the Save control. Save is the first
+     submit control of this form so it is the form's default/primary action; the
+     per-row Change-test controls belong to their own forms (via the form
+     attribute) and take effect on their own without saving grades. #}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="flex mb">
+      <button type="submit" class="btn btn-primary">Save Results</button>
+    </div>
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +71,8 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            {# The test this registration is currently for. #}
+            <td>{{ reg.test.title }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,16 +93,38 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            {# Change which test this registration is for. This select and button
+               belong to the row's own change-test form (below) via the form
+               attribute, so applying it does not save or alter grades. The select
+               lists every test, so the registration's current test is read from
+               the Test column above, not from this select. #}
+            <td>
+              <select name="test_id" form="change-test-{{ reg.id }}">
+                <option value="" selected>Next not-yet-passed test</option>
+                {% for t in tests %}
+                  <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" form="change-test-{{ reg.id }}" class="btn">Change test</button>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
 
     <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# The per-row change-test forms, kept out of the grade form's field set. Their
+     controls live in the grid rows above, linked by the form attribute. #}
+  {% for reg in registrations %}
+    <form id="change-test-{{ reg.id }}" method="post"
+          action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
+  {% endfor %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
