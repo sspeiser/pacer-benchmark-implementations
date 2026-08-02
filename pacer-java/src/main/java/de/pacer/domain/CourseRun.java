@@ -37,6 +37,10 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_instructor_id")
+    private User assignedInstructor;
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +69,7 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    public User getAssignedInstructor() { return assignedInstructor; }
+    public void setAssignedInstructor(User assignedInstructor) { this.assignedInstructor = assignedInstructor; }
 }
