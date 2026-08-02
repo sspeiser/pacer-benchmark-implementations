@@ -446,10 +446,11 @@ class ProgressCalculator:
         # Get all units
         total_units = Unit.objects.filter(course=self.course).count()
 
-        # Get all course runs that are still open for enrollment
+        # Get all course runs that are still active (not ended)
+        now = timezone.now()
         available_runs = CourseRun.objects.filter(
-            course=self.course, enrollment_open=True
-        ).order_by("-start_date")
+            course=self.course, end_date__gte=now.date()
+        ).order_by("-course_run_number")
 
         if not available_runs.exists():
             # No new runs available, so no students to report
@@ -840,27 +841,22 @@ class ProgressCalculator:
         total_real_weeks = 0
         run_week_ranges = []  # (start_week, end_week, run)
 
-        for run in available_runs:
-            # Calculate actual weeks for this run (excluding excluded weeks)
-            excluded_weeks = run.excluded_weeks or []
-            actual_weeks = run.weeks - len(excluded_weeks)
+        # Calculate scheduling parameters from the Course model
+        course_weeks = self.course.course_run_weeks
+        course_excluded = set(self.course.excluded_weeks) if self.course.excluded_weeks else set()
+        actual_weeks_per_run = course_weeks - len(course_excluded)
 
+        for run in available_runs:
             start_week = total_real_weeks + 1
-            end_week = total_real_weeks + actual_weeks
+            end_week = total_real_weeks + actual_weeks_per_run
             run_week_ranges.append((start_week, end_week, run))
-            total_real_weeks += actual_weeks
+            total_real_weeks += actual_weeks_per_run
 
         # 3. Calculate phantom weeks for missing runs (to stretch pace correctly)
         phantom_weeks = 0
         if len(available_runs) < num_required_runs:
             missing_runs_count = num_required_runs - len(available_runs)
-            # Estimate weeks per missing run using the first run's effective length
-            if available_runs:
-                first_run = available_runs[0]
-                effective_weeks = first_run.weeks - len(first_run.excluded_weeks or [])
-                phantom_weeks = missing_runs_count * effective_weeks
-            else:
-                phantom_weeks = missing_runs_count * 12  # Fallback
+            phantom_weeks = missing_runs_count * actual_weeks_per_run
 
         projected_total_weeks = total_real_weeks + phantom_weeks
 
@@ -872,7 +868,7 @@ class ProgressCalculator:
         overall_week = 1
 
         for start_week, end_week, run in run_week_ranges:
-            excluded_weeks_set = set(run.excluded_weeks or [])
+            excluded_weeks_set = course_excluded
 
             # Calculate the Sunday of the first week
             start_date = run.start_date

@@ -489,11 +489,12 @@ def course_tests(
     ).select_related("course_run")
     enrolled_run_ids = [e.course_run_id for e in user_enrollments]
 
-    # Get available course runs (open for enrollment)
+    # Get available course runs (not yet ended)
+    now = timezone.now()
     available_runs = (
-        CourseRun.objects.filter(course=course, enrollment_open=True)
+        CourseRun.objects.filter(course=course, end_date__gte=now.date())
         .exclude(id__in=enrolled_run_ids)
-        .order_by("start_date")
+        .order_by("course_run_number")
     )
 
     # Get enrolled course runs with their test dates (all dates, not just future)
@@ -514,11 +515,8 @@ def course_tests(
                 to_attr="all_test_dates",
             )
         )
-        .order_by("start_date")
+        .order_by("course_run_number")
     )
-
-    # Current time for template comparisons
-    now = timezone.now()
 
     return render(
         request,
@@ -561,9 +559,12 @@ def enroll_in_course_run(
         messages.error(request, "No course run selected.")
         return redirect("courses:tests", slug=slug)
 
-    course_run = get_object_or_404(
-        CourseRun, id=course_run_id, course=course, enrollment_open=True
-    )
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Check run hasn't ended
+    if course_run.end_date < timezone.now().date():
+        messages.error(request, f"Course run {course_run.title} has ended.")
+        return redirect("courses:tests", slug=slug)
 
     # Check if already enrolled
     existing = CourseRunEnrollment.objects.filter(

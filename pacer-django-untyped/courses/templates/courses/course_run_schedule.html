@@ -7,7 +7,7 @@
 
     <p class="muted">
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
-        ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})
+        ({{ course.course_run_weeks }} weeks{% if course.excluded_weeks %}, {{ course.excluded_weeks|length }} excluded{% endif %})
     </p>
 
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">

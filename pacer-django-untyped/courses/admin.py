@@ -53,11 +53,28 @@ class TestInline(admin.TabularInline):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ('title', 'slug', 'created_at')
+    list_display = ('title', 'slug', 'course_run_weeks', 'created_at')
     search_fields = ('title', 'description')
     prepopulated_fields = {'slug': ('title',)}
     inlines = [UnitInline, TestInline]
     readonly_fields = ('created_at', 'updated_at')
+
+    fieldsets = (
+        (None, {
+            'fields': ('title', 'slug', 'description')
+        }),
+        ('Pace Configuration', {
+            'fields': ('sprint_course_runs', 'normal_course_runs', 'marathon_course_runs'),
+        }),
+        ('Scheduling', {
+            'fields': ('course_run_weeks', 'excluded_weeks'),
+            'description': 'Shared across all course runs. excluded_weeks: frozenset of week numbers to skip (e.g., [3, 7])'
+        }),
+        ('Metadata', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
 
 
 @admin.register(CourseUser)
@@ -160,8 +177,8 @@ class CourseRunEnrollmentInline(admin.TabularInline):
 
 @admin.register(CourseRun)
 class CourseRunAdmin(admin.ModelAdmin):
-    list_display = ('course', 'title', 'start_date', 'end_date', 'weeks', 'enrollment_open', 'test_dates_count')
-    list_filter = ('course', 'enrollment_open', 'start_date')
+    list_display = ('course', 'title', 'start_date', 'end_date', 'course_run_number', 'test_dates_count')
+    list_filter = ('course', 'start_date')
     search_fields = ('title', 'course__title')
     date_hierarchy = 'start_date'
     inlines = [TestDateInline, CourseRunEnrollmentInline]
@@ -169,15 +186,11 @@ class CourseRunAdmin(admin.ModelAdmin):
 
     fieldsets = (
         (None, {
-            'fields': ('course', 'title', 'enrollment_open')
+            'fields': ('course', 'title', 'course_run_number')
         }),
         ('Schedule', {
-            'fields': ('start_date', 'end_date', 'weeks', 'excluded_weeks'),
-            'description': 'excluded_weeks is a JSON list of week numbers to skip (e.g., [3, 7] for holidays)'
-        }),
-        ('Test Configuration', {
-            'fields': ('test_date_count',),
-            'description': 'Number of test dates to generate for this course run'
+            'fields': ('start_date', 'end_date'),
+            'description': 'Scheduling parameters (weeks, excluded weeks) are defined on the Course'
         })
     )
 

@@ -45,16 +45,18 @@ class Command(BaseCommand):
         # Run 2: 2026-01-01 to 2026-06-30
         excluded_weeks = [1, 7, 15]
 
+        # Update course-level scheduling before creating runs
+        course.course_run_weeks = 15
+        course.excluded_weeks = frozenset(excluded_weeks)
+        course.save(update_fields=["course_run_weeks", "excluded_weeks"])
+
         run1, _ = CourseRun.objects.get_or_create(
             course=course,
             title="Fall 2025",
             defaults={
                 "start_date": datetime.date(2025, 7, 1),
                 "end_date": datetime.date(2025, 12, 31),
-                "weeks": 15,
-                "excluded_weeks": excluded_weeks,
-                "test_date_count": 6,
-                "enrollment_open": False,
+                "course_run_number": 1,
             },
         )
 
@@ -64,10 +66,7 @@ class Command(BaseCommand):
             defaults={
                 "start_date": datetime.date(2026, 1, 1),
                 "end_date": datetime.date(2026, 6, 30),
-                "weeks": 15,
-                "excluded_weeks": excluded_weeks,
-                "test_date_count": 6,
-                "enrollment_open": True,
+                "course_run_number": 2,
             },
         )
 

@@ -625,8 +625,8 @@ def _build_schedule_grid(
     units = list(Unit.objects.filter(course=course).order_by("running_number"))
     tests = list(Test.objects.filter(course=course).order_by("running_number"))
 
-    weeks_per_run = template_run.weeks
-    excluded_weeks_set = set(template_run.excluded_weeks or [])
+    weeks_per_run = course.course_run_weeks
+    excluded_weeks_set = set(course.excluded_weeks) if course.excluded_weeks else set()
 
     # Build list of non-excluded calendar weeks (1-indexed)
     non_excluded_weeks = [w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set]

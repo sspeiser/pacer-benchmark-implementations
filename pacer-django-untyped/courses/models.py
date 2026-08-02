@@ -25,6 +25,9 @@ class Course(models.Model):
 
     A course contains units, tests, and can have multiple runs (semesters).
     Users can enroll as participants or be assigned as instructors.
+
+    Scheduling configuration (course_run_weeks, excluded_weeks) applies to
+    every run in the course so all runs share the same structure.
     """
 
     title = models.CharField(max_length=255)
@@ -43,6 +46,17 @@ class Course(models.Model):
     marathon_course_runs = models.IntegerField(
         default=3,
         help_text="Number of course runs for marathon pace (default: 3)",
+    )
+
+    # Scheduling parameters shared across all runs
+    course_run_weeks = models.PositiveIntegerField(
+        default=12,
+        help_text="Number of weeks in each course run (default: 12)",
+    )
+    excluded_weeks = models.JSONField(
+        default=frozenset,
+        blank=True,
+        help_text="Frozenset of week numbers excluded from scheduling",
     )
 
     # Many-to-many relationship through CourseUser (handles all roles)
@@ -391,6 +405,10 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    The course_run_number determines the ordering of runs within a course
+    (1, 2, 3, ...). Scheduling parameters (weeks, excluded_weeks) have moved
+    to the Course model so all runs share the same structure.
     """
 
     course = models.ForeignKey(
@@ -400,31 +418,17 @@ class CourseRun(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
 
-    # Scheduling parameters
-    weeks = models.IntegerField(
-        default=12,
-        help_text="Number of weeks in this course run (default: 12)",
-    )
-    excluded_weeks = models.JSONField(
-        default=list,
-        blank=True,
-        help_text="List of week numbers to exclude from scheduling (e.g., holidays)",
-    )
-    test_date_count = models.IntegerField(
-        default=6,
-        help_text="Number of test dates in this course run (default: 6)",
-    )
-
-    # Enrollment settings
-    enrollment_open = models.BooleanField(
-        default=True, help_text="Whether participants can enroll in this run"
+    # Ordering within the course
+    course_run_number = models.PositiveIntegerField(
+        help_text="Order of this course run (1, 2, 3, ...)",
     )
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["course", "course_run_number"]
+        unique_together = ("course", "course_run_number")
         indexes = [
-            models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["course", "course_run_number"]),
         ]
 
     def __str__(self):
