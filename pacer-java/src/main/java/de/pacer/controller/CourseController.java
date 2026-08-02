@@ -447,12 +447,12 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
-        }
+        // The participant's test picture, aggregated by test number across every run
+        // they have ever been enrolled in (Demo-run results excluded). One pass/fail
+        // badge per test number, no matter which run recorded the result.
+        ProgressService.TestAggregate aggregate = progressService.aggregateTestResults(user, course);
+        Map<Long, TestRegistration> registrationByTestId = aggregate.registrationByTestId();
+        Map<Long, TestResult> resultByTestId = aggregate.resultByTestId();
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
@@ -460,10 +460,7 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestResult result = resultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
