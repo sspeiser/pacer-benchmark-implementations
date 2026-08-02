@@ -15,8 +15,33 @@
     {% endfor %}
 {% endif %}
 
+<section class="card mt">
+    <h2>Add participant</h2>
+    <form method="post" action="{% url 'courses:add_test_registration' course.slug test_date.id %}">
+        {% csrf_token %}
+        <label>
+            Participant
+            <select name="user_id" id="walkin-participant-select">
+                {% for cu in participants %}
+                <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="test_id" id="walkin-test-select">
+                <option value="">— choose a test —</option>
+                {% for test in course_tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</section>
+
 {% if registrations %}
-<form method="post" novalidate>
+<form method="post" novalidate class="mt">
     {% csrf_token %}
     <table>
         <thead>
@@ -27,6 +52,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -62,6 +88,18 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select id="change-test-select-{{ reg.id }}">
+                        <option value="">— choose a test —</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}" {% if test.id == reg.default_test_id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button"
+                            class="btn-secondary change-test-btn"
+                            data-reg-id="{{ reg.id }}"
+                            data-url="{% url 'courses:change_test_registration' course.slug test_date.id reg.id %}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -73,7 +111,71 @@
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary mt">Back</a>
 {% endif %}
+
+{{ participant_next_test_id|json_script:"participant-next-test-data" }}
+<script>
+(function () {
+    function csrfToken() {
+        var input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        return input ? input.value : '';
+    }
+
+    function submitPost(url, params) {
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = url;
+        form.style.display = 'none';
+
+        var csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrfmiddlewaretoken';
+        csrfInput.value = csrfToken();
+        form.appendChild(csrfInput);
+
+        Object.keys(params).forEach(function (name) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = params[name];
+            form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+    }
+
+    document.querySelectorAll('.change-test-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var select = document.getElementById('change-test-select-' + btn.dataset.regId);
+            submitPost(btn.dataset.url, { test_id: select.value });
+        });
+    });
+
+    var participantSelect = document.getElementById('walkin-participant-select');
+    var testSelect = document.getElementById('walkin-test-select');
+
+    var dataEl = document.getElementById('participant-next-test-data');
+    if (participantSelect && testSelect && dataEl) {
+        var nextTestMap = JSON.parse(dataEl.textContent);
+        var testManuallyChanged = false;
+
+        function applyDefault() {
+            if (testManuallyChanged) {
+                return;
+            }
+            var nextTestId = nextTestMap[participantSelect.value];
+            testSelect.value = nextTestId ? String(nextTestId) : '';
+        }
+
+        participantSelect.addEventListener('change', applyDefault);
+        testSelect.addEventListener('change', function () {
+            testManuallyChanged = true;
+        });
+        applyDefault();
+    }
+})();
+</script>
 
 {% endblock %}
