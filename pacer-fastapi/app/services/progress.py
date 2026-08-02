@@ -138,6 +138,17 @@ class ParticipantInfo:
     next_unit: Unit | None
     next_test: Test | None
     course_run_count: int
+    total_failed_sittings: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    has_upcoming_registration: bool
+
+
+@dataclass
+class TestSummaryRow:
+    test: Test
+    up_next: int
+    second_or_later_try: int
 
 
 class ProgressCalculator:
@@ -425,6 +436,25 @@ class ProgressCalculator:
 
         return result
 
+    def _get_all_registrations_for_user(self, user_id: int) -> list[TestRegistration]:
+        """Every test registration across the user's whole history in this course.
+
+        Unlike get_test_progress_for_user's per-test dedup to the latest
+        attempt, this returns every sitting — needed to total failures across
+        a student's whole history, not just their current attempt. Demo-run
+        registrations are excluded, matching the rest of this class.
+        """
+        return (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .all()
+        )
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -453,10 +483,7 @@ class ProgressCalculator:
             (ui.unit for ui in unit_infos if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)),
             None,
         )
-        next_test = next(
-            (ti.test for ti in test_infos if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)),
-            None,
-        )
+        next_test = self.get_next_not_yet_passed_test(user.id)
 
         if overdue_units >= 4 or overdue_tests >= 2:
             status = ParticipantStatus.RED
@@ -464,6 +491,30 @@ class ProgressCalculator:
             status = ParticipantStatus.YELLOW
         else:
             status = ParticipantStatus.GREEN
+
+        now = datetime.now(tz=BERLIN_TZ)
+        all_registrations = self._get_all_registrations_for_user(user.id)
+
+        def _aware(dt: datetime) -> datetime:
+            return dt if dt.tzinfo else dt.replace(tzinfo=BERLIN_TZ)
+
+        def _is_failed_sitting(reg: TestRegistration) -> bool:
+            return bool(reg.result and reg.result.attended and reg.result.passed is False)
+
+        total_failed_sittings = sum(1 for reg in all_registrations if _is_failed_sitting(reg))
+
+        open_failures = (
+            sum(1 for reg in all_registrations if reg.test_id == next_test.id and _is_failed_sitting(reg))
+            if next_test is not None
+            else None
+        )
+
+        attended_dates = [
+            _aware(reg.test_date.scheduled_at) for reg in all_registrations if reg.result and reg.result.attended
+        ]
+        days_since_last_attended = (now - max(attended_dates)).days if attended_dates else None
+
+        has_upcoming_registration = any(_aware(reg.test_date.scheduled_at) > now for reg in all_registrations)
 
         return ParticipantInfo(
             user_id=user.id,
@@ -481,6 +532,10 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_run_count=self.get_course_run_count(user.id),
+            total_failed_sittings=total_failed_sittings,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            has_upcoming_registration=has_upcoming_registration,
         )
 
     def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
@@ -557,3 +612,16 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def get_next_test_summary(self, participants: list[ParticipantInfo]) -> list[TestSummaryRow]:
+        """For each course test, how many of the given participants have it up next.
+
+        `participants` is expected to be a single run's participant list —
+        the summary describes that run's distribution across tests.
+        """
+        rows = []
+        for test in self.course.tests:
+            up_next = [p for p in participants if p.next_test and p.next_test.id == test.id]
+            second_or_later_try = sum(1 for p in up_next if p.open_failures)
+            rows.append(TestSummaryRow(test=test, up_next=len(up_next), second_or_later_try=second_or_later_try))
+        return rows

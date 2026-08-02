@@ -26,9 +26,10 @@
         <th>Email</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -41,14 +42,15 @@
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
-            {% if p.failed_tests > 0 %}
-              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% if p.total_failed_sittings > 0 %}
+              <span class="status status-red">{{ p.total_failed_sittings }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit.title if p.next_unit else "—" }}</td>
-          <td>{{ p.next_test.title if p.next_test else "—" }}</td>
+          <td>{{ p.open_failures if p.open_failures is not none else "—" }}</td>
+          <td>{{ p.days_since_last_attended if p.days_since_last_attended is not none else "—" }}</td>
+          <td>{% if p.has_upcoming_registration %}&check;{% endif %}</td>
           <td>
             <span class="status status-{{ p.status.value }}">{{ p.status.label }}</span>
           </td>
@@ -58,5 +60,29 @@
   </table>
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<h2 class="mt">Up-next distribution for this run</h2>
+{% if test_summary %}
+  <table>
+    <thead>
+      <tr>
+        <th>Test</th>
+        <th>Up next</th>
+        <th>2nd+ try</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in test_summary %}
+        <tr>
+          <td>{{ row.test.running_number }}. {{ row.test.title }}</td>
+          <td>{{ row.up_next }}</td>
+          <td>{{ row.second_or_later_try }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">This course has no tests.</p>
 {% endif %}
 {% endblock %}

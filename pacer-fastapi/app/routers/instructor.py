@@ -664,6 +664,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_participant_overview_for_run(course_run_id)
+    test_summary = calc.get_next_test_summary(participants)
 
     if format == "csv":
         output = io.StringIO()
@@ -677,9 +678,10 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test Failures",
+                "Open Failures",
+                "Days Since Last Attended",
+                "Registered Ahead",
                 "Status",
             ]
         )
@@ -693,9 +695,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit.title if p.next_unit else "",
-                    p.next_test.title if p.next_test else "",
+                    p.total_failed_sittings,
+                    p.open_failures if p.open_failures is not None else "",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                    "yes" if p.has_upcoming_registration else "",
                     p.status.label,
                 ]
             )
@@ -713,6 +716,7 @@ def course_run_overview(
         {
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "status_labels": COURSE_RUN_STATUS_LABELS,
         }
     )
