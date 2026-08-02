@@ -34,13 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
+	Unit           models.Unit
+	DueDate        *time.Time
+	Progress       *models.UnitProgress
+	Status         string
 	LearningGoals  []LearningGoalWithStatus
 	Materials      []models.Material
-	// For the units list page
 	AllGoalsAchieved bool
 }
 
@@ -98,18 +97,54 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		); err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		runs = append(runs, cr)
+	}
+	return runs, rows.Err()
+}
+
+// loadEnrolledRunCount returns the count of enrollments a user has across all their course run enrollments.
+func (p *ProgressCalculator) loadEnrolledRunCount(userID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`SELECT COUNT(DISTINCT cre.course_run_id) FROM course_run_enrollments cre WHERE cre.user_id = ?`, userID).Scan(&count)
+	return count, err
+}
+
+// loadEnrolledRunsForMove returns candidate runs a user can be moved to (runs they are not already enrolled in).
+func (p *ProgressCalculator) loadEnrolledRunsForMove(userID int64) ([]models.CourseRun, error) {
+	rows, err := p.db.Query(`
+		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cre.sequence
+		FROM course_runs cr
+		WHERE cr.course_id = ? AND id NOT IN (SELECT DISTINCT course_run_id FROM course_run_enrollments WHERE user_id = ?)
+		ORDER BY cr.start_date ASC`, p.course.ID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var runs []models.CourseRun
+	for rows.Next() {
+		var cr models.CourseRun
+		var excludedJSON string
+		var seq int
+		if err := rows.Scan(
+			&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+			&cr.Weeks, &excludedJSON, &cr.TestDateCount,
+			&seq,
+		); err != nil {
+			return nil, err
+		}
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
 		runs = append(runs, cr)
 	}
 	return runs, rows.Err()
 }
 
 // buildSchedule computes a map from overallWeek (1-indexed) to the Sunday date of that week.
-// It also returns phantomWeeks so callers can compute projectedTotalWeeks.
 func buildSchedule(runs []models.CourseRun, numRequired int) (weekToDate map[int]time.Time, realWeeks int, phantomWeeks int) {
 	berlin, _ := time.LoadLocation("Europe/Berlin")
 
-	// Truncate runs if more than required
 	if len(runs) > numRequired {
 		runs = runs[:numRequired]
 	}
@@ -123,7 +158,6 @@ func buildSchedule(runs []models.CourseRun, numRequired int) (weekToDate map[int
 			continue
 		}
 
-		// Find first Sunday >= startDate
 		weekday := int(startDate.Weekday()) // 0=Sunday
 		daysUntilSunday := (7 - weekday) % 7
 		firstSunday := startDate.AddDate(0, 0, daysUntilSunday)
@@ -133,9 +167,7 @@ func buildSchedule(runs []models.CourseRun, numRequired int) (weekToDate map[int
 				continue
 			}
 			overallWeek++
-			// Sunday of this week = firstSunday + (weekNum-1)*7 days
 			sunday := firstSunday.AddDate(0, 0, (weekNum-1)*7)
-			// Set to 23:59:59 Berlin time
 			due := time.Date(sunday.Year(), sunday.Month(), sunday.Day(), 23, 59, 59, 0, berlin)
 			weekToDate[overallWeek] = due
 		}
@@ -166,7 +198,6 @@ func computeUnitDueDates(units []models.Unit, weekToDate map[int]time.Time, proj
 		if pace == "marathon" {
 			dueWeek = int(math.Ceil(float64(i+1) * float64(projectedTotalWeeks) / float64(n)))
 		} else {
-			// sprint and normal
 			dueWeek = int(math.Floor(float64(i)*float64(projectedTotalWeeks)/float64(n))) + 1
 		}
 
@@ -195,7 +226,6 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 		}
 		return StatusInProgress
 	}
-	// Not started
 	if dueDate == nil || now.Before(*dueDate) {
 		return StatusNotYetDue
 	}
@@ -224,13 +254,11 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
 func (p *ProgressCalculator) ComputeUnitsWithStatus(userID int64, pace string) ([]UnitWithStatus, error) {
-	// Load units
 	units, err := p.loadUnits()
 	if err != nil {
 		return nil, err
 	}
 
-	// Load enrolled runs
 	runs, err := p.loadEnrolledRuns(userID)
 	if err != nil {
 		return nil, err
@@ -242,7 +270,6 @@ func (p *ProgressCalculator) ComputeUnitsWithStatus(userID int64, pace string) (
 
 	dueDates := computeUnitDueDates(units, weekToDate, projectedTotalWeeks, pace)
 
-	// Load unit progress for user
 	progressMap, err := p.loadUnitProgressMap(userID)
 	if err != nil {
 		return nil, err
@@ -264,76 +291,6 @@ func (p *ProgressCalculator) ComputeUnitsWithStatus(userID int64, pace string) (
 	return result, nil
 }
 
-// ComputeUnitDetail computes status for a single unit with goals and materials.
-func (p *ProgressCalculator) ComputeUnitDetail(userID, unitID int64, pace string) (*UnitWithStatus, error) {
-	units, err := p.loadUnits()
-	if err != nil {
-		return nil, err
-	}
-
-	var targetIdx int = -1
-	for i, u := range units {
-		if u.ID == unitID {
-			targetIdx = i
-			break
-		}
-	}
-	if targetIdx == -1 {
-		return nil, nil
-	}
-
-	runs, err := p.loadEnrolledRuns(userID)
-	if err != nil {
-		return nil, err
-	}
-
-	numRequired := p.course.NumRunsForPace(pace)
-	weekToDate, realWeeks, phantomWeeks := buildSchedule(runs, numRequired)
-	projectedTotalWeeks := realWeeks + phantomWeeks
-	dueDates := computeUnitDueDates(units, weekToDate, projectedTotalWeeks, pace)
-
-	progressMap, err := p.loadUnitProgressMap(userID)
-	if err != nil {
-		return nil, err
-	}
-
-	unit := units[targetIdx]
-	prog := progressMap[unit.ID]
-	due := dueDates[unit.ID]
-	now := time.Now()
-	status := unitStatus(prog, due, now)
-
-	// Load goals
-	goals, err := p.loadGoalsWithStatus(userID, unitID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Load materials
-	materials, err := p.loadMaterials(unitID)
-	if err != nil {
-		return nil, err
-	}
-
-	allGoalsAchieved := true
-	for _, g := range goals {
-		if !g.Achieved {
-			allGoalsAchieved = false
-			break
-		}
-	}
-
-	return &UnitWithStatus{
-		Unit:             unit,
-		DueDate:          due,
-		Progress:         prog,
-		Status:           status,
-		LearningGoals:    goals,
-		Materials:        materials,
-		AllGoalsAchieved: allGoalsAchieved || len(goals) == 0,
-	}, nil
-}
-
 // ComputeTestsWithStatus computes full test status for all tests in the course for a user.
 func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) ([]TestWithStatus, error) {
 	units, err := p.loadUnits()
@@ -351,26 +308,23 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	projectedTotalWeeks := realWeeks + phantomWeeks
 	dueDates := computeUnitDueDates(units, weekToDate, projectedTotalWeeks, pace)
 
-	// Build unitID → dueDate map
 	unitDueDateByID := make(map[int64]*time.Time)
 	for _, u := range units {
 		unitDueDateByID[u.ID] = dueDates[u.ID]
 	}
 
-	// Load tests
 	tests, err := p.loadTests()
 	if err != nil {
 		return nil, err
 	}
 
-	// Load user's test registrations (most recent per test)
 	regMap, resultMap, testDateMap, err := p.loadTestRegistrationData(userID)
 	if err != nil {
 		return nil, err
 	}
 
 	now := time.Now()
-	result := make([]TestWithStatus, len(tests))
+	result = make([]TestWithStatus, len(tests))
 	for i, test := range tests {
 		dueDate := unitDueDateByID[test.AfterUnitID]
 		reg := regMap[test.ID]
@@ -423,7 +377,6 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		if now.Before(*due) {
 			continue
 		}
-		// Overdue if not registered with a passing result
 		if t.Registration == nil {
 			overdueTests++
 			continue
@@ -568,7 +521,6 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
@@ -587,7 +539,6 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
 		if _, exists := regMap[r.TestID]; !exists {
 			copy := r
 			regMap[r.TestID] = &copy
@@ -599,7 +550,6 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		return
 	}
 
-	// Load results for those registrations
 	for _, regID := range regIDs {
 		var res models.TestResult
 		scanErr := p.db.QueryRow(`
@@ -614,7 +564,6 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		}
 	}
 
-	// Load test dates
 	for _, tdID := range testDateIDs {
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
@@ -652,7 +601,6 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	daysUntilSunday := (7 - weekday) % 7
 	firstSunday := startDate.AddDate(0, 0, daysUntilSunday)
 
-	// Build testDate lookup by week
 	tdByDate := make(map[string][]models.TestDate)
 	for _, td := range testDates {
 		key := td.ScheduledAt.In(berlin).Format("2006-01-02")

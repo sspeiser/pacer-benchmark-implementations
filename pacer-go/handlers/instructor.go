@@ -884,20 +884,21 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+	User            models.User
+	CourseRunCount  int // Number of runs this user is enrolled in (for display column)
+	UnitsDone       int
+	TotalUnits      int
+	TestsDone       int
+	TotalTests      int
+	Failed          int
+	NextUnit        string
+	NextTest        string
+	StatusLabel     string
+	StatusClass     string
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
-// per-participant progress figures, scoped to that run's roster.
+// per-participant progress figures, scoped to that run's roster. Excludes staff users and Demo runs from count aggregations.
 func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -917,12 +918,11 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		rows, err := db.Query(`
-			SELECT u.id, u.email, u.username, u.first_name, u.last_name,
-			       COALESCE(cu2.pace, 'normal')
+			SELECT u.id, u.email, u.username, u.first_name, u.last_name, COALESCE(cu2.pace, 'normal')
 			FROM course_run_enrollments cre
 			JOIN users u ON u.id = cre.user_id
 			LEFT JOIN course_users cu2 ON cu2.user_id = u.id AND cu2.course_id = ?
-			WHERE cre.course_run_id = ?
+			WHERE cre.course_run_id = ? AND u.is_staff != 1
 			ORDER BY u.last_name, u.first_name, u.username`, course.ID, runID)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
@@ -934,11 +934,15 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		var participants []runOverviewParticipant
 		for rows.Next() {
 			var p runOverviewParticipant
-			var pace string
 			if err := rows.Scan(&p.User.ID, &p.User.Email, &p.User.Username,
 				&p.User.FirstName, &p.User.LastName, &pace); err != nil {
 				continue
 			}
+
+		var courseRunCount int
+		var courseRunCount int
+	tdb.QueryRow(`SELECT COUNT(DISTINCT cre.course_run_id) FROM course_run_enrollments WHERE user_id = ?`, p.User.ID).Scan(	tdb.QueryRow(`SELECT COUNT(DISTINCT cre.course_run_id) FROM course_run_enrollments cre WHERE cre.user_id = ?`, p.User.ID).Scan(			p.CourseRunCount = 1courseRunCount)courseRunCount)
+	}	p.CourseRunCount = courseRunCount
 
 			units, _ := pc.ComputeUnitsWithStatus(p.User.ID, pace)
 			p.TotalUnits = len(units)
