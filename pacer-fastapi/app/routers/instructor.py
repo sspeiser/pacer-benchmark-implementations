@@ -36,6 +36,7 @@ BERLIN_TZ = ZoneInfo("Europe/Berlin")
 
 def _templates() -> Jinja2Templates:
     from app.main import get_templates
+
     return get_templates()
 
 
@@ -71,6 +72,7 @@ def _instructor_base_ctx(
 
 # ---- Instructor dashboard ----
 
+
 @router.get("/{slug}/instructor", response_class=HTMLResponse)
 def instructor_dashboard(
     request: Request,
@@ -87,14 +89,8 @@ def instructor_dashboard(
         .filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True)  # noqa: E712
         .count()
     )
-    pending_requests = (
-        db.query(CourseAccessRequest)
-        .filter(CourseAccessRequest.course_id == ctx.course.id)
-        .count()
-    )
-    course_run_count = (
-        db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).count()
-    )
+    pending_requests = db.query(CourseAccessRequest).filter(CourseAccessRequest.course_id == ctx.course.id).count()
+    course_run_count = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).count()
 
     base.update(
         {
@@ -107,6 +103,7 @@ def instructor_dashboard(
 
 
 # ---- Participant overview ----
+
 
 @router.get("/{slug}/instructor/overview")
 def instructor_overview(
@@ -153,6 +150,7 @@ def instructor_overview(
 
 
 # ---- Access requests ----
+
 
 @router.get("/{slug}/instructor/requests", response_class=HTMLResponse)
 def manage_requests(
@@ -247,6 +245,7 @@ async def reject_request(
 
 
 # ---- Participants management ----
+
 
 @router.get("/{slug}/instructor/participants", response_class=HTMLResponse)
 def manage_participants(
@@ -463,9 +462,7 @@ async def course_run_new_post(
     status = status if status in RUN_STATUSES else "active"
 
     if status != "demo" and semester.strip() and not SEMESTER_RE.match(semester.strip()):
-        redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302
-        )
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302)
         add_flash(redirect, request, SEMESTER_ERROR, "error")
         return redirect
 
@@ -547,9 +544,7 @@ async def course_run_edit_post(
     status = status if status in RUN_STATUSES else "active"
 
     if status != "demo" and semester.strip() and not SEMESTER_RE.match(semester.strip()):
-        redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302
-        )
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302)
         add_flash(redirect, request, SEMESTER_ERROR, "error")
         return redirect
 
@@ -596,6 +591,7 @@ def course_run_schedule_detail(
 
 
 # ---- Course-run overview ----
+
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/overview/")
 def course_run_overview(
@@ -651,9 +647,7 @@ def course_run_overview(
         return StreamingResponse(
             io.BytesIO(output.getvalue().encode()),
             media_type="text/csv",
-            headers={
-                "Content-Disposition": f"attachment; filename={slug}-run-{course_run_id}-overview.csv"
-            },
+            headers={"Content-Disposition": f"attachment; filename={slug}-run-{course_run_id}-overview.csv"},
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
@@ -662,6 +656,7 @@ def course_run_overview(
 
 
 # ---- Course-run enrollments ----
+
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments(
@@ -814,6 +809,7 @@ async def course_run_remove_enrollment(
 
 # ---- Test date generation ----
 
+
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/testdates/", response_class=HTMLResponse)
 def create_test_dates_get(
     slug: str,
@@ -830,10 +826,7 @@ def create_test_dates_get(
         raise HTTPException(status_code=404)
 
     existing_dates = (
-        db.query(TestDate)
-        .filter(TestDate.course_run_id == course_run_id)
-        .order_by(TestDate.scheduled_at)
-        .all()
+        db.query(TestDate).filter(TestDate.course_run_id == course_run_id).order_by(TestDate.scheduled_at).all()
     )
 
     tests = ctx.course.tests
@@ -883,11 +876,7 @@ async def create_test_dates_post(
             skip_dates.add(sd.strip())
 
     if remove_existing:
-        existing = (
-            db.query(TestDate)
-            .filter(TestDate.course_run_id == course_run_id)
-            .all()
-        )
+        existing = db.query(TestDate).filter(TestDate.course_run_id == course_run_id).all()
         for td in existing:
             db.delete(td)
         db.flush()
@@ -931,6 +920,7 @@ async def create_test_dates_post(
 
 # ---- Test date export (CSV) ----
 
+
 @router.get("/{slug}/instructor/test-dates/{test_date_id}/export")
 def export_test_date(
     slug: str,
@@ -945,11 +935,7 @@ def export_test_date(
     if not test_date or test_date.course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    registrations = (
-        db.query(TestRegistration)
-        .filter(TestRegistration.test_date_id == test_date_id)
-        .all()
-    )
+    registrations = db.query(TestRegistration).filter(TestRegistration.test_date_id == test_date_id).all()
 
     output = io.StringIO()
     writer = csv.writer(output)
@@ -975,6 +961,7 @@ def export_test_date(
 
 
 # ---- Test results ----
+
 
 @router.get("/{slug}/instructor/test-dates/{test_date_id}/results/", response_class=HTMLResponse)
 def test_results_get(
@@ -1021,11 +1008,7 @@ async def test_results_post(
 
     form = await request.form()
 
-    registrations = (
-        db.query(TestRegistration)
-        .filter(TestRegistration.test_date_id == test_date_id)
-        .all()
-    )
+    registrations = db.query(TestRegistration).filter(TestRegistration.test_date_id == test_date_id).all()
 
     # Validate every percentage before storing anything, so an invalid entry
     # leaves the existing results untouched.
@@ -1047,7 +1030,7 @@ async def test_results_post(
             add_flash(
                 redirect,
                 request,
-                f"Percentage must be a number between 0 and 100 — \"{raw}\" was not saved.",
+                f'Percentage must be a number between 0 and 100 — "{raw}" was not saved.',
                 "error",
             )
             return redirect
@@ -1091,8 +1074,6 @@ async def test_results_post(
 
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-    )
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect

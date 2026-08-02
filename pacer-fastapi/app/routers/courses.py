@@ -34,10 +34,12 @@ BERLIN_TZ = ZoneInfo("Europe/Berlin")
 
 def _templates() -> Jinja2Templates:
     from app.main import get_templates
+
     return get_templates()
 
 
 # ---- Course list ----
+
 
 @router.get("/", response_class=HTMLResponse)
 def course_list(
@@ -48,11 +50,8 @@ def course_list(
 ):
     messages = get_and_clear_flash(request, response)
     from app.models import CourseUser
-    course_users = (
-        db.query(CourseUser)
-        .filter(CourseUser.user_id == current_user.id)
-        .all()
-    )
+
+    course_users = db.query(CourseUser).filter(CourseUser.user_id == current_user.id).all()
     enrolled_course_ids = {cu.course_id for cu in course_users}
     all_courses = db.query(Course).order_by(Course.title).all()
 
@@ -78,6 +77,7 @@ def course_list(
 
 
 # ---- Course overview ----
+
 
 @router.get("/{slug}", response_class=HTMLResponse)
 def course_overview(
@@ -134,6 +134,7 @@ def course_overview(
 
 
 # ---- Request access ----
+
 
 @router.get("/{slug}/request-access", response_class=HTMLResponse)
 def request_access_get(
@@ -200,6 +201,7 @@ async def request_access(
 
 # ---- Units list ----
 
+
 @router.get("/{slug}/units", response_class=HTMLResponse)
 def course_units(
     request: Request,
@@ -231,6 +233,7 @@ def course_units(
 
 # ---- Unit detail ----
 
+
 @router.get("/{slug}/units/{n}", response_class=HTMLResponse)
 def unit_detail(
     slug: str,
@@ -244,19 +247,13 @@ def unit_detail(
     if not ctx.has_course_access:
         return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
 
-    unit = (
-        db.query(Unit)
-        .filter(Unit.course_id == ctx.course.id, Unit.running_number == n)
-        .first()
-    )
+    unit = db.query(Unit).filter(Unit.course_id == ctx.course.id, Unit.running_number == n).first()
     if not unit:
         raise HTTPException(status_code=404, detail="Unit not found")
 
     # Auto-start: create or update UnitProgress
     progress = (
-        db.query(UnitProgress)
-        .filter(UnitProgress.user_id == current_user.id, UnitProgress.unit_id == unit.id)
-        .first()
+        db.query(UnitProgress).filter(UnitProgress.user_id == current_user.id, UnitProgress.unit_id == unit.id).first()
     )
     if not progress:
         progress = UnitProgress(user_id=current_user.id, unit_id=unit.id, started_at=datetime.utcnow())
@@ -318,6 +315,7 @@ def unit_detail(
 
 # ---- Mark unit complete ----
 
+
 @router.post("/{slug}/units/{n}/complete")
 async def unit_complete(
     slug: str,
@@ -334,11 +332,7 @@ async def unit_complete(
     if not ctx.has_course_access:
         raise HTTPException(status_code=403)
 
-    unit = (
-        db.query(Unit)
-        .filter(Unit.course_id == ctx.course.id, Unit.running_number == n)
-        .first()
-    )
+    unit = db.query(Unit).filter(Unit.course_id == ctx.course.id, Unit.running_number == n).first()
     if not unit:
         raise HTTPException(status_code=404)
 
@@ -359,9 +353,7 @@ async def unit_complete(
             return redirect
 
     progress = (
-        db.query(UnitProgress)
-        .filter(UnitProgress.user_id == current_user.id, UnitProgress.unit_id == unit.id)
-        .first()
+        db.query(UnitProgress).filter(UnitProgress.user_id == current_user.id, UnitProgress.unit_id == unit.id).first()
     )
     if not progress:
         progress = UnitProgress(user_id=current_user.id, unit_id=unit.id, started_at=datetime.utcnow())
@@ -378,6 +370,7 @@ async def unit_complete(
 
 
 # ---- Mark learning goal ----
+
 
 @router.post("/{slug}/units/{n}/goals/{goal_id}/mark")
 async def mark_goal(
@@ -397,11 +390,7 @@ async def mark_goal(
         raise HTTPException(status_code=403)
 
     # Verify goal belongs to unit in course
-    unit = (
-        db.query(Unit)
-        .filter(Unit.course_id == ctx.course.id, Unit.running_number == n)
-        .first()
-    )
+    unit = db.query(Unit).filter(Unit.course_id == ctx.course.id, Unit.running_number == n).first()
     if not unit:
         raise HTTPException(status_code=404)
 
@@ -428,6 +417,7 @@ async def mark_goal(
 
 
 # ---- Material click ----
+
 
 @router.post("/{slug}/units/{n}/materials/{material_id}/click")
 async def material_click(
@@ -458,6 +448,7 @@ async def material_click(
 
 
 # ---- Tests page ----
+
 
 @router.get("/{slug}/tests", response_class=HTMLResponse)
 def course_tests(
@@ -503,12 +494,7 @@ def course_tests(
 
     # All course runs, each paired with this user's enrollment (if any) and
     # test dates, for the per-run card layout.
-    all_runs = (
-        db.query(CourseRun)
-        .filter(CourseRun.course_id == ctx.course.id)
-        .order_by(CourseRun.start_date)
-        .all()
-    )
+    all_runs = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).order_by(CourseRun.start_date).all()
     enrollment_by_run_id = {e.course_run_id: e for e in enrollments}
 
     now = datetime.now(tz=BERLIN_TZ)
@@ -552,6 +538,7 @@ def course_tests(
 
 
 # ---- Enroll in course run ----
+
 
 @router.post("/{slug}/tests/enroll")
 async def enroll_in_run(
@@ -617,6 +604,7 @@ async def enroll_in_run(
 
 # ---- Unenroll from course run ----
 
+
 @router.post("/{slug}/tests/unenroll/{enrollment_id}")
 async def unenroll_from_run(
     slug: str,
@@ -659,6 +647,7 @@ async def unenroll_from_run(
 
 
 # ---- Register for test date ----
+
 
 @router.post("/{slug}/tests/register")
 async def register_for_test(
@@ -724,6 +713,7 @@ async def register_for_test(
 
 # ---- Unregister from test ----
 
+
 @router.post("/{slug}/tests/unregister/{registration_id}")
 async def unregister_from_test(
     slug: str,
@@ -769,6 +759,7 @@ async def unregister_from_test(
 
 # ---- Help ----
 
+
 @router.get("/{slug}/help", response_class=HTMLResponse)
 def course_help(
     request: Request,
@@ -795,6 +786,7 @@ def course_help(
 
 
 # ---- Course run schedule ----
+
 
 @router.get("/{slug}/schedule", response_class=HTMLResponse)
 def course_run_schedule(

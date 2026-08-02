@@ -53,9 +53,7 @@ def get_course_context(
         raise HTTPException(status_code=404, detail="Course not found")
 
     course_user = (
-        db.query(CourseUser)
-        .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
-        .first()
+        db.query(CourseUser).filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id).first()
     )
     return CourseContext(course=course, course_user=course_user)
 

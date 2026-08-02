@@ -38,10 +38,27 @@
           <td>{{ e.user.full_name }}</td>
           <td>{{ e.user.email }}</td>
           <td>
-            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" class="btn">Remove from run</button>
-            </form>
+            <div style="display:flex; gap:0.5rem; align-items:center;">
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn">Remove from run</button>
+              </form>
+
+              {% if other_runs %}
+              <div style="margin-left:1rem; border-left:2px solid #ccc; padding-left:0.5rem;">
+                  <label for="target_run_id-{{ e.id }}" class="muted small">Move to another run</label>
+                  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/move/" style="display:inline; margin-left:0.5rem;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <select id="target_run_id-{{ e.id }}" name="target_run_id">
+                      {% for run in other_runs %}
+                        <option value="{{ run.id }}">{{ run.title }}</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-primary small">Move to another run</button>
+                  </form>
+              </div>
+              {% endif %}
+            </div>
           </td>
         </tr>
       {% endfor %}
