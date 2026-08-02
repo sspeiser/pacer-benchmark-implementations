@@ -580,11 +580,13 @@ async def test_results_post(
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
         points_key = f"points_{reg.id}"
+        max_points_key = f"max_points_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
         points_str = form.get(points_key, "")
+        max_points_str = form.get(max_points_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
@@ -595,6 +597,17 @@ async def test_results_post(
             except ValueError:
                 pass
 
+        max_points: int | None = None
+        if max_points_str:
+            try:
+                max_points = int(max_points_str)
+            except ValueError:
+                pass
+
+        # Validate: points must not exceed max_points
+        if points is not None and max_points is not None and points > max_points:
+            points = max_points
+
         passed: bool | None = None
         if passed_str == "true":
             passed = True
@@ -604,6 +617,7 @@ async def test_results_post(
         if reg.result:
             reg.result.attended = attended
             reg.result.points = points
+            reg.result.max_points = max_points
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -613,6 +627,7 @@ async def test_results_post(
                 test_registration_id=reg.id,
                 attended=attended,
                 points=points,
+                max_points=max_points,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),

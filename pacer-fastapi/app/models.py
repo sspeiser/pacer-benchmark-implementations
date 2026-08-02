@@ -282,6 +282,7 @@ class TestResult(Base):
     test_registration_id: Mapped[int] = mapped_column(ForeignKey("test_registrations.id"), unique=True, nullable=False)
     attended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     points: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
     passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
