@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,13 +89,61 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Course run management (trailing-slash routes use POST body-safe redirects)
+	// Note: /courseruns/ is a subtree root. Its children include /new/ and /{id}/...
+	// The list page lives at the subtree root itself; child routes are registered below.
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+
+	// Test dates under run address (relocated)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{runID}/testdates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{runID}/testdates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{runID}/testdates/{id}/export/", handlers.ExportTestDateCSV(database))
+
+	// Legacy test-dates routes (redirect to new location)
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		testDateID := r.PathValue("id")
+		var runID int64
+		err := database.QueryRow(`SELECT course_run_id FROM test_dates WHERE id = ?`, testDateID).Scan(&runID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+strconv.FormatInt(runID, 10)+"/testdates/"+testDateID+"/export/", http.StatusMovedPermanently)
+	})
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		testDateID := r.PathValue("id")
+		var runID int64
+		err := database.QueryRow(`SELECT course_run_id FROM test_dates WHERE id = ?`, testDateID).Scan(&runID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+strconv.FormatInt(runID, 10)+"/testdates/"+testDateID+"/results/", http.StatusMovedPermanently)
+	})
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		testDateID := r.PathValue("id")
+		var runID int64
+		err := database.QueryRow(`SELECT course_run_id FROM test_dates WHERE id = ?`, testDateID).Scan(&runID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		r.URL.Path = "/courses/" + slug + "/instructor/courseruns/" + strconv.FormatInt(runID, 10) + "/testdates/" + testDateID + "/results/"
+		r.RequestURI = ""
+		mux.ServeHTTP(w, r)
+	})
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -188,6 +237,9 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	// Relocated test dates under run address
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/testdates/[^/]+/results/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/[^/]+/export/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical

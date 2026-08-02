@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -41,6 +42,10 @@ func Open(path string) (*sql.DB, error) {
 	// Run data migrations
 	if err := migratePointsToScore(database); err != nil {
 		log.Printf("WARNING: migration points→score failed: %v", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		log.Printf("WARNING: migration course_run_identity failed: %v", err)
 	}
 
 	log.Printf("Database opened: %s", path)
@@ -126,4 +131,87 @@ func getDivisor(runningNumber int) int {
 	default:
 		return 0
 	}
+}
+
+// migrateCourseRunIdentity adds identity-bearing columns to the course_runs table:
+// semester, study_program, course_level, instructor_id, and status.
+// For pre-existing runs: sets status to 'completed' if end_date is in the past, else 'active'.
+// Leaves the four identity attributes NULL (Needs review).
+// Idempotent: checks for column existence before altering.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	cols := []struct {
+		name    string
+		sqlType string
+	}{
+		{"semester", "TEXT DEFAULT NULL"},
+		{"study_program", "TEXT DEFAULT NULL"},
+		{"course_level", "TEXT DEFAULT NULL"},
+		{"instructor_id", "INTEGER DEFAULT NULL REFERENCES users(id)"},
+	}
+
+	for _, col := range cols {
+		var count int
+		err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = ?`, col.name).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("check column %s: %w", col.name, err)
+		}
+		if count > 0 {
+			continue // column already exists
+		}
+		_, err = db.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s %s`, col.name, col.sqlType))
+		if err != nil {
+			return fmt.Errorf("add column %s: %w", col.name, err)
+		}
+		log.Printf("  Added column course_runs.%s", col.name)
+	}
+
+	// Check if status column exists
+	var statusCount int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'status'`).Scan(&statusCount)
+	if err != nil {
+		return fmt.Errorf("check column status: %w", err)
+	}
+	if statusCount == 0 {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+		if err != nil {
+			return fmt.Errorf("add column status: %w", err)
+		}
+		log.Printf("  Added column course_runs.status")
+	}
+
+	// Set status for existing runs: completed if end_date < now, active otherwise.
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	now := time.Now().In(berlin)
+
+	rows, err := db.Query(`SELECT id, end_date FROM course_runs`)
+	if err != nil {
+		return fmt.Errorf("query course_runs: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id int64
+		var endDate string
+		if err := rows.Scan(&id, &endDate); err != nil {
+			continue
+		}
+		endDateParsed, err := time.ParseInLocation("2006-01-02", endDate, berlin)
+		if err != nil {
+			continue // skip malformed dates
+		}
+		status := "active"
+		if !now.After(endDateParsed.AddDate(0, 0, 1)) {
+			// The run ends on end_date (inclusive). If now is before the day after end_date, it's still active.
+			status = "active"
+		} else {
+			status = "completed"
+		}
+		_, err = db.Exec(`UPDATE course_runs SET status = ? WHERE id = ? AND status = 'active'`, status, id)
+		if err != nil {
+			log.Printf("  WARNING: failed to update run %d status: %v", id, err)
+		}
+	}
+
+	log.Println("Migration course_run_identity complete")
+	return nil
 }
