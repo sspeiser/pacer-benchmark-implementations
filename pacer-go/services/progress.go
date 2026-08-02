@@ -557,7 +557,17 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// regInfo holds a test registration with pass status and demo flag for aggregation.
+type regInfo struct {
+	reg    models.TestRegistration
+	passed *bool
+	isDemo bool
+}
+
+// loadTestRegistrationData loads the best registration per test across all
+// non-demo runs, plus results and test dates. "Best" means: if any registration
+// for a test has a passing result, we surface that; otherwise the most recent
+// registration with a result; otherwise the most recent registration.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,11 +578,15 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load ALL registrations (plus their results and run status) for this user.
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       res.passed, cr.status
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
 		WHERE tr.user_id = ? AND t.course_id = ?
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
@@ -580,55 +594,98 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	// Group registrations by test_id; only keep non-demo runs.
+	
+	testRegs := make(map[int64][]regInfo) // test_id → list of (reg, passed, is_demo)
+
 	for rows.Next() {
 		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var passed sql.NullInt64
+		var runStatus string
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt, &passed, &runStatus); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+		var pVal *bool
+		if passed.Valid {
+			v := passed.Int64 == 1
+			pVal = &v
 		}
+		testRegs[r.TestID] = append(testRegs[r.TestID], regInfo{
+			reg:    r,
+			passed: pVal,
+			isDemo: runStatus == "demo",
+		})
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
+	// For each test, pick the best non-demo registration.
+	for testID, infos := range testRegs {
+		best := pickBestRegistration(infos)
+		if best == nil {
+			continue // all registrations are from demo runs
 		}
-	}
+		r := best.reg
+		regMap[testID] = &r
 
-	// Load test dates
-	for _, tdID := range testDateIDs {
+		// Load result for this registration
+		if best.passed != nil {
+			var res models.TestResult
+			scanErr := p.db.QueryRow(`
+				SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
+				FROM test_results WHERE test_registration_id = ?`, r.ID).Scan(
+				&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
+				&res.Notes, &res.RecordedAt, &res.RecordedByID,
+			)
+			if scanErr == nil {
+				c := res
+				resultMap[r.ID] = &c
+			}
+		}
+
+		// Load test date
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
-			FROM test_dates WHERE id = ?`, tdID).Scan(
+			FROM test_dates WHERE id = ?`, r.TestDateID).Scan(
 			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
 		)
 		if scanErr == nil {
-			copy := td
-			testDateMap[tdID] = &copy
+			c := td
+			testDateMap[r.TestDateID] = &c
 		}
 	}
 
 	return
+}
+
+// pickBestRegistration selects the best non-demo registration for a test.
+// Priority: (1) any registration with passed=true, (2) most recent with a result, (3) most recent.
+func pickBestRegistration(infos []regInfo) *regInfo {
+	nonDemo := make([]regInfo, 0, len(infos))
+	for _, info := range infos {
+		if !info.isDemo {
+			nonDemo = append(nonDemo, info)
+		}
+	}
+	if len(nonDemo) == 0 {
+		return nil
+	}
+	// Passed first
+	for _, info := range nonDemo {
+		if info.passed != nil && *info.passed {
+			return &info
+		}
+	}
+	// Result recorded (even if failed) — already ordered DESC, first match is most recent
+	for _, info := range nonDemo {
+		if info.passed != nil {
+			return &info
+		}
+	}
+	// Most recent registration
+	return &nonDemo[0]
 }
 
 // WeekEntry represents a single week in the course run schedule grid.
