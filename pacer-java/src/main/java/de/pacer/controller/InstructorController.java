@@ -535,11 +535,19 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    Double scoreVal = Double.parseDouble(scoreStr.trim());
+                    if (scoreVal < 0 || scoreVal > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score must be between 0 and 100.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setScorePercentage(scoreVal);
                 } catch (NumberFormatException ignored) {}
+            } else {
+                result.setScorePercentage(null);
             }
 
             String passedStr = params.get(prefix + "passed");

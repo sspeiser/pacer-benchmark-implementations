@@ -9,7 +9,7 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
-            <h1>Test Results – <span th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">Date</span></h1>
+            <h1>Record Test Scores – <span th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">Date</span></h1>
             <div>
                 <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
                    class="btn">Export CSV</a>
@@ -32,7 +32,7 @@
                         <th>Email</th>
                         <th>Test</th>
                         <th>Attended</th>
-                        <th>Points</th>
+                        <th>Score (%)</th>
                         <th>Passed</th>
                         <th>Notes</th>
                     </tr>
@@ -50,9 +50,9 @@
                         </td>
                         <td style="width: 80px;">
                             <input type="number"
-                                   th:name="|reg_${reg.id}_points|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].points : ''}"
-                                   min="0" max="100" style="width:70px; padding: 0.25rem;"/>
+                                   th:name="|reg_${reg.id}_score|"
+                                   th:value="${results[reg.id] != null ? results[reg.id].scorePercentage : ''}"
+                                   min="0" max="100" step="0.1" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
