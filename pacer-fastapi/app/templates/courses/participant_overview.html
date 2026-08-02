@@ -47,7 +47,7 @@
             {% endif %}
           </td>
           <td>
-            <span class="status status-{{ p.status.value }}">{{ p.status.value | capitalize }}</span>
+            <span class="status status-{{ p.status.value }}">{{ p.status.label }}</span>
           </td>
         </tr>
       {% endfor %}
