@@ -1140,6 +1140,154 @@ def course_run_schedule(
     )
 
 
+def _next_not_yet_passed_test(course, user, tests=None):
+    """
+    Return the lowest-numbered test in the course the user has not yet passed.
+
+    A passing result is one where the user attended and was graded as passed.
+    Returns None if the user has a passing result for every test.
+    """
+    if tests is None:
+        tests = list(course.tests.order_by("running_number"))
+    passed_ids = set(
+        TestResult.objects.filter(
+            test_registration__user=user,
+            test_registration__test__course=course,
+            attended=True,
+            passed=True,
+        ).values_list("test_registration__test_id", flat=True)
+    )
+    for test in tests:
+        if test.id not in passed_ids:
+            return test
+    return None
+
+
+def _add_walkin_registration(request, course, test_date, slug, test_date_id, tests):
+    participant_id = request.POST.get("participant_id")
+    course_user = (
+        CourseUser.objects.filter(
+            course=course, is_participant=True, user_id=participant_id
+        )
+        .select_related("user")
+        .first()
+    )
+    if course_user is None:
+        messages.error(request, "Please choose a participant of this course.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    user = course_user.user
+    test = _resolve_test_choice(request, course, user, tests, "add_test_id")
+    if test is None:
+        messages.error(
+            request,
+            "Please choose a test to register the participant for.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).exists():
+        messages.error(
+            request,
+            f"{user.username} is already registered for {test.title} on this date.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(request, f"Registered {user.username} for {test.title}.")
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+
+def _change_registration_test(request, course, test_date, slug, test_date_id, tests):
+    registration_id = request.POST.get("registration_id")
+    registration = get_object_or_404(
+        TestRegistration,
+        id=registration_id,
+        test_date=test_date,
+        test__course=course,
+    )
+    test = _resolve_test_choice(
+        request, course, registration.user, tests, f"change_test_id_{registration.id}"
+    )
+    if test is None:
+        messages.error(request, "Please choose a test to move the registration to.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if (
+        TestRegistration.objects.filter(
+            user=registration.user, test=test, test_date=test_date
+        )
+        .exclude(id=registration.id)
+        .exists()
+    ):
+        messages.error(
+            request,
+            f"{registration.user.username} is already registered for "
+            f"{test.title} on this date.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    registration.test = test
+    registration.save(update_fields=["test"])
+    messages.success(
+        request,
+        f"Moved {registration.user.username}'s registration to {test.title}.",
+    )
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+
+def _record_results_context(course, ctx, test_date, registrations, tests):
+    passed_map = {}
+    for user_id, test_id in TestResult.objects.filter(
+        test_registration__test__course=course,
+        attended=True,
+        passed=True,
+    ).values_list("test_registration__user_id", "test_registration__test_id"):
+        passed_map.setdefault(user_id, set()).add(test_id)
+
+    reg_rows = []
+    for reg in registrations:
+        passed_ids = passed_map.get(reg.user_id, set())
+        default_test = next((t for t in tests if t.id not in passed_ids), None)
+        reg_rows.append(
+            {
+                "reg": reg,
+                "default_test_id": default_test.id if default_test else None,
+            }
+        )
+
+    participants = [
+        cu.user
+        for cu in CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    ]
+
+    return {
+        "course": course,
+        "ctx": ctx,
+        "active_tab": "manage_course_runs",
+        "test_date": test_date,
+        "registrations": registrations,
+        "reg_rows": reg_rows,
+        "participants": participants,
+        "tests": tests,
+    }
+
+
+def _resolve_test_choice(request, course, user, tests, field_name):
+    """
+    Resolve the test chosen in a POST: an explicit test of the course, or,
+    when left blank, the user's next not-yet-passed test. Returns None if no
+    test can be determined.
+    """
+    test_id = request.POST.get(field_name, "").strip()
+    if test_id:
+        return get_object_or_404(Test, id=test_id, course=course)
+    return _next_not_yet_passed_test(course, user, tests)
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1159,6 +1307,20 @@ def record_test_results(
     test_date = get_object_or_404(
         TestDate, id=test_date_id, course_run__course=course
     )
+
+    tests = list(course.tests.order_by("running_number"))
+
+    action = request.POST.get("action", "") if request.method == "POST" else ""
+
+    if action == "add_participant":
+        return _add_walkin_registration(
+            request, course, test_date, slug, test_date_id, tests
+        )
+
+    if action == "change_test":
+        return _change_registration_test(
+            request, course, test_date, slug, test_date_id, tests
+        )
 
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
@@ -1207,13 +1369,9 @@ def record_test_results(
             return render(
                 request,
                 "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                },
+                _record_results_context(
+                    course, ctx, test_date, registrations, tests
+                ),
             )
 
         for reg, attended, percentage, passed, notes in parsed:
@@ -1238,11 +1396,5 @@ def record_test_results(
     return render(
         request,
         "courses/instructor/record_test_results.html",
-        {
-            "course": course,
-            "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "test_date": test_date,
-            "registrations": registrations,
-        },
+        _record_results_context(course, ctx, test_date, registrations, tests),
     )
