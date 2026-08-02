@@ -466,6 +466,7 @@ def course_tests(
     calc = ProgressCalculator(course)
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
+    test_reg_map = calc.get_aggregated_test_registrations(user)
 
     # Get all tests with user's registrations
     tests = (
@@ -529,6 +530,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_reg_map": test_reg_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
