@@ -190,6 +190,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs_count: int
 
     @property
     def units_percentage(self) -> int:
@@ -585,6 +586,9 @@ class ProgressCalculator:
         )
 
         # Get participants — either all of them, or only those enrolled in the run
+        # Apply Requirement 6: Exclude staff-role users (Django is_staff) from ALL figures entirely.
+        participant_ids_filter = self._get_non_staff_user_ids()
+
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
         )
@@ -629,10 +633,15 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (exclude Demo-run registrations per Req 6)
+        non_demo_test_dates = TestDate.objects.filter(
+            course_run__course=self.course, status__in=("active", "completed")  # Exclude DEMO runs
+        )
+
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+            test_date__id__in=list(non_demo_test_dates),  # Only results from non-demo enrollments count (Req 6)
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -765,6 +774,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=len(runs),  # Requirement 5: count how many runs this user is enrolled in
                 )
             )
 
