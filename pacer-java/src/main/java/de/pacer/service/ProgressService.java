@@ -208,29 +208,6 @@ public class ProgressService {
         }
     }
 
-    public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
-
-        public String cssClass() {
-            return switch (this) {
-                case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
-                case PASSED -> "passed";
-                case FAILED, OVERDUE -> "red";
-            };
-        }
-
-        public String label() {
-            return switch (this) {
-                case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
-                case PASSED -> "Passed";
-                case FAILED -> "Failed";
-                case OVERDUE -> "Overdue";
-            };
-        }
-    }
-
     // Due date passed, started but not finished -> BEHIND (yellow); due date passed,
     // never started -> OVERDUE (red); see AGENTS.md "Domain: Unit States".
     public UnitStatus calculateUnitStatus(UnitProgress progress, LocalDateTime dueDate, LocalDateTime now) {
@@ -247,11 +224,46 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Requirement 3: Not-yet-graded is neither failure nor overdue.
+        // A test with no pass/fail recorded yet returns a pending grade state, not failed/overdue.
+        if (result != null && result.getPassed() == null) {
+            return TestStatus.PENDING_GRADE;
         }
-        return TestStatus.REGISTERED;
+        // Requirement 2: Absence is not failure - even if passed/false are recorded without attendance
+        if (!result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.PENDING_GRADE;
+        }
+        // Requirement 4: A recorded pass is unchanged.
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        // Only this case returns FAILED - attended AND graded as fail per requirement 1.
+        if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        return TestStatus.PENDING_GRADE;
+    }
+
+    public enum TestStatus {
+        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE, PENDING_GRADE;
+
+        public String cssClass() {
+            return switch (this) {
+                case NOT_REGISTERED -> "grey";
+                case REGISTERED -> "pending";
+                case PASSED -> "passed";
+                case FAILED -> "red";
+                case OVERDUE -> "red";
+                case PENDING_GRADE -> "pending";  // Visibly distinct from Failed and Overdue (requirement UI)
+            };
+        }
+
+        public String label() {
+            return switch (this) {
+                case NOT_REGISTERED -> "Not yet due";
+                case REGISTERED, PENDING_GRADE -> "Pending grade";  // Same neutral state as REGISTERED per spec intent
+                case PASSED -> "Passed";
+                case FAILED -> "Failed";
+                case OVERDUE -> "Overdue";
+            };
+        }
     }
 
     // =========================================================================
@@ -345,23 +357,40 @@ public class ProgressService {
             Map<Long, TestResult> resultByTestId = new HashMap<>();
             Set<Long> registeredTestIds = new HashSet<>();
             Set<Long> passedTestIds = new HashSet<>();
+            // Requirement 6: Failed count only includes attended-and-graded-as-fail tests.
+            // Only add to failed set when we know the student actually attended AND was graded as fail.
             Set<Long> failedTestIds = new HashSet<>();
+
             for (TestRegistration tr : registrations) {
                 Long testId = tr.getTest().getId();
                 registeredTestIds.add(testId);
+
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
-                boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
-                if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+                // Only add to passed if explicitly attended AND graded as pass.
+                boolean thisPassed = (result != null)
+                    && Boolean.TRUE.equals(result.getPassed())
+                    && result.isAttended();
+                if (thisPassed) {
+                    passedTestIds.add(testId);
+                }
+
+                // Only add to failed set when explicitly attended AND graded as fail.
+                boolean thisFailed = (result != null)
+                    && Boolean.FALSE.equals(result.getPassed())
+                    && result.isAttended();
+                if (thisFailed) {
+                    failedTestIds.add(testId);
+                }
 
                 TestResult existing = resultByTestId.get(testId);
-                boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
+                // Prefer passing results, but keep non-passing for ungraded to calculate "next test" correctly.
+                boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed())
+                    && (existing == null || existing.isAttended());
                 if (!registrationByTestId.containsKey(testId) || (thisPassed && !existingPassed)) {
                     registrationByTestId.put(testId, tr);
                     resultByTestId.put(testId, result);
                 }
             }
-            failedTestIds.removeAll(passedTestIds);
             int registered = registeredTestIds.size();
             int passed = passedTestIds.size();
             int failed = failedTestIds.size();
