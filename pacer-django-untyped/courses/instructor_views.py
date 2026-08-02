@@ -529,9 +529,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -546,9 +547,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "-",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "-",
+                "✓" if p.registered_ahead else "",
                 p.status.label,
             ])
 
@@ -558,6 +560,23 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Next-test summary computation
+    course_tests = course.tests.all().order_by("running_number")
+    test_summary = []
+    for test in course_tests:
+        up_next = 0
+        second_try = 0
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next += 1
+                if p.open_failures and p.open_failures > 0:
+                    second_try += 1
+        test_summary.append({
+            "test": test,
+            "up_next": up_next,
+            "second_try": second_try,
+        })
 
     return render(
         request,
@@ -575,6 +594,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "test_summary": test_summary,
         },
     )
 
