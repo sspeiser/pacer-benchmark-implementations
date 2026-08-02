@@ -198,9 +198,7 @@ class Unit(models.Model):
     by all participants regardless of pace level.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="units"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="units")
     running_number = models.IntegerField(
         help_text="Sequential number of this unit within the course"
     )
@@ -294,9 +292,7 @@ class Material(models.Model):
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
         EXPERT = "EXPERT", "Expert"
 
-    unit = models.ForeignKey(
-        "Unit", on_delete=models.CASCADE, related_name="materials"
-    )
+    unit = models.ForeignKey("Unit", on_delete=models.CASCADE, related_name="materials")
     title = models.CharField(max_length=255)
     link = models.URLField(blank=True, help_text="URL to the material")
     category = models.CharField(max_length=20, choices=Category.choices)
@@ -325,9 +321,7 @@ class Test(models.Model):
     They must be completed after a certain unit.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="tests"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="tests")
     running_number = models.IntegerField(
         help_text="Sequential number of this test within the course"
     )
@@ -373,7 +367,9 @@ class Test(models.Model):
                     return reg.result
             return None
         # Fallback to query
-        registration = self.registrations.filter(user=user).select_related("result").first()
+        registration = (
+            self.registrations.filter(user=user).select_related("result").first()
+        )
         if registration is None:
             return None
         return getattr(registration, "result", None)
@@ -394,20 +390,85 @@ class Test(models.Model):
         return self.registrations.filter(user=user).first()
 
 
+class CourseRunStatus(models.TextChoices):
+    """Status of a course run."""
+
+    ACTIVE = "active", "Active"
+    COMPLETED = "completed", "Completed"
+    DEMO = "demo", "Demo"
+
+
+class StudyProgram(models.TextChoices):
+    """Study program a course run belongs to."""
+
+    BIF = "BIF", "BIF"
+    BWI = "BWI", "BWI"
+
+
+class CourseLevel(models.TextChoices):
+    """Course level of a course run."""
+
+    PRO_1 = "PRO-1", "PRO-1"
+    PRO_2 = "PRO-2", "PRO-2"
+
+
 class CourseRun(models.Model):
     """
     A specific run (semester/session) of a course.
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    A run also carries identity attributes — semester, study program, course
+    level, assigned instructor — and a status, so one run can be told apart
+    from another by more than its dates. The identity attributes are optional;
+    an unset attribute surfaces as "Needs review" in the run list.
     """
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(
+        max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"'
+    )
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes (all optional; unset values surface as "Needs review")
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester in the form 2026-WS or 2026-SS (e.g. 2026-WS).",
+    )
+    study_program = models.CharField(
+        max_length=20,
+        choices=StudyProgram.choices,
+        blank=True,
+        null=True,
+        help_text="Study program (e.g. BIF, BWI).",
+    )
+    course_level = models.CharField(
+        max_length=20,
+        choices=CourseLevel.choices,
+        blank=True,
+        null=True,
+        help_text="Course level (e.g. PRO-1, PRO-2).",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructed_course_runs",
+        help_text="Instructor supervising this course run.",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=CourseRunStatus.choices,
+        default=CourseRunStatus.ACTIVE,
+        help_text="Run status: Active, Completed or Demo.",
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -742,7 +803,9 @@ class ActivityLog(models.Model):
         "Course", on_delete=models.CASCADE, related_name="activity_logs"
     )
     activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
-    entity_type = models.CharField(max_length=20, choices=EntityType.choices, blank=True)
+    entity_type = models.CharField(
+        max_length=20, choices=EntityType.choices, blank=True
+    )
     entity_id = models.IntegerField(null=True, blank=True)
     metadata = models.JSONField(
         null=True, blank=True, help_text="Additional data in JSON format"
