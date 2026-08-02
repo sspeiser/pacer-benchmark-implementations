@@ -9,6 +9,8 @@
 <h1>Week Schedule</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
+<p><a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/">← Back to course run</a></p>
+
 <div class="card mb">
     <div class="grid grid-2">
         <div><strong>Semester:</strong> {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}}</div>
@@ -51,6 +53,7 @@
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn">Test Dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
 {{end}}
