@@ -96,6 +96,10 @@ class TestStatus(Enum):
             TestStatus.FAILED: "Failed",
         }[self]
 
+    def is_failed(self):
+        """Return True only for tests that are attended AND graded as failing."""
+        return self == TestStatus.FAILED
+
 
 class UnitStatusResult:
     """Result of status calculation for a single unit."""
