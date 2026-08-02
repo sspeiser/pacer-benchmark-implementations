@@ -87,6 +87,47 @@ class Course(models.Model):
         }
         return pace_map.get(pace, self.normal_course_runs)
 
+    def get_next_not_yet_passed_test(self, user):
+        """Return the lowest-numbered test for which the user has no passing result.
+
+        A "passing result" is one where the participant attended and was graded
+        as having passed (attended=True and passed=True).  A failed, missed, or
+        ungraded registration does not count as passed.
+
+        Returns None when every course test already has a passing result for
+        the user.
+        """
+        tests = list(
+            self.tests.order_by("running_number")
+        )
+        if not tests:
+            return None
+
+        ids = [t.id for t in tests]
+        from .models import TestRegistration
+
+        regs = (
+            TestRegistration.objects.filter(
+                user=user,
+                test_id__in=ids,
+                test_date__course_run__course=self,
+            )
+            .select_related("result")
+            .order_by("test__running_number")
+        )
+
+        # Build a set of test ids that have been passed.
+        passed_ids = set()
+        for reg in regs:
+            if reg.result and reg.result.attended and reg.result.passed is True:
+                passed_ids.add(reg.test_id)
+
+        for test in tests:
+            if test.id not in passed_ids:
+                return test
+
+        return None
+
 
 class CourseUser(models.Model):
     """

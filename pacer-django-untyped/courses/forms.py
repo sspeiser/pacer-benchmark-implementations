@@ -13,7 +13,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 
-from .models import CourseRun
+from .models import CourseRun, CourseUser
 
 SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
 
@@ -100,6 +100,64 @@ class CourseRunForm(forms.ModelForm):
             cleaned["excluded_weeks"] = []
 
         return cleaned
+
+
+class AddRegistrationForm(forms.Form):
+    """
+    Form for adding a walk-in registration or changing an existing one.
+
+    Two selects: participant and test.  The test defaults to the chosen
+    participant's next not-yet-passed test so that "no-op" selection is a valid
+    choice (register them for what they should be doing).
+    """
+
+    participant = forms.ChoiceField(
+        label="Participant",
+    )
+    test = forms.ChoiceField(
+        label="Test",
+        required=False,
+    )
+
+    def __init__(self, *args, course=None, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        from .models import Test
+
+        participant_qs = (
+            CourseUser.objects.filter(
+                course=course, is_participant=True
+            )
+            .select_related("user")
+            .order_by("user__username")
+        )
+        participants = [
+            (cu.user_id, cu.user.username)
+            for cu in participant_qs
+        ]
+
+        self.fields["participant"].choices = [("", "—")] + [
+            (str(uid), uname) for uid, uname in participants
+        ]
+        self.fields["participant"].widget.attrs["id"] = "id_add_registration_participant"
+
+        default_test_id = None
+        if user is not None and course is not None:
+            nxt = course.get_next_not_yet_passed_test(user)
+            if nxt is not None:
+                default_test_id = str(nxt.id)
+
+        tests = Test.objects.filter(course=course).order_by("running_number")
+        test_choices = [("", "—")] + [
+            (str(t.id), t.title)
+            for t in tests
+        ]
+
+        self.fields["test"].choices = test_choices
+        self.fields["test"].widget.attrs["id"] = "id_add_registration_test"
+
+        if default_test_id is not None:
+            self.fields["test"].initial = default_test_id
 
 
 class CreateTestDatesForm(forms.Form):

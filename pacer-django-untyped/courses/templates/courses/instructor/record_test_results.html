@@ -15,9 +15,9 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
 <form method="post">
     {% csrf_token %}
+
     <table>
         <thead>
             <tr>
@@ -27,6 +27,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -51,8 +52,8 @@
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
                         <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>Failed</option>
                     </select>
                 </td>
                 <td>
@@ -60,18 +61,149 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td style="white-space: nowrap; text-align: center;">
+                    <select name="test" id="change_test_{{ reg.id }}">
+                        {% for t in tests %}
+                        <option value="{{ t.id }}" {% if reg.test.id == t.id %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-secondary btn-small" onclick="changeTest({{ reg.id }})">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
+
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+    </div>
+</form>
+
+{% if registrations %}
+<h2>Add participant</h2>
+<form id="add-registration-form" method="post" action="{% url 'courses:add_walkin_registration' course.slug test_date.id %}">
+    {% csrf_token %}
+    <input type="hidden" name="test_date_id" value="{{ test_date.id }}">
+    <div class="form-row mb">
+        <label for="id_add_registration_participant">Participant</label>
+        <select name="participant" id="id_add_registration_participant">
+            <option value="">—</option>
+            {% for cu in participants %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-row mb">
+        <label for="id_add_registration_test">Test</label>
+        <select name="test" id="id_add_registration_test"></select>
+    </div>
+    <div class="mt">
+        <button type="submit" class="btn-primary">Add participant</button>
     </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    // All tests of the course, ordered by running_number.
+    var allTests = [
+        {% for t in tests %}
+        {id: {{ t.id }}, title: "{{ t.title|escapejs }}", num: {{ t.running_number }}},
+        {% endfor %}
+    ];
+
+    // Build a map of which tests each participant has passed.
+    // A "passed" test is one where they attended and were graded as having passed.
+    var passedByUser = {};
+    {% for reg in registrations %}
+    (function(userId, testId) {
+        if (!passedByUser[userId]) passedByUser[userId] = [];
+        // Only count as passed if result.attended AND result.passed === true.
+        {% if reg.result and reg.result.attended and reg.result.passed == True %}
+        passedByUser[userId].push(testId);
+        {% endif %}
+    })({{ reg.user_id }}, {{ reg.test.id }});
+    {% endfor %}
+
+    // Given a user id, return the next not-yet-passed test (lowest running_number).
+    function getNextNotYetPassed(userId) {
+        var passed = passedByUser[userId] || [];
+        for (var i = 0; i < allTests.length; i++) {
+            if (passed.indexOf(allTests[i].id) === -1) {
+                return allTests[i];
+            }
+        }
+        return null; // every test passed
+    }
+
+    var participantSelect = document.getElementById('id_add_registration_participant');
+    var testSelect = document.getElementById('id_add_registration_test');
+    var participants = Array.from(participantSelect.options).filter(function(o) { return o.value !== ''; });
+
+    function updateTestSelect() {
+        var uid = participantSelect.value;
+        testSelect.innerHTML = '';
+        if (!uid) return;
+
+        // Default to this participant's next not-yet-passed test.
+        var nextTest = getNextNotYetPassed(uid);
+
+        allTests.forEach(function(t) {
+            var opt = document.createElement('option');
+            opt.value = t.id;
+            opt.textContent = t.title;
+            if (nextTest && t.id === nextTest.id) {
+                opt.selected = true;
+            }
+            testSelect.appendChild(opt);
+        });
+    }
+
+    participantSelect.addEventListener('change', updateTestSelect);
+    updateTestSelect();
+})();
+
+function changeTest(regId) {
+    // Find the hidden form that wraps the grid, and add/change a "reg_{id}_test"
+    // input so the change test POST handler can pick it up.  But actually our
+    // view uses the path parameter registration_id — so let's use HTMX or a
+    // small helper form instead.
+
+    // Build a one-shot form that posts to the change-test URL for this reg.
+    var select = document.getElementById('change_test_' + regId);
+    if (!select) return;
+    var testId = select.value;
+
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = "{% url 'courses:change_registration_test' course.slug 0 %}".replace('0', String(regId));
+    var csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = '{{ csrf_token }}';
+    form.appendChild(csrfInput);
+
+    // Pass the test_date_id so the redirect goes back to the right page.
+    var tdInput = document.createElement('input');
+    tdInput.type = 'hidden';
+    tdInput.name = 'test_date_id';
+    tdInput.value = '{{ test_date.id }}';
+    form.appendChild(tdInput);
+
+    // Pass the selected test id via the "test" field.
+    var tInput = document.createElement('input');
+    tInput.type = 'hidden';
+    tInput.name = 'test';
+    tInput.value = testId;
+    form.appendChild(tInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 
 {% endblock %}
