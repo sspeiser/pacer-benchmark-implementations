@@ -18,8 +18,13 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    /** Old points column — kept mapped so Hibernate does not drop it during migration. */
     @Column
     private Integer points;
+
+    /** Score as percentage (0-100). Null means not yet graded. */
+    @Column
+    private Double score;
 
     @Column
     private Boolean passed;
@@ -45,8 +50,16 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    /** @deprecated Use {@link #getScore()} / {@link #setScore(Double)}. */
+    @Deprecated
     public Integer getPoints() { return points; }
+
+    /** @deprecated Use {@link #setScore(Double)}. */
+    @Deprecated
     public void setPoints(Integer points) { this.points = points; }
+
+    public Double getScore() { return score; }
+    public void setScore(Double score) { this.score = score; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }

@@ -463,14 +463,24 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Score,Passed");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String scoreVal = result != null && result.getScore() != null ? String.valueOf(result.getScore()) : "";
+            String passedVal;
+            if (result != null && result.getPassed() != null) {
+                passedVal = result.getPassed() ? "true" : "false";
+            } else {
+                passedVal = "";
+            }
+            writer.printf("%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    scoreVal,
+                    passedVal);
         }
     }
 
@@ -535,11 +545,23 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double scoreVal = Double.parseDouble(scoreStr.trim());
+                    if (scoreVal < 0 || scoreVal > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score must be between 0 and 100 (got " + scoreStr.trim() + ").");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setScore(scoreVal);
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Invalid score value: " + scoreStr.trim() + ".");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            } else if (scoreStr == null || scoreStr.isBlank()) {
+                // Explicitly no score submitted for this row — leave existing score alone
             }
 
             String passedStr = params.get(prefix + "passed");
