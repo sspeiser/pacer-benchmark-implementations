@@ -11,3 +11,10 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def in_list(value, list_val):
+    """Check if value is in a list or set."""
+    return value in list_val if list_val else False
+

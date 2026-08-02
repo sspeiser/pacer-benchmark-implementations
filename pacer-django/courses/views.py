@@ -473,7 +473,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (aggregate across runs)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
