@@ -51,8 +51,6 @@ def instructor_dashboard(
     - Course statistics
     - Quick actions
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     # Get pending access requests
@@ -114,8 +112,6 @@ def manage_access_requests(
 
     Instructors can approve or reject requests here.
     """
-    assert ctx is not None
-
     pending_requests = (
         CourseAccessRequest.objects.filter(course=ctx.course)
         .select_related("user")
@@ -144,8 +140,6 @@ def approve_access_request(
 
     Creates a CourseUser with participant role and specified pace level.
     """
-    assert ctx is not None
-
     if request.method != "POST":
         return redirect("courses:instructor_dashboard", slug=slug)
 
@@ -188,8 +182,6 @@ def reject_access_request(
 
     Deletes the access request without creating enrollment.
     """
-    assert ctx is not None
-
     if request.method != "POST":
         return redirect("courses:instructor_dashboard", slug=slug)
 
@@ -216,8 +208,6 @@ def manage_participants(
     Shows list of all enrolled participants with their pace levels.
     Allows removing participants or changing their pace.
     """
-    assert ctx is not None
-
     participants = (
         CourseUser.objects.filter(course=ctx.course, is_participant=True)
         .select_related("user")
@@ -248,8 +238,6 @@ def remove_participant(
     If user is also an instructor, only removes participant role.
     Otherwise, deletes the CourseUser entirely.
     """
-    assert ctx is not None
-
     if request.method != "POST":
         return redirect("courses:manage_participants", slug=slug)
 
@@ -285,8 +273,6 @@ def change_participant_pace(
 
     Validates the new pace and updates the CourseUser record.
     """
-    assert ctx is not None
-
     if request.method != "POST":
         return redirect("courses:manage_participants", slug=slug)
 
@@ -320,8 +306,6 @@ def manage_course_runs(
     Defaults to showing every run (every status, every instructor). A status
     filter and a scope (my runs / all runs) narrow it.
     """
-    assert ctx is not None
-
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
@@ -375,8 +359,6 @@ def create_course_run(
     request, slug, ctx = None
 ):
     """Create a new course run through an in-application form."""
-    assert ctx is not None
-
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
         if form.is_valid():
@@ -407,8 +389,6 @@ def edit_course_run(
     request, slug, course_run_id, ctx = None
 ):
     """Edit an existing course run through an in-application form."""
-    assert ctx is not None
-
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
     if request.method == "POST":
@@ -445,8 +425,6 @@ def course_run_test_dates(
     Lists the run's test dates and offers recording results, exporting
     registrations, and generating new test dates.
     """
-    assert ctx is not None
-
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
     test_dates = course_run.test_dates.prefetch_related("registrations").all()
 
@@ -475,8 +453,6 @@ def course_run_overview(
 
     Supports CSV export via ?format=csv query parameter.
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -551,15 +527,25 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
 def course_run_enrollments(
-    request, slug, course_run_id, ctx = None
+    request, slug, course_run_id, ctx=None
 ):
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Non-instructors will see an informational message instead of controls.
+    The template checks is_instructor/is_staff to hide enrollment action buttons.
     """
-    assert ctx is not None
+    # Build context manually - decorator removed to allow page access for non-instructors
+    from .context import CourseContext
+
+    if ctx is None:
+        user = request.user
+
+        course_run = get_object_or_404(CourseRun, id=course_run_id)
+        ctx = CourseContext.from_request(request, course_slug=course_run.course.slug)
+
     course = ctx.course
     assert course is not None
 
@@ -634,8 +620,6 @@ def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
     """Enroll a course participant in this run."""
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -676,8 +660,6 @@ def remove_from_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
     """Remove a participant from this run."""
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -716,8 +698,6 @@ def move_to_another_run(
     run enrollment moves, so pass/fail by test number and the aggregate counts
     read the same after the move.
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -770,8 +750,6 @@ def create_test_dates(
 
     Handles form submission to bulk-create test dates with regular intervals.
     """
-    assert ctx is not None
-
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
     if request.method == "POST":
@@ -820,8 +798,6 @@ def export_test_date_registrations(
     - Test number
     - JSON field with user's test history (past dates and tests)
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     test_date = get_object_or_404(
@@ -925,8 +901,6 @@ def participant_overview(
 
     Supports CSV export via ?format=csv query parameter.
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     from .services import ProgressCalculator
@@ -1168,8 +1142,6 @@ def course_run_schedule(
     - Columns: Normal Run 1, Normal Run 2, Sprint, Marathon Run 1/2/3
     - Cells: units and tests due that week
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -1201,8 +1173,6 @@ def record_test_results(
     Record or edit test results for all registrations on a test date.
 
     """
-    assert ctx is not None
-    course = ctx.course
     assert course is not None
 
     test_date = get_object_or_404(
