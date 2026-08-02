@@ -1,61 +1,81 @@
-{% extends 'courses/course_base.html' %}
+{% extends 'base.html' %}
 
-{% block course_content %}
+{% block title %}{{ course.title }} - Course runs{% endblock %}
 
-<div>
-    <h2>Course Runs</h2>
-    {% for course_run in course_runs %}
-    <div class="card mb">
-        <h3>{{ course_run.title }}</h3>
-        <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
-        <p>{{ course_run.num_test_dates }} test date{% if course_run.num_test_dates != 1 %}s{% endif %}</p>
+{% block content %}
 
-        <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-            <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-            <a href="{% url 'admin:courses_courserun_change' course_run.id %}" class="btn-secondary">Edit</a>
-            <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
-        </div>
+<h1>Course runs</h1>
 
-        {% if course_run.test_dates.all %}
-        <h4>Test Dates</h4>
-        <table>
-            <thead>
-                <tr>
-                    <th>Date & Time</th>
-                    <th>Registration Deadline</th>
-                    <th>Registrations</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for test_date in course_run.test_dates.all %}
-                <tr>
-                    <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
-                    <td>
-                        {% if test_date.registration_deadline %}
-                            {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
-                        {% else %}
-                            <span class="muted">—</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ test_date.registrations.all|length }}</td>
-                    <td>
-                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
-                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% endif %}
-    </div>
-    {% empty %}
-    <p class="muted">No course runs yet.</p>
-    {% endfor %}
-    
-    <a href="{% url 'admin:courses_courserun_changelist' %}?course__id__exact={{ course.id }}">
-        View all runs for {{ course.title }}
-    </a>
+<div class="flex flex-between mb">
+    <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
 </div>
+
+<!-- Filter controls -->
+<form method="get" class="flex mb" style="gap: 1rem; align-items: end;">
+    <div class="field" style="margin-bottom: 0;">
+        <label for="status_filter">Status</label>
+        <select name="status" id="status_filter" onchange="this.form.submit()">
+            <option value="" {% if not status_filter %}selected{% endif %}>All</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+            <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+            <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
+        </select>
+    </div>
+    <div class="field" style="margin-bottom: 0;">
+        <label for="scope_filter">Scope</label>
+        <select name="scope" id="scope_filter" onchange="this.form.submit()">
+            <option value="all" {% if scope == 'all' or not scope %}selected{% endif %}>All runs</option>
+            <option value="mine" {% if scope == 'mine' %}selected{% endif %}>My runs</option>
+        </select>
+    </div>
+</form>
+
+<!-- Messages -->
+{% if messages %}
+<div class="messages">
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- Table -->
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for run in course_runs %}
+        <tr>
+            <td>{% if run.semester %}{{ run.semester }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
+            <td>{% if run.study_program %}{{ run.get_study_program_display }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
+            <td>{% if run.course_level %}{{ run.get_course_level_display }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
+            <td>{{ run.title }}</td>
+            <td>{% if run.instructor %}{{ run.instructor.username }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
+            <td><span class="status status-{{ run.status }}">{{ run.get_status_display }}</span></td>
+            <td>{{ run.num_test_dates }}</td>
+            <td>{{ run.num_enrolled }}</td>
+            <td>
+                <a href="{% url 'courses:create_test_dates' course.slug run.id %}" class="btn-secondary">Create test dates</a>
+                <a href="{% url 'courses:edit_course_run' course.slug run.id %}" class="btn-secondary">Edit</a>
+            </td>
+        </tr>
+    {% empty %}
+        <tr>
+            <td colspan="9" class="muted">No course runs found.</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
 
 {% endblock %}
