@@ -188,6 +188,10 @@ class CourseRun(Base):
     excluded_weeks: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON string
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    staff_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    auto_enroll: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
@@ -196,6 +200,23 @@ class CourseRun(Base):
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+
+    @property
+    def run_status(self) -> str:
+        """Return 'upcoming', 'active', or 'completed' based on dates."""
+        from datetime import date as _date
+        today = _date.today()
+        if today < self.start_date:
+            return "upcoming"
+        elif today > self.end_date:
+            return "completed"
+        else:
+            return "active"
+
+    @property
+    def is_demo(self) -> bool:
+        """Return True if this run's title contains 'Demo' (case-insensitive)."""
+        return "demo" in self.title.lower()
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"

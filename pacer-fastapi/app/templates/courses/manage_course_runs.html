@@ -5,17 +5,157 @@
 {% block content %}
 <h1>Course Runs</h1>
 
+<div class="card mb">
+  <h2>Create Course Run</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required style="width:100%">
+      </div>
+      <div class="field"></div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" required>
+      </div>
+      <div class="field">
+        <label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" required>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" value="12" min="1" max="52">
+      </div>
+      <div class="field">
+        <label for="test_date_count">Test dates</label>
+        <input type="number" id="test_date_count" name="test_date_count" value="6" min="0" max="50">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="staff_user_id">Staff Assignment</label>
+        <select id="staff_user_id" name="staff_user_id">
+          <option value="-1">(none)</option>
+          {% for user in staff_users %}
+            <option value="{{ user.id }}">{{ user.full_name }} ({{ user.email }}){% if user.is_superuser %} [superuser]{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:0.5rem;padding-top:0.75rem">
+          <input type="checkbox" name="auto_enroll" value="true">
+          Auto-enroll new course participants
+        </label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>
+        <input type="checkbox" name="enrollment_open" value="true">
+        Enrollment open
+      </label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Create</button>
+  </form>
+</div>
+
 {% if course_runs %}
   {% for run in course_runs %}
     <div class="card mb">
       <h3>{{ run.title }}</h3>
       <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
       <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+      {% if run.enrollment_open %}<span class="badge badge-success">Enrollment open</span>{% endif %}
+      {% if run.auto_enroll %}<span class="badge badge-info">Auto-enroll</span>{% endif %}
+      {% if run.staff_user_id %}
+        <span class="badge">Staff: {{ run.staff_user.full_name }}</span>
+      {% endif %}
 
       <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
         <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
         <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
       </div>
+
+      <!-- Edit form -->
+      <details>
+        <summary style="cursor:pointer;color:var(--accent)">Edit</summary>
+        <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}" class="mt">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="edit_title_{{ run.id }}">Title</label>
+              <input type="text" id="edit_title_{{ run.id }}" name="title" value="{{ run.title }}" required style="width:100%">
+            </div>
+            <div class="field"></div>
+          </div>
+
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="edit_start_{{ run.id }}">Start date</label>
+              <input type="date" id="edit_start_{{ run.id }}" name="start_date" value="{{ run.start_date.isoformat() }}" required>
+            </div>
+            <div class="field">
+              <label for="edit_end_{{ run.id }}">End date</label>
+              <input type="date" id="edit_end_{{ run.id }}" name="end_date" value="{{ run.end_date.isoformat() }}" required>
+            </div>
+          </div>
+
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="edit_weeks_{{ run.id }}">Weeks</label>
+              <input type="number" id="edit_weeks_{{ run.id }}" name="weeks" value="{{ run.weeks }}" min="1" max="52">
+            </div>
+            <div class="field">
+              <label for="edit_test_date_count_{{ run.id }}">Test dates</label>
+              <input type="number" id="edit_test_date_count_{{ run.id }}" name="test_date_count" value="{{ run.test_date_count }}" min="0" max="50">
+            </div>
+          </div>
+
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="edit_staff_{{ run.id }}">Staff Assignment</label>
+              <select id="edit_staff_{{ run.id }}" name="staff_user_id">
+                <option value="-1"{% if not run.staff_user_id %} selected{% endif %}>(none)</option>
+                {% for user in staff_users %}
+                  <option value="{{ user.id }}"{% if run.staff_user_id == user.id %} selected{% endif %}>{{ user.full_name }} ({{ user.email }}){% if user.is_superuser %} [superuser]{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label style="display:flex;align-items:center;gap:0.5rem;padding-top:0.75rem">
+                <input type="checkbox" name="auto_enroll" value="true"{% if run.auto_enroll %} checked{% endif %}>
+                Auto-enroll new course participants
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>
+              <input type="checkbox" name="enrollment_open" value="true"{% if run.enrollment_open %} checked{% endif %}>
+              Enrollment open
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn-primary">Update</button>
+        </form>
+      </details>
+
+      <!-- Delete form -->
+      <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/delete/" style="display:inline;margin-top:0.5rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn" style="color:var(--danger)" onclick="return confirm('Delete this course run? This cannot be undone.')">Delete</button>
+      </form>
 
       {% if run.test_dates %}
         <h4>Test Dates</h4>

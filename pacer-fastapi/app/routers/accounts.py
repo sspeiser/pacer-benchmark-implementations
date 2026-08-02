@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth import add_flash, create_session, delete_session, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import User
+from app.models import CourseRun, CourseRunEnrollment, CourseUser, User
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -66,6 +66,57 @@ async def login_post(
             },
             status_code=401,
         )
+
+    # Auto-enroll staff into course runs where auto_enroll is enabled and they
+    # are assigned as staff.
+    for cr in db.query(CourseRun).filter(
+        CourseRun.staff_user_id == user.id,
+        CourseRun.auto_enroll == True,  # noqa: E712
+    ).all():
+        existing_cu = (
+            db.query(CourseUser)
+            .filter(
+                CourseUser.user_id == user.id,
+                CourseUser.course_id == cr.course_id,
+            )
+            .first()
+        )
+        if not existing_cu or not existing_cu.is_participant:
+            cu = (
+                CourseUser(
+                    user_id=user.id,
+                    course_id=cr.course_id,
+                    is_participant=True,
+                )
+                if not existing_cu
+                else existing_cu
+            )
+            cu.is_participant = True
+            db.add(cu)
+
+        # Also create enrollment in this course run if not already enrolled
+        existing_enroll = (
+            db.query(CourseRunEnrollment)
+            .filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRunEnrollment.course_run_id == cr.id,
+            )
+            .first()
+        )
+        if not existing_enroll:
+            enroll_count = (
+                db.query(CourseRunEnrollment)
+                .filter(CourseRunEnrollment.user_id == user.id)
+                .count()
+            )
+            enrollment = CourseRunEnrollment(
+                user_id=user.id,
+                course_run_id=cr.id,
+                sequence=enroll_count + 1,
+            )
+            db.add(enrollment)
+
+    db.commit()
 
     redirect = RedirectResponse(url=next, status_code=302)
     create_session(redirect, user.id)

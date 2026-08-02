@@ -336,7 +336,154 @@ def manage_course_runs(
         .all()
     )
     base["course_runs"] = course_runs
+    # Staff users available for assignment (is_staff or is_superuser)
+    staff_users = (
+        db.query(User)
+        .filter((User.is_staff == True) | (User.is_superuser == True))  # noqa: E712
+        .order_by(User.first_name, User.last_name)
+        .all()
+    )
+    base["staff_users"] = staff_users
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
+
+
+@router.post("/{slug}/instructor/courseruns")
+async def create_course_run(
+    slug: str,
+    request: Request,
+    title: str = Form(...),
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    weeks: int = Form(default=12),
+    test_date_count: int = Form(default=6),
+    enrollment_open: bool = Form(default=False),
+    staff_user_id: int = Form(default=-1),
+    auto_enroll: bool = Form(default=False),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    from datetime import date as date_type
+
+    try:
+        s_date = date_type.fromisoformat(start_date)
+        e_date = date_type.fromisoformat(end_date)
+    except ValueError:
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+        add_flash(redirect, request, "Invalid date format.", "error")
+        return redirect
+
+    # Only staff/superuser can assign staff_user_id (or the instructor themselves if they are staff)
+    resolved_staff_id = None
+    if staff_user_id > 0:
+        candidate = db.get(User, staff_user_id)
+        if candidate and (candidate.is_staff or candidate.is_superuser):
+            resolved_staff_id = staff_user_id
+
+    course_run = CourseRun(
+        course_id=ctx.course.id,
+        title=title,
+        start_date=s_date,
+        end_date=e_date,
+        weeks=weeks,
+        test_date_count=test_date_count,
+        enrollment_open=enrollment_open,
+        staff_user_id=resolved_staff_id,
+        auto_enroll=auto_enroll,
+    )
+    db.add(course_run)
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+    add_flash(redirect, request, "Course run created.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}")
+async def edit_course_run(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    title: str = Form(...),
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    weeks: int = Form(default=12),
+    test_date_count: int = Form(default=6),
+    enrollment_open: bool = Form(default=False),
+    staff_user_id: int = Form(default=-1),
+    auto_enroll: bool = Form(default=False),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    from datetime import date as date_type
+
+    try:
+        s_date = date_type.fromisoformat(start_date)
+        e_date = date_type.fromisoformat(end_date)
+    except ValueError:
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+        add_flash(redirect, request, "Invalid date format.", "error")
+        return redirect
+
+    course_run.title = title
+    course_run.start_date = s_date
+    course_run.end_date = e_date
+    course_run.weeks = weeks
+    course_run.test_date_count = test_date_count
+    course_run.enrollment_open = enrollment_open
+    course_run.auto_enroll = auto_enroll
+
+    # Only staff/superuser can be assigned as staff
+    resolved_staff_id = None
+    if staff_user_id > 0:
+        candidate = db.get(User, staff_user_id)
+        if candidate and (candidate.is_staff or candidate.is_superuser):
+            resolved_staff_id = staff_user_id
+    course_run.staff_user_id = resolved_staff_id
+
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+    add_flash(redirect, request, "Course run updated.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/delete/")
+async def delete_course_run(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    db.delete(course_run)
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+    add_flash(redirect, request, "Course run deleted.", "success")
+    return redirect
 
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/schedule", response_class=HTMLResponse)
