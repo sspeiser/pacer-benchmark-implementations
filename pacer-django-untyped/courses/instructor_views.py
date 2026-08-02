@@ -629,7 +629,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()  # Allow access but check permission inside function
 def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
@@ -637,6 +637,12 @@ def enroll_in_run(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not (ctx.is_instructor or request.user.is_staff):
+        messages.error(
+            request, "Only instructors can change enrollments."
+        )
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -671,7 +677,7 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()  # Allow access but check permission inside function
 def remove_from_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
@@ -679,6 +685,12 @@ def remove_from_run(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not (ctx.is_instructor or request.user.is_staff):
+        messages.error(
+            request, "Only instructors can change enrollments."
+        )
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -706,7 +718,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()  # Allow access but check permission inside function
 def move_to_another_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
@@ -719,6 +731,12 @@ def move_to_another_run(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not (ctx.is_instructor or request.user.is_staff):
+        messages.error(
+            request, "Only instructors can change enrollments."
+        )
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1064,7 +1082,7 @@ def _build_schedule_grid(
     days_until_sunday = (6 - start_date.weekday()) % 7
     first_sunday = start_date + timedelta(days=days_until_sunday)
 
-    # Define pace configurations: (col_key, num_runs_for_pace, run_offset)
+    # Define pace configurations: (col_key, num_runs_for_pace, _run_offset)
     pace_configs = [
         ("sprint", "sprint", 0),
         ("normal_1", "normal", 0),
@@ -1081,7 +1099,7 @@ def _build_schedule_grid(
         is_excluded = week_num in excluded_weeks_set
 
         cells = {}
-        for col_key, pace_name, run_offset in pace_configs:
+        for col_key, _pace_name, _run_offset in pace_configs:
             cells[col_key] = WeekScheduleCell(units=[], tests=[])
 
         weeks.append(
@@ -1094,8 +1112,8 @@ def _build_schedule_grid(
         )
 
     # Calculate for each pace/run combination
-    for col_key, pace_name, run_offset in pace_configs:
-        num_course_runs = course.get_course_runs_for_pace(pace_name)
+    for col_key, _pace_name, _run_offset in pace_configs:
+        num_course_runs = course.get_course_runs_for_pace(_pace_name)
         total_actual_weeks = actual_weeks_per_run * num_course_runs
 
         if total_actual_weeks == 0:
@@ -1116,7 +1134,7 @@ def _build_schedule_grid(
         if total_units > 0:
             for i, unit in enumerate(units):
                 weeks_per_unit = total_actual_weeks / total_units
-                if pace_name == "marathon":
+                if _pace_name == "marathon":
                     # Marathon: use ceiling, unit 1 due week 2, unit 2 due week 3, etc.
                     logical_week = min(math.ceil((i + 1) * weeks_per_unit), total_actual_weeks)
                 else:
@@ -1129,7 +1147,7 @@ def _build_schedule_grid(
                     unit_week_mapping[unit.id] = (run_idx, calendar_week)
 
                     # Only show in grid if it's in the specified run
-                    if run_idx == run_offset:
+                    if run_idx == _run_offset:
                         for row in weeks:
                             if row.week_number == calendar_week:
                                 row.cells[col_key].units.append(unit)
@@ -1142,7 +1160,7 @@ def _build_schedule_grid(
             if after_unit_id in unit_week_mapping:
                 run_idx, calendar_week = unit_week_mapping[after_unit_id]
 
-                if run_idx == run_offset:
+                if run_idx == _run_offset:
                     for row in weeks:
                         if row.week_number == calendar_week:
                             row.cells[col_key].tests.append(test)
