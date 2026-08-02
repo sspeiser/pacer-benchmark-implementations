@@ -394,54 +394,41 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 }
 
 // ParticipantStatus computes the overall RAG status for a participant.
-func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
-	units, err := p.ComputeUnitsWithStatus(userID, pace)
-	if err != nil {
-		return ParticipantGreen, err
-	}
-	tests, err := p.ComputeTestsWithStatus(userID, pace)
-	if err != nil {
-		return ParticipantGreen, err
-	}
+	func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
+		units, err := p.ComputeUnitsWithStatus(userID, pace)
+		if err != nil {
+			return ParticipantGreen, err
+		}
+		tests, err := p.ComputeTestsWithStatus(userID, pace)
+		if err != nil {
+			return ParticipantGreen, err
+		}
 
-	now := time.Now()
-	overdueUnits := 0
-	for _, u := range units {
-		if u.DueDate != nil && !now.Before(*u.DueDate) && u.Progress != nil && u.Progress.FinishedAt == nil {
-			overdueUnits++
-		} else if u.DueDate != nil && !now.Before(*u.DueDate) && u.Progress == nil {
-			overdueUnits++
+		now := time.Now()
+		overdueUnits := 0
+		for _, u := range units {
+			if u.DueDate != nil && !now.Before(*u.DueDate) && u.Progress != nil && u.Progress.FinishedAt == nil {
+				overdueUnits++
+			} else if u.DueDate != nil && !now.Before(*u.DueDate) && u.Progress == nil {
+				overdueUnits++
+			}
 		}
-	}
 
-	overdueTests := 0
-	for _, t := range tests {
-		due := t.DueDate
-		if due == nil {
-			continue
+		overdueTests := 0
+		for _, t := range tests {
+			if t.Status == StatusOverdue {
+				overdueTests++
+			}
 		}
-		if now.Before(*due) {
-			continue
-		}
-		// Overdue if not registered with a passing result
-		if t.Registration == nil {
-			overdueTests++
-			continue
-		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
-			overdueTests++
-		}
-	}
 
-	if overdueUnits >= 4 || overdueTests >= 2 {
-		return ParticipantRed, nil
+		if overdueUnits >= 4 || overdueTests >= 2 {
+			return ParticipantRed, nil
+		}
+		if overdueUnits >= 2 || overdueTests >= 1 {
+			return ParticipantYellow, nil
+		}
+		return ParticipantGreen, nil
 	}
-	if overdueUnits >= 2 || overdueTests >= 1 {
-		return ParticipantYellow, nil
-	}
-	return ParticipantGreen, nil
-}
-
 // loadUnits loads all units for the course ordered by running_number.
 func (p *ProgressCalculator) loadUnits() ([]models.Unit, error) {
 	rows, err := p.db.Query(`
