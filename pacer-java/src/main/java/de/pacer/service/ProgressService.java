@@ -261,6 +261,21 @@ public class ProgressService {
         return TestStatus.PENDING_GRADE;
     }
 
+    // The lowest-numbered test the user has no recorded passing result for (attended
+    // and passed=true on any of their registrations for that test, on any date). Null
+    // if they have a passing result for every test in the course.
+    public Test findNextNotYetPassedTest(Course course, User user) {
+        return findNextNotYetPassedTest(testRepository.findByCourseOrderByRunningNumber(course), course, user);
+    }
+
+    public Test findNextNotYetPassedTest(List<Test> testsOrderedByRunningNumber, Course course, User user) {
+        Set<Long> passedTestIds = new HashSet<>(testResultRepository.findPassedTestIds(user, course));
+        for (Test test : testsOrderedByRunningNumber) {
+            if (!passedTestIds.contains(test.getId())) return test;
+        }
+        return null;
+    }
+
     // =========================================================================
     // Instructor overview
     // =========================================================================

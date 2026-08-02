@@ -18,6 +18,21 @@
             </div>
         </div>
 
+        <div class="card mb">
+            <h3>Add participant</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/register(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="flex" style="gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <select name="user_id" id="walkin-user" required style="width:auto;">
+                    <option th:each="p : ${participants}" th:value="${p.user.id}" th:text="${p.user.username}"></option>
+                </select>
+                <select name="test_id" id="walkin-test" style="width:auto;">
+                    <option th:each="t : ${tests}" th:value="${t.id}" th:text="${t.title}"></option>
+                </select>
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
@@ -35,6 +50,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th>Change Test</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -69,6 +85,16 @@
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
                         </td>
+                        <td>
+                            <select th:form="|changeTestForm${reg.id}|" name="test_id"
+                                    style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                <option th:each="t : ${tests}" th:if="${t.id != reg.test.id}" th:value="${t.id}" th:text="${t.title}"
+                                        th:selected="${nextTestByUserId[reg.user.id] != null and nextTestByUserId[reg.user.id] == t.id}"></option>
+                            </select>
+                            <button type="button"
+                                    th:onclick="|document.getElementById('changeTestForm${reg.id}').submit()|"
+                                    class="btn" style="font-size:0.75rem;">Change test</button>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -77,10 +103,40 @@
                 <button type="submit" class="btn btn-primary">Save Results</button>
             </div>
         </form>
+
+        <form th:each="reg : ${registrations}"
+              th:id="|changeTestForm${reg.id}|"
+              th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/{regId}/change-test(slug=${course.slug},id=${testDate.id},regId=${reg.id})}"
+              method="post" style="display:none;">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        </form>
     </main>
 </div>
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+<script th:inline="javascript">
+/*<![CDATA[*/
+var nextTestByUserId = /*[[${nextTestByUserId}]]*/ {};
+
+function syncWalkinDefaultTest() {
+    var userSelect = document.getElementById('walkin-user');
+    var testSelect = document.getElementById('walkin-test');
+    if (!userSelect || !testSelect) return;
+    var nextTestId = nextTestByUserId[userSelect.value];
+    if (nextTestId) {
+        testSelect.value = String(nextTestId);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    var userSelect = document.getElementById('walkin-user');
+    if (userSelect) {
+        userSelect.addEventListener('change', syncWalkinDefaultTest);
+        syncWalkinDefaultTest();
+    }
+});
+/*]]>*/
+</script>
 </body>
 </html>
