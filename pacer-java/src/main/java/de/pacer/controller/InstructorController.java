@@ -296,6 +296,8 @@ public class InstructorController {
 
     @GetMapping("/courseruns")
     public String listCourseRuns(@PathVariable String slug,
+                                 @RequestParam(required = false, defaultValue = "all") String status,
+                                 @RequestParam(required = false, defaultValue = "all") String scope,
                                  @AuthenticationPrincipal UserDetails principal,
                                  Model model) {
         User user = resolveUser(principal);
@@ -303,7 +305,37 @@ public class InstructorController {
         CourseContext ctx = buildContext(user, course);
         requireInstructor(ctx);
 
-        List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
+        // Non-staff cannot view demo runs
+        if ("demo".equals(status) && !ctx.isStaff()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Demo status requires staff");
+        }
+
+        List<CourseRun> runs;
+        if ("all".equals(status)) {
+            // Fetch every run for the course (active + completed + demo for staff)
+            runs = courseRunRepository.findByCourseOrderByStartDateDesc(course);
+            if (!ctx.isStaff()) {
+                runs.removeIf(r -> "demo".equals(r.getStatus()));
+            }
+        } else {
+            runs = courseRunRepository.findByCourseAndStatusOrderByStartDateDesc(course, status);
+        }
+
+        // Scope filter: "mine" = only runs assigned to current user as instructor
+        if ("mine".equals(scope)) {
+            runs.removeIf(r -> r.getInstructor() == null || !r.getInstructor().getId().equals(user.getId()));
+        }
+
+        // Sort by semester descending (runs with semester first, then those without)
+        runs.sort((a, b) -> {
+            String sa = a.getSemester();
+            String sb = b.getSemester();
+            if (sa != null && sb != null) return sb.compareTo(sa); // desc
+            if (sa == null && sb == null) return 0;
+            if (sa == null) return 1; // nulls last
+            return -1; // non-null first
+        });
+
         Map<Long, Long> enrollmentCounts = new HashMap<>();
         Map<Long, List<TestDate>> testDatesByCourseRunId = new HashMap<>();
         Map<Long, Integer> registrationCounts = new HashMap<>();
@@ -316,12 +348,18 @@ public class InstructorController {
             }
         }
 
+        // Staff users for instructor dropdown
+        List<User> staffUsers = userRepository.findByIsStaffTrue();
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("runs", runs);
         model.addAttribute("enrollmentCounts", enrollmentCounts);
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
         model.addAttribute("registrationCounts", registrationCounts);
+        model.addAttribute("staffUsers", staffUsers);
+        model.addAttribute("currentStatus", status);
+        model.addAttribute("currentScope", scope);
         model.addAttribute("currentUser", user);
         return "courses/manage_course_runs";
     }
