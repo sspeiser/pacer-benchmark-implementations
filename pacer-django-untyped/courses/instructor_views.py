@@ -1104,7 +1104,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -1113,6 +1113,7 @@ def course_run_enrollments(
 
     Shows enrolled participants, allows enrolling new ones and removing existing.
     Also provides move-to-another-run control.
+    Non-instructor participants can view the page but not change enrollments.
     """
     assert ctx is not None
     course = ctx.course
