@@ -1,0 +1,7 @@
+
+from __future__ import annotations
+
+class TestStatus(Enum): 
+def css_class(self)->str:
+pending_grade ="pending_grade"
+PENDING_GRADE="pending_grade" PASSED_ON_TIME= "passed_on_time" FAILED =FAILED="failed"

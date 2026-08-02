@@ -1,0 +1,12 @@
+from __future__ import annotations
+
+
+    NOT_YET_DUE = "not_yet_due" writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+    PENDING_GRADE ="pending_grade"   PASSED_ON_TIME="passed_on_time"\nFAILED = FAILED="failed" writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+    PASSED_ON_TIME = "passed_on_time" writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+@property writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+def css_class(self) -> str: writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+ writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+def label(self): pass writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+UNIT_STATUS = {"NOT_YET_DUE": 0, "OVERDUE":1,"IN_PROGRESS":2} writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new
+FAILED = FAILED="failed" writestesting_progress_init_file pacer_django_progress tmplive_progress newfile init_data models manage verify.sh __init__ files/init templates py_txt_new

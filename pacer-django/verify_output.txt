@@ -1,0 +1,18 @@
+Running the acceptance suite against your current code (this takes a couple of minutes)...
+
+Your code does not build.
+
+b._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/localscratch/tmpdir.110039/task-1/tmp/pacer-agent-sandbox-b7x_bbg8/pacer-django/courses/urls.py", line 3, in <module>
+    from . import instructor_views, views
+  File "/localscratch/tmpdir.110039/task-1/tmp/pacer-agent-sandbox-b7x_bbg8/pacer-django/courses/instructor_views.py", line 44, in <module>
+    from .services import ProgressCalculator
+  File "/localscratch/tmpdir.110039/task-1/tmp/pacer-agent-sandbox-b7x_bbg8/pacer-django/courses/services/__init__.py", line 18, in <module>
+    from .progress import (
+ImportError: cannot import name 'ParticipantOverviewRow' from 'courses.services.progress' (/localscratch/tmpdir.110039/task-1/tmp/pacer-agent-sandbox-b7x_bbg8/pacer-django/courses/services/progress.py)
+
+
+NOT DONE YET.
