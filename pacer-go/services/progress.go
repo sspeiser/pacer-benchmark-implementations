@@ -25,6 +25,7 @@ const (
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
 	StatusOverdue              = "OVERDUE"
+	StatusPendingGrade         = "PENDING_GRADE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -205,20 +206,36 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
+		// Never registered: not yet due or overdue (unchanged from before).
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+	// Registered — check for a result.
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+		// An unattended result is treated as "not taken" (requirement 2).
+		// If there's no result at all, the student is registered but hasn't sat the test yet.
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
 			}
-			return StatusPassedOnTime
+			return StatusOverdue
 		}
-		return StatusFailed
+		// Attended: check if a pass/fail decision has been recorded.
+		if result.Passed != nil {
+			if *result.Passed {
+				if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+					return StatusPassedLate
+				}
+				return StatusPassedOnTime
+			}
+			return StatusFailed
+		}
+		// Attended but no pass/fail recorded yet — awaiting a grade.
+		return StatusPendingGrade
 	}
+	// Registered, no result recorded at all — awaiting attendance/result.
 	return StatusRegisteredNotGraded
 }
 
@@ -423,11 +440,16 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		if now.Before(*due) {
 			continue
 		}
-		// Overdue if not registered with a passing result
+		// Overdue if not registered (no registration or recorded absence).
 		if t.Registration == nil {
+			// Requirement 2: an absence without registration is "not taken".
+			if t.Result != nil && !t.Result.Attended {
+				continue
+			}
 			overdueTests++
 			continue
 		}
+		// Registered: only count if there's a failing result.
 		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
 			overdueTests++
 		}
