@@ -1,0 +1,92 @@
+Running the acceptance suite against your current code (this takes a couple of minutes)...
+
+42 of 83 acceptance tests pass.
+
+Still failing:
+  FAIL  participant can enroll in an open course run from the tests page
+  FAIL  visiting a unit page marks it as started
+  FAIL  alice sees completed units with green badges
+  FAIL  alice can open a completed unit detail page
+  FAIL  unachieved goal shows a mark button on the unit page
+  FAIL  enrolled user can navigate to units list
+  FAIL  instructor sees enrolled participants in the participants list
+  FAIL  instructor sees pending access requests
+  FAIL  instructor sees all course runs on the course-runs list
+  FAIL  required materials are visually distinguished from optional
+  FAIL  material cards show title, type badge, and category
+  FAIL  clicking a material link logs an activity and processes without error
+  FAIL  past test with a passed result shows a Passed badge
+  FAIL  registered test without a result shows a Registered badge
+  FAIL  alice enrolls in the future run to access its test dates
+  FAIL  historical scores convert on each test's own scale, not one shared scale
+  FAIL  scores are displayed as a percentage, not as points
+  FAIL  a score with nothing recorded stays unrecorded
+  FAIL  a score that was never on its test's scale is surfaced, not quietly clamped
+  FAIL  the migrated score is what the instructor sees on the record-results page
+  FAIL  an export that carried the score now carries it as a percentage
+  FAIL  a newly recorded score is stored exactly as entered, with no divisor applied
+  FAIL  a score outside 0-100 is rejected, and the score already stored is left alone
+  FAIL  a run created through the form shows its identity attributes and status badge
+  FAIL  editing a run through the form changes what the list shows — no admin screen
+  FAIL  a semester in the wrong format is rejected and the run is not created
+  FAIL  the list shows every run by default and the status filter narrows it
+  FAIL  the list is sorted by semester descending
+  FAIL  the instructor select offers a staff user who is not a course instructor
+  FAIL  a Demo run accepts a semester that does not match the format
+  FAIL  a pre-existing run is Completed with a needs-review indicator after migration
+  FAIL  filling a needs-review run's attributes clears the indicator
+  FAIL  the instructor menu links to each Active assigned run and has no Overview entry
+  FAIL  a run's overview shows its title, instructor and status badge
+  FAIL  a run's overview lists exactly its own enrolled participants
+  FAIL  a run's overview shows each participant's overall Status
+  FAIL  a run's test-dates page lists its dates with record, export and generate
+  FAIL  enrolling and removing a participant on the run's enrollments page
+  FAIL  the schedule, test-dates and enrollments pages link back to the run overview
+  FAIL  the course-run list's View action opens the run's overview
+  FAIL  a run is named by its title on its own pages, even with unset identity attributes
+
+Passing:
+  ok    login with valid credentials redirects to course list
+  ok    login with wrong password stays on login page with error
+  ok    accessing protected page without login redirects to login
+  ok    logout redirects to login page
+  ok    after logout, protected page redirects to login again
+  ok    user without consent is redirected to privacy page after login
+  ok    privacy page shows a consent form
+  ok    submitting consent redirects to courses list
+  ok    user with consent is not redirected to privacy page
+  ok    consent page is accessible without triggering another redirect
+  ok    closed course run shows no enroll button
+  ok    enrolling updates the test dates displayed on the tests page
+  ok    unit 1 appears as in-progress on the units list after viewing
+  ok    can mark a learning goal on unit 1
+  ok    marking unit complete without all goals shows an error
+  ok    marking a goal redirects back and shows the goal as achieved
+  ok    achieved goal state persists across page reloads
+  ok    marking all goals on a unit enables the Mark Complete button
+  ok    enrolled user sees course in the course list
+  ok    course list link navigates to course overview
+  ok    non-enrolled user visiting course is shown the request-access page
+  ok    non-enrolled user can submit an access request
+  ok    enrolled user can navigate to tests list
+  ok    unenrolled user cannot access units list directly
+  ok    instructor can change a participant's pace
+  ok    instructor can remove a participant from the course
+  ok    removed participant no longer appears in the participants list
+  ok    removed participant loses access to the course
+  ok    instructor approves dave's request with normal pace
+  ok    dave can now access the course after being approved
+  ok    instructor rejects eve's request
+  ok    eve still cannot access the course after rejection
+  ok    instructor can create test dates via the interval form
+  ok    created test dates appear on the run's test-dates page
+  ok    instructor can open the record-results page for a test date
+  ok    instructor can save test results from the record-results page
+  ok    CSV export returns a file with required columns
+  ok    participant can register for an upcoming test date before the deadline
+  ok    registered test shows a Registered badge on the tests page
+  ok    participant can unregister before the test date
+  ok    participant cannot register after the registration deadline has passed
+  ok    participant cannot unregister after a result has been recorded
+
+NOT DONE YET.

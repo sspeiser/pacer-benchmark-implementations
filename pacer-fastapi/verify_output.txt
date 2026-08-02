@@ -1,0 +1,20 @@
+Running the acceptance suite against your current code (this takes a couple of minutes)...
+
+Your code does not build.
+
+cated and will be removed in a future release; use `dependency-groups.dev` instead
+warning: `VIRTUAL_ENV=/home/hs/hs_hs/hs_speiser/.cache/uv/environments-v2/runner-5b571194abd562d5` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/localscratch/tmpdir.109887/task-3/tmp/pacer-agent-sandbox-lfoesgbn/pacer-fastapi/app/main.py", line 116, in <module>
+    from app.routers import accounts, courses, instructor, legal  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/localscratch/tmpdir.109887/task-3/tmp/pacer-agent-sandbox-lfoesgbn/pacer-fastapi/app/routers/instructor.py", line 62
+    else:
+         ^
+IndentationError: unindent does not match any outer indentation level
+
+
+NOT DONE YET.

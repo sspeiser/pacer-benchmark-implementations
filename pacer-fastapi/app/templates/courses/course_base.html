@@ -2,23 +2,36 @@
 
 {% block sidebar %}
   <nav>
-    <h3>{{ course.title }}</h3>
-    <a href="/courses/{{ course.slug }}" class="{% if request.url.path == '/courses/' + course.slug %}active{% endif %}">Overview</a>
-    <a href="/courses/{{ course.slug }}/units" class="{% if '/units' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Units</a>
-    <a href="/courses/{{ course.slug }}/tests" class="{% if '/tests' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Tests</a>
-    <a href="/courses/{{ course.slug }}/help" class="{% if '/help' in request.url.path %}active{% endif %}">Help</a>
+    {% if ctx is defined and hasattr(ctx, 'is_instructor') and ctx.is_instructor == True %}
+      {# Instructor view: Dashboard + active runs the instructor lectures + course management links #}
+      <h3>Instructor</h3>
 
-    {% if ctx.is_instructor %}
-      <h4>Instructor</h4>
-      <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path == '/courses/' + course.slug + '/instructor' %}active{% endif %}">Dashboard</a>
-      <a href="/courses/{{ course.slug }}/instructor/overview" class="{% if '/instructor/overview' in request.url.path %}active{% endif %}">Participant Overview</a>
-      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests' in request.url.path %}active{% endif %}">Access Requests</a>
-      <a href="/courses/{{ course.slug }}/instructor/participants" class="{% if '/instructor/participants' in request.url.path %}active{% endif %}">Participants</a>
-      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if '/instructor/courseruns' in request.url.path %}active{% endif %}">Course Runs</a>
+      <!-- Dashborad -->
+      <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path.startswith('/courses/' + course.slug + '/instructor/') %}active{% endif %}">Dashboard</a>
+
+      {% for run in runs_as_instructor|default([]) %}
+        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="{% if request.url.path == ('/courses/' + course.slug + '/instructor/courseruns/' ~ run.id + '/overview/') or ('/' not in request.url.path and 'dashboard' in str(ctx).lower()) %}active{% endif %}">{{ run.title }}</a>
+      {% endfor %}
+
+      <!-- Course Runs (all runs, not just instructor's) -->
+      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if request.url.path.startswith('/courses/' + course.slug + '/instructor/courseruns/') and 'courserun' not in request.url.path %}active{% endif %}>Course Runs</a>
+
+      <!-- Access Requests -->
+      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests/' in request.url.path or '/instructor/courseruns/new/' in request.url.path %}active{% endif %}>Access Requests</a>
+
+      <!-- Participants (course-wide roster) -->
+      <a href="/courses/{{ course.slug }}/instructor/participants" class="{% if '/instructor/participants' in request.url.path or '/overview?' == url|replace('%2F', '')[:50]|last('/') %}active{% endif %}>Participants</a>
+
+    {% else %}
+      {# Participant view: original navigation #}
+      <h3>{{ course.title }}</h3>
+      <a href="/courses/{{ course.slug }}" class="{% if request.url.path == '/courses/' + course.slug or ('instructor' not in request.url.path and 'courseruns' not in request.url.path) %}active{% endif %}>Overview</a>
     {% endif %}
+
   </nav>
 
   <div style="margin-top:2rem">
-    <a href="/courses/" class="small muted">&larr; All courses</a>
+    <a href="/" class="small muted">&larr; Back to home</a>
   </div>
 {% endblock %}
+
