@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"time"
 )
 
 // testScoreDivisors maps a test's position within its course (its running
@@ -109,6 +110,62 @@ func MigrateTestResultsToPercentage(db *sql.DB) error {
 	}
 
 	log.Printf("Migrated test results from points to percentage scores (%d rows converted).", len(conversions))
+	return nil
+}
+
+// MigrateCourseRunIdentity brings pre-existing course runs into the identity
+// model: it adds the semester, study program, course level, instructor and
+// status columns, and assigns each existing run a status that is a pure
+// function of its scheduled offering period (Completed when the period has
+// already ended, otherwise Active). The identity attributes themselves are
+// left unset, so every pre-existing run starts flagged "Needs review" until a
+// person completes them through the edit form.
+//
+// It runs on startup and is idempotent: the columns are added only once and
+// the status rule is applied only when the columns are first introduced, so a
+// second run changes nothing observable. It never touches a run's title, test
+// dates, registrations, enrollments or results.
+func MigrateCourseRunIdentity(db *sql.DB) error {
+	addCols := []struct {
+		name string
+		ddl  string
+	}{
+		{"semester", "ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''"},
+		{"study_program", "ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''"},
+		{"course_level", "ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''"},
+		{"instructor_id", "ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL"},
+		{"status", "ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	addedAny := false
+	for _, c := range addCols {
+		exists, err := columnExists(db, "course_runs", c.name)
+		if err != nil {
+			return fmt.Errorf("check course_runs columns: %w", err)
+		}
+		if exists {
+			continue
+		}
+		if _, err := db.Exec(c.ddl); err != nil {
+			return fmt.Errorf("add course_runs.%s column: %w", c.name, err)
+		}
+		addedAny = true
+	}
+
+	if !addedAny {
+		return nil
+	}
+
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	today := time.Now().In(berlin).Format("2006-01-02")
+	if _, err := db.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END`,
+		today); err != nil {
+		return fmt.Errorf("assign course run statuses: %w", err)
+	}
+
+	log.Printf("Migrated course runs to the identity model (assigned statuses from offering dates).")
 	return nil
 }
 
