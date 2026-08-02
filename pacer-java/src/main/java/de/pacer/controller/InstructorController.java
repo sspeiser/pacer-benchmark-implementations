@@ -625,6 +625,7 @@ public class InstructorController {
         }
 
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getRunOverview(course, participants, paceByUserId);
+        List<ProgressService.TestSummaryRow> testSummary = progressService.getNextTestSummary(course, rows);
 
         Map<Long, Long> courseRunCounts = new HashMap<>();
         for (User participant : participants) {
@@ -652,6 +653,7 @@ public class InstructorController {
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
         model.addAttribute("courseRunCounts", courseRunCounts);
+        model.addAttribute("testSummary", testSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
