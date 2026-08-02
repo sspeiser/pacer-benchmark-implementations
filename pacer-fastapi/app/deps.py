@@ -66,3 +66,23 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def _is_instructor_or_staff(
+    current_user: User,
+    ctx: CourseContext,
+) -> bool:
+    """Check if the user is a staff member or an instructor of the course."""
+    return current_user.is_staff or ctx.is_instructor
+
+
+def require_instructor_or_staff(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Deny mutation unless the user is a course instructor or staff."""
+    if not _is_instructor_or_staff(current_user, ctx):
+        raise HTTPException(
+            status_code=403,
+            detail="Only instructors can change enrollments.",
+        )
