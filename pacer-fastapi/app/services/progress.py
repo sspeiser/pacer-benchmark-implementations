@@ -483,6 +483,38 @@ class ProgressCalculator:
             course_run_count=self.get_course_run_count(user.id),
         )
 
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Lowest-numbered course test for which the user has no recorded passing result.
+
+        A passing result requires attendance and a recorded pass, on any
+        registration for that test (any test date) — a failed, missed,
+        merely-registered, or ungraded attempt does not count as passed.
+        """
+        tests = self.course.tests
+        if not tests:
+            return None
+
+        test_ids = [t.id for t in tests]
+        passed_test_ids = {
+            row[0]
+            for row in (
+                self.db.query(TestRegistration.test_id)
+                .join(TestRegistration.result)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    TestRegistration.test_id.in_(test_ids),
+                    TestResult.attended == True,  # noqa: E712
+                    TestResult.passed == True,  # noqa: E712
+                )
+                .all()
+            )
+        }
+
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+        return None
+
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
         from app.models import CourseUser

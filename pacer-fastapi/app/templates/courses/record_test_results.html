@@ -14,59 +14,114 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
-{% if registrations %}
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <table>
-      <thead>
-        <tr>
-          <th>Participant</th>
-          <th>Email</th>
-          <th>Attended</th>
-          <th>Score (%)</th>
-          <th>Passed</th>
-          <th>Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for reg in registrations %}
-          <tr>
-            <td>{{ reg.user.full_name }}</td>
-            <td>{{ reg.user.email }}</td>
-            <td style="text-align:center">
-              <input type="checkbox" name="attended_{{ reg.id }}"
-                {% if reg.result and reg.result.attended %}checked{% endif %}>
-            </td>
-            <td>
-              {% if reg.result and reg.result.score is not none %}
-                <span class="muted small">{{ reg.result.score }}%</span>
-              {% endif %}
-              <input type="number" name="score_{{ reg.id }}" style="width:80px" min="0" max="100" step="any"
-                value="{{ reg.result.score if reg.result and reg.result.score is not none else '' }}">%
-            </td>
-            <td>
-              <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
-                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
-                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
-              </select>
-            </td>
-            <td>
-              <input type="text" name="notes_{{ reg.id }}"
-                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<form method="post" id="results-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+</form>
 
-    <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
-      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
-    </div>
-  </form>
+{% if registrations %}
+  <table>
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Email</th>
+        <th>Test</th>
+        <th>Attended</th>
+        <th>Score (%)</th>
+        <th>Passed</th>
+        <th>Notes</th>
+        <th>Change test</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for reg in registrations %}
+        {% set next_test = next_test_by_user_id.get(reg.user_id) %}
+        <tr>
+          <td>{{ reg.user.full_name }}</td>
+          <td>{{ reg.user.email }}</td>
+          <td>{{ reg.test.title }}</td>
+          <td style="text-align:center">
+            <input type="checkbox" name="attended_{{ reg.id }}" form="results-form"
+              {% if reg.result and reg.result.attended %}checked{% endif %}>
+          </td>
+          <td>
+            {% if reg.result and reg.result.score is not none %}
+              <span class="muted small">{{ reg.result.score }}%</span>
+            {% endif %}
+            <input type="number" name="score_{{ reg.id }}" form="results-form" style="width:80px" min="0" max="100" step="any"
+              value="{{ reg.result.score if reg.result and reg.result.score is not none else '' }}">%
+          </td>
+          <td>
+            <select name="passed_{{ reg.id }}" form="results-form" style="width:100px">
+              <option value="">—</option>
+              <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
+              <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+            </select>
+          </td>
+          <td>
+            <input type="text" name="notes_{{ reg.id }}" form="results-form"
+              value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+          </td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test" class="flex" style="gap:0.25rem">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <select name="test_id">
+                {% for test in tests %}
+                  <option value="{{ test.id }}" {% if next_test and test.id == next_test.id %}selected{% endif %}>{{ test.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn" style="font-size:0.8rem">Change test</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="flex mt">
+    <button type="submit" form="results-form" class="btn btn-primary">Save Results</button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
+  </div>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<div class="card mt" style="max-width:600px">
+  <h2>Add participant</h2>
+  {% if course_users %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant" class="flex" style="gap:0.5rem">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="user_id" id="walkin-participant">
+        {% for cu in course_users %}
+          {% set participant_next_test = next_test_by_user_id.get(cu.user_id) %}
+          <option value="{{ cu.user_id }}" data-next-test-id="{{ participant_next_test.id if participant_next_test else '' }}">{{ cu.user.username }}</option>
+        {% endfor %}
+      </select>
+      <select name="test_id" id="walkin-test">
+        {% for test in tests %}
+          <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </form>
+    <script>
+      (function () {
+        var participantSelect = document.getElementById('walkin-participant');
+        var testSelect = document.getElementById('walkin-test');
+        if (!participantSelect || !testSelect) { return; }
+        function applyDefault() {
+          var opt = participantSelect.options[participantSelect.selectedIndex];
+          var nextTestId = opt ? opt.getAttribute('data-next-test-id') : '';
+          if (nextTestId) {
+            testSelect.value = nextTestId;
+          }
+        }
+        participantSelect.addEventListener('change', applyDefault);
+        applyDefault();
+      })();
+    </script>
+  {% else %}
+    <p class="muted">No participants in this course yet.</p>
+  {% endif %}
+</div>
 {% endblock %}
