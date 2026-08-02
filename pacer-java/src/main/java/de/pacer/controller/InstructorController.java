@@ -140,13 +140,16 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test failures,Open failures,Days since last attended,Registered ahead");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d%n",
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed());
+                        row.testsRegistered(), row.testsPassed(), row.totalTestFailures(),
+                        row.openFailures() == null ? "—" : row.openFailures(),
+                        row.daysSinceLastAttended() == null ? "—" : row.daysSinceLastAttended(),
+                        row.registeredAhead() ? "Yes" : "No");
             }
             return null;
         }
@@ -679,22 +682,27 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test failures,Open failures,Days since last attended,Registered ahead");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(), row.totalTestFailures(),
+                        row.openFailures() == null ? "—" : row.openFailures(),
+                        row.daysSinceLastAttended() == null ? "—" : row.daysSinceLastAttended(),
+                        row.registeredAhead() ? "Yes" : "No");
             }
             return null;
         }
+
+        List<ProgressService.TestSummaryRow> summary = progressService.getRunNextTestSummary(course, participants);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
