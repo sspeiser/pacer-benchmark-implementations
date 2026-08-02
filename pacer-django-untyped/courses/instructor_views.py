@@ -23,7 +23,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -34,6 +34,11 @@ from .models import (
     TestResult,
     Unit,
 )
+
+# Import User model for instructor selection
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
 from .services import ProgressCalculator
 
 
@@ -317,14 +322,21 @@ def manage_course_runs(
     View and manage course runs.
 
     Lists all course runs with test date counts and allows CSV export.
+    Supports filtering by status and sorting by semester descending.
     """
     assert ctx is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
-    )
+    # Build query — filter by status if provided, sort by semester descending
+    queryset = CourseRun.objects.filter(course=ctx.course).annotate(
+        num_test_dates=Count("test_dates")
+    ).prefetch_related("test_dates__registrations")
+
+    status_filter = request.GET.get("status", "").strip()
+    if status_filter:
+        queryset = queryset.filter(status=status_filter)
+
+    # Sort by semester descending (most recent first)
+    queryset = queryset.order_by("-semester", "-start_date")
 
     return render(
         request,
@@ -332,8 +344,101 @@ def manage_course_runs(
         {
             "course": ctx.course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "active_tab": "manage_courseruns",
+            "course_runs": queryset,
+            "status_choices": CourseRun.Status.choices,
+            "selected_status": status_filter,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request, slug, ctx = None
+):
+    """Create a new course run via form."""
+    assert ctx is not None
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            run = CourseRun.objects.create(
+                course=ctx.course,
+                title=cd["title"],
+                semester=cd.get("semester", ""),
+                start_date=cd["start_date"],
+                end_date=cd["end_date"],
+                weeks=cd.get("weeks", 12),
+                test_date_count=cd.get("test_date_count", 6),
+                is_demo=cd.get("is_demo", False),
+                status=CourseRun.Status.UPCOMING,
+                needs_review=False,
+            )
+            messages.success(request, f"Course run '{run.title}' created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm()
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_courseruns",
+            "form": form,
+            "edit_mode": False,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request, slug, course_run_id, ctx = None
+):
+    """Edit an existing course run via form."""
+    assert ctx is not None
+    run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            run.title = cd["title"]
+            run.semester = cd.get("semester", "")
+            run.start_date = cd["start_date"]
+            run.end_date = cd["end_date"]
+            run.weeks = cd.get("weeks", 12)
+            run.test_date_count = cd.get("test_date_count", 6)
+            run.is_demo = cd.get("is_demo", False)
+            # Filling attributes clears the needs-review flag
+            if run.needs_review:
+                run.needs_review = False
+            run.save()
+            messages.success(request, f"Course run '{run.title}' updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(
+            initial={
+                "title": run.title,
+                "semester": run.semester,
+                "start_date": run.start_date,
+                "end_date": run.end_date,
+                "weeks": run.weeks,
+                "test_date_count": run.test_date_count,
+                "is_demo": run.is_demo,
+            }
+        )
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_courseruns",
+            "form": form,
+            "edit_mode": True,
+            "course_run": run,
         },
     )
 
@@ -374,7 +479,7 @@ def create_test_dates(
             "form": form,
             "course": ctx.course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "manage_courseruns",
         },
     )
 
@@ -754,7 +859,7 @@ def course_run_schedule(
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "manage_courseruns",
             "weeks": weeks,
             "columns": columns,
             "course_run": course_run,
@@ -790,6 +895,7 @@ def record_test_results(
 
     if request.method == "POST":
         errors = []
+        saved_count = 0
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -797,19 +903,19 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            score = None
+            # Parse and validate score — reject invalid input but don't save anything for this reg
             if score_str:
                 try:
-                    score = float(score_str)
+                    parsed_score = float(score_str)
                 except ValueError:
                     errors.append(
                         f"{reg.user.username}: Score '{score_str}' is not a valid number."
                     )
                     continue
-                if score < 0 or score > 100:
+                if parsed_score < 0 or parsed_score > 100:
                     errors.append(
                         f"{reg.user.username}: Score must be between 0 and 100, "
-                        f"got {score}."
+                        f"got {parsed_score}."
                     )
                     continue
 
@@ -819,33 +925,28 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            # Build defaults: only include score if a value was provided.
+            # Blank means "keep whatever is already stored" (including out-of-range migrated values).
+            defaults = {
+                "attended": attended,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
+            if score_str:
+                defaults["score"] = parsed_score
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "score": score,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=defaults,
             )
+            saved_count += 1
 
         if errors:
             for err in errors:
                 messages.error(request, err)
-            return render(
-                request,
-                "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                },
-            )
-
-        messages.success(request, "Test results saved successfully.")
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
@@ -858,7 +959,7 @@ def record_test_results(
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "manage_courseruns",
             "test_date": test_date,
             "registrations": registrations,
         },

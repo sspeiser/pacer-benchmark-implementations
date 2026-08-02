@@ -393,10 +393,20 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        UPCOMING = "UPCOMING", "Upcoming"
+        ONGOING = "ONGOING", "Ongoing"
+        COMPLETED = "COMPLETED", "Completed"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    semester = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Semester identifier (e.g., '2025', 'Spring 2026'). Format validated on creation.",
+    )
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -413,6 +423,21 @@ class CourseRun(models.Model):
     test_date_count = models.IntegerField(
         default=6,
         help_text="Number of test dates in this course run (default: 6)",
+    )
+
+    # Run type and status
+    is_demo = models.BooleanField(
+        default=False,
+        help_text="Demo runs have relaxed semester format validation.",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.UPCOMING,
+    )
+    needs_review = models.BooleanField(
+        default=False,
+        help_text="Flagged for instructor review after data migration.",
     )
 
     # Enrollment settings

@@ -4,15 +4,42 @@
 
 <div>
     <h2>Course Runs</h2>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <form method="get" style="display: inline-flex; gap: 0.5rem; align-items: center;">
+            <label for="status-filter">Filter by status:</label>
+            <select id="status-filter" name="status" onchange="this.form.submit()">
+                <option value="">All</option>
+                {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {% if selected_status %}
+            <a href="?">Clear</a>
+            {% endif %}
+        </form>
+        <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">New Course Run</a>
+    </div>
+
     {% for course_run in course_runs %}
     <div class="card mb">
-        <h3>{{ course_run.title }}</h3>
+        <h3>
+            {{ course_run.title }}
+            {% if course_run.semester %}<span class="muted">{{ course_run.semester }}</span>{% endif %}
+            {% if course_run.needs_review %}<span class="badge badge-warning" title="Needs review after data migration">⚠ Review</span>{% endif %}
+        </h3>
+
+        <div style="margin-bottom: 0.5rem;">
+            <span class="badge badge-{{ course_run.status|lower }}">{{ course_run.get_status_display }}</span>
+            {% if course_run.is_demo %}<span class="badge badge-info">Demo</span>{% endif %}
+        </div>
+
         <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
         <p>{{ course_run.num_test_dates }} test date{% if course_run.num_test_dates != 1 %}s{% endif %}</p>
 
         <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
             <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-            <a href="{% url 'admin:courses_courserun_change' course_run.id %}" class="btn-secondary">Edit</a>
+            <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}" class="btn-secondary">Edit</a>
             <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
         </div>
 
@@ -52,10 +79,6 @@
     {% empty %}
     <p class="muted">No course runs yet.</p>
     {% endfor %}
-    
-    <a href="{% url 'admin:courses_courserun_changelist' %}?course__id__exact={{ course.id }}">
-        View all runs for {{ course.title }}
-    </a>
 </div>
 
 {% endblock %}
