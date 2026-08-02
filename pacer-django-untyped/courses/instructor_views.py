@@ -609,10 +609,13 @@ def course_run_overview(
 
     Shows a table with comprehensive participant data including:
     - Unit and test completion with percentages
-    - Failed tests count
+    - Total and open (current-test) failure counts
+    - Days since last attended test, and whether a test is registered ahead
     - Pace level
-    - Next unit and test
     - Overall status (green/yellow/red)
+
+    Below the table, a next-test summary breaks the run's participants down
+    by which test they're heading into next and how many are repeating it.
 
     Scoped to the participants enrolled in this specific course run.
 
@@ -628,6 +631,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+    next_test_summary = calc.get_next_test_summary(participants)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -647,9 +651,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -668,8 +673,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -692,6 +698,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
