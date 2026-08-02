@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
@@ -106,6 +107,8 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/walkin/", handlers.AddWalkinPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/change-test/", handlers.ChangeTestPost(database))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -204,6 +207,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/move/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/results/walkin/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/results/change-test/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -328,6 +333,13 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"jsonMarshal": func(v any) (string, error) {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return "", err
+			}
+			return string(b), nil
 		},
 		// formatPercent renders a 0-100 score without trailing zeros.
 		"formatPercent": func(f *float64) string {

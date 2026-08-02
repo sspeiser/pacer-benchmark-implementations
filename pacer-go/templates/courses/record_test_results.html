@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$allTests := index .Data "AllTests"}}
+{{$participantNext := index .Data "ParticipantNext"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -12,6 +15,64 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+{{range .Flash}}
+<div class="alert alert-{{.Type}}">{{.Message}}</div>
+{{end}}
+
+<!-- Add a walk-in -->
+<h3>Add participant</h3>
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/walkin/" id="walkin-form">
+    <label for="walkin-participant">Participant</label>
+    <select name="user_id" id="walkin-participant">
+        {{range $participants}}
+        <option value="{{.ID}}">{{.Username}}</option>
+        {{end}}
+    </select>
+
+    <label for="walkin-test">Test</label>
+    <select name="test_id" id="walkin-test">
+        <option value="">— Next not-yet-passed —</option>
+        {{range $allTests}}
+        <option value="{{.ID}}">
+            {{.RunningNumber}}: {{.Title}}
+        </option>
+        {{end}}
+    </select>
+
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+
+<script>
+(function() {
+    var nextTests = {{ $participantNext | jsonMarshal }};
+    var allTests = [{{range $allTests}}"{{.Title}}",{{end}];
+    // Build a title → ID map for the tests list
+    var testById = {};
+    {{range $allTests}}
+    testById[{{.ID}}] = "{{.RunningNumber}}: {{.Title}}";
+    {{end}}
+
+    var participantSel = document.getElementById('walkin-participant');
+    var testSel = document.getElementById('walkin-test');
+
+    function updateTestDefault() {
+        var userId = participantSel.value;
+        if (!userId) return;
+        var nextTestId = nextTests[userId];
+        if (!nextTestId) return;
+        // Find and select the matching option
+        for (var i = 0; i < testSel.options.length; i++) {
+            if (testSel.options[i].value == nextTestId) {
+                testSel.selectedIndex = i + 1; // skip the "—" default option
+                return;
+            }
+        }
+    }
+
+    participantSel.addEventListener('change', updateTestDefault);
+})();
+</script>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -57,6 +118,26 @@
             <td>
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
+            </td>
+        </tr>
+        <!-- Change test -->
+        <tr class="change-test-row">
+            <td colspan="6">
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    Test:
+                    <select name="test_id">
+                        <option value="">— Next not-yet-passed —</option>
+                        {{range $allTests}}
+                        {{if eq .ID (index $participantNext .User.ID)}}
+                        <option value="{{.ID}}" selected>{{.RunningNumber}}: {{.Title}}</option>
+                        {{else}}
+                        <option value="{{.ID}}">{{.RunningNumber}}: {{.Title}}</option>
+                        {{end}}
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn">Change test</button>
+                </form>
             </td>
         </tr>
         {{end}}
