@@ -286,7 +286,10 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int failedTests,
+            String nextUnit,
+            String nextTest
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -339,11 +342,27 @@ public class ProgressService {
 
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
+            int failedTests = 0;
+            String nextTest = null;
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTests++;
+                boolean isPassed = result != null && Boolean.TRUE.equals(result.getPassed());
+                if (nextTest == null && !isPassed) {
+                    nextTest = test.getTitle();
+                }
+            }
+
+            String nextUnit = null;
+            for (Unit unit : units) {
+                UnitProgress up = progressByUnitId.get(unit.getId());
+                if (up == null || up.getFinishedAt() == null) {
+                    nextUnit = unit.getTitle();
+                    break;
+                }
             }
 
             ParticipantStatus overall;
@@ -356,7 +375,8 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, overall,
+                    failedTests, nextUnit, nextTest));
         }
         return rows;
     }
