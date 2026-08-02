@@ -542,6 +542,8 @@ class CourseRunEnrollment(models.Model):
     Separate from CourseUser which tracks course-level access.
     A participant must have CourseUser.is_participant=True to enroll in runs.
     The sequence field tracks the order of course runs for multi-run paces.
+    The active field distinguishes current enrollments from historical ones
+    (e.g., when a participant is moved from one run to another).
     """
 
     user = models.ForeignKey(
@@ -555,6 +557,10 @@ class CourseRunEnrollment(models.Model):
     sequence = models.IntegerField(
         default=1,
         help_text="Order of this course run for the participant (1, 2, 3, etc.)",
+    )
+    active = models.BooleanField(
+        default=True,
+        help_text="Whether this is a current enrollment (False after moving to another run)",
     )
     enrolled_at = models.DateTimeField(auto_now_add=True)
 

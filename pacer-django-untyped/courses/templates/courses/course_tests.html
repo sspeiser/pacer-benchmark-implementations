@@ -26,7 +26,7 @@
     </thead>
     <tbody>
     {% for test in tests %}
-        {% with reg=test.user_registrations.0 test_s=test_status_map|get_item:test.id %}
+        {% with result=cross_run_results|get_item:test.id test_s=test_status_map|get_item:test.id %}
         <tr>
             <td>{{ test.running_number }}</td>
             <td>
@@ -42,17 +42,13 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if result == True %}
                     <span class="status status-passed">Passed</span>
-                    {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                {% elif result == False %}
                     <span class="status status-failed">Failed</span>
-                    {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                {% elif test.user_registrations.0 %}
                     <span class="status status-registered">Registered</span>
-                    <small>{{ reg.test_date.scheduled_at|date }}</small>
+                    <small>{{ test.user_registrations.0.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}

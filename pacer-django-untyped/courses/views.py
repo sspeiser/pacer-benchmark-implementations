@@ -517,6 +517,30 @@ def course_tests(
         .order_by("start_date")
     )
 
+    # Build cross-run aggregated test results: for each test, find the best
+    # result across all runs (passed > failed > no result).
+    # Filter out demo-run registrations.
+    user_cross_run_results = {}
+    for test in tests:
+        best_result = None
+        for reg in getattr(test, "user_registrations", []):
+            # Skip if the registration's test_date belongs to a demo run
+            try:
+                if reg.test_date.course_run.status == CourseRun.Status.DEMO:
+                    continue
+            except (AttributeError, TypeError):
+                pass
+            result_val = None
+            if hasattr(reg, "result") and reg.result is not None:
+                result_val = reg.result.passed
+            if best_result is True:
+                pass
+            elif result_val is True:
+                best_result = True
+            elif result_val is False and best_result is None:
+                best_result = False
+        user_cross_run_results[test.id] = best_result
+
     # Current time for template comparisons
     now = timezone.now()
 
@@ -529,6 +553,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "cross_run_results": user_cross_run_results,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
