@@ -15,6 +15,7 @@ urlpatterns = [
     path('<slug:slug>/units/<int:unit_number>/', views.unit_detail, name='unit_detail'),
     path('<slug:slug>/tests/', views.course_tests, name='tests'),
     path('<slug:slug>/help/', views.course_help, name='help'),
+    path('<slug:slug>/progress/', views.my_progress, name='my_progress'),
 
     # Unit actions
     path('<slug:slug>/units/<int:unit_number>/complete/', views.mark_unit_complete, name='mark_unit_complete'),
@@ -41,6 +42,10 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
     path('<slug:slug>/instructor/courseruns/new/', instructor_views.create_course_run, name='create_course_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.edit_course_run, name='edit_course_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/', instructor_views.course_run_overview, name='course_run_overview'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.run_enrollments, name='run_enrollments'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/<int:user_id>/add/', instructor_views.enroll_in_run, name='enroll_in_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/<int:enrollment_id>/remove/', instructor_views.remove_from_run, name='remove_from_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='course_run_test_dates'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),

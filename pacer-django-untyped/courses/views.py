@@ -33,7 +33,7 @@ from .models import (
     Unit,
     UnitProgress,
 )
-from .services import ProgressCalculator, log_activity
+from .services import ProgressCalculator, TestStatus, UnitStatus, log_activity
 
 
 @login_required
@@ -748,6 +748,83 @@ def course_help(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "help",
+        },
+    )
+
+
+@login_required
+@with_course_context()
+def my_progress(
+    request, slug, ctx = None
+):
+    """
+    Show the participant's own progress summary.
+
+    Displays pace level, course run info, and per-unit status with due dates
+    in a timeline view so the user can see what they're on top of and where
+    they need attention.
+    """
+    assert ctx is not None
+    user = request.user
+    course = ctx.course
+    assert course is not None
+
+    # Get unit statuses from ProgressCalculator (includes due dates and status)
+    calc = ProgressCalculator(course)
+    unit_statuses = calc.get_statuses_for_user(user)
+    test_statuses = calc.get_test_statuses_for_user(user)
+
+    # Compute summary numbers
+    total_units = len(unit_statuses)
+    completed_units = sum(
+        1 for s in unit_statuses
+        if s.status.name.startswith("COMPLETED")
+    )
+    overdue_units = sum(
+        1 for s in unit_statuses
+        if s.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+    )
+
+    total_tests = len(test_statuses)
+    tests_passed = sum(
+        1 for s in test_statuses
+        if s.status.name.startswith("PASSED")
+    )
+    tests_overdue = sum(
+        1 for s in test_statuses
+        if s.status == TestStatus.OVERDUE
+    )
+
+    # Determine overall status colour
+    if overdue_units >= 4 or tests_overdue >= 2:
+        overall_status = "red"
+        overall_label = "At risk"
+    elif overdue_units >= 2 or tests_overdue >= 1:
+        overall_status = "yellow"
+        overall_label = "Behind schedule"
+    else:
+        overall_status = "green"
+        overall_label = "On track"
+
+    return render(
+        request,
+        "courses/my_progress.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "progress",
+            "unit_statuses": unit_statuses,
+            "test_statuses": test_statuses,
+            "summary": {
+                "total_units": total_units,
+                "completed_units": completed_units,
+                "overdue_units": overdue_units,
+                "total_tests": total_tests,
+                "tests_passed": tests_passed,
+                "tests_overdue": tests_overdue,
+                "overall_status": overall_status,
+                "overall_label": overall_label,
+            },
         },
     )
 

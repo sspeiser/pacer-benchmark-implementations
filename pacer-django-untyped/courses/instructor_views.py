@@ -129,6 +129,7 @@ def manage_access_requests(
             "ctx": ctx,
             "active_tab": "manage_access",
             "pending_requests": pending_requests,
+            "pace_choices": CourseUser.PaceLevel.choices,
         },
     )
 

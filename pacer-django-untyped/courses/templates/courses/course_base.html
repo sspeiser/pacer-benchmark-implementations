@@ -3,6 +3,10 @@
 {% block title %}{{ course.title }} - Pacer{% endblock %}
 
 {% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="{% url 'courses:list' %}">Courses</a> /
+    {% if course %}<a href="{% url 'courses:detail' course.slug %}">{{ course.title }}</a>{% endif %}{% block breadcrumb_extra %}{% endblock %}
+</nav>
 
         {% block course_content %}
         {% endblock %}

@@ -1,77 +1,93 @@
-{% extends 'base.html' %}
+{% extends 'courses/course_base.html' %}
 
-{% block title %}{{ course.title }} - Instructor Dashboard{% endblock %}
+{% block breadcrumb_extra %} / Instructor / Dashboard{% endblock %}
 
-{% block content %}
-<h1>Instructor Dashboard: {{ course.title }}</h1>
-
-<div class="dashboard-stats">
-    <h2>Course Statistics</h2>
-    <ul>
-        <li><strong>Total Participants:</strong> {{ stats.total_participants }}</li>
-        <li><strong>Total Instructors:</strong> {{ stats.total_instructors }}</li>
-        <li><strong>Total Units:</strong> {{ stats.total_units }}</li>
-        <li><strong>Pending Access Requests:</strong> {{ stats.pending_requests }}</li>
-    </ul>
-
-    {% if pace_breakdown %}
-        <h3>Participants by Pace</h3>
-        <ul>
-        {% for pace, count in pace_breakdown.items %}
-            <li>{{ pace|title }}: {{ count }}</li>
-        {% endfor %}
-        </ul>
-    {% endif %}
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>Instructor Dashboard</h1>
 </div>
 
-<div class="pending-requests">
+<div class="grid grid-2 mb-2">
+    <div class="card">
+        <div style="font-size: 1.5rem; font-weight: 600;">{{ stats.total_participants }}</div>
+        <div class="muted small">Total Participants</div>
+    </div>
+    <div class="card">
+        <div style="font-size: 1.5rem; font-weight: 600;">{{ stats.pending_requests }}</div>
+        <div class="muted small">Pending Access Requests</div>
+    </div>
+    <div class="card">
+        <div style="font-size: 1.5rem; font-weight: 600;">{{ stats.total_instructors }}</div>
+        <div class="muted small">Instructors</div>
+    </div>
+    <div class="card">
+        <div style="font-size: 1.5rem; font-weight: 600;">{{ stats.total_units }}</div>
+        <div class="muted small">Units</div>
+    </div>
+</div>
+
+{% if pace_breakdown %}
+<div class="card mb-2">
+    <h2>Participants by Pace</h2>
+    <div class="flex" style="gap: 1rem;">
+        {% for pace, count in pace_breakdown.items %}
+        <div>
+            <div style="font-size: 1.25rem; font-weight: 600;">{{ count }}</div>
+            <div class="muted small">{{ pace|title }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="card mb-2">
+    <h2>Quick Actions</h2>
+    <div class="flex" style="gap: 0.5rem;">
+        <a href="{% url 'courses:participant_overview' course.slug %}" class="btn btn-primary">Participant Overview</a>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Course Runs</a>
+        <a href="{% url 'courses:manage_participants' course.slug %}" class="btn">Participants</a>
+        <a href="{% url 'courses:manage_access_requests' course.slug %}" class="btn">Access Requests</a>
+    </div>
+</div>
+
+{% if pending_requests %}
+<div class="card">
     <h2>Pending Access Requests</h2>
-    {% if pending_requests %}
-        <table>
-            <thead>
-                <tr>
-                    <th>User</th>
-                    <th>Requested At</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
+    <table>
+        <thead>
+            <tr>
+                <th>User</th>
+                <th>Requested At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
             {% for access_request in pending_requests %}
-                <tr>
-                    <td>{{ access_request.user.username }}</td>
-                    <td>{{ access_request.requested_at|date:"d.m.Y H:i" }}</td>
-                    <td>
-                        <form method="post" action="{% url 'courses:approve_access_request' course.slug access_request.id %}" class="inline">
-                            {% csrf_token %}
-                            <label for="pace-{{ access_request.id }}">Pace:</label>
-                            <select name="pace" id="pace-{{ access_request.id }}">
+            <tr>
+                <td>{{ access_request.user.username }}</td>
+                <td>{{ access_request.requested_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:approve_access_request' course.slug access_request.id %}" class="inline">
+                        {% csrf_token %}
+                        <label for="pace-{{ access_request.id }}">Pace:</label>
+                        <select name="pace" id="pace-{{ access_request.id }}">
                             {% for value, label in pace_choices %}
                                 <option value="{{ value }}" {% if value == 'normal' %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
-                            </select>
-                            <button type="submit">Approve</button>
-                        </form>
-                        <form method="post" action="{% url 'courses:reject_access_request' course.slug access_request.id %}" class="inline">
-                            {% csrf_token %}
-                            <button type="submit">Reject</button>
-                        </form>
-                    </td>
-                </tr>
+                        </select>
+                        <button type="submit" class="btn btn-primary">Approve</button>
+                    </form>
+                    <form method="post" action="{% url 'courses:reject_access_request' course.slug access_request.id %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn">Reject</button>
+                    </form>
+                </td>
+            </tr>
             {% endfor %}
-            </tbody>
-        </table>
-    {% else %}
-        <p>No pending access requests.</p>
-    {% endif %}
-</div>
-
-<div class="quick-actions">
-    <h2>Quick Actions</h2>
-    <ul>
-        <li><a href="{% url 'courses:manage_access_requests' course.slug %}">View All Access Requests</a></li>
-        <li><a href="{% url 'courses:manage_participants' course.slug %}">Manage Participants</a></li>
-        <li><a href="{% url 'courses:detail' course.slug %}">View Course</a></li>
-    </ul>
-</div>
+        </tbody>
+    </table>
+{% else %}
+    <p class="muted">No pending access requests.</p>
+{% endif %}
 
 {% endblock %}
