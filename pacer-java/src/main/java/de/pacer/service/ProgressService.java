@@ -214,7 +214,7 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "grey";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -247,10 +247,16 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        if (result != null && !result.isAttended()) {
+            // Recorded absence: treated as not taken — can be overdue but never failed
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
         if (result != null) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
+        // Registered or attended, but no pass/fail result recorded
         return TestStatus.REGISTERED;
     }
 
@@ -365,9 +371,11 @@ public class ProgressService {
             for (TestRegistration tr : allRegs) {
                 registrationIdsByTestId.add(tr.getTest().getId());
             }
-            Map<Long, Boolean> resultByTestId = new HashMap<>();
+
+            // Track per-test: whether the student actually attended + what the result was
+            Map<Long, Boolean> attendedByTestId = new HashMap<>();
+            Map<Long, Boolean> passedByTestId = new HashMap<>();
             for (Long testId : registrationIdsByTestId) {
-                // Find the most recent registration for this test ID and check its result
                 TestRegistration bestReg = null;
                 for (TestRegistration tr : allRegs) {
                     if (tr.getTest().getId().equals(testId)) {
@@ -377,14 +385,21 @@ public class ProgressService {
                     }
                 }
                 if (bestReg != null) {
-                    testResultRepository.findByTestRegistration(bestReg).ifPresent(r -> resultByTestId.put(testId, r.getPassed()));
+                    testResultRepository.findByTestRegistration(bestReg).ifPresent(r -> {
+                        attendedByTestId.put(testId, r.isAttended());
+                        passedByTestId.put(testId, r.getPassed());
+                    });
                 }
             }
             int registered = registrationIdsByTestId.size();
             int passed = 0, failed = 0;
-            for (Boolean p : resultByTestId.values()) {
-                if (Boolean.TRUE.equals(p)) passed++;
-                else if (Boolean.FALSE.equals(p)) failed++;
+            for (Long testId : registrationIdsByTestId) {
+                Boolean attended = attendedByTestId.get(testId);
+                if (Boolean.TRUE.equals(attended)) {
+                    Boolean p = passedByTestId.get(testId);
+                    if (Boolean.TRUE.equals(p)) passed++;
+                    else if (Boolean.FALSE.equals(p)) failed++;
+                }
             }
 
             // Course runs count: number of non-demo runs this user is enrolled in across the course
@@ -403,7 +418,8 @@ public class ProgressService {
             // Next test: the first (by running number) not yet passed; "—" if all passed.
             String nextTest = "—";
             for (Test test : tests) {
-                boolean passedThis = resultByTestId.getOrDefault(test.getId(), false);
+                Boolean p = passedByTestId.get(test.getId());
+                boolean passedThis = Boolean.TRUE.equals(p);
                 if (!passedThis) {
                     nextTest = test.getTitle();
                     break;
