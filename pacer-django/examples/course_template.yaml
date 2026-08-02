@@ -1,0 +1,82 @@
+course:
+  title: "Grundlagen der Programmierung"
+  description: "Einführung in die Programmierung und Softwareentwicklung"
+
+units:
+  - running_number: 1
+    title: "Einführung und Setup"
+    learning_goals:
+      - description: "Grundlegende Konzepte der Programmierung verstehen"
+      - description: "Entwicklungsumgebung einrichten und konfigurieren"
+      - description: "Erstes Programm schreiben und ausführen"
+    materials:
+      - title: "Installationsanleitung"
+        link: "https://example.com/install"
+        category: "REQUIRED"
+        material_type: "DOCUMENTATION"
+        skill_level: "BASIC"
+      - title: "Einführungsvideo"
+        link: "https://example.com/video1"
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+      - title: "Übungsbeispiele"
+        link: "https://example.com/examples1"
+        category: "OPTIONAL"
+        material_type: "CODE"
+        skill_level: "BASIC"
+      - title: "IDE-Kurzanleitung"
+        link: "https://example.com/ide-guide"
+        category: "OPTIONAL"
+        material_type: "DOCUMENTATION"
+        skill_level: "BASIC"
+
+  - running_number: 2
+    title: "Grundlegende Datentypen und Variablen"
+    learning_goals:
+      - description: "Datentypen in Programmiersprachen verstehen"
+      - description: "Variablen deklarieren und verwenden können"
+    materials:
+      - title: "Theorie der Datentypen"
+        link: "https://example.com/types"
+        category: "REQUIRED"
+        material_type: "DOCUMENTATION"
+        skill_level: "BASIC"
+
+  - running_number: 3
+    title: "Kontrollstrukturen und Schleifen"
+    learning_goals:
+      - description: "Bedingungen und Verzweigungen verwenden können"
+      - description: "Verschiedene Schleifentypen anwenden können"
+    materials:
+      - title: "Kontrollstrukturen erklärt"
+        link: "https://example.com/control-flow"
+        category: "REQUIRED"
+        material_type: "DOCUMENTATION"
+        skill_level: "BASIC"
+
+  - running_number: 4
+    title: "Funktionen und Modulare Programmierung"
+    learning_goals:
+      - description: "Funktionen definieren und aufrufen können"
+      - description: "Parameter und Rückgabewerte verstehen"
+    materials:
+      - title: "Funktionskonzepte"
+        link: "https://example.com/functions"
+        category: "REQUIRED"
+        material_type: "DOCUMENTATION"
+        skill_level: "INTERMEDIATE"
+
+tests:
+  - running_number: 1
+    title: "Test Grundlagen"
+    description: "Prüfung der Grundkenntnisse aus den ersten beiden Einheiten"
+    after_unit_number: 2
+  - running_number: 2
+    title: "Test Kontrollstrukturen"
+    description: "Kontrollstrukturen und Schleifen verstehen"
+    after_unit_number: 3
+  - running_number: 3
+    title: "Test Funktionen"
+    description: "Funktionskonzepte und modulare Programmierung prüfen"
+    after_unit_number: 4

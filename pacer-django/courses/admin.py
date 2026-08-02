@@ -6,6 +6,7 @@ from .models import (
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
+    CourseRunInstructor,
     CourseUser,
     LearningGoal,
     LearningGoalProgress,

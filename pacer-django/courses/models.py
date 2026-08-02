@@ -429,6 +429,18 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructed_course_runs",
+        help_text="Primary instructor responsible for this course run",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
@@ -438,6 +450,37 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    def get_active_course_runs(self) -> list["CourseRun"]:
+        """
+        Get active course runs for this course.
+
+        Returns all course runs that are either ongoing or upcoming.
+
+        Returns:
+            List of active CourseRun objects
+        """
+        from datetime import datetime
+        now = timezone.now()
+        return [
+            cr for cr in self.course.course_runs.all()
+            if not (cr.end_date.replace(hour=0, minute=0, second=0, tzinfo=timezone.get_current_timezone()) < now.date())
+        ]
+
+    def is_instructor(self, user: User) -> bool:
+        """
+        Check if a user is an instructor for this course run.
+
+        Args:
+            user: The user to check
+
+        Returns:
+            True if the user is listed as an instructor for this course run
+        """
+        return (
+            self.instructor_id == user.id
+            or self.course_run_instructors.filter(user=user).exists()
+        )
 
     def generate_test_dates(
         self,
@@ -546,6 +589,37 @@ class CourseRunEnrollment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.username} enrolled in {self.course_run.title}"
+
+
+class CourseRunInstructor(models.Model):
+    """
+    Links a user to a course run as an instructor.
+
+    Separate from the instructor FK on CourseRun which designates the
+    primary instructor. This many-to-many bridge lets multiple users be
+    assigned as instructors for a specific course run.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="course_run_instructorships",
+    )
+    course_run = models.ForeignKey(
+        "CourseRun", on_delete=models.CASCADE, related_name="course_run_instructors"
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "course_run_instructors"
+        unique_together = ("user", "course_run")
+        ordering = ["-assigned_at"]
+        indexes = [
+            models.Index(fields=["user", "course_run"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} instructing {self.course_run.title}"
 
 
 class TestDate(models.Model):

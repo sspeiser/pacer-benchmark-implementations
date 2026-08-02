@@ -1,0 +1,127 @@
+course:
+  title: "Java Programmierung"
+  description: "Umfassender Kurs zu Java-Programmierung von Grundlagen bis fortgeschrittene Konzepte"
+
+units:
+  - running_number: 1
+    title: "Einführung"
+    learning_goals: []
+    materials: []
+  - running_number: 2
+    title: "Variablen und Datentypen"
+    learning_goals: []
+    materials: []
+  - running_number: 3
+    title: "Operatoren und Ausdrücke"
+    learning_goals: []
+    materials: []
+  - running_number: 4
+    title: "Kontrollstrukturen"
+    learning_goals: []
+    materials: []
+  - running_number: 5
+    title: "Methoden"
+    learning_goals: []
+    materials: []
+  - running_number: 6
+    title: "Arrays und Collections"
+    learning_goals: []
+    materials: []
+  - running_number: 7
+    title: "Klassen und Objekte"
+    learning_goals: []
+    materials: []
+  - running_number: 8
+    title: "Objektorientierte Prinzipien"
+    learning_goals: []
+    materials: []
+  - running_number: 9
+    title: "Vererbung"
+    learning_goals: []
+    materials: []
+  - running_number: 10
+    title: "Polymorphismus und Interfaces"
+    learning_goals: []
+    materials: []
+  - running_number: 11
+    title: "Abstrakte Klassen"
+    learning_goals: []
+    materials: []
+  - running_number: 12
+    title: "Exception Handling"
+    learning_goals: []
+    materials: []
+  - running_number: 13
+    title: "Generics"
+    learning_goals: []
+    materials: []
+  - running_number: 14
+    title: "Lambda-Ausdrücke"
+    learning_goals: []
+    materials: []
+  - running_number: 15
+    title: "Stream API"
+    learning_goals: []
+    materials: []
+  - running_number: 16
+    title: "Optionals und Functional Interfaces"
+    learning_goals: []
+    materials: []
+  - running_number: 17
+    title: "Datei- und Stream-IO"
+    learning_goals: []
+    materials: []
+  - running_number: 18
+    title: "Multithreading Grundlagen"
+    learning_goals: []
+    materials: []
+  - running_number: 19
+    title: "Concurrency und Parallelism"
+    learning_goals: []
+    materials: []
+  - running_number: 20
+    title: "Reflektion und Annotations"
+    learning_goals: []
+    materials: []
+  - running_number: 21
+    title: "Build Tools und Projektstruktur"
+    learning_goals: []
+    materials: []
+  - running_number: 22
+    title: "Testing mit JUnit"
+    learning_goals: []
+    materials: []
+  - running_number: 23
+    title: "Clean Code Principles"
+    learning_goals: []
+    materials: []
+  - running_number: 24
+    title: "Design Patterns und Best Practices"
+    learning_goals: []
+    materials: []
+
+tests:
+  - running_number: 1
+    title: "Test Variablen und Kontrollstrukturen"
+    description: "Grundlagen von Java-Syntax und Datentypen prüfen"
+    after_unit_number: 4
+  - running_number: 2
+    title: "Test OOP Grundlagen"
+    description: "Klassen, Objekte und Vererbung testen"
+    after_unit_number: 8
+  - running_number: 3
+    title: "Test Fortgeschrittene OOP"
+    description: "Interfaces, Abstraktion und Exception Handling prüfen"
+    after_unit_number: 12
+  - running_number: 4
+    title: "Test Funktionale Programmierung"
+    description: "Lambda-Ausdrücke, Streams und Optionals testen"
+    after_unit_number: 16
+  - running_number: 5
+    title: "Test Concurrency"
+    description: "Multithreading und Parallelism prüfen"
+    after_unit_number: 20
+  - running_number: 6
+    title: "Test Best Practices"
+    description: "Testing, Clean Code und Design Patterns testen"
+    after_unit_number: 24
