@@ -1,6 +1,6 @@
 {% extends 'courses/course_base.html' %}
 
-{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record results{% endblock %}
+{% block breadcrumb_extra %} / <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}">Test dates</a> / Record results{% endblock %}
 
 {% block course_content %}
 <h1>Record Test Results</h1>
@@ -45,8 +45,6 @@
                     <input type="number"
                            name="reg_{{ reg.id }}_percentage"
                            value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
-                           min="0"
-                           max="100"
                            step="any"
                            style="width: 5rem;">
                 </td>
@@ -68,12 +66,12 @@
     </table>
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}" class="btn-secondary">Back</a>
     </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+<a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}" class="btn-secondary">Back</a>
 {% endif %}
 
 {% endblock %}

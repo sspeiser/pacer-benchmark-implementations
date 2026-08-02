@@ -1,0 +1,38 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div class="container-md">
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <h2>{{ heading }}</h2>
+
+    {% if form.non_field_errors %}
+        {% for error in form.non_field_errors %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="field">
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.help_text %}
+            <p class="muted small">{{ field.help_text }}</p>
+            {% endif %}
+            {% for error in field.errors %}
+            <p class="alert alert-error">{{ error }}</p>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        <button type="submit" class="btn-primary">Save</button>
+    </form>
+</div>
+
+{% endblock %}

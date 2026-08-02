@@ -6,8 +6,83 @@ in course management views.
 """
 
 
+import re
 
 from django import forms
+
+from .models import CourseRun
+
+SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Create or edit a course run's identity and scheduling attributes.
+
+    The run's course is fixed by the page's course and is not a form field.
+    The semester format rule is enforced for every status except Demo.
+    """
+
+    excluded_weeks = forms.CharField(
+        required=False,
+        label="Excluded weeks",
+        help_text="Comma-separated week numbers to omit from scheduling",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk and self.instance.excluded_weeks:
+            weeks_text = ", ".join(str(week) for week in self.instance.excluded_weeks)
+            self.initial["excluded_weeks"] = weeks_text
+            self.fields["excluded_weeks"].initial = weeks_text
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester", "")
+        status = cleaned_data.get("status")
+        if status != CourseRun.Status.DEMO and semester and not SEMESTER_PATTERN.match(
+            semester
+        ):
+            self.add_error("semester", SEMESTER_ERROR)
+        return cleaned_data
+
+    def clean_excluded_weeks(self):
+        value = self.cleaned_data.get("excluded_weeks", "")
+        if not value:
+            return []
+        weeks = []
+        for part in value.strip().strip("[]").replace(";", ",").split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                weeks.append(int(part))
+            except ValueError:
+                raise forms.ValidationError(
+                    "Excluded weeks must be week numbers."
+                ) from None
+        return weeks
 
 
 class CreateTestDatesForm(forms.Form):
