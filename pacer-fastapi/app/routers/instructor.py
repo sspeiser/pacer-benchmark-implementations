@@ -13,20 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
-    CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -318,6 +314,101 @@ async def change_pace(
     return redirect
 
 
+# ---- Course run CRUD ----
+
+@router.post("/{slug}/instructor/courseruns")
+async def create_course_run(
+    slug: str,
+    request: Request,
+    title: str = Form(...),
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    weeks: int = Form(default=12),
+    enrollment_open: bool = Form(default=True),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    run = CourseRun(
+        course_id=ctx.course.id,
+        title=title,
+        start_date=start_date,
+        end_date=end_date,
+        weeks=weeks,
+        enrollment_open=enrollment_open,
+    )
+    db.add(run)
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+    add_flash(redirect, request, f"Course run \"{title}\" created.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/update")
+async def update_course_run(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    title: str = Form(...),
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    weeks: int = Form(default=12),
+    enrollment_open: bool = Form(default=True),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    course_run.title = title
+    course_run.start_date = start_date
+    course_run.end_date = end_date
+    course_run.weeks = weeks
+    course_run.enrollment_open = enrollment_open
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+    add_flash(redirect, request, f"Course run \"{title}\" updated.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/delete")
+async def delete_course_run(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    run_title = course_run.title
+    db.delete(course_run)
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns", status_code=302)
+    add_flash(redirect, request, f"Course run \"{run_title}\" deleted.", "success")
+    return redirect
+
+
 # ---- Course runs ----
 
 @router.get("/{slug}/instructor/courseruns", response_class=HTMLResponse)
@@ -477,6 +568,140 @@ async def create_test_dates_post(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
     )
     add_flash(redirect, request, f"Created {generated} test date(s).", "success")
+    return redirect
+
+
+# ---- Edit test date ----
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/edit")
+async def edit_test_date(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    scheduled_at: str = Form(...),
+    registration_deadline: str = Form(default=""),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    try:
+        new_scheduled_at = datetime.strptime(scheduled_at, "%Y-%m-%dT%H:%M")
+    except ValueError:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{test_date.course_run_id}/create-test-dates/", status_code=302
+        )
+        add_flash(redirect, request, "Invalid datetime format.", "error")
+        return redirect
+
+    test_date.scheduled_at = new_scheduled_at
+    if registration_deadline.strip():
+        try:
+            test_date.registration_deadline = datetime.strptime(registration_deadline.strip(), "%Y-%m-%dT%H:%M")
+        except ValueError:
+            test_date.registration_deadline = None
+    else:
+        test_date.registration_deadline = None
+
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{test_date.course_run_id}/create-test-dates/", status_code=302
+    )
+    add_flash(redirect, request, "Test date updated.", "success")
+    return redirect
+
+
+# ---- Delete test date ----
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/delete")
+async def delete_test_date(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    course_run_id = test_date.course_run_id
+    db.delete(test_date)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+    )
+    add_flash(redirect, request, "Test date deleted.", "success")
+    return redirect
+
+
+# ---- Add single test date ----
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/test-dates")
+async def add_single_test_date(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    scheduled_at: str = Form(...),
+    registration_deadline: str = Form(default=""),
+    test_id: int = Form(default=0),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    try:
+        sched = datetime.strptime(scheduled_at, "%Y-%m-%dT%H:%M")
+    except ValueError:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+        )
+        add_flash(redirect, request, "Invalid datetime format.", "error")
+        return redirect
+
+    reg_deadline = None
+    if registration_deadline.strip():
+        try:
+            reg_deadline = datetime.strptime(registration_deadline.strip(), "%Y-%m-%dT%H:%M")
+        except ValueError:
+            pass
+
+    final_test_id = test_id if test_id > 0 else None
+
+    td = TestDate(
+        course_run_id=course_run_id,
+        test_id=final_test_id,
+        scheduled_at=sched,
+        registration_deadline=reg_deadline,
+    )
+    db.add(td)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+    )
+    add_flash(redirect, request, "Test date added.", "success")
     return redirect
 
 

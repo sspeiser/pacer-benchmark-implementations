@@ -5,16 +5,58 @@
 {% block content %}
 <h1>Course Runs</h1>
 
+<div class="card mb" style="max-width:600px">
+  <h2>Create New Course Run</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required placeholder="e.g. Spring 2026">
+      </div>
+      <div class="field">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" value="12" min="1" max="52">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" required>
+      </div>
+      <div class="field">
+        <label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>
+        <input type="checkbox" name="enrollment_open" value="true" checked>
+        Enrollment open
+      </label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Create Course Run</button>
+  </form>
+</div>
+
 {% if course_runs %}
   {% for run in course_runs %}
     <div class="card mb">
       <h3>{{ run.title }}</h3>
       <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+      <p>{{ run.weeks }} week{{ "s" if run.weeks != 1 else "" }} &middot; {{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
 
       <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
         <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
+        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Manage Test Dates</a>
+        <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/delete" style="margin:0" onsubmit="return confirm('Delete this course run? This will also remove all test dates and enrollments.')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn" style="color:#c0392b;">Delete</button>
+        </form>
       </div>
 
       {% if run.test_dates %}
