@@ -36,7 +36,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("templates: %v", err)
 	}
-	renderer := handlers.NewRenderer(tmpl)
+	renderer := handlers.NewRenderer(tmpl, database)
 
 	// Router
 	mux := http.NewServeMux()
@@ -100,6 +100,10 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollmentsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentID}/remove/", handlers.CourseRunEnrollmentRemove(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
@@ -198,6 +202,9 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/overview/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
@@ -287,6 +294,17 @@ func parseTemplates() (*template.Template, error) {
 				"GREEN":                 "On Track",
 				"YELLOW":                "At Risk",
 				"RED":                   "Behind",
+			}
+			if l, ok := labels[status]; ok {
+				return l
+			}
+			return status
+		},
+		"participantStatusLabel": func(status string) string {
+			labels := map[string]string{
+				"GREEN":  "On track",
+				"YELLOW": "Behind",
+				"RED":    "At risk",
 			}
 			if l, ok := labels[status]; ok {
 				return l
