@@ -41,7 +41,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ProgressCalculator, test_service
 
 if TYPE_CHECKING:
     from .context import CourseContext
@@ -929,7 +929,7 @@ def participant_overview(
     course = ctx.course
     assert course is not None
 
-    from .services import ProgressCalculator
+    from .services import ProgressCalculator, test_service
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview()
@@ -1299,5 +1299,115 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": CourseUser.objects.filter(course=course, is_participant=True).select_related("user").order_by("user__username"),
+            "tests": course.tests.all().order_by("running_number"),
         },
     )
+
+@login_required
+@with_course_context(require_instructor=True)
+def add_walk_in(
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    user_id = request.POST.get("user_id")
+    test_id = request.POST.get("test_id")
+
+    if not user_id:
+        messages.error(request, "Please select a participant.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    try:
+        # Ensure we have a valid integer ID before querying
+        uid = int(user_id)
+        course_user = CourseUser.objects.get(course=course, user_id=uid, is_participant=True)
+        user = course_user.user
+    except (CourseUser.DoesNotExist, ValueError):
+        messages.error(request, "Selected participant is not enrolled in this course.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
+
+    if test_id:
+        try:
+            test = Test.objects.get(id=test_id, course=course)
+        except (Test.DoesNotExist, ValueError):
+            messages.error(request, "Selected test is not part of this course.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+    else:
+        test = test_service.get_next_not_yet_passed_test(user, course)
+        if not test:
+            messages.error(request, f"{user.username} has already passed all tests in this course.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if TestRegistration.objects.filter(user=user, test=test, test_date=test_date).exists():
+        messages.error(request, f"{user.username} is already registered for {test.title} on this date.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(request, f"Registered {user.username} for {test.title}.")
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+@login_required
+@with_course_context(require_instructor=True)
+def change_registration_test(
+    request: HttpRequest,
+    slug: str,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    reg_id = request.POST.get("registration_id")
+    test_id = request.POST.get("test_id")
+
+    if not reg_id:
+        messages.error(request, "Registration ID is missing.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    try:
+        reg = TestRegistration.objects.get(id=reg_id, test__course=course)
+    except (TestRegistration.DoesNotExist, ValueError):
+        messages.error(request, "Registration not found.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    user = reg.user
+    test_date = reg.test_date
+
+    if test_id:
+        try:
+            test = Test.objects.get(id=test_id, course=course)
+        except (Test.DoesNotExist, ValueError):
+            messages.error(request, "Selected test is not part of this course.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+    else:
+        test = test_service.get_next_not_yet_passed_test(user, course)
+        if not test:
+            messages.error(request, f"{user.username} has already passed all tests in this course.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
+    if TestRegistration.objects.filter(user=user, test=test, test_date=test_date).exclude(id=reg.id).exists():
+        messages.error(request, f"{user.username} is already registered for {test.title} on this date.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
+    reg.test = test
+    reg.save()
+    messages.success(request, f"Moved registration for {user.username} to {test.title}.")
+
+    # Since we don't have the test_date_id in this view easily unless passed in POST,
+    # but we can get it from reg.
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
