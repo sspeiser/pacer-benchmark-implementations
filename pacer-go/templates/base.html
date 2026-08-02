@@ -44,11 +44,18 @@
             <a href="/courses/{{.Course.Slug}}/help" {{if eq .ActiveTab "help"}}class="active"{{end}}>Help</a>
             {{if .CourseUser}}{{if .CourseUser.IsInstructor}}
             <h4>Instructor</h4>
+            <!-- Dashboard -->
             <a href="/courses/{{.Course.Slug}}/instructor" {{if eq .ActiveTab "instructor"}}class="active"{{end}}>Dashboard</a>
-            <a href="/courses/{{.Course.Slug}}/instructor/overview">Participant Overview</a>
+            <!-- Active runs assigned to this instructor (R1: each run gets its own entry) -->
+            {{range $index, $run := $.Runs}}
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="{{if gt $index 0}}mt-2{{end}}" {{if eq .ActiveTab (printf "courserun-%d" $run.ID)}}class="active"{{end}}>
+              {{$run.Title|default `Needs review`}}
+            </a>
+            {{end}}
+            <!-- Course runs list and other menu items -->
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns">Course Runs</a>
             <a href="/courses/{{.Course.Slug}}/instructor/requests">Access Requests</a>
             <a href="/courses/{{.Course.Slug}}/instructor/participants">Participants</a>
-            <a href="/courses/{{.Course.Slug}}/instructor/courseruns">Course Runs</a>
             {{end}}{{end}}
         </nav>
         <h4>Navigation</h4>
