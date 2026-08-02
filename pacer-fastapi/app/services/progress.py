@@ -495,6 +495,32 @@ class ProgressCalculator:
 
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
 
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Lowest-numbered test the user has no recorded passing result for.
+
+        A passing result requires both attendance and a recorded pass; a
+        failed, missed, ungraded, or merely-registered test still counts as
+        not-yet-passed.
+        """
+        passed_test_ids = {
+            test_id
+            for (test_id,) in (
+                self.db.query(TestRegistration.test_id)
+                .join(TestRegistration.result)
+                .join(TestRegistration.test)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    Test.course_id == self.course.id,
+                    TestResult.attended == True,  # noqa: E712
+                    TestResult.passed == True,  # noqa: E712
+                )
+            )
+        }
+        for test in self.course.tests:
+            if test.id not in passed_test_ids:
+                return test
+        return None
+
     def get_participant_overview_for_run(self, course_run_id: int) -> list[ParticipantInfo]:
         """Return overview of the participants enrolled in a single course run.
 

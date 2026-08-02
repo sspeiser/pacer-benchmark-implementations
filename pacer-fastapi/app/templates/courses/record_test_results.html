@@ -14,14 +14,37 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+<div class="card mb">
+  <h2>Add participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant"
+        class="flex" style="align-items:center;gap:0.5rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <select name="user_id" id="walkin-user">
+      {% for cu in course_participants %}
+        <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+      {% endfor %}
+    </select>
+    <select name="test_id" id="walkin-test">
+      <option value="" id="walkin-test-placeholder" hidden>Select test</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}" {% if course_participants and next_test_by_user.get(course_participants[0].user.id) == t.id %}selected{% endif %}>{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn">Add participant</button>
+  </form>
+</div>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
+          <th>Change to</th>
+          <th></th>
           <th>Attended</th>
           <th>Score (%)</th>
           <th>Passed</th>
@@ -33,6 +56,19 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else "" }}</td>
+            <td>
+              <select name="test_id" form="change-test-form-{{ reg.id }}">
+                <option value="" {% if not next_test_by_user.get(reg.user_id) %}selected{% endif %} hidden>Select test</option>
+                {% for t in tests %}
+                  <option value="{{ t.id }}" {% if next_test_by_user.get(reg.user_id) == t.id %}selected{% endif %}>{{ t.title }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <button type="button" class="btn"
+                onclick="document.getElementById('change-test-form-{{ reg.id }}').requestSubmit()">Change test</button>
+            </td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -65,8 +101,35 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {% for reg in registrations %}
+    <form id="change-test-form-{{ reg.id }}" method="post"
+          action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test"
+          style="display:none" aria-hidden="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
+  {% endfor %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+  (function () {
+    var nextTestByUser = {{ next_test_by_user_json | safe }};
+    var walkinUser = document.getElementById('walkin-user');
+    var walkinTest = document.getElementById('walkin-test');
+
+    function applyWalkinDefault() {
+      if (!walkinUser || !walkinTest) return;
+      var testId = nextTestByUser[walkinUser.value];
+      walkinTest.value = testId ? String(testId) : '';
+    }
+
+    if (walkinUser) {
+      walkinUser.addEventListener('change', applyWalkinDefault);
+      applyWalkinDefault();
+    }
+  })();
+</script>
 {% endblock %}
