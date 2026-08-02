@@ -26,9 +26,10 @@
         <th>Email</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -41,14 +42,31 @@
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
-            {% if p.failed_tests > 0 %}
-              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% if p.total_test_failures > 0 %}
+              <span class="status status-red">{{ p.total_test_failures }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit.title if p.next_unit else "—" }}</td>
-          <td>{{ p.next_test.title if p.next_test else "—" }}</td>
+          <td>
+            {% if p.open_failures is not none %}
+              {{ p.open_failures }}
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.days_since_last_attended is not none %}
+              {{ p.days_since_last_attended }}
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.has_upcoming_registration %}
+              <span class="status status-green">&check;</span>
+            {% endif %}
+          </td>
           <td>
             <span class="status status-{{ p.status.value }}">{{ p.status.label }}</span>
           </td>
@@ -59,4 +77,24 @@
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
+
+<h2 class="mt">Next-test summary for this run</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Test</th>
+      <th>Up next</th>
+      <th>2nd+ try</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in next_test_summary %}
+      <tr>
+        <td>{{ row.test.running_number }}. {{ row.test.title }}</td>
+        <td>{{ row.up_next }}</td>
+        <td>{{ row.second_or_later }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
 {% endblock %}
