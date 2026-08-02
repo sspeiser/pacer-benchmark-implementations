@@ -15,8 +15,15 @@
         <h4>Instructor</h4>
         <a href="{% url 'courses:instructor_dashboard' course.slug %}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+
+        <!-- Active runs - each showing title and linking to its overview -->
+        {% for run in ctx.active_runs %}
+        <a href="{% url 'courses:course_run_overview' course.slug run.id %}"
+           class="{% if active_tab == 'overview' and active_course_run_id == run.pk %}active{% endif %}">
+            {{ run.title }} ({{ run.get_status_display }})
+        </a>
+        {% endfor %}
+
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
@@ -25,6 +32,7 @@
            class="{% if active_tab == 'manage_participants' %}active{% endif %}">Participants</a>
 
         {% endif %}
+
 
         {% if ctx.is_participant and ctx.pace %}
         <h4>Your Pace</h4>

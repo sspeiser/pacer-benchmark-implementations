@@ -345,6 +345,9 @@ def manage_course_runs(
     else:
         scope = "all"
 
+
+    ctx.active_runs = CourseRun.objects.filter(course=course).filter(status="active").select_related("instructor")[:20]
+
     course_runs = course_runs.order_by(
         "-semester", "study_program", "course_level"
     )
@@ -996,3 +999,18 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(request, slug, ctx=None):
+    """Show overview for a single active run - participants scoped to THIS RUN only."""
+raise NotImplementedError("course_run_overiew needs full implementation using _get_instructor helper and CourseRunEnrollments")
+
+
+def _get_instructor_run_overview_data(course, course_run_obj=None):
+"""Get instructor overview data for a specific run (scoped to that run's enrollments).
+
+Returns: Tuple of (participants_dict_by_user_id, total_count, stats)
+"""
+    from .services import ProgressCalculator
