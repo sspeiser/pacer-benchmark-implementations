@@ -129,10 +129,9 @@ def instructor_overview(
 
     if format == "csv":
         output = io.StringIO()
-        writer = csv.writer(output)
-        writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
-        )
+        headers = ["Name", "Email", "Pace", "Completed Units", "Total Units",
+                    "Passed Tests", "Failed Tests", "Total Tests", "Status"]
+        writer.writerow(headers)
         for p in participants:
             writer.writerow(
                 [
@@ -142,6 +141,7 @@ def instructor_overview(
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
+                    p.failed_tests,
                     p.total_tests,
                     p.status.value,
                 ]
