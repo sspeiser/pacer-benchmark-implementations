@@ -17,6 +17,36 @@
 </div>
 {% endif %}
 
+<section class="card mb">
+    <h2>Add Participant</h2>
+    <form method="post" action="{% url 'courses:add_walk_in' course.slug test_date.id %}">
+        {% csrf_token %}
+        <div class="row">
+            <div class="col">
+                <label for="user_id">Participant</label>
+                <select name="user_id" id="user_id" required>
+                    <option value="">— Select participant —</option>
+                    {% for p in participants %}
+                    <option value="{{ p.id }}">{{ p.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col">
+                <label for="test_id">Test (Default: Next Not-Yet-Passed)</label>
+                <select name="test_id" id="test_id">
+                    <option value="">— Default —</option>
+                    {% for t in tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col" style="align-self: flex-end;">
+                <button type="submit" class="btn-primary" title="Add participant">Add participant</button>
+            </div>
+        </div>
+    </form>
+</section>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -25,6 +55,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change Test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -32,12 +63,25 @@
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for item in registrations %}
+            {% with reg=item.reg %}
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:change_registration_test' course.slug reg.id %}" style="display: inline-flex; gap: 0.5rem;">
+                        {% csrf_token %}
+                        <select name="test_id">
+                            <option value="">— Default —</option>
+                            {% for t in tests %}
+                            <option value="{{ t.id }}" {% if item.next_test_id == t.id %}selected{% endif %}>{{ t.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-small" title="Change test">Change test</button>
+                    </form>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -63,6 +107,7 @@
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
