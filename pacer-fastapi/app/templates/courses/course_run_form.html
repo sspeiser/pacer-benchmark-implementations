@@ -1,0 +1,112 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ heading }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ heading }}</h1>
+
+{% if errors %}
+  {% for field, msg in errors.items() %}
+    <div class="alert alert-error">{{ msg }}</div>
+  {% endfor %}
+{% endif %}
+
+{% set fd = form_data if form_data is defined else {} %}
+{% set run = course_run if course_run is defined else none %}
+{% set current_instructor_id = run.instructor_id if run else None %}
+
+<form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ 'new' if not run else (run.id ~ '/edit') }}/" style="max-width:600px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" required
+      value="{{ fd.get('title', '') if fd else (run.title if run else '') }}">
+  </div>
+
+  <div class="field">
+    <label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester" placeholder="2026-WS"
+      value="{{ fd.get('semester', '') if fd else (run.semester if run and run.semester else '') }}">
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="study_program">Study program</label>
+      <select id="study_program" name="study_program">
+        <option value="">—</option>
+        {% set sp_val = fd.get('study_program', '') if fd else (run.study_program if run else '') %}
+        <option value="BIF"{% if sp_val == 'BIF' %} selected{% endif %}>BIF</option>
+        <option value="BWI"{% if sp_val == 'BWI' %} selected{% endif %}>BWI</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="course_level">Course level</label>
+      <select id="course_level" name="course_level">
+        <option value="">—</option>
+        {% set cl_val = fd.get('course_level', '') if fd else (run.course_level if run else '') %}
+        <option value="PRO-1"{% if cl_val == 'PRO-1' %} selected{% endif %}>PRO-1</option>
+        <option value="PRO-2"{% if cl_val == 'PRO-2' %} selected{% endif %}>PRO-2</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="instructor">Instructor</label>
+    <select id="instructor" name="instructor">
+      <option value="">—</option>
+      {% set instr_val = fd.get('instructor', '') if fd else '' %}
+      {% for user in instructor_candidates %}
+        {% set sel = false %}
+        {% if run and current_instructor_id is not none and user.id == current_instructor_id %}
+          {% set sel = true %}
+        {% elif instr_val and instr_val|trim and instr_val|trim|string == user.id|string %}
+          {% set sel = true %}
+        {% endif %}
+        <option value="{{ user.id }}"{% if sel %} selected{% endif %}>{{ user.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      {% set st_val = fd.get('status', '') if fd else (run.status if run else 'active') %}
+      <option value="active"{% if st_val == 'active' or not st_val %} selected{% endif %}>Active</option>
+      <option value="completed"{% if st_val == 'completed' %} selected{% endif %}>Completed</option>
+      <option value="demo"{% if st_val == 'demo' %} selected{% endif %}>Demo</option>
+    </select>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="start_date">Start date</label>
+      <input type="date" id="start_date" name="start_date" required
+        value="{{ fd.get('start_date', '') if fd else (run.start_date.isoformat() if run else '') }}">
+    </div>
+
+    <div class="field">
+      <label for="end_date">End date</label>
+      <input type="date" id="end_date" name="end_date" required
+        value="{{ fd.get('end_date', '') if fd else (run.end_date.isoformat() if run else '') }}">
+    </div>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" value="{{ fd.get('weeks', '12') if fd else (run.weeks if run else 12) }}" min="1">
+    </div>
+
+    <div class="field">
+      <label for="test_date_count">Test date count</label>
+      <input type="number" id="test_date_count" name="test_date_count" value="{{ fd.get('test_date_count', '6') if fd else (run.test_date_count if run else 6) }}" min="1">
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary">{{ heading }}</button>
+</form>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}
