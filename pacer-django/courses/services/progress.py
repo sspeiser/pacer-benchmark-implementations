@@ -24,7 +24,7 @@ import math
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Iterable
 
 from django.db.models import Prefetch
 from django.utils import timezone
@@ -1154,3 +1154,40 @@ class ProgressCalculator:
 
         # Registered or attended, but no pass/fail decision recorded yet.
         return TestStatus.REGISTERED_NOT_GRADED
+
+
+def get_next_unpassed_tests_for_users(
+    course: Course, users: Iterable[User]
+) -> dict[int, Test | None]:
+    """
+    For each user, the lowest-numbered test in the course they have no
+    recorded passing result for (attended and passed). None if they have
+    a passing result for every test.
+    """
+    from courses.models import Test, TestRegistration
+
+    tests = list(Test.objects.filter(course=course))
+    user_ids = [user.id for user in users]
+
+    passed_by_user: dict[int, set[int]] = {}
+    passed_pairs = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id")
+    for user_id, test_id in passed_pairs:
+        passed_by_user.setdefault(user_id, set()).add(test_id)
+
+    return {
+        user_id: next(
+            (t for t in tests if t.id not in passed_by_user.get(user_id, set())),
+            None,
+        )
+        for user_id in user_ids
+    }
+
+
+def get_next_unpassed_test(course: Course, user: User) -> Test | None:
+    """The participant's next not-yet-passed test, or None if they have passed all tests."""
+    return get_next_unpassed_tests_for_users(course, [user])[user.id]

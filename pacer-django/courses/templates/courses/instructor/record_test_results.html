@@ -15,6 +15,34 @@
     {% endfor %}
 {% endif %}
 
+<div class="card mb">
+    <h2>Add participant</h2>
+    <form method="post" action="{% url 'courses:add_test_registration' course.slug test_date.id %}">
+        {% csrf_token %}
+        <label>
+            Participant
+            <select name="user_id" id="walkin-user">
+                {% for participant in participants %}
+                <option value="{{ participant.user.id }}"
+                        data-next-test="{% if participant.next_test %}{{ participant.next_test.id }}{% endif %}">
+                    {{ participant.user.username }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="new_test_id" id="walkin-test">
+                <option value="">— choose a test —</option>
+                {% for test in course_tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post" novalidate>
     {% csrf_token %}
@@ -27,10 +55,13 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change to</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for row in registration_rows %}
+            {% with reg=row.reg %}
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
@@ -62,7 +93,19 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select id="change-test-select-{{ reg.id }}">
+                        <option value="">— choose a test —</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}" {% if row.next_test and row.next_test.id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td>
+                    <button type="button" onclick="pacerChangeTest({{ reg.id }})">Change test</button>
+                </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
@@ -71,9 +114,42 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+{% for row in registration_rows %}
+<form id="change-test-{{ row.reg.id }}" method="post"
+      action="{% url 'courses:change_registration_test' course.slug test_date.id row.reg.id %}">
+    {% csrf_token %}
+    <input type="hidden" name="new_test_id" id="change-test-hidden-{{ row.reg.id }}" value="">
+</form>
+{% endfor %}
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function () {
+    var userSelect = document.getElementById('walkin-user');
+    var testSelect = document.getElementById('walkin-test');
+    if (!userSelect || !testSelect) {
+        return;
+    }
+    function applyDefault() {
+        var option = userSelect.options[userSelect.selectedIndex];
+        var nextTestId = option ? option.getAttribute('data-next-test') : '';
+        testSelect.value = nextTestId || '';
+    }
+    userSelect.addEventListener('change', applyDefault);
+    applyDefault();
+})();
+
+function pacerChangeTest(regId) {
+    var select = document.getElementById('change-test-select-' + regId);
+    var hidden = document.getElementById('change-test-hidden-' + regId);
+    hidden.value = select.value;
+    document.getElementById('change-test-' + regId).submit();
+}
+</script>
 
 {% endblock %}
