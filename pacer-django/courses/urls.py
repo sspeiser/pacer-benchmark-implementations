@@ -49,5 +49,7 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/move/<int:course_user_id>/', instructor_views.course_run_move_enrollment, name='course_run_move_enrollment'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/add-participant/', instructor_views.add_test_date_registration, name='add_test_date_registration'),
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/registrations/<int:registration_id>/change-test/', instructor_views.change_registration_test, name='change_registration_test'),
 
 ]
