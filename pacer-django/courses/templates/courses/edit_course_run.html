@@ -1,0 +1,75 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>Edit course run</h2>
+
+<form method="post" class="container-md">
+    {% csrf_token %}
+
+    {% if form.errors %}
+    <div class="alert alert-error mb">
+        <ul style="margin: 0; padding-left: 1.2rem;">
+        {% for field, errors in form.errors.items %}
+            {% for error in errors %}
+            <li>{{ field|capfirst }}: {{ error }}</li>
+            {% endfor %}
+        {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <div class="field">
+        <label for="{{ form.title.id_for_label }}">Title</label>
+        {{ form.title }}
+    </div>
+    <div class="field">
+        <label for="{{ form.semester.id_for_label }}">Semester</label>
+        {{ form.semester }}
+        <small class="muted">Format: YYYY-SS or YYYY-WS (e.g. 2026-WS). Demo runs may use any format.</small>
+    </div>
+    <div class="field">
+        <label for="{{ form.study_program.id_for_label }}">Study program</label>
+        {{ form.study_program }}
+    </div>
+    <div class="field">
+        <label for="{{ form.course_level.id_for_label }}">Course level</label>
+        {{ form.course_level }}
+    </div>
+    <div class="field">
+        <label for="{{ form.instructor.id_for_label }}">Instructor</label>
+        {{ form.instructor }}
+    </div>
+    <div class="field">
+        <label for="{{ form.status.id_for_label }}">Status</label>
+        {{ form.status }}
+    </div>
+    <div class="field">
+        <label for="{{ form.start_date.id_for_label }}">Start date</label>
+        {{ form.start_date }}
+    </div>
+    <div class="field">
+        <label for="{{ form.end_date.id_for_label }}">End date</label>
+        {{ form.end_date }}
+    </div>
+    <div class="field">
+        <label for="{{ form.weeks.id_for_label }}">Weeks</label>
+        {{ form.weeks }}
+    </div>
+    <div class="field">
+        <label for="{{ form.excluded_weeks.id_for_label }}">Excluded weeks</label>
+        {{ form.excluded_weeks }}
+        <small class="muted">{{ form.excluded_weeks.help_text }}</small>
+    </div>
+    <div class="field">
+        <label for="{{ form.test_date_count.id_for_label }}">Test date count</label>
+        {{ form.test_date_count }}
+    </div>
+
+    <div class="mt">
+        <button type="submit" class="btn-primary">Save changes</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+    </div>
+</form>
+
+{% endblock %}
