@@ -218,7 +218,8 @@ async def approve_request(
 
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/requests", status_code=302)
     add_flash(redirect, request, "Access request approved.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 @router.post("/{slug}/instructor/requests/{request_id}/reject")
@@ -243,7 +244,8 @@ async def reject_request(
 
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/requests", status_code=302)
     add_flash(redirect, request, "Access request rejected.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 # ---- Participants management ----
@@ -297,7 +299,8 @@ async def remove_participant(
 
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/participants", status_code=302)
     add_flash(redirect, request, "Participant removed.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 @router.post("/{slug}/instructor/participants/{course_user_id}/change-pace")
@@ -327,7 +330,8 @@ async def change_pace(
 
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/participants", status_code=302)
     add_flash(redirect, request, "Pace updated.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 # ---- Course runs ----
@@ -467,7 +471,8 @@ async def course_run_new_post(
             url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302
         )
         add_flash(redirect, request, SEMESTER_ERROR, "error")
-        return redirect
+            return redirect
+# Move endpoint insertion point
 
     course_run = CourseRun(
         course_id=ctx.course.id,
@@ -488,7 +493,8 @@ async def course_run_new_post(
 
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/", status_code=302)
     add_flash(redirect, request, "Course run created.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/edit/", response_class=HTMLResponse)
@@ -551,7 +557,8 @@ async def course_run_edit_post(
             url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302
         )
         add_flash(redirect, request, SEMESTER_ERROR, "error")
-        return redirect
+            return redirect
+# Move endpoint insertion point
 
     course_run.title = title.strip()
     course_run.semester = semester.strip() or None
@@ -568,7 +575,8 @@ async def course_run_edit_post(
 
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/", status_code=302)
     add_flash(redirect, request, "Course run updated.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/schedule/", response_class=HTMLResponse)
@@ -745,7 +753,8 @@ async def course_run_enroll(
     )
     if existing:
         add_flash(redirect, request, "Participant is already enrolled in this run.", "warning")
-        return redirect
+            return redirect
+# Move endpoint insertion point
 
     existing_count = (
         db.query(CourseRunEnrollment)
@@ -770,7 +779,8 @@ async def course_run_enroll(
         f"Enrolled {course_user.user.username} in {course_run.title}.",
         "success",
     )
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/remove")
@@ -809,7 +819,8 @@ async def course_run_remove_enrollment(
         f"Removed {username} from {course_run.title}.",
         "success",
     )
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 # ---- Test date generation ----
@@ -875,7 +886,8 @@ async def create_test_dates_post(
             url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/", status_code=302
         )
         add_flash(redirect, request, "Invalid date/time format.", "error")
-        return redirect
+            return redirect
+# Move endpoint insertion point
 
     skip_dates: set[str] = set()
     for sd in [skip_date_1, skip_date_2, skip_date_3]:
@@ -926,7 +938,8 @@ async def create_test_dates_post(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/", status_code=302
     )
     add_flash(redirect, request, f"Created {generated} test date(s).", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
 
 
 # ---- Test date export (CSV) ----
@@ -1050,7 +1063,8 @@ async def test_results_post(
                 f"Percentage must be a number between 0 and 100 — \"{raw}\" was not saved.",
                 "error",
             )
-            return redirect
+                return redirect
+# Move endpoint insertion point
         percentages[reg.id] = value
 
     for reg in registrations:
@@ -1095,4 +1109,5 @@ async def test_results_post(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
     add_flash(redirect, request, "Test results saved.", "success")
-    return redirect
+        return redirect
+# Move endpoint insertion point
