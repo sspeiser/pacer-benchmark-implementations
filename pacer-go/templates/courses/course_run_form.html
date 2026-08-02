@@ -1,0 +1,76 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{if eq (index .Data "Mode") "create"}}Create course run{{else}}Edit course run{{end}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$mode := index .Data "Mode"}}
+{{$run := index .Data "Run"}}
+{{$instructors := index .Data "Instructors"}}
+{{$errors := index .Data "Errors"}}
+
+<h1>{{if eq $mode "create"}}Create course run{{else}}Edit course run{{end}}</h1>
+
+<form method="post" action="{{if eq $mode "create"}}/courses/{{$.Course.Slug}}/instructor/courseruns/new{{else}}/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit{{end}}">
+    <div class="grid grid-2">
+        <div class="field">
+            <label for="title">Title</label>
+            <input type="text" id="title" name="title" required value="{{if $run}}{{$run.Title}}{{end}}">
+            {{if index $errors "title"}}<span class="alert alert-error" style="margin-top:0.25rem;font-size:0.85rem;">{{index $errors "title"}}</span>{{end}}
+        </div>
+        <div class="field">
+            <label for="semester">Semester (e.g. 2026-WS)</label>
+            <input type="text" id="semester" name="semester" placeholder="2026-WS" value="{{if $run}}{{if $run.Semester}}{{$run.Semester}}{{end}}{{end}}">
+            {{if index $errors "semester"}}<span class="alert alert-error" style="margin-top:0.25rem;font-size:0.85rem;">{{index $errors "semester"}}</span>{{end}}
+        </div>
+        <div class="field">
+            <label for="study_program">Study program</label>
+            <select id="study_program" name="study_program">
+                <option value="">— none —</option>
+                <option value="BIF" {{if and $run (eq $run.StudyProgram "BIF")}}selected{{end}}>BIF</option>
+                <option value="BWI" {{if and $run (eq $run.StudyProgram "BWI")}}selected{{end}}>BWI</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="course_level">Course level</label>
+            <select id="course_level" name="course_level">
+                <option value="">— none —</option>
+                <option value="PRO-1" {{if and $run (eq $run.CourseLevel "PRO-1")}}selected{{end}}>PRO-1</option>
+                <option value="PRO-2" {{if and $run (eq $run.CourseLevel "PRO-2")}}selected{{end}}>PRO-2</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="instructor">Instructor</label>
+            <select id="instructor" name="instructor">
+                <option value="">— none —</option>
+                {{range $instructors}}
+                <option value="{{.ID}}" {{if and $run (eq $run.InstructorID .ID)}}selected{{end}}>{{.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+        <div class="field">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="active" {{if or (not $run) (eq $run.Status "active")}}selected{{end}}>Active</option>
+                <option value="completed" {{if eq $run.Status "completed"}}selected{{end}}>Completed</option>
+                <option value="demo" {{if eq $run.Status "demo"}}selected{{end}}>Demo</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="start_date">Start date</label>
+            <input type="date" id="start_date" name="start_date" required value="{{if $run}}{{$run.StartDate}}{{end}}">
+            {{if index $errors "start_date"}}<span class="alert alert-error" style="margin-top:0.25rem;font-size:0.85rem;">{{index $errors "start_date"}}</span>{{end}}
+        </div>
+        <div class="field">
+            <label for="end_date">End date</label>
+            <input type="date" id="end_date" name="end_date" required value="{{if $run}}{{$run.EndDate}}{{end}}">
+            {{if index $errors "end_date"}}<span class="alert alert-error" style="margin-top:0.25rem;font-size:0.85rem;">{{index $errors "end_date"}}</span>{{end}}
+        </div>
+    </div>
+
+    <button type="submit" class="btn-primary">{{if eq $mode "create"}}Create course run{{else}}Save changes{{end}}</button>
+</form>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course runs</a>
+</div>
+{{end}}

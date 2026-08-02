@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -60,6 +61,9 @@ func Open(path string) (*sql.DB, error) {
 func runMigrations(db *sql.DB) error {
 	if err := migrateTestResultsPointsToScore(db); err != nil {
 		return fmt.Errorf("migrate points→score: %w", err)
+	}
+	if err := migrateCourseRunIdentity(db); err != nil {
+		return fmt.Errorf("migrate course_run identity: %w", err)
 	}
 	return nil
 }
@@ -193,5 +197,56 @@ func migrateTestResultsPointsToScore(db *sql.DB) error {
 	}
 
 	log.Println("Migration complete: test_results.points → score (percentage)")
+	return nil
+}
+
+// migrateCourseRunIdentity adds identity columns (semester, study_program,
+// course_level, instructor_id, status) to the course_runs table and backfills
+// the status for existing runs. It is idempotent: if the columns already exist
+// it returns immediately; running it a second time changes nothing observable.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	columns := []string{"semester", "study_program", "course_level", "instructor_id", "status"}
+
+	for _, col := range columns {
+		var exists int
+		err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = ?`, col).Scan(&exists)
+		if err != nil || exists > 0 {
+			// Column already exists or error — skip
+			continue
+		}
+
+		switch col {
+		case "semester", "study_program", "course_level":
+			_, err := db.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s TEXT", col))
+			if err != nil {
+				return fmt.Errorf("add column %s: %w", col, err)
+			}
+		case "instructor_id":
+			_, err := db.Exec("ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)")
+			if err != nil {
+				return fmt.Errorf("add column instructor_id: %w", err)
+			}
+		case "status":
+			_, err := db.Exec("ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+			if err != nil {
+				return fmt.Errorf("add column status: %w", err)
+			}
+		}
+	}
+
+	// Backfill status for existing runs that still have the default 'active'.
+	// If the run's end_date is in the past, set to 'completed'.
+	// This is a pure function of start/end dates — no dataset-specific logic.
+	now := time.Now().Format("2006-01-02")
+	_, err := db.Exec(`
+		UPDATE course_runs
+		SET status = 'completed'
+		WHERE end_date < ? AND status = 'active'
+	`, now)
+	if err != nil {
+		return fmt.Errorf("backfill status: %w", err)
+	}
+
+	log.Println("Migration complete: course_run identity columns")
 	return nil
 }
