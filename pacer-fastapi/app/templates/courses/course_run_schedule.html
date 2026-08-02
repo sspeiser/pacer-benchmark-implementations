@@ -1,13 +1,12 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Schedule – {{ course.title }} – Pacer{% endblock %}
+{% block title %}{% if course_run is defined %}{{ course_run.title }} – Schedule – Pacer{% else %}Schedule – {{ course.title }} – Pacer{% endif %}{% endblock %}
 
 {% block content %}
-<h1>Course Run Schedule</h1>
+<h1>{% if course_run is defined %}{{ course_run.title }}{% else %}Course Run Schedule{% endif %}</h1>
 
 {% if course_run is defined %}
   <!-- Instructor view: single course run detail -->
-  <h2>{{ course_run.title }}</h2>
   <div class="grid grid-2 mb">
     <div class="card">
       <p class="muted small">Start date</p>
