@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -551,6 +552,36 @@ class ProgressCalculator:
             "behind": behind_count,
             "at_risk": at_risk_count,
         }
+
+    def get_run_participant_overview(
+        self, course_run: CourseRun
+    ) -> list[ParticipantOverviewRow]:
+        """
+        Get comprehensive overview data for participants enrolled in a specific run.
+
+        Same computation as get_instructor_overview, but only returns rows for
+        users who have a CourseRunEnrollment in the given course_run.
+
+        Args:
+            course_run: The CourseRun to scope to
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import CourseRunEnrollment
+
+        # Get user IDs enrolled in this specific run
+        enrolled_user_ids = set(
+            CourseRunEnrollment.objects.filter(
+                course_run=course_run
+            ).values_list("user_id", flat=True)
+        )
+
+        if not enrolled_user_ids:
+            return []
+
+        all_rows = self.get_instructor_overview()
+        return [row for row in all_rows if row.user_id in enrolled_user_ids]
 
     def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
         """
