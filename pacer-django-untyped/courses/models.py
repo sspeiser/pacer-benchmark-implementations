@@ -332,6 +332,10 @@ class Test(models.Model):
         related_name="tests_after",
         help_text="Unit that must be completed before taking this test",
     )
+    max_score = models.PositiveIntegerField(
+        default=100,
+        help_text="Maximum possible score for this test (used to convert historical points to percentages)",
+    )
 
     class Meta:
         db_table = "tests"
