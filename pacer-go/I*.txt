@@ -1,0 +1,2 @@
+// RunOverviewHandler shows specific run overview page.
+func RunOverviewHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(whttp.ResponseWriter,r*http.Request){slug:=r.PathValue("slug");runIDStr := r.PathValue("id")

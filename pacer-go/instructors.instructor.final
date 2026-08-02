@@ -1,0 +1,13 @@
+
+
+// RunTestDatesHandler shows test dates page with back link to overview.
+func TestDatesForRun(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(whttp.ResponseWriter,r*http.Request){slug:=r.PathValue("slug");runIDStr := r.PathValue("id") ;user:=MustGetUser(r);course,cu,err:=(LoadCourseAndCourseUser(db,slug,user.ID));if err!=nil||course==nil{ http.NotFound(w,r)};!cu.IsInstructor {http.NotFound(w,r) }; runID,_:=strconv.ParseInt(runIDStr,10,64);var targetRun models.CourseRun;err=db.QueryRow(`SELECT id FROM course_runs WHERE id=? AND course_id=?`,runID,course.ID).Scan(&targetRun.ID,&targetRun.CourseID);if err!=nil{http.NotFound(w,r)} flash:=ConsumeFlash(w,r) tmpl.Render(w,"courses/testdates.html",PageData{User:user,Course:course,ActiveTab:"instructor"})} }
+
+
+// RunScheduleHandler shows schedule page for specific run with back link.
+func ScheduleForRun(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(whttp.ResponseWriter,r*http.Request){slug:=r.PathValue("slug");runIDStr := r.PathValue("id") ;user:=MustGetUser(r);course,cu,err:=(LoadCourseAndCourseUser(db,slug,user.ID));if err!=nil||course==nil{ http.NotFound(w,r)};!cu.IsInstructor {http.NotFound(w,r) }; runID,_:=strconv.ParseInt(runIDStr,10,64);var targetRun models.CourseRun;err=db.QueryRow(`SELECT id FROM course_runs WHERE id=? AND course_id=?`,runID,course.ID).Scan(&targetRun.ID,&targetRun.CourseID);if err!=nil{http.NotFound(w,r)} flash:=ConsumeFlash(w,r) tmpl.Render(w,"courses/course_run_schedule.html",PageData{User:user,Course:course,ActiveTab:"instructor"})} }
+
+
+// EnrollmentsForRun shows enroll/remove for specific course run.
+func RunEnrollmentsHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(whttp.ResponseWriter,r*http.Request){slug:=r.PathValue("slug");runIDStr := r.PathValue("id") ;user:=MustGetUser(r);course,cu,err:=(LoadCourseAndCourseUser(db,slug,user.ID));if err!=nil||course==nil{ http.NotFound(w,r)};!cu.IsInstructor {http.NotFound(w,r) }; runID,_:=strconv.ParseInt(runIDStr,10,64);var targetRun models.CourseRun;err=db.QueryRow(`SELECT id FROM course_runs WHERE id=? AND course_id=?`,runID,course.ID).Scan(&targetRun.ID,&targetRun.CourseID);if err!=nil{http.NotFound(w,r)} flash:=ConsumeFlash(w,r) tmpl.Render(w,"courses/courserun_enrollments.html",PageData{User:user,Course:course,ActiveTab:"instructor"})} }
+

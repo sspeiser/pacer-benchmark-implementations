@@ -1,0 +1,105 @@
+
+
+// RunOverviewHandler shows a specific run overview page with its enrolled participants.
+func RunOverviewHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !cu.IsInstructor {
+			http.NotFound(w, r)
+			return
+		}
+
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+
+		var targetRun models.CourseRun
+		err = db.QueryRow(`SELECT id FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(&targetRun.ID, &targetRun.CourseID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		flash := ConsumeFlash(w, r)
+
+		tmpl.Render(w, "courses/courserun_overview.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			ActiveTab:  "instructor",
+			Flash:      flash,
+			Data: map[string]any{
+				"Run":         &targetRun,
+				"InstructorID": targetRun.InstructorIDValue(),
+			},
+		})
+	}
+}
+
+// RunTestDatesHandler shows test dates page with back link to overview.
+func RunTestDatesHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !cu.IsInstructor {
+			http.NotFound(w, r)
+			return
+		}
+
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+
+		var targetRun models.CourseRun
+		err = db.QueryRow(`SELECT id FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(&targetRun.ID, &targetRun.CourseID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		flash := ConsumeFlash(w, r)
+
+		tmpl.Render(w, "courses/testdates.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			ActiveTab:  "instructor",
+			Flash:      flash,
+			Data: map[string]any{
+				"Run":         &targetRun,
+				"InstructorID": targetRun.InstructorIDValue(),
+			},
+		})
+	}
+}
+
+// RunScheduleHandler shows course run schedule page.
+func RunScheduleHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !cu.IsInstructor {
+			http.NotFound(w, r)
+			return
+		}
+
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+

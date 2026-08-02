@@ -1,0 +1,15 @@
+
+
+	var targetRun models.CourseRun
+	err = db.QueryRow(`SELECT id FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(&targetRun.ID, &targetRun.CourseID)
+	if err != nil { http.NotFound(w,r); return }
+
+	flash := ConsumeFlash(w,r)
+	tmpl.Render(w,"courses/course_run_schedule.html",PageData{User:user,Course:course,ActiveTab:"instructor"})
+}
+
+// RunEnrollmentsHandler shows enroll/remove page for a specific run.
+func RunEnrollmentsHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
