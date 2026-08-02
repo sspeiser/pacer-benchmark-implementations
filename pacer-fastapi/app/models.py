@@ -33,7 +33,9 @@ class User(Base):
     date_joined: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="user")
-    privacy_consent: Mapped[PrivacyConsent | None] = relationship("PrivacyConsent", back_populates="user", uselist=False)
+    privacy_consent: Mapped[PrivacyConsent | None] = relationship(
+        "PrivacyConsent", back_populates="user", uselist=False
+    )
 
     @property
     def full_name(self) -> str:
@@ -55,12 +57,16 @@ class Course(Base):
     normal_course_runs: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
     marathon_course_runs: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
 
     course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="course")
     units: Mapped[list[Unit]] = relationship("Unit", back_populates="course", order_by="Unit.running_number")
     tests: Mapped[list[Test]] = relationship("Test", back_populates="course", order_by="Test.running_number")
-    course_runs: Mapped[list[CourseRun]] = relationship("CourseRun", back_populates="course", order_by="CourseRun.start_date")
+    course_runs: Mapped[list[CourseRun]] = relationship(
+        "CourseRun", back_populates="course", order_by="CourseRun.start_date"
+    )
     access_requests: Mapped[list[CourseAccessRequest]] = relationship("CourseAccessRequest", back_populates="course")
 
     def __repr__(self) -> str:
@@ -78,7 +84,9 @@ class CourseUser(Base):
     is_instructor: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     pace: Mapped[str] = mapped_column(String(20), default="normal", nullable=False)
     granted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
 
     user: Mapped[User] = relationship("User", back_populates="course_users")
     course: Mapped[Course] = relationship("Course", back_populates="course_users")
@@ -109,7 +117,9 @@ class Unit(Base):
     running_number: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
 
     course: Mapped[Course] = relationship("Course", back_populates="units")
     learning_goals: Mapped[list[LearningGoal]] = relationship(

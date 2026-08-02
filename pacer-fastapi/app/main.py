@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-import os
+from datetime import datetime
 from pathlib import Path
 
 from alembic.config import Config
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from alembic import command
-from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
+from app.auth import get_session_user_id
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
@@ -43,8 +43,6 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
 # --- Jinja2 custom filters ---
-
-from datetime import datetime
 
 
 def format_date(dt: datetime | None) -> str:
