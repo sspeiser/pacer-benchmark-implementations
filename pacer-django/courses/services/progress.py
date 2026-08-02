@@ -93,9 +93,9 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "status-grey",
             TestStatus.OVERDUE: "status-red",
-            TestStatus.REGISTERED_NOT_GRADED: "status-pending",
-            TestStatus.PASSED_ON_TIME: "status-green",
-            TestStatus.PASSED_LATE: "status-green",
+            TestStatus.REGISTERED_NOT_GRADED: "status-registered",
+            TestStatus.PASSED_ON_TIME: "status-passed",
+            TestStatus.PASSED_LATE: "status-passed",
             TestStatus.FAILED: "status-red",
         }[self]
 
@@ -105,9 +105,9 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "Not yet due",
             TestStatus.OVERDUE: "Overdue",
-            TestStatus.REGISTERED_NOT_GRADED: "Pending grade",
+            TestStatus.REGISTERED_NOT_GRADED: "Registered",
             TestStatus.PASSED_ON_TIME: "Passed",
-            TestStatus.PASSED_LATE: "Passed (late)",
+            TestStatus.PASSED_LATE: "Passed",
             TestStatus.FAILED: "Failed",
         }[self]
 
@@ -717,8 +717,8 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is True
+                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is False
 
                 if is_failed:
                     tests_failed += 1
@@ -1119,30 +1119,31 @@ class ProgressCalculator:
         Returns:
             TestStatus enum value
         """
-        if not registration:
-            # Not registered - check if overdue
-            if due_date is None:
-                return TestStatus.NOT_YET_DUE
-            if now < due_date:
-                return TestStatus.NOT_YET_DUE
-            return TestStatus.OVERDUE
-
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
+        # Attendance check comes first as it's authoritative per requirement 2
+        if registration and hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
-                if due_date and registration.test_date.scheduled_at <= due_date:
-                    return TestStatus.PASSED_ON_TIME
-                return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            if result.attended:
+                # Attended - now check for grade
+                if result.passed is not None:
+                    if result.passed:
+                        if due_date and registration.test_date.scheduled_at <= due_date:
+                            return TestStatus.PASSED_ON_TIME
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.FAILED
+                # Attended but no pass/fail recorded yet
+                return TestStatus.REGISTERED_NOT_GRADED
+            else:
+                # Absent - treat as not having taken the test (Requirement 2)
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+        # No result recorded yet
+        if registration:
+            # Registered but no attendance/result record exists yet
             return TestStatus.REGISTERED_NOT_GRADED
 
-        # Registered late and not graded
-        return TestStatus.REGISTERED_NOT_GRADED
+        # Not registered - check if overdue
+        if due_date is None or now < due_date:
+            return TestStatus.NOT_YET_DUE
+        return TestStatus.OVERDUE
