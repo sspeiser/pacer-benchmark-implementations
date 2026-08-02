@@ -15,17 +15,48 @@
     {% endfor %}
 {% endif %}
 
+<section class="mb">
+    <h2>Add Participant</h2>
+    <form method="post" action="{% url 'courses:add_walkin' course.slug test_date.id %}">
+        {% csrf_token %}
+        <div class="row">
+            <div class="col">
+                <label for="user_id">Participant</label>
+                <select name="user_id" id="user_id" required>
+                    <option value="">— Select Participant —</option>
+                    {% for p in participants %}
+                        <option value="{{ p.user_id }}">{{ p.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col">
+                <label for="test_id">Test</label>
+                <select name="test_id" id="test_id">
+                    <option value="">— Default (Next not-yet-passed) —</option>
+                    {% for t in tests %}
+                        <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col align-bottom">
+                <button type="submit" class="btn-primary" style="margin-bottom: 1rem;">Add Participant</button>
+            </div>
+        </div>
+    </form>
+</section>
+
 {% if registrations %}
-<form method="post">
+<form method="post" action="{% url 'courses:record_test_results' course.slug test_date.id %}">
     {% csrf_token %}
-    <table>
+    <table class="results-grid">
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
-                <th>Attended</th>
-                <th>Score (%)</th>
-                <th>Passed</th>
+                <th style="width: 200px;">Change Test</th>
+                <th style="width: 80px;">Attended</th>
+                <th style="width: 100px;">Score (%)</th>
+                <th style="width: 100px;">Passed</th>
                 <th>Notes</th>
             </tr>
         </thead>
@@ -36,6 +67,17 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <select name="reg_{{ reg.id }}_new_test_id">
+                            <option value="">— Default (Next not-yet-passed) —</option>
+                            {% for t in tests %}
+                                <option value="{{ t.id }}">{{ t.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" name="action" value="change_test_{{ reg.id }}" class="btn-small">Change test</button>
+                    </div>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
