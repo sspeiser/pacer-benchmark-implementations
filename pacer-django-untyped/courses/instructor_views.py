@@ -54,10 +54,20 @@ def instructor_dashboard(
     course = ctx.course
     assert course is not None
 
-    # Get pending access requests
-    pending_requests = CourseAccessRequest.objects.filter(course=course).select_related(
-        "user"
-    )
+    # Get active runs where this instructor teaches (for sidebar menu entries) - spec R1
+    from courses.models import CourseRun
+
+    if hasattr(ctx, 'user') and getattr(ctx.user, 'id', None):
+        user_id = ctx.user.id
+        ctx.instructor_runs = (
+            CourseRun.objects.filter(course=course).select_related("instructor")
+                .filter(status="active", instructor=user_id)[:10]  # Limit to avoid menu overload - UX decision not in spec but reasonable given constraints
+        )
+    else:
+        ctx.instructor_runs = []
+
+
+    # Get pending access requests (original code continues here)pending_requests = CourseAccessRequest.objects.filter(course=course).select_related("user")
 
     # Get course statistics
     stats = {
