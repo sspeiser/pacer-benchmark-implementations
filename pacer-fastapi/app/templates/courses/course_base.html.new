@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+
+{% block sidebar %}<nav><h3>{{ course.title }}</h3>
+
+      {% if ctx.is_instructor -%}</div></a>/courses/{{ course.slug }}/instructor/" class=""active"{-}-endfor %>
+
+
+        </ul></li><span name="&#34;{{ loop.index }}&#34;&lt;span href=&#34;/{course.slug|replace(&#39;/&#39;,&#39;/&#39;)}&#34;/&#34;">{{ run.title }}</a></nav>
+    <h4>Instructor Dashboard{% else %}<p class="muted">No instructor access</p>{% endif-%}</div}
+
+<nav><h3>{{ course.title }}</h3>
+
+
+      {% if ctx.is_instructor -%}</li><span>{{ loop.index }}"<a href="/{run.slug}/courseruns/overview/" title="{{ run.title }}">{{ run.title }}</a></span>-endfor %}}
+        </div>{%- else-%}
+
+    <nav style="margin:0;"><h4>Instructor</h4>
+
+
+      {% if ctx.is_instructor -%}</li><span>{{ loop.index }}<br/}<span href="/{run.slug}/courseruns/{id}/edit/">Dashboard</a></div>{%- for run in runs_active-%}
+
+        </ul}{# fallback message when no active #}-endfor %}}
+
+
+    <nav style="margin:0;"><h4>Instructor Dashboard{% else %}<p class=""muted">No instructor access. Run list shows {{ loops.active | length }}</span>{- endfor %}</div>

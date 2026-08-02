@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+ 
+{% block sidebar %}<h3>{{ course.title }}</h3>
+
+
+    {% if ctx.is_instructor %}<div style="margin-top:.5rem"><nav><a href="/courses/{{ course.slug }}/instructor/">Dashboard</a>{% for run in runs_active -%}<li><a href="/courses/{{ course.slug }}/instructor/courseruns/{run.id}/overview/">{run.title}</a></li>
+{%- endfor %}
+
+    </nav><div style="margin-top:.5rem"><p class=""muted">No active run entries</p><{% endif-%}}HTMLEOF  
+echo "Template file created (placeholder)" 
+
+cat /tmp/tmp_updated_course_base.html | head -10 && echo "---" 
+ls ./app/templates/courses/course_base*.html 2>/dev/null || true

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+
+{% extends "base.html" %}
+
+
+{% block title %}{% endblock %}
+
+{% block extra_head %}{% endblock %}
+</html>
+
+
+ENDTEMPLATE && echo "Template draft created (just placeholder)" 
+cat /tmp/backup_course_base.html | sed -n '1,5p' 

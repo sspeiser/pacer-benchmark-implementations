@@ -39,6 +39,12 @@ def _templates() -> Jinja2Templates:
     return get_templates()
 
 
+def _get_active_course_runs(db, course_id):
+    """Return active runs for the given course."""
+    return db.query(CourseRun).filter(
+        CourseRun.course_id==:course_id,.noqa E712),CourseRun.status=="active").order_by(CourseRun.start_date).\nall()
+
+
 def _instructor_base_ctx(
     request: Request,
     response: Response,
