@@ -667,7 +667,7 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
+                p.total_test_failures,
                 f"Unit {p.next_unit_number}" if p.next_unit_number else "",
                 f"Test {p.next_test_number}" if p.next_test_number else "",
                 p.overdue_units,
@@ -683,6 +683,18 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Next-test summary: for each course test, how many of this run's
+    # participants have it up next, and how many of those are repeating it
+    next_test_summary = []
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        up_next = [p for p in participants if p.next_test_id == test.id]
+        repeating = sum(1 for p in up_next if p.open_failures)
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(up_next),
+            "repeating": repeating,
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -692,6 +704,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
