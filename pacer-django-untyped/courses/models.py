@@ -121,6 +121,14 @@ class CourseUser(models.Model):
         default=False, help_text="Can manage course content and participants"
     )
 
+    # Additional role flags (for filtering)
+    is_staff_role = models.BooleanField(
+        default=False, help_text="User has staff role - excluded from progress calculations for non-staff runs"
+    )
+    is_demo_run_user = models.BooleanField(
+        default=False, help_text="User belongs to a Demo run enrollment - excluded from all real-run aggregates"
+    )
+
     # Participant-specific fields (only used if is_participant=True)
     pace = models.CharField(
         max_length=20,
@@ -568,6 +576,13 @@ class CourseRunEnrollment(models.Model):
 
     def __str__(self):
         return f"{self.user.username} enrolled in {self.course_run.title}"
+
+    @property
+    def run_count(self):
+        """Count of runs this user is enrolled in."""
+        from courses.models import CourseRunEnrollment
+
+        return CourseRunEnrollment.objects.filter(user=self.user).count()
 
 
 class TestDate(models.Model):
