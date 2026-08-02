@@ -46,6 +46,13 @@ if TYPE_CHECKING:
     from .context import CourseContext
 
 
+def get_my_active_runs(ctx) -> list[CourseRun]:
+        """Get ACTIVE (status='active') runs assigned to current instructor.
+
+            Returns queryset filtered for status=''active'' only - excludes COMPLETED and DEMO."""
+
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def instructor_dashboard(
