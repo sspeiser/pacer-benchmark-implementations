@@ -681,13 +681,13 @@ def course_run_overview(
 
 # ---- Course-run enrollments ----
 
-@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)  # R11 - non-instructors can view enrollments page with message; controls hidden conditionally via template is_instructor checks. Instructor permission still enforced on POST actions below which raise flash errors instead of blocking immediately (R11 spec).
 def course_run_enrollments(
     slug: str,
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),  # Changed from require_instructor to get non-instructors can see page content + message without controls being offered. POST handlers (lines ~752+,~816+) still have requires instructor via decorator pattern for action attempts R11).
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

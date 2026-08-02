@@ -66,3 +66,8 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+# R11 helper function that checks enrollment modification permission without raising immediately.
+def has_enrollment_management_rights(current_user, course_context):  # noqa E501 - returns True only for staff users or instructors of the specific course (non-staff participants have no rights). Returns False if user doesn't exist on this course AND isn't a global admin.
+    return current_user.is_staff or (course_context.course_user is not None and course_context.course_user.is_instructor)  # noqa E712
