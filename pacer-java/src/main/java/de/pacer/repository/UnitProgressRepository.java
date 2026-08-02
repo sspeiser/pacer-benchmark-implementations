@@ -18,4 +18,8 @@ public interface UnitProgressRepository extends JpaRepository<UnitProgress, Long
 
     @Query("SELECT up FROM UnitProgress up JOIN FETCH up.unit WHERE up.user = :user AND up.unit.course.id = :courseId")
     List<UnitProgress> findByUserAndCourseIdFetchUnit(@Param("user") User user, @Param("courseId") Long courseId);
+
+    // Fetch all unit progress for a course (any user) with units eagerly loaded.
+    @Query("SELECT up FROM UnitProgress up JOIN FETCH up.unit WHERE up.unit.course.id = :courseId")
+    List<UnitProgress> findAllByCourseWithUnit(@Param("courseId") Long courseId);
 }

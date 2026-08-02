@@ -8,7 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
-import java.time.temporal.TemporalAdjusters;
+import java.time.temporal.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -299,6 +299,204 @@ public class ProgressService {
             String nextTest,
             ParticipantStatus status
     ) {}
+
+    /** Per-student row for the run overview — metrics over whole-course history. */
+    public record RunParticipantOverviewRow(
+            User user,
+            int courseRunCount,
+            int unitsCompleted,
+            int totalUnits,
+            int testsPassed,
+            int testsFailedTotal,
+            Integer openFailures,          // null = no next test
+            Integer daysSinceLastAttended, // null = never attended
+            boolean hasRegisteredAhead,
+            ParticipantStatus status
+    ) {}
+
+    /** Next-test summary for a run: one entry per course test. */
+    public record TestNextSummary(int upNext, int secondPlusTry) {}
+
+    /** Run-scoped overview: metrics over whole-course history for the run's participants. */
+    public List<RunParticipantOverviewRow> getRunOverview(Course course,
+                                                          CourseRun run,
+                                                          List<de.pacer.domain.CourseUser> participants) {
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        int totalUnits = units.size();
+
+        // All non-Demo test registrations for the entire course (pre-fetched).
+        List<TestRegistration> allRegs = testRegistrationRepository.findAllByCourseIdWithTestExcludingDemo(course.getId());
+        LocalDateTime now = LocalDateTime.now(BERLIN);
+        LocalDate today = LocalDate.now(BERLIN);
+
+        // Pre-fetch all unit progress for the entire course with units eagerly loaded.
+        Map<Long, List<UnitProgress>> upByUserId = new HashMap<>();
+        for (UnitProgress up : unitProgressRepository.findAllByCourseWithUnit(course.getId())) {
+            upByUserId.computeIfAbsent(up.getUser().getId(), k -> new ArrayList<>()).add(up);
+        }
+
+        List<RunParticipantOverviewRow> rows = new ArrayList<>();
+        for (de.pacer.domain.CourseUser cu : participants) {
+            User user = cu.getUser();
+            if (user.isStaff()) continue;
+
+            // --- Units completed ---
+            int unitsCompleted = 0;
+            for (UnitProgress up : upByUserId.getOrDefault(user.getId(), List.of())) {
+                if (up.getFinishedAt() != null) unitsCompleted++;
+            }
+
+            // --- Collect this user's registrations across the course ---
+            List<TestRegistration> userRegs = new ArrayList<>();
+            for (TestRegistration tr : allRegs) {
+                if (tr.getUser().getId().equals(user.getId())) userRegs.add(tr);
+            }
+
+            // --- Number of non-Demo course runs this participant is enrolled in ---
+            int courseRunCount = 0;
+            for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())) {
+                if (!"demo".equalsIgnoreCase(e.getCourseRun().getStatus())) courseRunCount++;
+            }
+
+            // --- Count total failed sittings and tests passed (distinct) ---
+            int totalFailedSittings = 0;
+            Set<Long> passedTestIds = new HashSet<>();
+            for (TestRegistration tr : userRegs) {
+                TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (r != null && r.isAttended()) {
+                    totalFailedSittings += Boolean.FALSE.equals(r.getPassed()) ? 1 : 0;
+                    if (Boolean.TRUE.equals(r.getPassed())) passedTestIds.add(tr.getTest().getId());
+                }
+            }
+
+            // --- Next test: first not-yet-passed by running number ---
+            List<Test> allTests = testRepository.findByCourseOrderByRunningNumber(course);
+            String nextTestTitle = null;
+            for (Test t : allTests) {
+                if (!passedTestIds.contains(t.getId())) { nextTestTitle = t.getTitle(); break; }
+            }
+
+            // --- Open failures: failed sittings of the next test ---
+            Integer openFailures = null;
+            if (nextTestTitle != null) {
+                int count = 0;
+                for (TestRegistration tr : userRegs) {
+                    TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (tr.getTest().getTitle().equals(nextTestTitle) && r != null
+                            && r.isAttended() && Boolean.FALSE.equals(r.getPassed())) count++;
+                }
+                openFailures = count;
+            }
+
+            // --- Days since last attended ---
+            Integer daysSinceLastAttended = null;
+            LocalDate lastAttendedDate = null;
+            for (TestRegistration tr : userRegs) {
+                TestDate td = tr.getTestDate();
+                if (td != null) {
+                    TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (r != null && r.isAttended()) {
+                        LocalDate d = td.getScheduledAt().toLocalDate();
+                        if (lastAttendedDate == null || d.isAfter(lastAttendedDate)) lastAttendedDate = d;
+                    }
+                }
+            }
+            if (lastAttendedDate != null) daysSinceLastAttended = (int) ChronoUnit.DAYS.between(lastAttendedDate, today);
+
+            // --- Registered ahead: any future registration date ---
+            boolean hasRegisteredAhead = false;
+            for (TestRegistration tr : userRegs) {
+                TestDate td = tr.getTestDate();
+                if (td != null && td.getScheduledAt().isAfter(now)) { hasRegisteredAhead = true; break; }
+            }
+
+            // --- Overall status (same logic as getInstructorOverview) ---
+            String pace = cu.getPace();
+            Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
+            int unitsOverdue = 0;
+            List<UnitProgress> myUPS = upByUserId.getOrDefault(user.getId(), List.of());
+            for (Unit u : units) {
+                UnitProgress up = myUPS.stream().filter(u2 -> u2.getUnit().getId().equals(u.getId())).findFirst().orElse(null);
+                UnitStatus us = calculateUnitStatus(up, unitSchedule.get(u.getId()), now);
+                if (us == UnitStatus.OVERDUE || us == UnitStatus.BEHIND) unitsOverdue++;
+            }
+
+            Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
+            Set<Long> regIdsByTestId = new HashSet<>();
+            for (TestRegistration tr : userRegs) regIdsByTestId.add(tr.getTest().getId());
+            int testsOverdue = 0;
+            for (Test t : allTests) {
+                TestRegistration reg = regIdsByTestId.contains(t.getId())
+                        ? userRegs.stream().filter(tr -> tr.getTest().getId().equals(t.getId())).findFirst().orElse(null)
+                        : null;
+                TestResult res = reg != null ? testResultRepository.findByTestRegistration(reg).orElse(null) : null;
+                TestStatus ts = calculateTestStatus(reg, res, testSchedule.get(t.getId()), now);
+                if (ts == TestStatus.OVERDUE || ts == TestStatus.FAILED) testsOverdue++;
+            }
+
+            ParticipantStatus overall;
+            if (unitsOverdue >= 4 || testsOverdue >= 2) {
+                overall = ParticipantStatus.RED;
+            } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+                overall = ParticipantStatus.YELLOW;
+            } else {
+                overall = ParticipantStatus.GREEN;
+            }
+
+            rows.add(new RunParticipantOverviewRow(user, courseRunCount, unitsCompleted, totalUnits,
+                    passedTestIds.size(), totalFailedSittings, openFailures, daysSinceLastAttended, hasRegisteredAhead, overall));
+        }
+        return rows;
+    }
+
+    /** Next-test distribution for a run's participants. */
+    public Map<Test, TestNextSummary> computeNextTestSummary(Course course, List<de.pacer.domain.CourseUser> participants) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<TestRegistration> allRegs = testRegistrationRepository.findAllByCourseIdWithTestExcludingDemo(course.getId());
+
+        Map<Test, TestNextSummary> summary = new LinkedHashMap<>();
+        for (Test t : tests) { summary.put(t, new TestNextSummary(0, 0)); }
+
+        for (de.pacer.domain.CourseUser cu : participants) {
+            User user = cu.getUser();
+            if (user.isStaff()) continue;
+
+            List<TestRegistration> userRegs = new ArrayList<>();
+            for (TestRegistration tr : allRegs) {
+                if (tr.getUser().getId().equals(user.getId())) userRegs.add(tr);
+            }
+
+            // Determine next test
+            Set<Long> passedIds = new HashSet<>();
+            for (TestRegistration tr : userRegs) {
+                TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (r != null && r.isAttended() && Boolean.TRUE.equals(r.getPassed())) passedIds.add(tr.getTest().getId());
+            }
+            String nextTitle = null;
+            for (Test t : tests) {
+                if (!passedIds.contains(t.getId())) { nextTitle = t.getTitle(); break; }
+            }
+
+            // Count failed sittings of next test
+            int failCount = 0;
+            if (nextTitle != null) {
+                for (TestRegistration tr : userRegs) {
+                    TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (tr.getTest().getTitle().equals(nextTitle) && r != null
+                            && r.isAttended() && Boolean.FALSE.equals(r.getPassed())) failCount++;
+                }
+            }
+
+            for (Map.Entry<Test, TestNextSummary> e : summary.entrySet()) {
+                if (nextTitle != null && e.getKey().getTitle().equals(nextTitle)) {
+                    int up = nextTitle != null ? e.getValue().upNext + 1 : e.getValue().upNext;
+                    int s2 = (failCount > 0) ? e.getValue().secondPlusTry + 1 : e.getValue().secondPlusTry;
+                    e.setValue(new TestNextSummary(up, s2));
+                }
+            }
+        }
+        return summary;
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);

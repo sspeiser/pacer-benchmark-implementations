@@ -669,28 +669,31 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.RunParticipantOverviewRow> rows = progressService.getRunOverview(course, run, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+            writer.println("Name,Email,Course runs,Units Done,Tests Passed,Test failures,Open failures,Days since last attended,Registered ahead");
+            for (ProgressService.RunParticipantOverviewRow row : rows) {
+                writer.printf("%s,%s,%d,%d/%d,%d/%d,%d,%s,%d,%s%n",
+                        row.user().getDisplayName(), row.user().getEmail(),
+                        row.courseRunCount(), row.unitsCompleted(), row.totalUnits(),
+                        row.testsPassed(), row.testsFailedTotal(),
+                        row.openFailures() != null ? String.valueOf(row.openFailures()) : "—",
+                        row.daysSinceLastAttended() != null ? row.daysSinceLastAttended() : -1,
+                        row.hasRegisteredAhead() ? "Yes" : "No");
             }
             return null;
         }
 
+        Map<Test, ProgressService.TestNextSummary> testSummary = progressService.computeNextTestSummary(course, participants);
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("testSummary", testSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
