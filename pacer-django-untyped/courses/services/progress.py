@@ -1095,6 +1095,29 @@ class ProgressCalculator:
 
         return schedule
 
+    def get_next_not_yet_passed_test(self, user):
+        """Return the lowest-numbered test that the participant has not passed."""
+        from courses.models import Test
+
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        # For each test, check whether the participant has a passing result
+        passed_test_ids = set()
+        for t in tests:
+            if (
+                t.registrations.filter(
+                    user=user, result__attended=True, result__passed=True
+                ).exists()
+            ):
+                passed_test_ids.add(t.id)
+
+        for t in tests:
+            if t.id not in passed_test_ids:
+                return t
+        return None
+
     def _calculate_test_status(
         self,
         registration,
