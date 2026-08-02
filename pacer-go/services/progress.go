@@ -661,6 +661,34 @@ type WeekEntry struct {
 	TestDates  []models.TestDate
 }
 
+// NextNotYetPassedTest returns the lowest-running-number test of this course
+// for which the given participant has no recorded passing result (attended AND
+// passed).  It returns (nil, nil) when the participant has passed every test.
+func (p *ProgressCalculator) NextNotYetPassedTest(userID int64) (*models.Test, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, t := range tests {
+		// Check if participant has ANY passing result for this test.
+		var count int
+		err := p.db.QueryRow(`
+			SELECT COUNT(*) FROM test_results tr
+			JOIN test_registrations reg ON reg.id = tr.test_registration_id
+			WHERE reg.user_id = ? AND reg.test_id = ?
+			  AND tr.attended = 1 AND tr.passed = 1`,
+			userID, t.ID).Scan(&count)
+		if err != nil {
+			continue // skip tests with errors
+		}
+		if count == 0 {
+			return &t, nil
+		}
+	}
+	return nil, nil
+}
+
 // BuildCourseRunSchedule builds the week grid for a course run.
 func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) ([]WeekEntry, error) {
 	berlin, _ := time.LoadLocation("Europe/Berlin")
