@@ -50,15 +50,28 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Inject the sidebar's instructor section data: every Active run the
+	// signed-in user is the assigned instructor of, so the course menu can link
+	// to each run's own overview. Only needed when the page is rendered inside a
+	// course the user instructs.
+	if r.db != nil && data.Course != nil && data.User != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		if data.Data == nil {
+			data.Data = map[string]any{}
+		}
+		if runs, err := loadInstructorMenuRuns(r.db, data.Course.ID, data.User.ID); err == nil {
+			data.Data["InstructorRuns"] = runs
+		}
+	}
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
