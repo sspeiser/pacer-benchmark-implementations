@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func main() {
+func main() { // test
 	// Config
 	dbPath := getenv("DATABASE_PATH", "pacer.db")
 	port := getenv("PORT", "8080")
@@ -268,7 +269,7 @@ func parseTemplates() (*template.Template, error) {
 			case "RED":
 				return "status-red"
 			case "REGISTERED_NOT_GRADED":
-				return "status-registered"
+				return "status-grey"
 			default:
 				return "status-grey"
 			}
@@ -284,7 +285,7 @@ func parseTemplates() (*template.Template, error) {
 				"PASSED_ON_TIME":        "Passed",
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
-				"REGISTERED_NOT_GRADED": "Registered",
+				"REGISTERED_NOT_GRADED": "Pending grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On Track",
 				"YELLOW":                "At Risk",
@@ -306,7 +307,13 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil":      func(v interface{}) bool {
+				if v == nil {
+					return true
+				}
+				rv := reflect.ValueOf(v)
+				return rv.Kind() == reflect.Ptr && rv.IsNil()
+			},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
