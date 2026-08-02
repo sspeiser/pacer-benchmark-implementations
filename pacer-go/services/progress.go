@@ -64,6 +64,12 @@ type TestWithStatus struct {
 type ProgressCalculator struct {
 	db     *sql.DB
 	course models.Course
+	// ExcludeDemoRuns filters out test results recorded against a Demo run's
+	// test dates. A real (Active/Completed) run's overview must not let a Demo
+	// run's enrollment leak into its figures, so the caller sets this when the
+	// progress is being computed for a real run's overview. The participant's
+	// own course pages keep every run's results, Demo or not.
+	ExcludeDemoRuns bool
 }
 
 // NewProgressCalculator creates a ProgressCalculator.
@@ -569,12 +575,23 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	testDateMap = make(map[int64]*models.TestDate)
 
 	// Load registrations (most recent per test)
-	rows, err := p.db.Query(`
+	query := `
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
 		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		  AND (? = 0 OR tr.test_date_id IN (
+		      SELECT td.id FROM test_dates td
+		      JOIN course_runs cr ON cr.id = td.course_run_id
+		      WHERE cr.status != 'demo'
+		  ))
+		ORDER BY tr.registered_at DESC`
+	var rows *sql.Rows
+	if p.ExcludeDemoRuns {
+		rows, err = p.db.Query(query, userID, p.course.ID, 1)
+	} else {
+		rows, err = p.db.Query(query, userID, p.course.ID, 0)
+	}
 	if err != nil {
 		return
 	}
