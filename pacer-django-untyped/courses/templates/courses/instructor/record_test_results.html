@@ -15,8 +15,53 @@
     {% endfor %}
 {% endif %}
 
+<section class="card mb">
+    <h2>Add participant</h2>
+    <form method="post" action="{% url 'courses:add_test_registration' course.slug test_date.id %}">
+        {% csrf_token %}
+        <label>
+            Participant
+            <select name="course_user_id" id="add-participant-select">
+                {% for participant in participants %}
+                <option value="{{ participant.id }}"
+                        data-default-test="{% if participant.default_test %}{{ participant.default_test.id }}{% endif %}">
+                    {{ participant.user.username }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="test_id" id="add-test-select">
+                <option value="">Choose a test&hellip;</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</section>
+
+<script>
+(function () {
+    var participantSelect = document.getElementById("add-participant-select");
+    var testSelect = document.getElementById("add-test-select");
+    if (!participantSelect || !testSelect) {
+        return;
+    }
+    function applyDefaultTest() {
+        var option = participantSelect.options[participantSelect.selectedIndex];
+        var defaultTestId = option ? option.getAttribute("data-default-test") : "";
+        testSelect.value = defaultTestId || "";
+    }
+    participantSelect.addEventListener("change", applyDefaultTest);
+    applyDefaultTest();
+})();
+</script>
+
 {% if registrations %}
-<form method="post">
+<form method="post" action="{% url 'courses:record_test_results' course.slug test_date.id %}">
     {% csrf_token %}
     <table>
         <thead>
@@ -27,6 +72,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test to</th>
             </tr>
         </thead>
         <tbody>
@@ -62,6 +108,20 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select id="new-test-select-{{ reg.id }}">
+                        <option value="">Choose a test&hellip;</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}" {% if reg.default_test and test.id == reg.default_test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button"
+                            class="btn-secondary change-test-btn"
+                            data-url="{% url 'courses:change_test_registration' course.slug test_date.id reg.id %}"
+                            data-select-id="new-test-select-{{ reg.id }}">
+                        Change test
+                    </button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -71,6 +131,38 @@
         <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+(function () {
+    var csrfInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    var csrfToken = csrfInput ? csrfInput.value : "";
+    document.querySelectorAll(".change-test-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            var select = document.getElementById(btn.getAttribute("data-select-id"));
+
+            var form = document.createElement("form");
+            form.method = "post";
+            form.action = btn.getAttribute("data-url");
+            form.style.display = "none";
+
+            var csrfField = document.createElement("input");
+            csrfField.type = "hidden";
+            csrfField.name = "csrfmiddlewaretoken";
+            csrfField.value = csrfToken;
+            form.appendChild(csrfField);
+
+            var testField = document.createElement("input");
+            testField.type = "hidden";
+            testField.name = "new_test_id";
+            testField.value = select.value;
+            form.appendChild(testField);
+
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+})();
+</script>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
