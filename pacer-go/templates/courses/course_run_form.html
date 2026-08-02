@@ -8,6 +8,8 @@
 {{$isEdit := index .Data "IsEdit"}}
 {{$selectedInstructor := index .Data "SelectedInstructor"}}
 {{$excludedWeeks := index .Data "ExcludedWeeks"}}
+{{$canManage := index .Data "CanManage"}}
+{{$manageMessage := index .Data "ManageMessage"}}
 
 {{$statusValue := "active"}}
 {{$studyProgram := ""}}
@@ -25,6 +27,9 @@
 <h1>{{if $isEdit}}Edit course run{{else}}Create course run{{end}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if not $canManage}}
+<div class="alert">{{$manageMessage}}</div>
+{{else}}
 <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns{{if $isEdit}}/{{$run.ID}}/edit/{{else}}/new/{{end}}">
     <div class="card">
         <div class="grid grid-2">
@@ -93,6 +98,7 @@
         <button type="submit" class="btn btn-primary">{{if $isEdit}}Save changes{{else}}Create course run{{end}}</button>
     </div>
 </form>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
