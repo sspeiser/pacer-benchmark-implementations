@@ -501,6 +501,9 @@ class ProgressCalculator:
         participants = []
         for enrollment in enrollments:
             user = enrollment.user
+            # Skip staff-role users — they are not regular participants
+            if user.is_staff:
+                continue
             cu = (
                 self.db.query(CourseUser)
                 .filter(
