@@ -467,7 +467,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations across all runs
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -482,6 +482,21 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Build best-registration map: prefer passed > failed > no-result across all runs
+    all_regs = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("result", "test_date")
+    best_reg_map = {}
+    for reg in all_regs:
+        tid = reg.test_id
+        existing = best_reg_map.get(tid)
+        if existing is None:
+            best_reg_map[tid] = reg
+        elif hasattr(reg, "result") and reg.result and reg.result.passed:
+            ex_result = getattr(existing, "result", None)
+            if not ex_result or not ex_result.passed:
+                best_reg_map[tid] = reg
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -529,6 +544,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_reg_map": best_reg_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
