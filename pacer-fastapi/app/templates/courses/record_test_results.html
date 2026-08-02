@@ -14,6 +14,34 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{% if messages %}
+  <div class="messages">
+    {% for msg in messages %}
+      <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{# -- Add Participant controls -- #}
+<form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/walkin/">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="flex mb">
+    <select name="participant_id" aria-label="Participant">
+      <option value="">— Choose participant —</option>
+      {% for cu in participants %}
+        <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+      {% endfor %}
+    </select>
+    <select name="test_id" aria-label="Test (default: next not-yet-passed)">
+      <option value="0">Default</option>
+      {% for t in all_tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </div>
+</form>
+
 {% if registrations %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -22,6 +50,7 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -33,6 +62,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -52,6 +82,22 @@
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+          </tr>
+          {# Per-row change test form (rendered as a separate row below the registration) #}
+          <tr class="row-actions">
+            <td colspan="7" class="row-actions-cell">
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test/">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                <select name="change_test_id" aria-label="Change test for {{ reg.user.username }}">
+                  <option value="0">Default</option>
+                  {% for t in all_tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-secondary">Change test</button>
+              </form>
             </td>
           </tr>
         {% endfor %}
