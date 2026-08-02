@@ -83,10 +83,24 @@ public class InstructorController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    /**
+     * Checks that the user is an instructor of this course. Throws 403 for non-instructors on
+     * most instructor pages, but uses a gentler approach on enrollment-related pages where we
+     * show explanatory messages instead.
+     */
     private void requireInstructor(CourseContext ctx) {
         if (!ctx.canInstruct()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only instructors can access instructor pages");
         }
+    }
+
+    /**
+     * Checks enrollment control authority. Returns true for staff or course-level instructors;
+     * returns false otherwise (e.g., regular participants). Staff and course-instructors
+     * have unlimited scope - they're not scoped by run assignment like other instructors.
+     */
+    private boolean isEnrollmentAuthorized(CourseContext ctx) {
+        return ctx.isStaff() || ctx.canInstruct();
     }
 
     // =========================================================================
@@ -695,7 +709,12 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        // Non-instructors see the page but with no controls and an explanatory message.
+        if (!isEnrollmentAuthorized(ctx)) {
+            model.addAttribute("denied", true);
+            return "courses/course_run_enrollments";
+        }
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -741,9 +760,10 @@ public class InstructorController {
                               @AuthenticationPrincipal UserDetails principal,
                               RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
-        Course course = resolveCourse(slug);
-        CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        if (!isEnrollmentAuthorized(buildContext(user, resolveCourse(slug)))) {
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -772,9 +792,10 @@ public class InstructorController {
                                 @AuthenticationPrincipal UserDetails principal,
                                 RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
-        Course course = resolveCourse(slug);
-        CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        if (!isEnrollmentAuthorized(buildContext(user, course))) {
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
@@ -796,9 +817,10 @@ public class InstructorController {
                             @AuthenticationPrincipal UserDetails principal,
                             RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
-        Course course = resolveCourse(slug);
-        CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        if (!isEnrollmentAuthorized(buildContext(user, course))) {
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)

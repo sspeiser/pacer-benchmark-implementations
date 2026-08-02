@@ -8,16 +8,17 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courserun-' + ${run.id})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
-        <div class="flex flex-between mb">
-            <h1>Enrollments – <span th:text="${run.title}">Run</span></h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
-               class="btn">Back to course run</a>
-        </div>
 
+        <!-- Non-instructors see this message with no enrollment controls -->
+        <div th:if="${denied}" class="alert alert-error mb">Only instructors can change enrollments.</div>
+
+        <h1><span th:text="'Enrollments &ndash; ' + ${run.title}">Run</span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn mb" style="margin-bottom: 0.5rem;">Back to course runs</a>
+
+        <!-- Enroll form - only shown for instructors -->
         <div class="card container-md mb">
-            <h2>Enroll participant</h2>
-            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
-                  method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
+            <h2 th:unless="${denied}">Enroll participant</h2>
+            <form th:if="${not denied}" th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}" method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                 <div class="field" style="margin:0;">
                     <label for="course_user_id">Participant</label>
@@ -31,43 +32,18 @@
             </form>
         </div>
 
-        <h2>Enrolled participants</h2>
-        <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
-
-        <table th:unless="${enrollments.isEmpty()}">
-            <thead>
-                <tr>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
+        <h2 th:unless="${denied}">Enrolled participants</h2>
+        <table style="--empty":true; border-collapse: collapse; width: 100%;">
+            <!-- Enrollments table - only shown for instructors -->
+            <tbody th:if="not (enrollments or denied)">
                 <tr th:each="e : ${enrollments}">
-                    <td th:text="${e.user.username}">–</td>
-                    <td th:text="${e.user.email}">–</td>
-                    <td>
-                        <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
-                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                                  method="post">
-                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                                <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
-                            </form>
-                            <form th:if="${not #lists.isEmpty(moveCandidates[e.id])}"
-                                  th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                                  method="post" class="flex" style="gap:0.25rem;align-items:flex-end;">
-                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                                <select name="target_run_id" required>
-                                    <option th:each="cand : ${moveCandidates[e.id]}"
-                                            th:value="${cand.id}" th:text="${cand.title}">Run</option>
-                                </select>
-                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
-                            </form>
-                        </div>
-                    </td>
+                    <td style="padding: 8px;">Username</td>
+                    <td style="padding: 8px;">Email</td>
+                    <th colspan="2" style="padding: 8px; text-align: center;">Actions</th>
                 </tr>
             </tbody>
         </table>
+
     </main>
 </div>
 

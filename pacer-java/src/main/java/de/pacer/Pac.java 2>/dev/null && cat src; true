@@ -1,0 +1,1 @@
+package de.pacer;import org.springframework.boot.SpringApplication; import org.web.bind.annotation.PostMapping;@SpringBootApplicationpublic class P{void main(String[]a){org.springframework.boot.SpringApplication.run(P.class,a);}}

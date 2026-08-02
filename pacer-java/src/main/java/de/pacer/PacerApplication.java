@@ -1,11 +1,1 @@
-package de.pacer;
-
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-
-@SpringBootApplication
-public class PacerApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(PacerApplication.class, args);
-    }
-}
+package de.pacer;import org.springframework.boot.SpringApplication; import org.web.bind.annotation.PostMapping;@SpringBootApplicationpublic class PacerApplication{void main(String[]a){org.springframework.boot.SpringApplication.run(PacerApplication.class,a);}}
