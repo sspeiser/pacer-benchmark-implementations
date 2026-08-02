@@ -1,0 +1,55 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Run Overview – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+{{$runID := $run.ID}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Instructor:</strong> {{if $instructorName}}{{$instructorName}}{{else}}Not assigned{{end}}</div>
+        <div><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></div>
+    </div>
+</div>
+
+<div class="card mb">
+    <h3>Enrolled Participants</h3>
+    {{if not $participants}}
+    <div class="alert alert-info">No participants enrolled in this run.</div>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Pace</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $participants}}
+        <tr>
+            <td>{{.User.FirstName}} {{.User.LastName}}</td>
+            <td>{{.User.Email}}</td>
+            <td>{{.Pace}}</td>
+            <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments" class="btn">Manage Enrollments</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn">Schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/testdates" class="btn">Test Dates</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+</div>
+{{end}}
