@@ -500,9 +500,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures (total)",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -517,9 +518,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.tests_failed_total if p.tests_failed_total > 0 else "0",
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✓" if p.registered_ahead else "—",
                 p.status.label,
             ])
 
@@ -529,6 +531,56 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Next-test summary: for each course test, how many of this run's
+    # participants have it as their next test, and how many of those have
+    # failed that test at least once.
+    all_tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+    summary_map = {t.id: {"up_next": 0, "second_or_later": 0} for t in all_tests}
+    for p in participants:
+        nt_num = p.next_test_number
+        if nt_num is None:
+            continue
+        for t in all_tests:
+            if t.running_number == nt_num:
+                summary_map[t.id]["up_next"] += 1
+                # Check if any of this participant's sittings of test t were failed
+                # The next_test_summary needs to know which participants have
+                # failed this test. We only have the aggregates, so we look at all
+                # registrations for this run's participants and count per-test fails.
+                break
+
+    # Count second-or-later tries: need per-participant failed-sitting data.
+    # Re-query from TestRegistration for just the enrolled users.
+    test_fail_counts = {}
+    reg_qs = TestRegistration.objects.filter(
+        user__id__in=[p.user_id for p in participants],
+        test__course=course,
+    ).exclude(
+        test_date__course_run__status=CourseRun.Status.DEMO
+    ).select_related("result")
+    for reg in reg_qs:
+        result = getattr(reg, "result", None)
+        if result and result.attended and result.passed is False:
+            test_fail_counts.setdefault(reg.user_id, {}).setdefault(
+                reg.test.id, 0
+            )
+            test_fail_counts[reg.user_id][reg.test.id] += 1
+
+    next_test_summary = []
+    for t in all_tests:
+        entry = {"test": f"Test {t.running_number}: {t.title}", "up_next": 0, "second_or_later": 0}
+        for p in participants:
+            nt_num = p.next_test_number
+            if nt_num is None or nt_num != t.running_number:
+                continue
+            entry["up_next"] += 1
+            fails_for_test = test_fail_counts.get(p.user_id, {})
+            if fails_for_test.get(t.id, 0) > 0:
+                entry["second_or_later"] += 1
+        next_test_summary.append(entry)
 
     return render(
         request,
@@ -540,6 +592,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
