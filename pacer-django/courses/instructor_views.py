@@ -18,6 +18,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -468,7 +469,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +802,33 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors: list[str] = []
+        updated_registrations: list[tuple[TestRegistration, dict[str, any]]] = []
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score: Decimal | None = None
+            if score_str:
+                try:
+                    score = Decimal(score_str)
+                except (InvalidOperation, ValueError):
+                    errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username}: "
+                        f"invalid score value \"{score_str}\"."
+                    )
+                    continue
+
+                if score < 0 or score > 100:
+                    errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username}: "
+                        f"score must be between 0 and 100 (got {score})."
+                    )
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,18 +836,30 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+            updated_registrations.append(
+                (
+                    reg,
+                    {
+                        "attended": attended,
+                        "score": score,
+                        "passed": passed,
+                        "notes": notes,
+                        "recorded_by": request.user,
+                    },
+                )
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            for reg, defaults in updated_registrations:
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults=defaults,
+                )
+            messages.success(request, "Test results saved successfully.")
+
         return redirect(
             "courses:record_test_results",
             slug=slug,
