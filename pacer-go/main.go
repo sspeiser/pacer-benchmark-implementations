@@ -79,6 +79,7 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/tests/register", handlers.RegisterTest(database))
 	mux.HandleFunc("POST /courses/{slug}/tests/unregister/{registrationID}/", handlers.UnregisterTest(database))
 	mux.HandleFunc("GET /courses/{slug}/help", handlers.HelpPage(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/progress", handlers.MyProgress(database, renderer))
 
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))

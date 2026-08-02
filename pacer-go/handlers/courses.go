@@ -779,3 +779,66 @@ func HelpPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		})
 	}
 }
+
+// MyProgress shows a grouped progress overview for the current user.
+func MyProgress(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		flash := ConsumeFlash(w, r)
+
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if cu == nil || (!cu.IsParticipant && !cu.IsInstructor) {
+			http.Redirect(w, r, "/courses/"+slug, http.StatusFound)
+			return
+		}
+
+		pc := services.NewProgressCalculator(db, *course)
+		units, err := pc.ComputeUnitsWithStatus(user.ID, cu.Pace)
+		if err != nil {
+			http.Error(w, "progress error", http.StatusInternalServerError)
+			return
+		}
+
+		// Group units by status category
+		var completedUnits []services.UnitWithStatus
+		var activeUnits []services.UnitWithStatus
+		var upcomingUnits []services.UnitWithStatus
+		var behindUnits []services.UnitWithStatus
+
+		for _, u := range units {
+			switch u.Status {
+			case services.StatusCompleted, services.StatusCompletedLate:
+				completedUnits = append(completedUnits, u)
+			case services.StatusInProgress, services.StatusBehind:
+				if u.Status == services.StatusBehind {
+					behindUnits = append(behindUnits, u)
+				} else {
+					activeUnits = append(activeUnits, u)
+				}
+			default:
+				upcomingUnits = append(upcomingUnits, u)
+			}
+		}
+
+		tmpl.Render(w, "courses/my_progress.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "progress",
+			Data: map[string]any{
+				"CompletedUnits": completedUnits,
+				"ActiveUnits":    activeUnits,
+				"UpcomingUnits":  upcomingUnits,
+				"BehindUnits":    behindUnits,
+				"AllUnits":       units,
+				"TotalUnits":     len(units),
+			},
+		})
+	}
+}
