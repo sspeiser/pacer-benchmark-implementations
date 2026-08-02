@@ -717,7 +717,8 @@ class ProgressCalculator:
                 reg = user_registrations.get(test.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_failed = (reg and hasattr(reg, "result") and reg.result
+                             and reg.result.attended and reg.result.passed is False)
 
                 # Aggregate pass/fail counts by test number across every run,
                 # independent of the current run's schedule, so they survive a
@@ -1119,19 +1120,19 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
+            # Attendance is authoritative: an absence is treated as a test the
+            # student has not taken (spec requirement 2).
+            if not result.attended:
+                return TestStatus.OVERDUE
+            # Attended check - pass/fail must be explicitly set
+            if result.passed is True:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
+            # Attended but not yet graded (passed is None)
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered but not graded yet (no result, or result with no pass/fail)
         return TestStatus.REGISTERED_NOT_GRADED
