@@ -2,7 +2,6 @@
 Legal forms for Pacer.
 """
 
-
 from django import forms
 
 

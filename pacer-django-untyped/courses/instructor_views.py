@@ -15,13 +15,15 @@ import csv
 import json
 import math
 from datetime import timedelta
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .context import CourseContext
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
@@ -41,8 +43,8 @@ from .services import ProgressCalculator
 @login_required
 @with_course_context(require_instructor=True)
 def instructor_dashboard(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Instructor dashboard for a course.
 
@@ -107,8 +109,8 @@ def instructor_dashboard(
 @login_required
 @with_course_context(require_instructor=True)
 def manage_access_requests(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     View and manage course access requests.
 
@@ -137,8 +139,8 @@ def manage_access_requests(
 @login_required
 @with_course_context(require_instructor=True)
 def approve_access_request(
-    request, slug, request_id, ctx = None
-):
+    request: HttpRequest, slug: str, request_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Approve a course access request and enroll user as participant.
 
@@ -181,8 +183,8 @@ def approve_access_request(
 @login_required
 @with_course_context(require_instructor=True)
 def reject_access_request(
-    request, slug, request_id, ctx = None
-):
+    request: HttpRequest, slug: str, request_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Reject a course access request.
 
@@ -208,8 +210,8 @@ def reject_access_request(
 @login_required
 @with_course_context(require_instructor=True)
 def manage_participants(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     View and manage course participants.
 
@@ -240,8 +242,8 @@ def manage_participants(
 @login_required
 @with_course_context(require_instructor=True)
 def remove_participant(
-    request, slug, course_user_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_user_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Remove a participant from the course.
 
@@ -278,8 +280,8 @@ def remove_participant(
 @login_required
 @with_course_context(require_instructor=True)
 def change_participant_pace(
-    request, slug, course_user_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_user_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Change a participant's pace level.
 
@@ -312,8 +314,8 @@ def change_participant_pace(
 @login_required
 @with_course_context(require_instructor=True)
 def manage_course_runs(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Course-run list: every run of the course in one sortable table.
 
@@ -368,8 +370,8 @@ def manage_course_runs(
 @login_required
 @with_course_context(require_instructor=True)
 def create_course_run(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """Create a new course run through an in-application form."""
     assert ctx is not None
 
@@ -400,8 +402,8 @@ def create_course_run(
 @login_required
 @with_course_context(require_instructor=True)
 def edit_course_run(
-    request, slug, course_run_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """Edit an existing course run through an in-application form."""
     assert ctx is not None
 
@@ -433,8 +435,8 @@ def edit_course_run(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_test_dates(
-    request, slug, course_run_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     A run's test-dates page.
 
@@ -463,8 +465,8 @@ def course_run_test_dates(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_overview(
-    request, slug, course_run_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     A run's own overview: exactly the participants enrolled in this run,
     with the same per-participant figures the course-wide overview shows.
@@ -549,8 +551,8 @@ def course_run_overview(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_enrollments(
-    request, slug, course_run_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
@@ -611,8 +613,8 @@ def course_run_enrollments(
 @login_required
 @with_course_context(require_instructor=True)
 def enroll_in_run(
-    request, slug, course_run_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """Enroll a course participant in this run."""
     assert ctx is not None
     course = ctx.course
@@ -653,8 +655,8 @@ def enroll_in_run(
 @login_required
 @with_course_context(require_instructor=True)
 def remove_from_run(
-    request, slug, course_run_id, course_user_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, course_user_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """Remove a participant from this run."""
     assert ctx is not None
     course = ctx.course
@@ -687,9 +689,48 @@ def remove_from_run(
 
 @login_required
 @with_course_context(require_instructor=True)
+def move_to_another_run(
+    request: HttpRequest, slug: str, course_user_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
+    """Move a participant from their current runs to another run, preserving test results."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "No target run selected.")
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    course_user = get_object_or_404(CourseUser, id=course_user_id, course=course)
+    user = course_user.user
+    target_run = get_object_or_404(
+        CourseRun, id=target_run_id, course=course
+    )
+
+    # Remove all existing enrollments for this user in this course's runs
+    CourseRunEnrollment.objects.filter(user=user).delete()
+
+    # Create enrollment in the target run
+    CourseRunEnrollment.objects.get_or_create(
+        user=user, course_run=target_run
+    )
+
+    messages.success(
+        request, f"Moved {user.username} to {target_run.title}."
+    )
+
+    return redirect("courses:manage_course_runs", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
 def create_test_dates(
-    request, slug, course_run_id, ctx = None
-):
+    request: HttpRequest, slug: str, course_run_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Generate test dates for a course run.
 
@@ -734,8 +775,8 @@ def create_test_dates(
 @login_required
 @with_course_context(require_instructor=True)
 def export_test_date_registrations(
-    request, slug, test_date_id, ctx = None
-):
+    request: HttpRequest, slug: str, test_date_id: int, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Export CSV of participants registered for a test date.
 
@@ -835,8 +876,8 @@ def export_test_date_registrations(
 @login_required
 @with_course_context(require_instructor=True)
 def participant_overview(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Instructor overview of all participants.
 
@@ -936,7 +977,7 @@ def participant_overview(
 class WeekScheduleCell:
     """A cell in the schedule grid showing what's due for a pace/run combination."""
 
-    def __init__(self, units, tests):
+    def __init__(self, units: list, tests: list):
         self.units = units
         self.tests = tests
 
@@ -944,7 +985,7 @@ class WeekScheduleCell:
 class WeekRow:
     """A row in the schedule grid representing one calendar week."""
 
-    def __init__(self, week_number, sunday_date, is_excluded, cells):
+    def __init__(self, week_number: int, sunday_date: Any, is_excluded: bool, cells: dict):
         self.week_number = week_number
         self.sunday_date = sunday_date
         self.is_excluded = is_excluded
@@ -953,8 +994,8 @@ class WeekRow:
 
 
 def _build_schedule_grid(
-    course, course_run
-):
+    course: Any, course_run: Any
+) -> tuple[list["WeekRow"], list[str]]:
     """
     Build a grid showing what's due each week for each pace/run combination.
 
@@ -1080,11 +1121,11 @@ def _build_schedule_grid(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_schedule(
-    request,
-    slug,
-    course_run_id,
-    ctx = None,
-):
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: "CourseContext | None" = None,
+) -> HttpResponse:
     """
     Display a schedule overview showing what's due each week for each pace level.
 
@@ -1117,11 +1158,11 @@ def course_run_schedule(
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
-    request,
-    slug,
-    test_date_id,
-    ctx = None,
-):
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    ctx: "CourseContext | None" = None,
+) -> HttpResponse:
     """
     Record or edit test results for all registrations on a test date.
 

@@ -7,19 +7,24 @@ This module provides the @with_course_context decorator which:
 3. Passes the context to the view as 'ctx' kwarg
 """
 
-
+from collections.abc import Callable
 from functools import wraps
+from typing import ParamSpec, TypeVar
 
 from django.core.exceptions import PermissionDenied
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 
 from .context import CourseContext
 
+P = ParamSpec("P")
+R = TypeVar("R", bound=HttpResponse)
+
 
 def with_course_context(
-    require_access = True,
-    require_instructor = False,
-):
+    require_access: bool = True,
+    require_instructor: bool = False,
+) -> Callable[[Callable[P, R]], Callable[P, HttpResponse]]:
     """
     Decorator that builds CourseContext and enforces access control.
 
@@ -62,11 +67,13 @@ def with_course_context(
         Decorated view function
     """
 
-    def decorator(view_func):
+    def decorator(
+        view_func: Callable[P, R],
+    ) -> Callable[P, HttpResponse]:
         @wraps(view_func)
         def wrapper(
-            request, slug, *args, **kwargs
-        ):
+            request: HttpRequest, slug: str, *args: P.args, **kwargs: P.kwargs
+        ) -> HttpResponse:
             ctx = CourseContext.from_request(request, course_slug=slug)
 
             if require_instructor and not ctx.is_instructor:
@@ -79,7 +86,7 @@ def with_course_context(
                 return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
-            return view_func(request, slug, *args, **kwargs)
+            return view_func(request, slug, *args, **kwargs)  # type: ignore[return-value]
 
         return wrapper
 

@@ -8,15 +8,15 @@ This module contains views for participants to:
 - Track their learning progress
 """
 
-
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Prefetch, Q
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .context import CourseContext
 from .decorators import with_course_context
 from .models import (
     ActivityLog,
@@ -37,7 +37,7 @@ from .services import ProgressCalculator, log_activity
 
 
 @login_required
-def course_list(request):
+def course_list(request: HttpRequest) -> HttpResponse:
     """
     Display courses the user has access to.
 
@@ -58,8 +58,8 @@ def course_list(request):
 @login_required
 @with_course_context(require_access=False)
 def course_detail(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Course overview page.
 
@@ -117,8 +117,8 @@ def course_detail(
 @login_required
 @with_course_context(require_access=False)
 def request_course_access(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Show and submit the request-access form.
 
@@ -162,8 +162,8 @@ def request_course_access(
 @login_required
 @with_course_context()
 def course_units(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     List all units in the course with user progress and status.
 
@@ -229,8 +229,8 @@ def course_units(
 @login_required
 @with_course_context()
 def unit_detail(
-    request, slug, unit_number, ctx = None
-):
+    request: HttpRequest, slug: str, unit_number: int, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Display a single unit with learning goals and materials.
 
@@ -319,12 +319,13 @@ def unit_detail(
 @require_POST
 @with_course_context()
 def mark_learning_goal(
-    request,
-    slug,
-    unit_number,
-    goal_id,
-    ctx = None,
-):
+    request: HttpRequest,
+    slug: str,
+    unit_number: int,
+    goal_id: int,
+    *,
+    ctx: "CourseContext | None" = None,
+) -> HttpResponse:
     """
     Mark a learning goal as achieved.
 
@@ -360,8 +361,8 @@ def mark_learning_goal(
 @require_POST
 @with_course_context()
 def mark_unit_complete(
-    request, slug, unit_number, ctx = None
-):
+    request: HttpRequest, slug: str, unit_number: int, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Mark a unit as completed.
 
@@ -413,12 +414,13 @@ def mark_unit_complete(
 @require_POST
 @with_course_context()
 def log_material_click(
-    request,
-    slug,
-    unit_number,
-    material_id,
-    ctx = None,
-):
+    request: HttpRequest,
+    slug: str,
+    unit_number: int,
+    material_id: int,
+    *,
+    ctx: "CourseContext | None" = None,
+) -> HttpResponse:
     """
     Log when a user clicks on a material link.
 
@@ -450,8 +452,8 @@ def log_material_click(
 @login_required
 @with_course_context()
 def course_tests(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Display tests, course runs, and test registration.
 
@@ -540,8 +542,8 @@ def course_tests(
 @require_POST
 @with_course_context()
 def enroll_in_course_run(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Enroll a participant in a course run.
 
@@ -583,8 +585,8 @@ def enroll_in_course_run(
 @require_POST
 @with_course_context()
 def unenroll_from_course_run(
-    request, slug, enrollment_id, ctx = None
-):
+    request: HttpRequest, slug: str, enrollment_id: int, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Unenroll from a course run (only if no test registrations).
 
@@ -621,8 +623,8 @@ def unenroll_from_course_run(
 @require_POST
 @with_course_context()
 def register_for_test(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Register for a test at a specific test date.
 
@@ -683,8 +685,8 @@ def register_for_test(
 @require_POST
 @with_course_context()
 def unregister_from_test(
-    request, slug, registration_id, ctx = None
-):
+    request: HttpRequest, slug: str, registration_id: int, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Unregister from a test date.
 
@@ -731,8 +733,8 @@ def unregister_from_test(
 @login_required
 @with_course_context()
 def course_help(
-    request, slug, ctx = None
-):
+    request: HttpRequest, slug: str, *, ctx: "CourseContext | None" = None
+) -> HttpResponse:
     """
     Display help page explaining how Pacer works.
 

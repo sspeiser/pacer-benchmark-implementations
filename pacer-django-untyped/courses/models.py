@@ -11,7 +11,9 @@ This module defines the core domain models:
 """
 
 
+from datetime import date as date_type
 from datetime import datetime, time, timedelta
+from typing import Any, Optional
 
 from django.conf import settings
 from django.db import models
@@ -63,15 +65,15 @@ class Course(models.Model):
             ("can_create_course", "Can create new courses"),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.title
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             self.slug = slugify(self.title)
         super().save(*args, **kwargs)
 
-    def get_course_runs_for_pace(self, pace):
+    def get_course_runs_for_pace(self, pace: str) -> int:
         """
         Get the number of course runs required for a given pace level.
 
@@ -144,7 +146,7 @@ class CourseUser(models.Model):
             models.Index(fields=["course", "is_instructor"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         roles = []
         if self.is_participant:
             roles.append(f"participant ({self.pace})")
@@ -180,7 +182,7 @@ class CourseAccessRequest(models.Model):
             models.Index(fields=["course", "requested_at"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user.username} requests access to {self.course.title}"
 
 
@@ -211,10 +213,10 @@ class Unit(models.Model):
             models.Index(fields=["course", "running_number"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.course.title} - Unit {self.running_number}: {self.title}"
 
-    def get_progress_for_user(self, user):
+    def get_progress_for_user(self, user: Any) -> Optional["UnitProgress"]:
         """
         Get user's progress on this unit.
 
@@ -256,7 +258,7 @@ class LearningGoal(models.Model):
             models.Index(fields=["unit", "display_order"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.unit.title} - {self.description[:50]}"
 
 
@@ -306,7 +308,7 @@ class Material(models.Model):
             models.Index(fields=["unit", "display_order"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.unit.title} - {self.title}"
 
 
@@ -342,10 +344,10 @@ class Test(models.Model):
             models.Index(fields=["after_unit"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.course.title} - Test {self.running_number}: {self.title}"
 
-    def get_result_for_user(self, user):
+    def get_result_for_user(self, user: Any) -> Optional["TestResult"]:
         """
         Get user's best/latest result for this test.
 
@@ -370,7 +372,7 @@ class Test(models.Model):
             return None
         return getattr(registration, "result", None)
 
-    def get_registration_for_user(self, user):
+    def get_registration_for_user(self, user: Any) -> Optional["TestRegistration"]:
         """
         Get user's registration for this test.
 
@@ -464,19 +466,19 @@ class CourseRun(models.Model):
             models.Index(fields=["course", "start_date"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
 
     def generate_test_dates(
         self,
         *,
-        first_date,
-        first_time,
-        interval_weeks,
-        number_of_tests,
-        skip_dates = None,
-        remove_existing = False,
-    ):
+        first_date: date_type,
+        first_time: time,
+        interval_weeks: int,
+        number_of_tests: int,
+        skip_dates: set[date_type] | None = None,
+        remove_existing: bool = False,
+    ) -> None:
         """
         Generate test dates based on scheduling parameters.
 
@@ -566,7 +568,7 @@ class CourseRunEnrollment(models.Model):
             models.Index(fields=["user", "course_run"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user.username} enrolled in {self.course_run.title}"
 
 
@@ -594,7 +596,7 @@ class TestDate(models.Model):
             models.Index(fields=["course_run", "scheduled_at"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.course_run.title} - Test on {self.scheduled_at.strftime('%Y-%m-%d %H:%M')}"
 
 
@@ -624,16 +626,16 @@ class UnitProgress(models.Model):
             models.Index(fields=["user", "unit"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user.username} - {self.unit.title}"
 
     @property
-    def is_started(self):
+    def is_started(self) -> bool:
         """Check if the unit has been started."""
         return self.started_at is not None
 
     @property
-    def is_finished(self):
+    def is_finished(self) -> bool:
         """Check if the unit has been finished."""
         return self.finished_at is not None
 
@@ -661,7 +663,7 @@ class LearningGoalProgress(models.Model):
             models.Index(fields=["user", "learning_goal"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user.username} achieved {self.learning_goal.description[:50]}"
 
 
@@ -694,7 +696,7 @@ class TestRegistration(models.Model):
             models.Index(fields=["test_date"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user.username} registered for {self.test.title}"
 
 
@@ -726,7 +728,7 @@ class TestResult(models.Model):
             models.Index(fields=["test_registration"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         status = "Passed" if self.passed else "Failed"
         return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
 
@@ -778,5 +780,5 @@ class ActivityLog(models.Model):
             models.Index(fields=["created_at"]),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user.username} - {self.activity_type} in {self.course.title}"

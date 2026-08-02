@@ -5,19 +5,21 @@ This module provides functions for logging user activity in courses.
 Activity logs are used for analytics and tracking user engagement.
 """
 
+from typing import Any
 
+from django.contrib.auth.models import AbstractUser
 
-from courses.models import ActivityLog
+from courses.models import ActivityLog, Course
 
 
 def log_activity(
-    user,
-    course,
-    activity_type,
-    entity_type = None,
-    entity_id = None,
-    metadata = None,
-):
+    user: AbstractUser,
+    course: Course,
+    activity_type: str,
+    entity_type: str | None = None,
+    entity_id: int | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> ActivityLog:
     """
     Log user activity in a course.
 

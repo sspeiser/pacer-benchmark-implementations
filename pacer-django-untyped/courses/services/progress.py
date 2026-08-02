@@ -22,6 +22,7 @@ Usage:
 import math
 from datetime import datetime, time, timedelta
 from enum import Enum
+from typing import Any
 
 from django.db.models import Prefetch
 from django.utils import timezone
@@ -38,7 +39,7 @@ class UnitStatus(Enum):
     COMPLETED_LATE = "completed_late"  # Green variant - finished after due date
 
     @property
-    def css_class(self):
+    def css_class(self) -> str:
         """CSS class for styling this status."""
         return {
             UnitStatus.NOT_YET_DUE: "status-grey",
@@ -50,7 +51,7 @@ class UnitStatus(Enum):
         }[self]
 
     @property
-    def label(self):
+    def label(self) -> str:
         """Human-readable label for this status."""
         return {
             UnitStatus.NOT_YET_DUE: "Not yet due",
@@ -73,7 +74,7 @@ class TestStatus(Enum):
     FAILED = "failed"  # Failed (red)
 
     @property
-    def css_class(self):
+    def css_class(self) -> str:
         """CSS class for styling this test status."""
         return {
             TestStatus.NOT_YET_DUE: "status-grey",
@@ -85,7 +86,7 @@ class TestStatus(Enum):
         }[self]
 
     @property
-    def label(self):
+    def label(self) -> str:
         """Human-readable label for this test status."""
         return {
             TestStatus.NOT_YET_DUE: "Not yet due",
@@ -100,7 +101,16 @@ class TestStatus(Enum):
 class UnitStatusResult:
     """Result of status calculation for a single unit."""
 
-    def __init__(self, unit_id, unit_number, unit_title, status, due_date=None, started_at=None, finished_at=None):
+    def __init__(
+        self,
+        unit_id: int,
+        unit_number: int,
+        unit_title: str,
+        status: UnitStatus,
+        due_date: datetime | None = None,
+        started_at: datetime | None = None,
+        finished_at: datetime | None = None,
+    ):
         self.unit_id = unit_id
         self.unit_number = unit_number
         self.unit_title = unit_title
@@ -110,7 +120,7 @@ class UnitStatusResult:
         self.finished_at = finished_at
 
     @property
-    def is_actionable(self):
+    def is_actionable(self) -> bool:
         """Whether the participant should take action on this unit."""
         return self.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
 
@@ -118,7 +128,16 @@ class UnitStatusResult:
 class TestStatusResult:
     """Result of status calculation for a single test."""
 
-    def __init__(self, test_id, test_number, test_title, status, due_date=None, test_date=None, graded_at=None):
+    def __init__(
+        self,
+        test_id: int,
+        test_number: int,
+        test_title: str,
+        status: TestStatus,
+        due_date: datetime | None = None,
+        test_date: datetime | None = None,
+        graded_at: datetime | None = None,
+    ):
         self.test_id = test_id
         self.test_number = test_number
         self.test_title = test_title
@@ -136,7 +155,7 @@ class ParticipantStatus(Enum):
     RED = "red"  # 4+ units or 2+ tests overdue
 
     @property
-    def css_class(self):
+    def css_class(self) -> str:
         return {
             ParticipantStatus.GREEN: "status-green",
             ParticipantStatus.YELLOW: "status-yellow",
@@ -144,7 +163,7 @@ class ParticipantStatus(Enum):
         }[self]
 
     @property
-    def label(self):
+    def label(self) -> str:
         return {
             ParticipantStatus.GREEN: "On track",
             ParticipantStatus.YELLOW: "Behind",
@@ -157,25 +176,25 @@ class ParticipantOverviewRow:
 
     def __init__(
         self,
-        user_id,
-        username,
-        first_name,
-        last_name,
-        email,
-        pace,
-        earliest_course_run,
-        units_completed,
-        units_due,
-        tests_completed,
-        tests_due,
-        tests_failed,
-        next_unit_number,
-        next_unit_title,
-        next_test_number,
-        next_test_title,
-        overdue_units,
-        overdue_tests,
-        status,
+        user_id: int,
+        username: str,
+        first_name: str,
+        last_name: str,
+        email: str,
+        pace: str,
+        earliest_course_run: str | None,
+        units_completed: int,
+        units_due: int,
+        tests_completed: int,
+        tests_due: int,
+        tests_failed: int,
+        next_unit_number: int | None,
+        next_unit_title: str | None,
+        next_test_number: int | None,
+        next_test_title: str | None,
+        overdue_units: int,
+        overdue_tests: int,
+        status: ParticipantStatus,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,19 +217,19 @@ class ParticipantOverviewRow:
         self.status = status
 
     @property
-    def units_percentage(self):
+    def units_percentage(self) -> int:
         if self.units_due == 0:
             return 0
         return round(self.units_completed / self.units_due * 100)
 
     @property
-    def tests_percentage(self):
+    def tests_percentage(self) -> int:
         if self.tests_due == 0:
             return 0
         return round(self.tests_completed / self.tests_due * 100)
 
     @property
-    def display_name(self):
+    def display_name(self) -> str:
         if self.first_name or self.last_name:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
@@ -226,7 +245,7 @@ class ProgressCalculator:
     Attributes:
     """
 
-    def __init__(self, course):
+    def __init__(self, course: Any):
         """
         Initialize calculator for a specific course.
 
@@ -238,8 +257,8 @@ class ProgressCalculator:
         self._tests_by_after_unit = None
 
     def get_statuses_for_user(
-        self, user, pace = None
-    ):
+        self, user: Any, pace: str | None = None
+    ) -> list[UnitStatusResult]:
         """
         Get status for all units for a single user.
 
@@ -301,7 +320,7 @@ class ProgressCalculator:
 
         return results
 
-    def get_participant_overview(self):
+    def get_participant_overview(self) -> dict[int, list[UnitStatusResult]]:
         """
         Get status matrix for all participants in the course run.
 
@@ -418,7 +437,7 @@ class ProgressCalculator:
 
         return results
 
-    def get_students_not_enrolled_in_new_runs(self):
+    def get_students_not_enrolled_in_new_runs(self) -> list[dict[str, Any]]:
         """
         Get participants who haven't finished but also haven't registered
         for new course runs, despite one being available.
@@ -518,7 +537,7 @@ class ProgressCalculator:
 
         return result
 
-    def get_summary_stats(self):
+    def get_summary_stats(self) -> dict[str, int]:
         """
         Get aggregate statistics for the course run.
 
@@ -555,7 +574,7 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self, course_run=None):
+    def get_instructor_overview(self, course_run: Any = None) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
 
@@ -766,7 +785,7 @@ class ProgressCalculator:
 
         return results
 
-    def _get_user_pace(self, user):
+    def _get_user_pace(self, user: Any) -> str:
         """Get the pace level for a user in this course."""
         from courses.models import CourseUser
 
@@ -778,7 +797,7 @@ class ProgressCalculator:
         except CourseUser.DoesNotExist:
             return "normal"
 
-    def _get_runs_for_user(self, user):
+    def _get_runs_for_user(self, user: Any) -> list[Any]:
         """Get course runs the user is enrolled in, ordered by sequence."""
         from courses.models import CourseRunEnrollment
 
@@ -790,10 +809,10 @@ class ProgressCalculator:
 
     def _build_schedule(
         self,
-        pace,
-        user = None,
-        runs = None,
-    ):
+        pace: str,
+        user: Any = None,
+        runs: list[Any] | None = None,
+    ) -> dict[int, datetime]:
         """
         Build unit and test due dates based on pace level.
 
@@ -941,10 +960,10 @@ class ProgressCalculator:
 
     def _calculate_status(
         self,
-        progress,
-        due_date,
-        now,
-    ):
+        progress: Any,
+        due_date: datetime | None,
+        now: datetime,
+    ) -> UnitStatus:
         """
         Calculate the status for a single unit.
 
@@ -975,8 +994,8 @@ class ProgressCalculator:
         return UnitStatus.NOT_STARTED
 
     def get_test_statuses_for_user(
-        self, user, pace = None
-    ):
+        self, user: Any, pace: str | None = None
+    ) -> list[TestStatusResult]:
         """
         Get status for all tests for a single user.
 
@@ -1037,10 +1056,10 @@ class ProgressCalculator:
 
     def _build_test_schedule(
         self,
-        pace,
-        user = None,
-        runs = None,
-    ):
+        pace: str,
+        user: Any = None,
+        runs: list[Any] | None = None,
+    ) -> dict[int, datetime]:
         """
         Build test due dates based on pace level.
 
@@ -1082,10 +1101,10 @@ class ProgressCalculator:
 
     def _calculate_test_status(
         self,
-        registration,
-        due_date,
-        now,
-    ):
+        registration: Any,
+        due_date: datetime | None,
+        now: datetime,
+    ) -> TestStatus:
         """
         Calculate the status for a single test.
 
