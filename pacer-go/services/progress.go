@@ -645,6 +645,96 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	return
 }
 
+// TestAttempt is a single historical registration for a test, across the
+// user's whole history in the course (all runs, Demo runs excluded).
+type TestAttempt struct {
+	TestID      int64
+	ScheduledAt time.Time
+	Attended    bool
+	Passed      *bool
+}
+
+// TestAttemptStats summarizes a user's whole-history test attempts.
+type TestAttemptStats struct {
+	// TotalFailures is the count of all failed sittings (attended and
+	// graded as failing) across every test.
+	TotalFailures int
+	// FailuresByTest is the count of failed sittings per test ID.
+	FailuresByTest map[int64]int
+	// LastAttended is the most recent scheduled date of an attended test, or
+	// nil if the user has never attended one.
+	LastAttended *time.Time
+	// HasFutureRegistration is true if any registration is for a test date
+	// still in the future.
+	HasFutureRegistration bool
+}
+
+// loadTestAttempts loads every registration a user has made for the
+// course's tests across their whole history (all runs, Demo runs
+// excluded), along with the attended/passed outcome if graded.
+func (p *ProgressCalculator) loadTestAttempts(userID int64) ([]TestAttempt, error) {
+	rows, err := p.db.Query(`
+		SELECT tr.test_id, td.scheduled_at, tres.attended, tres.passed
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id AND cr.status != ?
+		LEFT JOIN test_results tres ON tres.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ?`,
+		models.CourseRunStatusDemo, userID, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var attempts []TestAttempt
+	for rows.Next() {
+		var a TestAttempt
+		var attended sql.NullBool
+		var passed sql.NullBool
+		if err := rows.Scan(&a.TestID, &a.ScheduledAt, &attended, &passed); err != nil {
+			return nil, err
+		}
+		a.Attended = attended.Valid && attended.Bool
+		if passed.Valid {
+			v := passed.Bool
+			a.Passed = &v
+		}
+		attempts = append(attempts, a)
+	}
+	return attempts, rows.Err()
+}
+
+// ComputeTestAttemptStats computes whole-history test attempt statistics
+// for a user: total failed sittings (overall and per test), the date of
+// their most recently attended test, and whether they have any test
+// registered for a date still in the future.
+func (p *ProgressCalculator) ComputeTestAttemptStats(userID int64) (TestAttemptStats, error) {
+	attempts, err := p.loadTestAttempts(userID)
+	if err != nil {
+		return TestAttemptStats{}, err
+	}
+
+	stats := TestAttemptStats{FailuresByTest: make(map[int64]int)}
+	now := time.Now()
+	for _, a := range attempts {
+		if a.Attended && a.Passed != nil && !*a.Passed {
+			stats.TotalFailures++
+			stats.FailuresByTest[a.TestID]++
+		}
+		if a.Attended {
+			if stats.LastAttended == nil || a.ScheduledAt.After(*stats.LastAttended) {
+				t := a.ScheduledAt
+				stats.LastAttended = &t
+			}
+		}
+		if a.ScheduledAt.After(now) {
+			stats.HasFutureRegistration = true
+		}
+	}
+	return stats, nil
+}
+
 // WeekEntry represents a single week in the course run schedule grid.
 type WeekEntry struct {
 	WeekNum    int

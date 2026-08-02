@@ -759,16 +759,20 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 // runParticipantRow bundles a run participant with their progress figures
 // for the course-run overview table.
 type runParticipantRow struct {
-	User           models.User
-	CourseRunCount int
-	UnitsDone      int
-	TotalUnits     int
-	TestsPassed    int
-	TotalTests     int
-	Failed         int
-	NextUnit       string
-	NextTest       string
-	Status         string
+	User                  models.User
+	CourseRunCount        int
+	UnitsDone             int
+	TotalUnits            int
+	TestsPassed           int
+	TotalTests            int
+	TotalFailures         int
+	HasNextTest           bool
+	NextTestID            int64
+	OpenFailures          int
+	HasAttended           bool
+	DaysSinceLastAttended int
+	RegisteredAhead       bool
+	Status                string
 }
 
 // loadRunParticipants computes the overview/CSV participant rows for the
@@ -822,8 +826,6 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]runP
 		for _, u := range units {
 			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 				row.UnitsDone++
-			} else if row.NextUnit == "" {
-				row.NextUnit = u.Unit.Title
 			}
 		}
 
@@ -836,12 +838,30 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]runP
 			switch t.Status {
 			case services.StatusPassedOnTime, services.StatusPassedLate:
 				row.TestsPassed++
-			case services.StatusFailed:
-				row.Failed++
 			}
-			if t.Status != services.StatusPassedOnTime && t.Status != services.StatusPassedLate && row.NextTest == "" {
-				row.NextTest = t.Test.Title
-			}
+		}
+
+		nextTest, err := nextNotYetPassedTest(db, course.ID, eu.user.ID)
+		if err != nil {
+			return nil, err
+		}
+		if nextTest != nil {
+			row.HasNextTest = true
+			row.NextTestID = nextTest.ID
+		}
+
+		stats, err := pc.ComputeTestAttemptStats(eu.user.ID)
+		if err != nil {
+			return nil, err
+		}
+		row.TotalFailures = stats.TotalFailures
+		if row.HasNextTest {
+			row.OpenFailures = stats.FailuresByTest[row.NextTestID]
+		}
+		row.RegisteredAhead = stats.HasFutureRegistration
+		if stats.LastAttended != nil {
+			row.HasAttended = true
+			row.DaysSinceLastAttended = int(time.Since(*stats.LastAttended).Hours() / 24)
 		}
 
 		status, err := pc.ParticipantStatus(eu.user.ID, eu.pace)
@@ -853,6 +873,42 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]runP
 		participants = append(participants, row)
 	}
 	return participants, nil
+}
+
+// testSummaryRow bundles a course test with how many of a run's
+// participants have it up next, and how many of those are on a repeat try.
+type testSummaryRow struct {
+	Test       models.Test
+	UpNext     int
+	SecondPlus int
+}
+
+// buildNextTestSummary computes, for each of the course's tests, how many
+// of this run's participants have it as their next test, and how many of
+// those have failed it before.
+func buildNextTestSummary(tests []models.Test, participants []runParticipantRow) []testSummaryRow {
+	summary := make([]testSummaryRow, len(tests))
+	for i, t := range tests {
+		summary[i] = testSummaryRow{Test: t}
+	}
+	indexByTestID := make(map[int64]int, len(tests))
+	for i, t := range tests {
+		indexByTestID[t.ID] = i
+	}
+	for _, p := range participants {
+		if !p.HasNextTest {
+			continue
+		}
+		i, ok := indexByTestID[p.NextTestID]
+		if !ok {
+			continue
+		}
+		summary[i].UpNext++
+		if p.OpenFailures > 0 {
+			summary[i].SecondPlus++
+		}
+	}
+	return summary
 }
 
 // CourseRunOverview shows a single course run's own overview: its identity,
@@ -887,17 +943,36 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		tests, err := loadCourseTests(db, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		testSummary := buildNextTestSummary(tests, participants)
+
 		if r.URL.Query().Get("format") == "csv" {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="course_run_%d_overview.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Test Failures", "Open Failures", "Days Since Last Attended", "Registered Ahead", "Status"})
 			for _, p := range participants {
+				openFailures := ""
+				if p.HasNextTest {
+					openFailures = strconv.Itoa(p.OpenFailures)
+				}
+				daysSince := ""
+				if p.HasAttended {
+					daysSince = strconv.Itoa(p.DaysSinceLastAttended)
+				}
+				registeredAhead := ""
+				if p.RegisteredAhead {
+					registeredAhead = "yes"
+				}
 				cw.Write([]string{
 					p.User.Username, p.User.Email,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsPassed), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.Status,
+					strconv.Itoa(p.TotalFailures), openFailures, daysSince, registeredAhead, p.Status,
 				})
 			}
 			cw.Flush()
@@ -914,6 +989,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":            *run,
 				"InstructorName": instructorName,
 				"Participants":   participants,
+				"TestSummary":    testSummary,
 			},
 		})
 	}
