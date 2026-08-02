@@ -393,12 +393,52 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20, blank=True, default="",
+        help_text="Semester identifier (e.g., 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10, blank=True, default="",
+        choices=StudyProgram.choices,
+    )
+    course_level = models.CharField(
+        max_length=10, blank=True, default="",
+        choices=CourseLevel.choices,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_course_runs",
+        help_text="Assigned instructor for this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -429,6 +469,16 @@ class CourseRun(models.Model):
 
     def __str__(self):
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def status_css(self):
+        """CSS class for the run status badge."""
+        mapping = {
+            "active": "status-green",
+            "completed": "status-completed",
+            "demo": "status-grey",
+        }
+        return mapping.get(self.status, "status-grey")
 
     def generate_test_dates(
         self,
