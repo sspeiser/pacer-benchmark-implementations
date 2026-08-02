@@ -150,6 +150,7 @@ class RunParticipantInfo:
     next_unit_label: str  # "Unit N — Title" or "—"
     next_test_label: str  # "Test N — Title" or "—"
     status: ParticipantStatus
+    course_run_count: int  # Number of non-demo runs the user is enrolled in
 
 
 class ProgressCalculator:
@@ -347,8 +348,14 @@ class ProgressCalculator:
 
         return result
 
-    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+    def get_test_progress_for_user(
+        self, user_id: int, exclude_demo: bool = False
+    ) -> list[TestInfo]:
+        """Return TestInfo list for a participant.
+
+        When exclude_demo=True, filter out registrations from demo runs so that
+        demo-run results do not leak into instructor-facing figures.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -375,13 +382,20 @@ class ProgressCalculator:
         unit_schedule = self._build_schedule(pace, runs)
 
         # Build test registrations and results
-        registrations = (
+        reg_query = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
-            .all()
         )
+        if exclude_demo:
+            reg_query = (
+                reg_query
+                .join(TestRegistration.test_date)
+                .join(TestDate.course_run)
+                .filter(CourseRun.status != "demo")
+            )
+        registrations = reg_query.all()
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             # Keep the most recent
@@ -486,12 +500,21 @@ class ProgressCalculator:
     def get_run_participant_overview(
         self, course_run: CourseRun
     ) -> list[RunParticipantInfo]:
-        """Return overview of participants enrolled in a specific course run."""
+        """Return overview of participants enrolled in a specific course run.
 
-        # Get enrollments for this run
+        Excludes staff-role users and excludes demo-run contributions from
+        test aggregation (Requirement 6).
+        """
+        from app.models import User as UserModel
+
+        # Get enrollments for this run, excluding staff
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                UserModel.is_staff == False,  # noqa: E712  exclude staff
+            )
             .all()
         )
 
@@ -499,12 +522,23 @@ class ProgressCalculator:
         for enrollment in enrollments:
             user = enrollment.user
 
-            # Get CourseUser to determine pace (not needed here; schedule
-            # is built by get_unit_progress_for_user from the user's enrollments)
+            # Count non-demo runs this user is enrolled in (for this course)
+            course_run_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
 
-            # Build schedule using this specific run only
+            # Unit progress — this is per-user regardless of run
             unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+
+            # Test progress — exclude demo-run contributions from aggregation
+            test_infos = self.get_test_progress_for_user(user.id, exclude_demo=True)
 
             overdue_units = sum(
                 1
@@ -520,15 +554,14 @@ class ProgressCalculator:
                 if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
+                1 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
             failed_tests = sum(
                 1 for ti in test_infos if ti.status == TestStatus.FAILED
             )
 
-            # Determine participant status
+            # Determine participant status — based on both units and tests
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
             elif overdue_units >= 2 or overdue_tests >= 1:
@@ -568,6 +601,7 @@ class ProgressCalculator:
                     next_unit_label=next_unit_label,
                     next_test_label=next_test_label,
                     status=status,
+                    course_run_count=course_run_count,
                 )
             )
 

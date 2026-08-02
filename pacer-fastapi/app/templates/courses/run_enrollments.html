@@ -27,6 +27,19 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn btn-sm">Remove from run</button>
             </form>
+            {% set enrolled_run_ids = user_enrolled_run_ids.get(e.user_id, set()) %}
+            {% set candidate_runs = [r for r in all_runs if r.id not in enrolled_run_ids and r.id != course_run.id] %}
+            {% if candidate_runs %}
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/move" style="display:inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="target_run_id">
+                  {% for run in candidate_runs %}
+                    <option value="{{ run.id }}">{{ run.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">Move to another run</button>
+              </form>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
