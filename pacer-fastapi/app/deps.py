@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -66,3 +66,6 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+# Helper functions for enrollment permissions - staff can act on any course
