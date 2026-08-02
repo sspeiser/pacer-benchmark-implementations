@@ -19,6 +19,10 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if not can_edit %}
+    <div class="alert alert-warning">Only instructors can change enrollments.</div>
+    {% else %}
+
     <h3>Enroll participant</h3>
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
         {% csrf_token %}
@@ -29,6 +33,7 @@
         </select>
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
+    {% endif %}
 
     <table>
         <thead>
@@ -44,6 +49,7 @@
                 <td>{{ row.course_user.user.username }}</td>
                 <td>{{ row.course_user.user.email }}</td>
                 <td>
+                    {% if can_edit %}
                     <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id row.course_user.id %}">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
@@ -58,6 +64,7 @@
                         </select>
                         <button type="submit" class="btn-secondary">Move to another run</button>
                     </form>
+                    {% endif %}
                     {% endif %}
                 </td>
             </tr>
