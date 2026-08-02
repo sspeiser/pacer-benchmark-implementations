@@ -23,14 +23,21 @@ type contextKey string
 
 const userContextKey contextKey = "user"
 
+// InstructorRunMenuEntry is a single run shown in the instructor sidebar menu.
+type InstructorRunMenuEntry struct {
+	ID    int64
+	Title string
+}
+
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User           *models.User
+	CourseUser     *models.CourseUser
+	Course         *models.Course
+	Flash          []FlashMessage
+	ActiveTab      string
+	InstructorRuns []InstructorRunMenuEntry // Active runs where signed-in user is instructor
+	Data           map[string]any
 }
 
 // FlashMessage is a single-use UI notification.
