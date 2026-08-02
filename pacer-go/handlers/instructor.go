@@ -31,6 +31,11 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+func isCourseAdmin(user *models.User, db *sql.DB, slug string) bool {
+	_, cu, _ := LoadCourseAndCourseUser(db, slug, user.ID)
+	return (cu != nil && cu.IsInstructor) || user.IsStaff
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1029,10 +1034,12 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
 			return
 		}
+
+		isAdmin := isCourseAdmin(user, db, slug)
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1115,9 +1122,11 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        run,
-				"Enrolled":   enrolled,
-				"Candidates": candidates,
+				"Run":           run,
+				"Enrolled":      enrolled,
+				"Candidates":    candidates,
+				"IsAdmin":       isAdmin,
+				"ShowControls":  isAdmin,
 			},
 		})
 	}
