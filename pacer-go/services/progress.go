@@ -567,7 +567,38 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// 	// GetNextNotYetPassedTestID returns the ID of the lowest-numbered test for which a user has no passing result.
+	// A passing result is one where the participant attended and was graded as having passed.
+	func (p *ProgressCalculator) GetNextNotYetPassedTestID(userID int64) (int64, error) {
+		tests, err := p.loadTests()
+		if err != nil {
+			return 0, err
+		}
+
+		// Load registrations and results for this user to see what's passed.
+		regMap, resultMap, _, err := p.loadTestRegistrationData(userID)
+		if err != nil {
+			return 0, err
+		}
+
+		for _, t := range tests {
+			reg := regMap[t.ID]
+			if reg == nil {
+				return t.ID, nil // Not registered yet, so definitely not passed
+			}
+
+			res := resultMap[reg.ID]
+			// Passed if attended AND passed is true
+			passed := res != nil && res.Attended && res.Passed != nil && *res.Passed
+			if !passed {
+				return t.ID, nil // Found the first test that isn't passed
+			}
+		}
+
+		return 0, nil // All tests passed
+	}
+
+	// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,

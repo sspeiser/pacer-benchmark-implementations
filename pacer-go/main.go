@@ -52,7 +52,7 @@ func main() { // test
 
 	// Auth routes (no auth middleware)
 	mux.HandleFunc("GET /accounts/login", handlers.LoginPage(database, renderer))
-	mux.HandleFunc("POST /accounts/login", handlers.LoginPost(database, renderer))
+	mux.HandleFunc("POST /accountsों/login", handlers.LoginPost(database, renderer))
 	mux.HandleFunc("GET /logout", handlers.LogoutGet(database))
 	mux.HandleFunc("POST /logout", handlers.LogoutPost(database))
 
@@ -106,6 +106,8 @@ func main() { // test
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/walkins", handlers.AddWalkIn(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/change-test", handlers.ChangeRegistrationTest(database, renderer))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -308,12 +310,12 @@ func parseTemplates() (*template.Template, error) {
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
 		"isNil":      func(v interface{}) bool {
-				if v == nil {
-					return true
-				}
-				rv := reflect.ValueOf(v)
-				return rv.Kind() == reflect.Ptr && rv.IsNil()
-			},
+			if v == nil {
+				return true
+			}
+			rv := reflect.ValueOf(v)
+			return rv.Kind() == reflect.Ptr && rv.IsNil()
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
