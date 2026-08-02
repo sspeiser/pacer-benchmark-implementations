@@ -22,6 +22,8 @@ from .progress import (
     TestStatusResult,
     UnitStatus,
     UnitStatusResult,
+    get_next_not_yet_passed_test,
+    get_next_not_yet_passed_tests,
 )
 
 __all__ = [
@@ -32,5 +34,7 @@ __all__ = [
     "TestStatusResult",
     "UnitStatus",
     "UnitStatusResult",
+    "get_next_not_yet_passed_test",
+    "get_next_not_yet_passed_tests",
     "log_activity",
 ]

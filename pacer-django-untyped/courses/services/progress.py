@@ -1143,3 +1143,47 @@ class ProgressCalculator:
 
         # Registered but not graded yet
         return TestStatus.REGISTERED_NOT_GRADED
+
+
+def get_next_not_yet_passed_tests(course, users):
+    """
+    For each of the given users, find the lowest-numbered test in the
+    course for which they have no recorded passing result (attended and
+    passed=True). Independent of any schedule or due date.
+
+    Returns a dict mapping user id to a Test instance, or None if the
+    user has a passing result for every test in the course.
+    """
+    from courses.models import Test, TestRegistration
+
+    users = list(users)
+    if not users:
+        return {}
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    user_ids = [user.id for user in users]
+
+    registrations = TestRegistration.objects.filter(
+        test__course=course, user_id__in=user_ids
+    ).select_related("result")
+
+    passed = set()
+    for reg in registrations:
+        if hasattr(reg, "result") and reg.result.attended and reg.result.passed is True:
+            passed.add((reg.user_id, reg.test_id))
+
+    next_test_by_user = {}
+    for user in users:
+        next_test = None
+        for test in tests:
+            if (user.id, test.id) not in passed:
+                next_test = test
+                break
+        next_test_by_user[user.id] = next_test
+
+    return next_test_by_user
+
+
+def get_next_not_yet_passed_test(course, user):
+    """Find a single user's next not-yet-passed test in the course."""
+    return get_next_not_yet_passed_tests(course, [user])[user.id]
