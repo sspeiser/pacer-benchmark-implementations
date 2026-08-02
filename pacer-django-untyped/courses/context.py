@@ -69,6 +69,23 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def instructed_runs(self):
+        """
+        Active course runs the signed-in user is the assigned instructor of.
+
+        Used by the instructor menu to offer a direct entry to each run.
+        """
+        if not self.is_instructor or not self.course:
+            return []
+        from .models import CourseRun
+
+        return CourseRun.objects.filter(
+            course=self.course,
+            instructor_id=self.user_id,
+            status=CourseRun.Status.ACTIVE,
+        ).order_by("title")
+
     @classmethod
     def from_request(cls, request, course_slug=None):
         """

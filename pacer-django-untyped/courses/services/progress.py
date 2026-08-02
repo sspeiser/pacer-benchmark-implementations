@@ -555,9 +555,9 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self):
+    def get_instructor_overview(self, user_ids=None):
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for participants.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -565,6 +565,11 @@ class ProgressCalculator:
         - Earliest course run enrolled
         - Next unit and test
         - Overall status (green/yellow/red)
+
+        When user_ids is given, only those users are included, and the course
+        participant restriction is relaxed to any course relationship: a run's
+        roster is defined by its enrollments, so a staff-role user genuinely
+        enrolled in the run must still appear on its overview.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -578,10 +583,17 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        # Get participants. When scoping to a specific set of users (a run's
+        # roster), don't require the participant role -- the roster is the run's
+        # enrollments, and users with other roles must still appear.
+        participants = CourseUser.objects.filter(course=self.course).select_related("user")
+        if user_ids is None:
+            participants = participants.filter(is_participant=True)
+        else:
+            participants = participants.filter(user_id__in=user_ids)
+        participants = participants.order_by(
+            "user__last_name", "user__first_name", "user__username"
+        )
 
         if not participants:
             return []
@@ -752,6 +764,27 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_run_overview(self, course_run):
+        """
+        Get overview rows for the participants enrolled in a specific run.
+
+        The per-participant figures are the same as the course-wide overview;
+        only the roster is scoped to this run's enrollments.
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import CourseRunEnrollment
+
+        user_ids = list(
+            CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
+                "user_id", flat=True
+            )
+        )
+        if not user_ids:
+            return []
+        return self.get_instructor_overview(user_ids=user_ids)
 
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""
