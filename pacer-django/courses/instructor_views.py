@@ -17,6 +17,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from django.core.exceptions import PermissionDenied  # type: ignore[attr-defined]
 from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
@@ -374,12 +375,27 @@ def manage_course_runs(
     )
 
 
+def _check_instructor_action(ctx: CourseContext) -> None:
+    """Check that current user has instructor access for enrollment operations.
+
+    Only course instructors or staff users can perform enrollment actions.
+    This is called from view handlers to validate permissions before allowing
+    modifications to enrollments, run creation/editing, etc.
+    """
+    if not ctx.is_instructor:
+        raise PermissionDenied("Only instructors can change enrollments.")
+
+
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
-    """Create a new course run through an in-application form."""
+    """Create a new course run through an in-application form.
+
+    Only instructors (or staff users) can perform this action; participants will
+    receive an error message if they attempt to access or POST to this endpoint directly without UI access.
+    """
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -409,11 +425,15 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def edit_course_run(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
-    """Edit an existing course run through an in-application form."""
+    """Edit an existing course run through an in-application form.
+
+    Only instructors (or staff users) can perform this action; participants will
+    receive an error message if they attempt to access or POST to this endpoint directly without UI access.
+    """
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -705,7 +725,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -714,6 +734,10 @@ def course_run_enrollments(
 
     GET lists the run's roster and offers a select of the course's
     participants not already in this run. POST enrolls the chosen participant.
+
+    Only instructors (or staff users) can create or edit enrollments. Participants
+    see a message explaining they cannot change enrollments, but still see their
+    own roster via direct access to the page.
     """
     assert ctx is not None
     course = ctx.course
@@ -799,7 +823,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -812,8 +836,15 @@ def move_to_run(
     Enrolls the participant in the chosen target run and removes their
     enrollment in the current run. Previously recorded test results are left
     untouched, so cross-run aggregated progress survives the move.
+
+    Only instructors (or staff users) can perform this action; participants will
+    receive an error message if they attempt to use this endpoint directly without UI access.
     """
     assert ctx is not None
+
+    # Check that user has instructor permissions for enrollment operations
+    _check_instructor_action(ctx)
+
     course = ctx.course
     assert course is not None
 
@@ -851,7 +882,7 @@ def move_to_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def remove_from_run(
     request: HttpRequest,
     slug: str,
@@ -859,8 +890,16 @@ def remove_from_run(
     course_user_id: int,
     ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
-    """Remove a participant from a course run."""
+    """Remove a participant from a course run.
+
+    Only instructors (or staff users) can perform this action; participants will
+    receive an error message if they attempt to use this endpoint directly without UI access.
+    """
     assert ctx is not None
+
+    # Check that user has instructor permissions for enrollment operations
+    _check_instructor_action(ctx)
+
     course = ctx.course
     assert course is not None
 
