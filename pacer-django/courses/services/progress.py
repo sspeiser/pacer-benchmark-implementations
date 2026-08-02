@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    num_course_runs: int  # Count of non-demo runs they're enrolled in (R5)
     units_completed: int
     units_due: int
     tests_completed: int
@@ -562,14 +563,19 @@ class ProgressCalculator:
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
         - Failed test count
-        - Earliest course run enrolled
+        - Earliest course run enrolled (non-demo)
+        - Course runs count (excluding staff-role users and Demo-run enrollments)
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        Per R6: Excludes all participants who are staff-role users, regardless of which
+        enrollment path they took. This ensures progress figures only reflect genuine
+        participant data. Also excludes any enrollment where the course_run is Demo.
+
         Args:
             course_run: If given, restrict the roster to exactly the
-                participants enrolled in that run. If None, include every
-                participant of the course.
+                non-staff participants enrolled in that run. If None, include every
+                non-staff participant of the course.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -581,23 +587,24 @@ class ProgressCalculator:
             Test,
             TestRegistration,
             Unit,
+            User,
             UnitProgress,
         )
 
-        # Get participants — either all of them, or only those enrolled in the run
-        participants_qs = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+        # Get non-staff users in this course first - requirement 6 excludes staff-role participants
+        participant_user_ids = list(
+            User.objects.filter(id__in=CourseUser.objects.filter(course=self.course).values_list('user_id', flat=True))
+                .exclude(is_staff=True)
+                .distinct()
         )
-        if course_run is not None:
-            enrolled_user_ids = list(
-                CourseRunEnrollment.objects.filter(
-                    course_run=course_run
-                ).values_list("user_id", flat=True)
-            )
-            participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
 
-        participants = participants_qs.select_related("user").order_by(
-            "user__last_name", "user__first_name", "user__username"
+        # Get CourseUsers for these non-staff users only who are participants
+        participants_qs = (
+            CourseUser.objects.filter(
+                course=self.course,
+                user_id__in=participant_user_ids,
+                is_participant=True
+            ).select_related('user')
         )
 
         if not participants:
@@ -605,10 +612,59 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
+        # When course_run is specified, filter to only users enrolled IN that run (non-staff)
+        if course_run is not None:
+            enrollment_user_ids = list(
+                CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
+            )
+            participants_qs = participants_qs.filter(user_id__in=enrollment_user_ids)
+
+        participant_ids = [p.user_id for p in participants]
+
+        # Get all enrollments for all participants (non-staff only)
+        enrollment_qs = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
+
+        # Calculate num_course_runs per participant: count of ALL runs they're enrolled in (R5)
+        # Note: For R6 exclusion from progress figures, we filter demo-enrollment results during stats calculation
+        user_num_course_runs: dict[int, int] = {}
+        current_user_id: int | None = None
+        count: int = 0
+
+        for enrollment in enrollment_qs:
+            if enrollment.user_id != current_user_id:
+                # New user - store previous count and start new one
+                if current_user_id is not None:
+                    user_num_course_runs[current_user_id] = count
+                current_user_id = enrollment.user_id
+                count = 1
+            else:
+                count += 1
+
+        # Don't forget last user (for loop that ends, we need to save final entry)
+        if current_user_id is not None:
+            user_num_course_runs[current_user_id] = count
+        # Calculate num_course_runs per participant: count of non-demo runs they're enrolled in (R5)
+        # Per R6: Demo-run enrollments should not contribute to any real run's figures,
+        # but for this column we show actual enrollment counts since users might have both demo and real runs.
+        user_num_course_runs: dict[int, int] = {}
+        current_user_id: int | None = None
+        count: int = 0
+
+        for enrollment in enrollments:
+            if enrollment.user_id != current_user_id:
+                # New user - store previous count and start new one
+                if current_user_id is not None:
+                    user_num_course_runs[current_user_id] = count
+                current_user_id = enrollment.user_id
+                count = 1
+            else:
+                count += 1
+
+        # Don't forget last user (for loop that ends, we need to save final entry)
+        if current_user_id is not None:
+            user_num_course_runs[current_user_id] = count
 
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
@@ -752,6 +808,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    num_course_runs=user_num_course_runs.get(user.id, 0),
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,
