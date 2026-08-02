@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS tests (
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   after_unit_id INTEGER NOT NULL REFERENCES units(id) ON DELETE RESTRICT,
+  max_points INTEGER NOT NULL DEFAULT 0,
   UNIQUE(course_id, running_number)
 );
 

@@ -743,7 +743,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Score (%)", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
@@ -919,8 +919,12 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			var points *int
 			if pointsStr != "" {
 				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
+				if err == nil && p >= 0 && p <= 100 {
 					points = &p
+				} else if err == nil {
+					SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Score %d is outside the valid range (0–100). Score not saved.", p)})
+					http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+					return
 				}
 			}
 			var passed *bool

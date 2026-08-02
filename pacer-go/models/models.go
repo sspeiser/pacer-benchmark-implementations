@@ -119,6 +119,7 @@ type Test struct {
 	Title         string
 	Description   string
 	AfterUnitID   int64
+	MaxPoints     int64
 }
 
 // ExcludedWeeks is a helper type for JSON-serialized excluded week numbers.

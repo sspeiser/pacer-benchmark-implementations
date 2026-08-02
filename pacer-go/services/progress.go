@@ -466,7 +466,7 @@ func (p *ProgressCalculator) loadUnits() ([]models.Unit, error) {
 // loadTests loads all tests for the course ordered by running_number.
 func (p *ProgressCalculator) loadTests() ([]models.Test, error) {
 	rows, err := p.db.Query(`
-		SELECT id, course_id, running_number, title, description, after_unit_id
+		SELECT id, course_id, running_number, title, description, after_unit_id, max_points
 		FROM tests WHERE course_id = ? ORDER BY running_number ASC`, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -476,7 +476,7 @@ func (p *ProgressCalculator) loadTests() ([]models.Test, error) {
 	var tests []models.Test
 	for rows.Next() {
 		var t models.Test
-		if err := rows.Scan(&t.ID, &t.CourseID, &t.RunningNumber, &t.Title, &t.Description, &t.AfterUnitID); err != nil {
+		if err := rows.Scan(&t.ID, &t.CourseID, &t.RunningNumber, &t.Title, &t.Description, &t.AfterUnitID, &t.MaxPoints); err != nil {
 			return nil, err
 		}
 		tests = append(tests, t)
