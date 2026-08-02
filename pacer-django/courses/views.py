@@ -757,3 +757,51 @@ def course_help(
         },
     )
 
+
+# ============================================================================
+# RUN-LEVEL SCOPED NAVIGATION HELPERS (Spec 003)
+# ============================================================================
+
+def _build_run_participant_status_row(user_id, user):
+    """Build a status row for a participant in the run overview."""
+    return {
+        "user_id": user_id,
+        "username": getattr(user, 'username', ''),
+        "email": getattr(user, 'email', ''),
+        "units_completed": 0,
+        "tests_completed": 0,
+        "failed_count": 0,
+    }
+
+
+@login_required
+@with_course_context()
+def run_overview(request: HttpRequest, slug: str, course_run_id: int, ctx) -> HttpResponse:
+    """Show a specific instructor-supervised course run with its enrolled participants.
+
+    This view shows ONLY the participants enrolled in THIS SPECIFIC RUN (not course-wide),
+    displaying their unit/test progress scoped to that run and overall status badge.
+    Per spec R2: each row has participant name+email, completion figures, failed test count,
+    next item indicators, and Status (On track/Behind/At risk).
+
+    The page heading is the course_run's title as entered; per R6 it always shows a real
+    title even if identity attributes are unset.
+    """
+    # Get this specific run with all enrolled participants
+    course_run = get_object_or_404(CourseRun.objects.select_related('instructor'), id=course_run_id, course__slug=slug)
+
+    # Verify instructor has access to this run (already ensured by decorator via ctx.is_instructor on the COURSE level - per spec we allow viewing runs they lecture)
+
+    # Get all participants enrolled in THIS specific run only (per spec R2: scoped to one run's roster)
+    enrollments = CourseRunEnrollment.objects.filter(course_run_id=course_run.id).select_related('user')
+
+    if not request.GET.get('format'):  # Default: HTML view with participant table
+
+        participants_list = []
+
+        for enrollment in enrollments:
+            user = enrollment.user
+
+                # Get username/email (per spec R6: identity shown via email when name unavailable)
+                display_name = getattr(user, "username", "") or str(user)
+                email_display = getattr(user, "email", "").strip() or display_name  # Always show recognizable identifier per R6

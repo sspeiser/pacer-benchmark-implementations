@@ -1,0 +1,60 @@
+"""
+Participant views for course interaction and instructor-run scoped navigation.
+
+This module contains views for participants to:
+- Browse and access courses
+- View and progress through units
+- Register for and take tests
+- Track their learning progress
+
+Plus new instructor-scoped run-level views per spec 003:
+- Run overview (per-course, shows only that specific run's enrolled participants)
+- Schedule view with "Back to course run" link
+"""
+
+from __future__ import annotations
+
+import csv
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Prefetch, Q
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from .decorators import with_course_context
+from .models import (
+    ActivityLog, Course, CourseAccessRequest, CourseRun, CourseRunEnrollment, LearningGoal,
+    LearningGoalProgress, Material, Test, TestDate, TestRegistration, Unit, UnitProgress,
+)
+from .services import ProgressCalculator
+
+if TYPE_CHECKING:
+    from accounts.models import User
+
+
+# ============================================================================
+# NEW HELPER FUNCTIONS FOR RUN-LEVEL SCOPED NAVIGATION (Spec 003 additions)
+# ============================================================================
+
+@dataclass
+class _CourseRunParticipantStatusRow:
+    """A participant's status in the context of a specific course run."""
+
+    user_id: int
+    username: str = ""
+    email: str = ""  # Required per spec R6 for identity verification
+
+    units_completed: int = 0
+    tests_completed: int = 0
+    failed_count: int = 0
+    next_unit_number: int | None = None
+    next_test_number: int | None = None
+
+
+def _build_run_participant_overview(
+    course_run_id: int, user_ids: list[int]
+) -> tuple[list[_CourseRunParticipantStatusRow], dict]:

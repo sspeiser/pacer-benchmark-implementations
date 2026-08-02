@@ -1,0 +1,39 @@
+
+# Add dataclass import for new views (not present in original)
+# This will be placed AFTER the file header but before first function
+
+from .context import CourseContext
+
+
+@dataclass
+class _CourseRunParticipantStatus:
+    """A participant's status when enrolled in a specific course run."""
+
+    user_id: int
+    username: str
+    email: str  # Required for identity verification per spec R6
+
+    units_completed: int = 0
+    tests_completed: int = 0
+    failed_count: int = 0
+    next_unit_number: int | None = None
+    next_test_number: int | None = None
+
+
+def _calculate_run_participant_status(
+    user_id: int, course: Course, run_course_runs=None
+) -> tuple[_CourseRunParticipantStatus, dict[int, bool], dict]:
+    """
+    Calculate a participant's status for a specific course run.
+
+    Returns the status object and also caches unit/test completion maps by ID
+    to avoid redundant database queries across multiple participants in same run.
+
+    Args:
+        user_id: The enrolled user's ID (from CourseRunEnrollment)
+        course: The underlying course this run belongs to
+        run_course_runs: Optional list of specific CourseRuns - if None, uses single provided run
+
+    Returns:
+        Tuple of (_CourseRunParticipantStatus, unit_map {unit_id -> completed}, test_passed_map {test_id -> passed})
+    """
