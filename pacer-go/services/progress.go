@@ -683,3 +683,105 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	}
 	return weeks, nil
 }
+
+// NextTestID returns the id of the participant's lowest-numbered
+// test in the course for which they have no recorded passing result (attended
+// and graded as passed). It returns 0 when every test is already passed.
+func (p *ProgressCalculator) NextTestID(userID int64) (int64, error) {
+	passed := make(map[int64]bool)
+	pRows, err := p.db.Query(`
+		SELECT DISTINCT tr.test_id
+		FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 1`,
+		userID, p.course.ID)
+	if err != nil {
+		return 0, err
+	}
+	defer pRows.Close()
+	for pRows.Next() {
+		var id int64
+		pRows.Scan(&id)
+		passed[id] = true
+	}
+
+	tRows, err := p.db.Query(`SELECT id FROM tests WHERE course_id = ? ORDER BY running_number ASC`, p.course.ID)
+	if err != nil {
+		return 0, err
+	}
+	defer tRows.Close()
+	for tRows.Next() {
+		var id int64
+		tRows.Scan(&id)
+		if !passed[id] {
+			return id, nil
+		}
+	}
+	return 0, nil
+}
+
+// TotalTestFailures counts all failed sittings (attended and graded as failing)
+// across the participant's entire history in the course.
+func (p *ProgressCalculator) TotalTestFailures(userID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND res.attended = 1 AND res.passed = 0`,
+		userID).Scan(&count)
+	return count, err
+}
+
+// OpenFailures counts failed sittings for a specific test.
+func (p *ProgressCalculator) OpenFailures(userID int64, testID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND tr.test_id = ? AND res.attended = 1 AND res.passed = 0`,
+		userID, testID).Scan(&count)
+	return count, err
+}
+
+// DaysSinceLastAttended returns whole days since the most recent attended test.
+// Returns -1 if no tests have been attended.
+func (p *ProgressCalculator) DaysSinceLastAttended(userID int64) (int, error) {
+	var lastDate sql.NullTime
+	err := p.db.QueryRow(`
+		SELECT MAX(res.recorded_at) FROM test_results res
+		JOIN test_registrations tr ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND res.attended = 1`,
+		userID).Scan(&lastDate)
+	if err != nil {
+		return 0, err
+	}
+	if !lastDate.Valid {
+		return -1, nil
+	}
+
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	last := lastDate.Time.UTC()
+	lastDateOnly := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, time.UTC)
+
+	return int(today.Sub(lastDateOnly).Hours() / 24), nil
+}
+
+// IsRegisteredAhead returns true if the user has any test registration for a future date.
+func (p *ProgressCalculator) IsRegisteredAhead(userID int64) (bool, error) {
+	var exists int
+	err := p.db.QueryRow(`
+		SELECT 1 FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		WHERE tr.user_id = ? AND td.scheduled_at > ? LIMIT 1`,
+		userID, time.Now()).Scan(&exists)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return exists == 1, nil
+}
+
