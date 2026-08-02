@@ -191,6 +191,10 @@ class ParticipantOverviewRow:
     overdue_tests: int
     status: ParticipantStatus
 
+    # Course runs count - number of course runs this participant is enrolled in,
+    # excluding Demo runs (for Requirement 5)
+    course_runs_count: int = 0
+
     @property
     def units_percentage(self) -> int:
         if self.units_due == 0:
@@ -566,6 +570,9 @@ class ProgressCalculator:
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        Excludes staff-role users from progression figures and excludes enrollments
+        made in Demo runs.
+
         Args:
             course_run: If given, restrict the roster to exactly the
                 participants enrolled in that run. If None, include every
@@ -587,7 +594,7 @@ class ProgressCalculator:
         # Get participants — either all of them, or only those enrolled in the run
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True)  # Exclude staff users from progression figures
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
@@ -596,19 +603,21 @@ class ProgressCalculator:
             )
             participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
 
-        participants = participants_qs.select_related("user").order_by(
-            "user__last_name", "user__first_name", "user__username"
-        )
-
-        if not participants:
-            return []
-
-        participant_ids = [p.user_id for p in participants]
-
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants, excluding Demo runs
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course, user_id__in=participants_qs.values_list("user_id", flat=True),
+            course_run__status__ne="demo"  # Exclude Demo run enrollments from aggregation
         ).select_related("course_run").order_by("user_id", "sequence")
+
+        # Count runs per user (excluding those not in any enrollment)
+        participation_counts = {}
+        for e in enrollments:
+            uid = e.user.id
+            if uid not in participation_counts:
+                participation_counts[uid] = 0
+            participation_counts[uid] += 1
+
+        # Build runs list per user for schedule calculation
 
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
@@ -658,7 +667,7 @@ class ProgressCalculator:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
+            # Get user specific runs (already filtered, non-demo only)
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
@@ -765,6 +774,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=participation_counts.get(user.id, 0),
                 )
             )
 

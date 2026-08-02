@@ -1,0 +1,11 @@
+==> /localscratch/tmpdir.109924/task-1/tmp/pacer-agent-sandbox-m7jhcpel/pacer-django/courses/instructor_views.py <==
+"""
+Instructor-specific views for course management.
+
+All views in this file require instructor role, enforced by
+@with_course_context(require_instructor=True).
+
+The ctx object provides:
+- ctx.course: The course being managed
+- ctx.is_instructor: Always True in this file
+- ctx.is_staff, ctx.is_superuser: Global permissions
