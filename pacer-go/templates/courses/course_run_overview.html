@@ -35,9 +35,10 @@
             <th>Email</th>
             <th>Units</th>
             <th>Tests</th>
-            <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -49,14 +50,37 @@
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
-        <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{.TotalFailures}}</td>
+        <td>{{if .OpenFailures}}{{.OpenFailures}}{{else}}—{{end}}</td>
+        <td>{{if .DaysSinceLastAt}}{{.DaysSinceLastAt}}{{else}}—{{end}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
     </tr>
     {{end}}
     </tbody>
 </table>
+
+<div class="mt">
+    <h3>Run's next-test distribution</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range (index .Data "TestSummary")}}
+            <tr>
+                <td>{{.Test.RunningNumber}}. {{.Test.Title}}</td>
+                <td>{{.UpNext}}</td>
+                <td>{{.SecondTry}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
 {{end}}
 
 <div class="mt">
