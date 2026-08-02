@@ -247,10 +247,18 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+
         if (result != null) {
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            return TestStatus.REGISTERED;
         }
+
         return TestStatus.REGISTERED;
     }
 
@@ -350,9 +358,9 @@ public class ProgressService {
                 Long testId = tr.getTest().getId();
                 registeredTestIds.add(testId);
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
-                boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
+                boolean thisPassed = result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed());
                 if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+                else if (result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
 
                 TestResult existing = resultByTestId.get(testId);
                 boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
