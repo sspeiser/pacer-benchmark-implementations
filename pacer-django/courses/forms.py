@@ -7,9 +7,11 @@ in course management views.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time as dt_time
 
 from django import forms
+
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +74,17 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunModelForm(forms.ModelForm):
+    """Form for creating/editing a course run."""
+
+    class Meta:
+        model = CourseRun
+        fields = ("course", "title", "start_date", "end_date", "weeks",
+                   "excluded_weeks", "test_date_count",
+                   "registration_deadline_buffer_hours", "enrollment_open")
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }

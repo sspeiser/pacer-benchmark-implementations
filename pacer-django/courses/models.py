@@ -13,6 +13,7 @@ This module defines the core domain models:
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
@@ -422,6 +423,12 @@ class CourseRun(models.Model):
     test_date_count = models.IntegerField(
         default=6,
         help_text="Number of test dates in this course run (default: 6)",
+    )
+    registration_deadline_buffer_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        default=Decimal("24"),
+        help_text="Hours before each test when registration closes (default: 24)",
     )
 
     # Enrollment settings
