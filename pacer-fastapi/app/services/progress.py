@@ -555,3 +555,6 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+class InstructorParticipantList:
+    """Helper class for instructor pages showing all course users with their test options."""

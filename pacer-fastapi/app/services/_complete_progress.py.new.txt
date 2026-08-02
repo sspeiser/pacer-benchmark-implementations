@@ -1,0 +1,33 @@
+
+
+class InstructorParticipantList:
+    """Helper class for instructor pages showing all course users with their test options."""
+
+    def __init__(self, db: Session, calculator: ProgressCalculator):
+        self.db = db
+        self.calc = calculator
+        self.course_id = calculator.course.id
+
+    @staticmethod
+    def _get_test_due_date(after_unit_id: int | None, unit_schedule: dict[int, datetime]) -> datetime | None:
+        """Get the test's due date from its associated unit schedule."""
+        if not after_unit_id or after_unit_id not in unit_schedule:
+            return None
+        s = unit_schedule[after_unit_id]  # type: ignore[index]
+        sunday = (s.date() + timedelta(days=6))
+        return datetime(sunday.year, sunday.month, sunday.day, 23, 59, 59)
+
+
+    def get_available_tests_for_course(
+        self, db: Session, course_run_ids: list[int] | None
+    ) -> dict[str, Test]:
+        """Get a mapping of test_running_number to the full Test object for available tests."""
+
+        if not course_run_ids or len(course_run_ids) == 0:
+            # Get all runs (non-demo) in this course
+            crs = db.query(CourseRun).filter(
+                CourseRun.course_id == self.calc.course.id,
+                CourseRun.status != "demo"
+            ).all()
+        else:
+            crs = [cr for cr in self.db.query(CourseRun).filter(CourseRun.id.in_(course_run_ids)).all()]
