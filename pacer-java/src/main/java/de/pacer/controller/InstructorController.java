@@ -624,7 +624,8 @@ public class InstructorController {
             paceByUserId.put(cu.getUser().getId(), cu.getPace());
         }
 
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getRunOverview(course, participants, paceByUserId);
+        ProgressService.RunOverviewResult overview = progressService.getRunOverview(course, participants, paceByUserId);
+        List<ProgressService.RunParticipantRow> rows = overview.rows();
 
         Map<Long, Long> courseRunCounts = new HashMap<>();
         for (User participant : participants) {
@@ -637,11 +638,11 @@ public class InstructorController {
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
             writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Tests Failed,Status");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
+            for (ProgressService.RunParticipantRow row : rows) {
                 writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
+                        row.testsRegistered(), row.testsPassed(), row.testFailuresTotal(),
                         row.status().label());
             }
             return null;
@@ -651,6 +652,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("testSummary", overview.testSummary());
         model.addAttribute("courseRunCounts", courseRunCounts);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
