@@ -38,6 +38,20 @@
           <td>{{ e.user.full_name }}</td>
           <td>{{ e.user.email }}</td>
           <td>
+            {% set enrolled_run_ids = enrolled_course_runs.get(e.user.id, []) %}
+            {% if enrolled_run_ids | length > 1 %}
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/move" style="display:inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="target_run_id" required>
+                  {% for other_run in all_course_runs %}
+                    {% if other_run.id not in enrolled_run_ids and other_run.id != course_run.id %}
+                      <option value="{{ other_run.id }}">{{ other_run.title }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn">Move</button>
+              </form>
+            {% endif %}
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn">Remove from run</button>

@@ -361,7 +361,8 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results — prefer a passed result from any
+        # run over an ungraded / failed one, so that multi-run progress aggregates.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
@@ -371,9 +372,23 @@ class ProgressCalculator:
         )
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            if reg.test_id not in reg_by_test:
                 reg_by_test[reg.test_id] = reg
+            else:
+                existing = reg_by_test[reg.test_id]
+                # Prefer a registration that carries a passed result.
+                existing_passed = (
+                    existing.result is not None and existing.result.passed
+                )
+                new_passed = reg.result is not None and reg.result.passed
+                if new_passed and not existing_passed:
+                    reg_by_test[reg.test_id] = reg
+                elif existing_passed and not new_passed:
+                    pass  # keep existing
+                else:
+                    # Neither has a definitive passed result — keep the most recent.
+                    if reg.registered_at > existing.registered_at:
+                        reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}

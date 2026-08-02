@@ -697,12 +697,39 @@ def course_run_enrollments(
     available = [cu for cu in course_users if cu.user_id not in enrolled_user_ids]
     available = sorted(available, key=lambda cu: cu.user.username or cu.user.email)
 
+    # All course runs of this course for the move-to dropdown.
+    all_course_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+
+    # Per-user list of run IDs they are enrolled in (for move-dropdown exclusion).
+    user_run_map: dict[int, list[int]] = {}
+    for e in enrollments:
+        user_run_map.setdefault(e.user_id, [])
+        user_run_map[e.user_id].append(course_run.id)
+    # Also include enrollments from other runs.
+    all_enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .all()
+    )
+    for e in all_enrollments:
+        user_run_map.setdefault(e.user_id, [])
+        if e.course_run_id not in user_run_map[e.user_id]:
+            user_run_map[e.user_id].append(e.course_run_id)
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "available_participants": available,
+            "all_course_runs": all_course_runs,
+            "enrolled_course_runs": user_run_map,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -807,6 +834,90 @@ async def course_run_remove_enrollment(
         redirect,
         request,
         f"Removed {username} from {course_run.title}.",
+        "success",
+    )
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def course_run_move_enrollment(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    source_run = db.get(CourseRun, course_run_id)
+    if not source_run or source_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+
+    # Check participant isn't already enrolled in target run.
+    existing_target = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRunEnrollment.course_run_id == target_run_id,
+        )
+        .first()
+    )
+    if existing_target:
+        add_flash(redirect, request, "Participant is already enrolled in that run.", "warning")
+        return redirect
+
+    # Record test date IDs belonging to the source run so results stay attached.
+    source_test_date_ids = [td.id for td in source_run.test_dates]
+
+    # Compute the sequence number for the target run.
+    existing_count = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .count()
+    )
+
+    # Create the new enrollment in the target run.
+    new_enrollment = CourseRunEnrollment(
+        user_id=enrollment.user_id,
+        course_run_id=target_run_id,
+        sequence=existing_count + 1,
+        enrolled_at=enrollment.enrolled_at,
+    )
+    db.add(new_enrollment)
+
+    # Delete the old enrollment — TestRegistration rows are keyed by test_date_id
+    # (which belongs to a run), so results recorded for the source run's dates
+    # continue to work even though the enrollment row is gone.
+    username = enrollment.user.username
+    db.delete(enrollment)
+    db.commit()
+
+    add_flash(
+        redirect,
+        request,
+        f"Moved {username} to {target_run.title}.",
         "success",
     )
     return redirect
