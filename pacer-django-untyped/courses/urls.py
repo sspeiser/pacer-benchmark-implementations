@@ -39,8 +39,19 @@ urlpatterns = [
     path('<slug:slug>/instructor/participants/<int:course_user_id>/remove/', instructor_views.remove_participant, name='remove_participant'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/change-pace/', instructor_views.change_participant_pace, name='change_participant_pace'),
     path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
+    # Course run CRUD
+    path('<slug:slug>/instructor/courseruns/create/', instructor_views.create_course_run, name='create_course_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.edit_course_run, name='edit_course_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/delete/', instructor_views.delete_course_run, name='delete_course_run'),
+    # Test date CRUD
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/test-dates/create/', instructor_views.create_test_date, name='create_test_date'),
+
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
+    # Individual test date edit/delete
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/edit/', instructor_views.edit_test_date, name='edit_test_date'),
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/delete/', instructor_views.delete_test_date, name='delete_test_date'),
+
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
 

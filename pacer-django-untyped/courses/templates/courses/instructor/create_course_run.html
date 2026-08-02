@@ -1,0 +1,18 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Create{% endblock %}
+
+{% block course_content %}
+<h2>Create Course Run</h2>
+
+<form method="post" class="max-w-4xl">
+    {% csrf_token %}
+    <table>
+        {{ form.as_table }}
+    </table>
+    <div class="mt">
+        <button type="submit" class="btn btn-primary">Create</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+    </div>
+</form>
+{% endblock %}

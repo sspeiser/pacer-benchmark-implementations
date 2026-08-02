@@ -7,7 +7,98 @@ in course management views.
 
 
 
+from datetime import time as dt_time
+
+import re
 from django import forms
+
+from .models import CourseRun, TestDate
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+
+    Validates semester format unless the run is a demo run.
+    Attributes:
+        name: Short slug identifier (e.g., "spring-2026")
+        title: Display title shown on the list view
+        semester: Human-readable semester (validated as <Season> YYYY)
+        start_date, end_date: Date range of the run
+        weeks: Number of calendar weeks
+        excluded_weeks: JSON array of week numbers to skip
+        status: Planning / Active / Completed / Archived
+        enrollment_open: Whether participants may enroll
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            'name',
+            'title',
+            'semester',
+            'start_date',
+            'end_date',
+            'weeks',
+            'excluded_weeks',
+            'status',
+            'enrollment_open',
+        ]
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-control'}),
+            'title': forms.TextInput(attrs={'class': 'form-control'}),
+            'semester': forms.TextInput(attrs={'class': 'form-control'}),
+            'start_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'end_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'weeks': forms.NumberInput(attrs={'min': 1, 'max': 100, 'class': 'form-control'}),
+            'excluded_weeks': forms.Textarea(attrs={
+                'rows': 2,
+                'placeholder': 'e.g. [3, 7]',
+                'class': 'form-control',
+            }),
+            'status': forms.Select(attrs={'class': 'form-control'}),
+            'enrollment_open': forms.CheckboxInput(),
+        }
+
+    def clean_excluded_weeks(self):
+        raw = self.cleaned_data.get('excluded_weeks')
+        if not raw:
+            return []
+        try:
+            import json
+            data = json.loads(raw)
+            if not isinstance(data, list):
+                raise ValueError('Excluded weeks must be a JSON array.')
+            return [int(w) for w in data]
+        except (ValueError, TypeError) as exc:
+            raise forms.ValidationError(f'Invalid JSON: {exc}')
+
+    def clean_semester(self):
+        semester = self.cleaned_data.get('semester')
+        name = self.cleaned_data.get('name', '')
+        # Demo runs bypass semester format validation
+        if name and str(name).lower().startswith('demo'):
+            return semester
+        if not semester:
+            return semester
+        pattern = re.compile(r'^[A-Za-z]+\s+\d{4}$')
+        if not pattern.match(semester):
+            raise forms.ValidationError(
+                'Semester must follow the format "<Season> YYYY" (e.g., Spring 2026).'
+            )
+        return semester
+
+
+class TestDateForm(forms.ModelForm):
+    """Form for creating and editing individual test dates."""
+
+    class Meta:
+        model = TestDate
+        fields = ['scheduled_at', 'registration_deadline']
+        widgets = {
+            'scheduled_at': forms.DateTimeInput(attrs={'type': 'datetime-local', 'class': 'form-control'}),
+            'registration_deadline': forms.DateTimeInput(attrs={'type': 'datetime-local', 'class': 'form-control'}),
+        }
 
 
 class CreateTestDatesForm(forms.Form):

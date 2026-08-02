@@ -420,15 +420,54 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identification — slug + human-readable semester label
+    name = models.SlugField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text='Short identifier (e.g., "spring-2026")',
+    )
+    semester = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        help_text='Human-readable semester label (e.g., "Spring 2026")',
+    )
+
+    # Lifecycle status
+    STATUS_CHOICES = [
+        ("planning", "Planning"),
+        ("active", "Active"),
+        ("completed", "Completed"),
+        ("archived", "Archived"),
+    ]
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="planning",
+        help_text="Current lifecycle status of this course run",
+    )
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
+        unique_together = ("course", "name")
+
+    @property
+    def needs_review(self):
+        """True if required identification attributes are missing."""
+        return not self.name or not self.semester
+
+    @property
+    def is_demo(self):
+        """True if this run's name starts with 'demo'."""
+        return self.name and self.name.lower().startswith("demo")
 
     def __str__(self):
-        return f"{self.course.title} - {self.title}"
+        return f"{self.course.title} - {self.title or self.semester or self.name}"
 
     def generate_test_dates(
         self,
