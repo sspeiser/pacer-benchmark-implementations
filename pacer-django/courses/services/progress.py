@@ -585,8 +585,9 @@ class ProgressCalculator:
         )
 
         # Get participants — either all of them, or only those enrolled in the run
+        # Exclude users with instructor role from participant list (they're staff)
         participants_qs = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, is_instructor=False
         )
         if course_run is not None:
             enrolled_user_ids = list(
@@ -635,17 +636,15 @@ class ProgressCalculator:
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
-        registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # Build lookups for test data — keep ALL registrations per test
+        # {user_id: {test_id: [TestRegistration, ...]}}
+        registration_lookup: dict[int, dict[int, list[TestRegistration]]] = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            if reg.test_id not in registration_lookup[reg.user_id]:
+                registration_lookup[reg.user_id][reg.test_id] = []
+            registration_lookup[reg.user_id][reg.test_id].append(reg)
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -708,10 +707,17 @@ class ProgressCalculator:
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
+                regs = user_registrations.get(test.id, [])
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # Check if any registration for this test shows a pass (across runs)
+                is_passed = any(
+                    hasattr(r, "result") and r.result and r.result.passed
+                    for r in regs
+                )
+
+                # Count as failed only when results exist but none show a pass
+                has_results = any(hasattr(r, "result") and r.result for r in regs)
+                is_failed = has_results and not is_passed
 
                 if is_failed:
                     tests_failed += 1
@@ -721,7 +727,7 @@ class ProgressCalculator:
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
-                    elif not reg:
+                    elif not regs:
                         # Not registered and overdue
                         overdue_tests += 1
 

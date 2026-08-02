@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / Enrollments{% endblock %}
 
@@ -39,12 +40,23 @@
             </tr>
         </thead>
         <tbody>
-            {% for cu in enrolled %}
+            {% for item in enrolled_items %}
             <tr>
-                <td>{{ cu.user.username }}</td>
-                <td>{{ cu.user.email }}</td>
+                <td>{{ item.cu.user.username }}</td>
+                <td>{{ item.cu.user.email }}</td>
                 <td>
-                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
+                    {% if item.move_targets %}
+                    <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id item.cu.id %}" class="inline">
+                        {% csrf_token %}
+                        <select name="target_run_id" onchange="this.form.submit()">
+                            <option value="">Move to...</option>
+                            {% for r in item.move_targets %}
+                            <option value="{{ r.id }}">{{ r.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                    {% endif %}
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id item.cu.id %}">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
