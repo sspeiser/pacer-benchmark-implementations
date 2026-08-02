@@ -1,0 +1,10 @@
+from __future__ import annotations
+
+import math as mmath  # rename to avoid collision with my _mmath helper function later if needed
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
+
+
+BERLIN_TZ = ZoneInfo("Europe/Berlin")

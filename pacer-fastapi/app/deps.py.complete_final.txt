@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+import json as _json  # rename to avoid collision with my helper function below if needed
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+
+BERLIN_TZ = ZoneInfo("Europe/Berlin")
+
+if TYPE_CHECKING:  # pragma: no cover - only used in type hints below this point
+    from fastapi import Depends, HTTPException, Request
+
+def _get_my_runs_as_instructor(
+        current_user_id: int | None, db: Session = Depends(get_db)
+):
+
+
+from app.auth import get_session_user_id

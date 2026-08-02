@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block sidebar %}
+  <nav>
+    <h3>{{ course.title }}</h3>
+    <a href="/courses/{{ course.slug }}" class="{% if request.url.path == '/courses/' + course.slug %}active{% endif %}">Overview</a>
+    <a href="/courses/{{ course.slug }}/units" class="{% if '/units' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Units</a>
+    <a href="/courses/{{ course.slug }}/tests" class="{% if '/tests' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Tests</a>
+    <a href="/courses/{{ course.slug }}/help" class="{% if '/help' in request.url.path %}active{% endif %}">Help</a>
+
+    {% if ctx.is_instructor %}
+      <h4>Instructor</h4>
+      <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path == '/courses/' + course.slug + '/instructor' %}active{% endif %}">Dashboard</a>
+      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests' in request.url.path %}active{% endif %}">Access Requests</a>
+      <a href="/courses/{{ course.slug }}/instructor/participants" class="{% if '/instructor/participants' in request.url.path %}active{% endif %}">Participants</a>
+      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if '/instructor/courseruns' in request.url.path %}active{% endif %}">Course Runs</a>
+    {% endif %}
+  </nav>
+
+  <div style="margin-top:2rem">
+    <a href="/courses/" class="small muted">&larr; All courses</a>
+  </div>
+{% endblock %}
