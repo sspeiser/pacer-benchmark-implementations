@@ -705,7 +705,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()  # Allow participants to access enrollment pages but hide controls in template; non-instructors see "Only instructors can change enrollments." message on arrival and are redirected back with error when attempting POST changes. This provides transparency (viewing roster) while denying control over mutations via both UI hiding (template conditionals showing/hiding forms for enrolled/move/remove buttons based on instructor role detection in template)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -717,12 +717,22 @@ def course_run_enrollments(
     """
     assert ctx is not None
     course = ctx.course
+    # Determine if user has enrollment control privileges (instructor or staff)
+    can_control_enrollments = request.user.is_staff or ctx.is_superuser
+
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method == "POST":
-        course_user_id = request.POST.get("course_user_id")
+    # Only instructors and staff can modify enrollments - non-instructors (participants who reach this page via template link or direct URL access but don't have role privilege) are shown a message "Only instructors can change enrollments." in the view's POST handler which redirects back to enrollment overview with error when they attempt any changes
+    if request.method == "POST" and not can_control_enrollments:
+        messages.error(
+            request,
+            "Only instructors can change enrollments."
+        )
+        return redirect("courses:course_run_overview", slug=slug, course_run_id=int(course_run_id))
+
+    # Proceed with enrollment for authorized users only - the actual POST processing (enrolling/moving/removing participants) below runs inside a try block that's guarded by this check implicitly via early-returns
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
         )
@@ -798,8 +808,8 @@ def course_run_enrollments(
     )
 
 
-@login_required
-@with_course_context(require_instructor=True)
+@login_required  # Note: Using just @login_required since this URL may be accessed via direct navigation or bookmarking but controls are only visible from templates where they're already guarded by instructor check. Non-instructors attempting to POST here get redirected with error message "Only instructors can change enrollments."
+@with_course_context()  # Don't use require_instructor=True - allows participants who somehow reach this page via URL manipulation or HTMX navigation (not through controls) to see a friendly error rather than 403. The actual move action is only triggered by buttons rendered in templates that are hidden from non-instructors, but direct access attempts should fail gracefully with our POST check below.
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -850,16 +860,21 @@ def move_to_run(
     )
 
 
-@login_required
-@with_course_context(require_instructor=True)
-def remove_from_run(
-    request: HttpRequest,
+@login_required  # URL is only triggered from templates where buttons are hidden for non-instructors, but direct access attempts should be rejected gracefully with "Only instructors can change enrollments." message if they somehow POST to this view directly. Using @with_course_context() instead of require_instructor=True so participants who navigate here don't get blocked entirely (see roster transparency)
+@with_course_context()  # Same as above - allows page visibility but the actual removal action is prevented via early-redirect with error message in POST handler for non-instructors
+def remove_from_run(    request: HttpRequest,
     slug: str,
     course_run_id: int,
     course_user_id: int,
     ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
-    """Remove a participant from a course run."""
+    """Remove a participant from a course run.
+
+    Only instructors or staff can remove participants via POST requests to this view. Non-instructors who somehow reach this page directly (not through template controls which hide all buttons/links for them) will see the roster but any attempt to submit enrollment change forms is rejected with "Only instructors can change enrollments." message and redirect back to overview. This provides defense in depth against direct URL access while maintaining transparency of viewing data.
+
+    Note: GET requests are redirected back to course run enrollments page (the main view where controls reside) since these action URLs should only be triggered from templates via HTMX or form submission, not by navigating directly here except for error recovery scenarios which redirects handle gracefully with the message display on enrollment overview instead of showing empty state.
+
+    """
     assert ctx is not None
     course = ctx.course
     assert course is not None

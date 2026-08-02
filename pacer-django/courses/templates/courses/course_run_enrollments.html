@@ -19,6 +19,11 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if not ctx.is_instructor and not request.user.is_staff and not ctx.is_superuser %}
+    <!-- Non-instructors see permission message but no controls -->
+    <p class="alert alert-warning">Only instructors can change enrollments.</p>
+    {% else %}
+
     <h3>Enroll participant</h3>
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
         {% csrf_token %}
@@ -66,6 +71,8 @@
             {% endfor %}
         </tbody>
     </table>
+
+    {% endif %}
 </section>
 
 {% endblock %}
