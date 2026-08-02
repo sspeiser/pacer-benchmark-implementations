@@ -32,10 +32,8 @@
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
-                <td>{{ reg.test.title }}</td>
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+                <td class="status-registered">{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -73,5 +71,41 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<h2>Add participant</h2>
+<form method="post" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    {% csrf_token %}
+    <select name="add_participant_user">
+        <option value="">—</option>
+        {% for cu in all_course_participants %}
+        <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+    </select>
+    <select name="add_participant_test">
+        <option value="">—</option>
+        {% for t in all_tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" name="add_action" value="1" class="btn-secondary">Add participant</button>
+</form>
+
+<h2>Change registration test</h2>
+<form method="post" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    {% csrf_token %}
+    <select name="change_test_reg">
+        <option value="">—</option>
+        {% for reg in registrations %}
+        <option value="{{ reg.id }}">{{ reg.user.username }} — {{ reg.test.title }}</option>
+        {% endfor %}
+    </select>
+    <select name="change_test_to">
+        <option value="">—</option>
+        {% for t in all_tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" name="change_action" value="1" class="btn-secondary">Change test</button>
+</form>
 
 {% endblock %}
