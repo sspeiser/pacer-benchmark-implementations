@@ -379,7 +379,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -389,6 +389,23 @@ def create_course_run(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:create_course_run", slug=slug)
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": CourseRunForm(course=course),
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_courseruns",
+                "heading": "Create course run",
+                "button_label": "Create course run",
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=course)
@@ -414,7 +431,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest,
     slug: str,
@@ -429,6 +446,25 @@ def edit_course_run(
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:edit_course_run", slug=slug, course_run_id=course_run_id
+            )
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": CourseRunForm.for_instance(course_run, course=course),
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_courseruns",
+                "heading": "Edit course run",
+                "button_label": "Save",
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, instance=course_run, course=course)
@@ -1029,7 +1065,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1100,7 +1136,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enroll(
     request: HttpRequest,
     slug: str,
@@ -1116,6 +1152,12 @@ def course_run_enroll(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -1158,7 +1200,7 @@ def course_run_enroll(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request: HttpRequest,
     slug: str,
@@ -1174,6 +1216,12 @@ def course_run_remove_enrollment(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -1195,7 +1243,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request: HttpRequest,
     slug: str,
@@ -1214,6 +1262,12 @@ def course_run_move_enrollment(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
