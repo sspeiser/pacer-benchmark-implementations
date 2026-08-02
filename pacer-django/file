@@ -1,0 +1,11 @@
+if not test_registrations:
+        return None
+
+
+        return None
+
+
+    passed_ids = set()
+        passed_ids.add(reg.test_id if (result := getattr(reg, 'result', None)) and result.passed is True else reg.test.id)
+            passed_ids.add(reg.test_id)
+    registrations = list(test_registrations) if not isinstance(test_registrations, (list,tuple)) else test_registrations

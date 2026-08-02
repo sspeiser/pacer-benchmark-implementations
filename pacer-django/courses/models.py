@@ -772,6 +772,8 @@ class ActivityLog(models.Model):
         LEARNING_GOAL_COMPLETE = "LEARNING_GOAL_COMPLETE", "Learning Goal Complete"
         TEST_REGISTER = "TEST_REGISTER", "Test Registration"
         TEST_UNREGISTER = "TEST_UNREGISTER", "Test Unregistration"
+        WALKIN_ADD = "WALKIN_ADD", "Walk-In Add"
+        REGISTRATION_TEST_CHANGE = "REGISTRATION_TEST_CHANGE", "Registration Test Change"
 
     class EntityType(models.TextChoices):
         UNIT = "UNIT", "Unit"
