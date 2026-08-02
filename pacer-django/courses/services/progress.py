@@ -792,6 +792,27 @@ class ProgressCalculator:
         except CourseUser.DoesNotExist:
             return "normal"
 
+    def get_next_not_yet_passed_test(self, user: User) -> Test | None:
+        """
+        Get the lowest-numbered test for which the user has no passing result.
+        A passing result requires attendance and a recorded pass.
+        """
+        from courses.models import Test, TestRegistration
+
+        tests = Test.objects.filter(course=self.course).order_by("running_number")
+        for test in tests:
+            # A test is passed if there's any registration for it that has a passing result
+            has_passed = TestRegistration.objects.filter(
+                user=user,
+                test=test,
+                result__attended=True,
+                result__passed=True,
+            ).exists()
+
+            if not has_passed:
+                return test
+        return None
+
     def _get_runs_for_user(self, user: User) -> list[CourseRun]:
         """Get course runs the user is enrolled in, ordered by sequence."""
         from courses.models import CourseRunEnrollment
