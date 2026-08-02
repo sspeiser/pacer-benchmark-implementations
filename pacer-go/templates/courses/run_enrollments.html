@@ -10,6 +10,10 @@
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
+{{if not .CanMutate}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{end}}
+
 <div class="card mb">
     <h3>Enrolled participants</h3>
     {{if not $enrolled}}
@@ -20,7 +24,9 @@
             <tr>
                 <th>Name</th>
                 <th>Email</th>
+                {{if .CanMutate}}
                 <th>Actions</th>
+                {{end}}
             </tr>
         </thead>
         <tbody>
@@ -28,6 +34,7 @@
         <tr>
             <td>{{if .FirstName}}{{.FirstName}} {{.LastName}}{{else}}{{.Username}}{{end}}</td>
             <td>{{.Email}}</td>
+            {{if $.CanMutate}}
             <td>
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/remove-enrollment/{{.CourseUserID}}/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
@@ -43,6 +50,7 @@
                 </form>
                 {{end}}
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>
@@ -50,6 +58,7 @@
     {{end}}
 </div>
 
+{{if .CanMutate}}
 <div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -69,6 +78,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview">&larr; Back to course run</a>

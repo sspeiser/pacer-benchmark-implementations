@@ -34,6 +34,10 @@ type PageData struct {
 	// ActiveRuns is populated on instructor pages: active course runs where
 	// the signed-in user is the assigned instructor (for sidebar navigation).
 	ActiveRuns []InstructorRunLink
+	// CanMutate indicates whether the current user may perform mutating actions
+	// (create/edit course runs, enroll/move/remove participants) for this course.
+	// True for instructors and staff users; false otherwise.
+	CanMutate bool
 }
 
 // InstructorRunLink represents a single run link in the instructor sidebar.

@@ -13,6 +13,9 @@
 <h1>{{$heading}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if not .CanMutate}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{else}}
 <div class="card">
 <form method="post" action="{{$action}}">
     <div class="grid grid-2">
@@ -83,6 +86,7 @@
     <button type="submit" class="btn-primary">Save course run</button>
 </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
