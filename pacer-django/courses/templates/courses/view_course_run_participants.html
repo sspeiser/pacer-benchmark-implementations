@@ -1,0 +1,37 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / {{ course_run.title }} Participants{% endblock %}
+
+{% block course_content %}
+<h1>Participants — {{ course_run.title }}</h1>
+
+<p class="muted mb">
+    {{ course_run.start_date|date }} &mdash; {{ course_run.end_date|date }}
+</p>
+
+{% if enrollments %}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Username</th>
+            <th>Email</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for enrollment in enrollments %}
+        <tr>
+            <td>{{ enrollment.user.get_full_name|default:enrollment.user.username }}</td>
+            <td>{{ enrollment.user.username }}</td>
+            <td>{{ enrollment.user.email }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this course run yet.</p>
+{% endif %}
+
+<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
+
+{% endblock %}

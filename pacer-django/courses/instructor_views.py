@@ -33,6 +33,7 @@ from .models import (
     Course,
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -877,3 +878,106 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def delete_test_date(
+    request: HttpRequest, slug: str, test_date_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Delete a test date.
+
+    Only allows deletion if the test date has no registrations.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    # Check if there are any registrations for this test date
+    has_registrations = TestRegistration.objects.filter(test_date=test_date).exists()
+
+    if has_registrations:
+        messages.error(
+            request, "Cannot delete test date - it has registrations."
+        )
+    else:
+        messages.success(request, "Test date deleted successfully.")
+        test_date.delete()
+
+    return redirect("courses:manage_course_runs", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def view_course_run_participants(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    View all participants enrolled in a specific course run.
+
+    Shows the list of CourseRunEnrollments with user details and their test registrations.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    return render(
+        request,
+        "courses/view_course_run_participants.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "enrollments": enrollments,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def delete_course_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Delete a course run.
+
+    Only allows deletion if the course run has no test dates.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Check if there are any test dates for this course run
+    has_test_dates = TestDate.objects.filter(course_run=course_run).exists()
+
+    if has_test_dates:
+        messages.error(
+            request, "Cannot delete course run - it has test dates."
+        )
+    else:
+        messages.success(request, f"Course run '{course_run.title}' deleted.")
+        course_run.delete()
+
+    return redirect("courses:manage_course_runs", slug=slug)
