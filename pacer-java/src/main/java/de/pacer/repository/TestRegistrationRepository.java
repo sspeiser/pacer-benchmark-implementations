@@ -1,5 +1,7 @@
 package de.pacer.repository;
 
+import de.pacer.domain.Course;
+import de.pacer.domain.Course;
 import de.pacer.domain.Test;
 import de.pacer.domain.TestDate;
 import de.pacer.domain.TestRegistration;
