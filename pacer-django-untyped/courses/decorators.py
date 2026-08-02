@@ -19,6 +19,7 @@ from .context import CourseContext
 def with_course_context(
     require_access = True,
     require_instructor = False,
+    require_pace = False,
 ):
     """
     Decorator that builds CourseContext and enforces access control.
@@ -47,7 +48,16 @@ def with_course_context(
             # Anyone can see, but ctx still tells you their role
             ...
 
+        @login_required
+        @with_course_context(require_pace=True)
+        def unit_progress(request, slug, ctx=None):
+            # Only participants with a pace level can access
+            ...
+
     Args:
+        require_access: Enforce course access (participant or instructor).
+        require_instructor: Restrict to instructors / staff / superusers.
+        require_pace: Require participant role with a pace level set.
 
     The decorated view receives:
         - ctx.course: The Course object (already fetched)
@@ -71,6 +81,9 @@ def with_course_context(
 
             if require_instructor and not ctx.is_instructor:
                 raise PermissionDenied("Only instructors can access this.")
+
+            if require_pace and not (ctx.is_participant and ctx.pace):
+                return redirect("courses:detail", slug=slug)
 
             if require_access and not ctx.has_course_access:
                 # Redirect rather than 403: course_detail renders the

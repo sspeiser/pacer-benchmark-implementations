@@ -1,0 +1,61 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / {{ course_run.title|default:course_run.id }}{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>{{ course_run.title|default:"Run" }}</h1>
+    <div style="gap: 0.5rem; display: flex;">
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn">Test Dates</a>
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn">Schedule</a>
+        <a href="{% url 'courses:run_enrollments' course.slug course_run.id %}" class="btn">Enrollments</a>
+    </div>
+</div>
+
+<div class="card mb-2" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+    <div>
+        <div class="muted small">Instructor</div>
+        <div>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}<span class="muted">Unassigned</span>{% endif %}</div>
+    </div>
+    <div>
+        <div class="muted small">Status</div>
+        <div><span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></div>
+    </div>
+    <div>
+        <div class="muted small">Semester</div>
+        <div>{{ course_run.semester|default:"—" }}</div>
+    </div>
+</div>
+
+<h2>Participants</h2>
+
+{% if participants %}
+<div style="overflow-x: auto;">
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Pace</th>
+            <th>Units Completed</th>
+            <th>Tests Completed</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in participants %}
+        <tr>
+            <td>{{ row.display_name }}</td>
+            <td>{{ row.pace|title }}</td>
+            <td>{{ row.units_completed }}/{{ row.units_due }}</td>
+            <td>{{ row.tests_completed }}/{{ row.tests_due }}</td>
+            <td><span class="status {{ row.status.css_class }}">{{ row.status.label }}</span></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">No participants enrolled in this course run.</p>
+{% endif %}
+
+{% endblock %}

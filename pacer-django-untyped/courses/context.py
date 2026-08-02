@@ -8,7 +8,8 @@ user permissions and course information for views.
 
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .helpers import get_active_runs
+from .models import Course, CourseRun, CourseUser
 
 
 class CourseContext:
@@ -68,6 +69,13 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def active_runs(self):
+        """Return all ACTIVE course runs for this course (instructor nav helper)."""
+        if not self.course:
+            return []
+        return get_active_runs(self.course)
 
     @classmethod
     def from_request(cls, request, course_slug=None):

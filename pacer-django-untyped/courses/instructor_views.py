@@ -996,3 +996,155 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request,
+    slug,
+    course_run_id,
+    ctx = None,
+):
+    """Overview page for a single course run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course
+    )
+
+    # Participants enrolled in this specific run with progress info
+    enrollment_qs = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    calc = ProgressCalculator(course)
+    participant_rows = []
+    for enrollment in enrollment_qs:
+        user = enrollment.user
+        # Get the pace from CourseUser, not CourseRunEnrollment
+        cu = CourseUser.objects.filter(
+            course=course, user=user, is_participant=True
+        ).first()
+        overview_row = calc._participant_stats(user)
+        if overview_row is None:
+            continue
+        participant_rows.append({
+            "display_name": user.get_full_name() or user.username,
+            "pace": cu.pace if cu else "",
+            "units_completed": overview_row.units_completed,
+            "units_due": overview_row.units_due,
+            "tests_completed": overview_row.tests_completed,
+            "tests_due": overview_row.tests_due,
+            "status": overview_row.status,
+        })
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"run_{course_run_id}",
+            "course_run": course_run,
+            "participants": participant_rows,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def run_enrollments(
+    request,
+    slug,
+    course_run_id,
+    ctx = None,
+):
+    """Manage enrollments for a specific course run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course
+    )
+
+    # All participants enrolled in this run
+    enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add":
+            user_id = request.POST.get("user_id")
+            if user_id:
+                from django.contrib.auth import get_user_model
+                User = get_user_model()
+                target_user = get_object_or_404(User, id=user_id)
+                existing = CourseRunEnrollment.objects.filter(
+                    course_run=course_run, user=target_user
+                ).exists()
+                if not existing:
+                    CourseRunEnrollment.objects.create(
+                        course_run=course_run, user=target_user
+                    )
+                    messages.success(
+                        request,
+                        f"Enrolled {target_user.get_full_name() or target_user.username} in {course_run.title}.",
+                    )
+                else:
+                    messages.warning(
+                        request,
+                        f"{target_user.get_full_name() or target_user.username} is already enrolled.",
+                    )
+        elif action == "remove":
+            enrollment_id = request.POST.get("enrollment_id")
+            if enrollment_id:
+                enr = get_object_or_404(
+                    CourseRunEnrollment,
+                    id=enrollment_id,
+                    course_run=course_run,
+                )
+                name = enr.user.get_full_name() or enr.user.username
+                enr.delete()
+                messages.success(
+                    request,
+                    f"Removed {name} from {course_run.title}.",
+                )
+
+        return redirect(
+            "courses:run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    # Available participants not yet enrolled in this run
+    enrolled_user_ids = set(e.user_id for e in enrollments)
+    available_users = (
+        CourseUser.objects.filter(
+            course=course, is_participant=True
+        )
+        .select_related("user")
+        .exclude(user__id__in=enrolled_user_ids)
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    return render(
+        request,
+        "courses/run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"run_{course_run_id}",
+            "course_run": course_run,
+            "enrollments": enrollments,
+            "available_users": available_users,
+        },
+    )
