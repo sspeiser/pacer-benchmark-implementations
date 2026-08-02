@@ -12,8 +12,13 @@
     {% endfor %}
 {% endif %}
 
+{% if not can_manage and not messages %}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{% endif %}
+
 <p><a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a></p>
 
+{% if can_manage %}
 <section class="card mb">
     <h2>Enroll participant</h2>
     <form method="post" action="{% url 'courses:course_run_enroll_participant' course.slug course_run.id %}">
@@ -28,6 +33,7 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
 </section>
+{% endif %}
 
 {% if enrolled %}
 <table>
@@ -36,7 +42,9 @@
             <th>Username</th>
             <th>Email</th>
             <th>Enrolled At</th>
+            {% if can_manage %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -45,6 +53,7 @@
             <td>{{ e.user.username }}</td>
             <td>{{ e.user.email }}</td>
             <td>{{ e.enrolled_at|date:"d.m.Y H:i" }}</td>
+            {% if can_manage %}
             <td>
                 <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id e.id %}">
                     {% csrf_token %}
@@ -62,6 +71,7 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
         {% endfor %}
     </tbody>

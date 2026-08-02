@@ -10,6 +10,11 @@
     {% endfor %}
 {% endif %}
 
+{% if not can_manage and not messages %}
+<div class="alert alert-info">Only instructors can manage course runs.</div>
+{% endif %}
+
+{% if can_manage %}
 <form method="post" novalidate>
     {% csrf_token %}
 
@@ -89,5 +94,6 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+{% endif %}
 
 {% endblock %}
