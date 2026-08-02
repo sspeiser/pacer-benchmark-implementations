@@ -150,6 +150,7 @@ class RunParticipantInfo:
     next_unit_label: str  # "Unit N — Title" or "—"
     next_test_label: str  # "Test N — Title" or "—"
     status: ParticipantStatus
+    course_runs_count: int = 0
 
 
 class ProgressCalculator:
@@ -298,6 +299,18 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
+    def _get_demo_run_ids(self) -> set[int]:
+        """Return the set of course run ids that are demo runs for this course."""
+        demo_runs = (
+            self.db.query(CourseRun.id)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                CourseRun.status == "demo",
+            )
+            .all()
+        )
+        return {r.id for r in demo_runs}
+
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
@@ -347,8 +360,17 @@ class ProgressCalculator:
 
         return result
 
-    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+    def get_test_progress_for_user(
+        self, user_id: int, exclude_demo_runs: bool = False
+    ) -> list[TestInfo]:
+        """Return TestInfo list for a participant.
+
+        Aggregates test results by test across all runs the user is enrolled in.
+        For each test, uses the best result (any pass counts as passed).
+
+        When exclude_demo_runs=True, registrations belonging to demo course runs
+        are excluded from the aggregation.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -382,11 +404,25 @@ class ProgressCalculator:
             .filter(Test.course_id == self.course.id)
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
+
+        # If excluding demo runs, filter out registrations whose test_date
+        # belongs to a demo run
+        if exclude_demo_runs:
+            demo_run_ids = self._get_demo_run_ids()
+            if demo_run_ids:
+                registrations = [
+                    r for r in registrations
+                    if r.test_date_id not in (
+                        td.id for td in self.db.query(TestDate)
+                        .filter(TestDate.course_run_id.in_(demo_run_ids))
+                        .all()
+                    )
+                ]
+
+        # Group all registrations by test_id and determine best outcome
+        reg_by_test: dict[int, list[TestRegistration]] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
+            reg_by_test.setdefault(reg.test_id, []).append(reg)
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -406,22 +442,63 @@ class ProgressCalculator:
         result = []
         for test in self.course.tests:
             due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
-            registration = reg_by_test.get(test.id)
-            test_result = registration.result if registration else None
-            status = self._calculate_test_status(test, due_date, registration, test_result, now)
+
+            # Determine best outcome across all registrations for this test
+            regs_for_test = reg_by_test.get(test.id, [])
+            best_registration: TestRegistration | None = None
+            best_result: TestResult | None = None
+            has_passed = False
+            has_failed = False
+
+            for reg in regs_for_test:
+                if reg.result:
+                    if reg.result.passed:
+                        has_passed = True
+                        best_registration = reg
+                        best_result = reg.result
+                        break  # Pass is the best possible outcome
+                    elif reg.result.passed is False:
+                        has_failed = True
+                        if best_result is None:
+                            best_registration = reg
+                            best_result = reg.result
+                elif best_registration is None:
+                    # Ungraded registration — use it as fallback
+                    best_registration = reg
+
+            # If no registration at all, status depends on due date
+            status = self._calculate_test_status(
+                test, due_date, best_registration, best_result, now
+            )
+
             available = all_test_dates.get(test.id, [])
             result.append(
                 TestInfo(
                     test=test,
                     status=status,
                     due_date=due_date,
-                    registration=registration,
-                    result=test_result,
+                    registration=best_registration,
+                    result=best_result,
                     available_dates=available,
                 )
             )
 
         return result
+
+    def _count_non_demo_enrollments(self, user_id: int) -> int:
+        """Count non-demo course run enrollments for a user in this course."""
+        demo_run_ids = self._get_demo_run_ids()
+        query = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+        )
+        if demo_run_ids:
+            query = query.filter(~CourseRun.id.in_(demo_run_ids))
+        return query.count()
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
@@ -499,12 +576,13 @@ class ProgressCalculator:
         for enrollment in enrollments:
             user = enrollment.user
 
-            # Get CourseUser to determine pace (not needed here; schedule
-            # is built by get_unit_progress_for_user from the user's enrollments)
+            # Exclude staff-role users from progression figures
+            if user.is_staff:
+                continue
 
             # Build schedule using this specific run only
             unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id, exclude_demo_runs=True)
 
             overdue_units = sum(
                 1
@@ -554,6 +632,9 @@ class ProgressCalculator:
                     next_test_label = f"Test {ti.test.running_number} — {ti.test.title}"
                     break
 
+            # Count of non-demo course runs this user is enrolled in
+            course_runs_count = self._count_non_demo_enrollments(user.id)
+
             participants.append(
                 RunParticipantInfo(
                     user_id=user.id,
@@ -568,6 +649,7 @@ class ProgressCalculator:
                     next_unit_label=next_unit_label,
                     next_test_label=next_test_label,
                     status=status,
+                    course_runs_count=course_runs_count,
                 )
             )
 
