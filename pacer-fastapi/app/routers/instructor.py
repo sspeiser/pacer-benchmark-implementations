@@ -14,20 +14,24 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    ENROLLMENT_DENIED_MSG,
+    CourseContext,
+    get_course_context,
+    get_current_user,
+    is_instructor_or_staff,
+    require_instructor,
+)
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -402,10 +406,13 @@ def manage_course_runs(
     response: Response,
     status: str = "all",
     scope: str = "all",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Check authorization for mutations
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
 
     query = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id)
@@ -440,6 +447,7 @@ def manage_course_runs(
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "my" if scope == "my" else "all",
             "enrolled_counts": enrolled_counts,
+            "authorized": authorized,
         }
     )
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
@@ -475,12 +483,22 @@ async def course_run_new_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization - only instructors or staff can create course runs
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
+    if not authorized:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/",
+            status_code=303,
+        )
+        add_flash(redirect, request, ENROLLMENT_DENIED_MSG, "error")
+        return redirect
 
     status = status if status in RUN_STATUSES else "active"
 
@@ -555,12 +573,22 @@ async def course_run_edit_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization - only instructors or staff can edit course runs
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
+    if not authorized:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/",
+            status_code=303,
+        )
+        add_flash(redirect, request, ENROLLMENT_DENIED_MSG, "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -657,13 +685,16 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Check authorization for enrollment changes
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
 
     # Participants enrolled in this run
     enrollments = (
@@ -720,6 +751,7 @@ def course_run_enrollments_get(
         "enrollments": enrollments,
         "available_participants": available_participants,
         "move_candidates": move_candidates,
+        "authorized": authorized,
     })
     return _templates().TemplateResponse(request, "courses/run_enrollments.html", base)
 
@@ -731,19 +763,28 @@ async def course_run_enroll_post(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
+    # Check authorization - only instructors or staff can enroll participants
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
+    if not authorized:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=303,
+        )
+        add_flash(redirect, request, ENROLLMENT_DENIED_MSG, "error")
+        return redirect
+
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
     # Find the CourseUser by id and verify they're a participant in this course
-    from app.models import User as UserModel
 
     course_user = (
         db.query(CourseUser)
@@ -809,12 +850,22 @@ async def course_run_remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization - only instructors or staff can remove enrollments
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
+    if not authorized:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=303,
+        )
+        add_flash(redirect, request, ENROLLMENT_DENIED_MSG, "error")
+        return redirect
 
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
@@ -842,12 +893,22 @@ async def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization - only instructors or staff can move enrollments
+    authorized = is_instructor_or_staff(ctx=ctx, current_user=current_user)
+    if not authorized:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=303,
+        )
+        add_flash(redirect, request, ENROLLMENT_DENIED_MSG, "error")
+        return redirect
 
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
@@ -882,7 +943,6 @@ async def course_run_move_enrollment(
         add_flash(redirect, request, "Already enrolled in that run.", "warning")
         return redirect
 
-    course_run = enrollment.course_run
     participant_username = enrollment.user.username or enrollment.user.email.split("@")[0]
 
     # Delete enrollment from source run (test results stay intact)

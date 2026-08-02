@@ -66,3 +66,14 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+ENROLLMENT_DENIED_MSG = "Only instructors can change enrollments."
+
+
+def is_instructor_or_staff(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> bool:
+    """Return True if the user is staff or a course instructor."""
+    return current_user.is_staff or ctx.is_instructor
