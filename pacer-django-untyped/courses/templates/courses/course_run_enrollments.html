@@ -1,0 +1,62 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Enrollments{% endblock %}
+
+{% block course_content %}
+
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<p><a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a></p>
+
+<section class="card mb">
+    <h2>Enroll participant</h2>
+    <form method="post" action="{% url 'courses:course_run_enroll_participant' course.slug course_run.id %}">
+        {% csrf_token %}
+        <select name="course_user_id" aria-label="Enroll participant">
+            {% for cu in available %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+            {% empty %}
+            <option value="">No participants available</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</section>
+
+{% if enrolled %}
+<table>
+    <thead>
+        <tr>
+            <th>Username</th>
+            <th>Email</th>
+            <th>Enrolled At</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for e in enrolled %}
+        <tr>
+            <td>{{ e.user.username }}</td>
+            <td>{{ e.user.email }}</td>
+            <td>{{ e.enrolled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id e.id %}">
+                    {% csrf_token %}
+                    <button type="submit">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+{% endblock %}
