@@ -6,13 +6,11 @@
 {{$run := index .Data "Run"}}
 {{$testDates := index .Data "TestDates"}}
 
-<h1>Test Dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates — {{$run.Title}}</h1>
 
 <div class="flex" style="justify-content:space-between;margin-bottom:1rem;">
     <div>
-        <span class="status {{runStatusClass $run.Status}}">{{runStatusLabel $run.Status}}</span>
-        {{if $run.Semester.Valid}}<span class="muted small"> — {{$run.Semester.String}}</span>{{end}}
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
     </div>
     <div>
         <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn-primary">Create test dates</a>
@@ -50,6 +48,7 @@
 {{end}}
 
 <div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">← Course runs</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">View Schedule</a>
 </div>
