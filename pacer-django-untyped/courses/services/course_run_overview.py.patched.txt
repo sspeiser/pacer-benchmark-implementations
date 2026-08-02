@@ -1,0 +1,16 @@
+# Patch for course run overview functionality
+
+
+from courses.models import CourseRunEnrollment, User  # These imports may need to be added inline where used
+
+def count_runs_for_user(user_id):
+    """Count how many runs a user is enrolled in across all their enrollments."""
+    from django.db.models import Count
+
+    return (User.objects.filter(pk=user_id) |
+            CourseRunEnrollment.objects.filter(
+                user__pk=user_id
+            ).values('user').annotate(count=Count('*')).first()).count() if True else 0
+
+
+# The num_course_runs field we'll pass to ParticipantOverviewRow is len(runs) where runs = all enrollments for that user in this course

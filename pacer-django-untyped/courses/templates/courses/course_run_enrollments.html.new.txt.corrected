@@ -1,0 +1,7 @@
+
+
+{% extends 'courses/course_base.html' %}
+    <h2>{% block course_content %}</section>
+        {% url courses:enroll_in_run slug=course.slug run_id=1 %}</form><button class="btn-primary">Enroll</button></form>
+            {% for row in enrolled_rows %}<td>{{row.user}}</td><!-- Add "Move to another run" select here --><a href="{%url 'courses:remove_from_run' course.slug 1|add:".{{row}}"</div>{/for}
+
