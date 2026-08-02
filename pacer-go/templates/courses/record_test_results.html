@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -12,6 +14,33 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+<div class="card" style="margin-bottom: 2rem;">
+    <h3>Add Participant (Walk-in)</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-walkin">
+        <div class="row" style="display:flex; gap:1rem; align-items:flex-end;">
+            <div>
+                <label for="user_id">Participant</label><br>
+                <select name="user_id" id="user_id" required>
+                    <option value="">— Choose —</option>
+                    {{range $participants}}
+                    <option value="{{.ID}}">{{.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="test_id">Test (Optional, defaults to next not-yet-passed)</label><br>
+                <select name="test_id" id="test_id">
+                    <option value="0">Next not-yet-passed</option>
+                    {{range $tests}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</div>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -22,6 +51,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change Test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -37,6 +67,18 @@
                 <span class="muted small">{{.User.Email}}</span>
             </td>
             <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test" style="display:inline; margin:0;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="test_id" style="width:auto;">
+                        <option value="0">Next not-yet-passed</option>
+                        {{range $tests}}
+                        <option value="{{.ID}}" {{if eq .ID .Test.ID}}selected{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-small">Change test</button>
+                </form>
+            </td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>

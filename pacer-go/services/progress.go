@@ -325,10 +325,10 @@ func (p *ProgressCalculator) ComputeUnitDetail(userID, unitID int64, pace string
 		return nil, err
 	}
 
-	allGoalsAchieved := true
+	allGoalsHachieved := true
 	for _, g := range goals {
 		if !g.Achieved {
-			allGoalsAchieved = false
+			allGoalsHachieved = false
 			break
 		}
 	}
@@ -340,7 +340,7 @@ func (p *ProgressCalculator) ComputeUnitDetail(userID, unitID int64, pace string
 		Status:           status,
 		LearningGoals:    goals,
 		Materials:        materials,
-		AllGoalsAchieved: allGoalsAchieved || len(goals) == 0,
+		AllGoalsAchieved: allGoalsHachieved || len(goals) == 0,
 	}, nil
 }
 
@@ -682,4 +682,30 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 		weeks = append(weeks, we)
 	}
 	return weeks, nil
+}
+
+// NextNotYetPassedTest returns the lowest-numbered test for which the user has no passing result.
+func (p *ProgressCalculator) NextNotYetPassedTest(userID int64) (*models.Test, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, t := range tests {
+		var passed int
+		err := p.db.QueryRow(`
+			SELECT 1 FROM test_registrations tr
+			JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND tr.test_id = ? AND res.attended = 1 AND res.passed = 1`,
+			userID, t.ID).Scan(&passed)
+
+		if err == sql.ErrNoRows {
+			// No passing result for this test
+			return &t, nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+
+	return nil, nil // Passed all tests
 }
