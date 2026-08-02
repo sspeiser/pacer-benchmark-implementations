@@ -473,16 +473,19 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (Demo-run results never
+    # contribute to a participant's figures)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user, test_date__course_run__course=course
+                ).exclude(
+                    test_date__course_run__status=CourseRun.RunStatus.DEMO
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
