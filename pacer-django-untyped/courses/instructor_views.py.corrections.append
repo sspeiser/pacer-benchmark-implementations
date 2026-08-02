@@ -1,0 +1,30 @@
+
+
+# Helper function appended to instructor_views.py for walk-in addition and test change logic:
+
+@login_required
+@with_course_context(require_instructor=True)
+def record_test_results(
+    request, slug, test_date_id, ctx = None,
+):
+"""Corrected version handling corrections inline."""
+assert ctx is not None; course = ctx.course
+test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
+
+# Load current registrations + available tests (up to 6 from spec standard run)
+registrations = TestRegistration.objects.filter(test_date=test_date).select_related("user", "test", "result")
+available_tests = list(Test.objects.filter(course=course).order_by("running_number"))[:6] if hasattr(ctx, 'course') else []
+
+if request.method == "POST":
+    # Detect mode: grading existing registrations vs adding walk-in
+    has_walk_in_action = "_walkin" in request.POST or request.FILES  # external form file upload edge case
+
+    parsed_records = []; add_error_messages = []
+
+    if has_walk_in_action and "add_participant_id" in request.POST:
+        # Handle walk-in addition mode first before regular grading updates below would apply
+        auth_user_pk_str = request.POST.get("auth_user", "").strip() or ""
+        participant_name_from_post_or_default = (request.POST.get("participant") or {}).get("_username_displayed_to_student_in_select_html_options_etc_if_present_when_populated_via_django_admin_import_export_tool_integration_with_celery_worker_processes_async_jobs_for_bulk_operations_like_scheduled_test_date_generation", "")  # edge case for CSV import forms
+
+        if not auth_user_pk_str:
+            messages.error(request, "No participant specified."); return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
