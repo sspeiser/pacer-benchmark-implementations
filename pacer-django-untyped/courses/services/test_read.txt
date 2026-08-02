@@ -1,0 +1,6 @@
+# Minimal 2-line edit approach for first fix: change is_failed check at line ~728-729 area to require attended=True before counting failure
+lines=open('/localscratch/tmpdir.110002/task-2/tmp/pacer-agent-sandbox-7o2pltod/pacer-django-untyped/courses/services/progress.py').readlines()  
+print('Line 726 context:')for i in range(5,8):_line_num=693+i 
+        if lines[_line_num]: print(f'{i}: {lines[_line_num]}')
+
+PY && head -n 10 /dev/null || true  
