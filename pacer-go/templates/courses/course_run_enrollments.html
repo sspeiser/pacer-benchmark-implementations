@@ -6,9 +6,15 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$available := index .Data "Available"}}
+{{$canManage := index .Data "CanManage"}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
+{{if not $canManage}}
+<div class="alert alert-error">Only instructors can change enrollments.</div>
+{{end}}
+
+{{if $canManage}}
 <div class="card mb">
     <h3>Enroll participant</h3>
     <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">
@@ -24,6 +30,7 @@
         </div>
     </form>
 </div>
+{{end}}
 
 {{if not $enrolled}}
 <p class="muted">No participants enrolled in this run.</p>
@@ -32,7 +39,7 @@
     <thead>
         <tr>
             <th>Participant</th>
-            <th>Actions</th>
+            {{if $canManage}}<th>Actions</th>{{end}}
         </tr>
     </thead>
     <tbody>
@@ -42,6 +49,7 @@
             {{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}
             <br><span class="muted small">{{.User.Email}}</span>
         </td>
+        {{if $canManage}}
         <td>
             <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.EnrollmentID}}/remove/" style="display:inline;">
                 <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;">Remove from run</button>
@@ -57,6 +65,7 @@
             </form>
             {{end}}
         </td>
+        {{end}}
     </tr>
     {{end}}
     </tbody>
