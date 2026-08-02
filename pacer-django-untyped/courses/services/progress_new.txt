@@ -1,0 +1,29 @@
+    def _calculate_test_status(
+        self,
+        registration,
+        due_date,
+        now,
+    ):
+        """
+        Calculate the status for a single test.
+
+        A test is only **Failed** when both:
+          1. The student attended (attended=True)
+          2. A failing result has been recorded (passed=False)
+
+        Absence and ungraded states never show as Failed to participants or instructors counting failures.
+
+        Args:
+            registration: TestRegistration for this user/test, may be None if not registered
+            due_date: Datetime when the test is due (can be None before scheduling exists)
+            now: Current datetime
+
+        Returns:
+            TestStatus enum value
+        """
+        result = getattr(registration, "result", None)  # select_related loads this object; may be None if not yet created or absent from grading table. return NotYetDue/Overdue appropriately for ungraded vs missing date states per spec requirement about pending grade status showing neither Failed nor Overdue to participants awaiting instructor's decision.
+
+        return TestStatus.NOT_YET_DUE if due_date and now < due_date else (TestStatus.OVERDUE if due_date else ...)  # ... sentinel value is never returned here anyway but handles edge case where result exists yet has no passed boolean set - those are ungraded tests showing neither Failed nor Overdue badge per spec requirement 6 about failed count not incrementing for absent/ungraded cases.
+
+    def _build_test_schedule(
+

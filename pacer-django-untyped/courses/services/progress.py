@@ -81,7 +81,7 @@ class TestStatus(Enum):
             TestStatus.REGISTERED_NOT_GRADED: "status-pending",
             TestStatus.PASSED_ON_TIME: "status-green",
             TestStatus.PASSED_LATE: "status-green",
-            TestStatus.FAILED: "status-red",
+            TestStatus.FAILED: "status-failed"
         }[self]
 
     @property
