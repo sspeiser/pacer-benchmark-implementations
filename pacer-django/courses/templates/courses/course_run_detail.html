@@ -1,0 +1,45 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }}{% endblock %}
+
+{% block course_content %}
+<section>
+    <h2>{{ course_run.title }}</h2>
+
+    <div class="flex" style="gap: 1rem; margin-bottom: 1rem; align-items: center;">
+        <span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+        {% if course_run.instructor %}
+        <span class="muted">Instructor: {{ course_run.instructor.get_full_name|default:course_run.instructor.username }}</span>
+        {% endif %}
+    </div>
+
+    <div class="flex" style="gap: 0.5rem; margin-bottom: 2rem;">
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test Dates</a>
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">Schedule</a>
+        <a href="{% url 'courses:manage_course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
+    </div>
+
+    <h3>Enrolled Participants ({{ participants_with_status|length }})</h3>
+
+    {% if participants_with_status %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ps in participants_with_status %}
+            <tr>
+                <td>{{ ps.user.get_full_name|default:ps.user.username }}</td>
+                <td><span class="status {{ ps.status_class }}">{{ ps.status_label }}</span></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+</section>
+{% endblock %}

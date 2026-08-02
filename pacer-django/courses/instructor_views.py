@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Max as ModelMax
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -365,6 +365,142 @@ def manage_course_runs(
             "status_filter": status_filter,
             "scope": scope,
             "status_choices": CourseRun.Status.choices,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_detail(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Overview page for a single course run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Enrolled participants with overall status via ProgressCalculator
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+
+    enrolled = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # Build a status lookup: user_id -> ParticipantStatus
+    overview_rows = {row.user_id: row for row in all_overview}
+
+    participants_with_status = []
+    for enr in enrolled:
+        row = overview_rows.get(enr.user_id)
+        status_label = row.status.label if row else "—"
+        status_class = row.status.css_class if row else ""
+        participants_with_status.append({
+            "enrollment": enr,
+            "user": enr.user,
+            "status_label": status_label,
+            "status_class": status_class,
+        })
+
+    return render(
+        request,
+        "courses/course_run_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "participants_with_status": participants_with_status,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def manage_course_run_enrollments(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """Enrol and remove participants for a single course run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Enroll a participant (POST ?enroll=<user_id>&pace=<...>)
+    if request.method == "POST":
+        user_id = request.POST.get("enroll_user_id")
+        pace = request.POST.get("pace", "normal")
+        if user_id:
+            try:
+                from accounts.models import User as UserModel
+                enroll_user = UserModel.objects.get(id=user_id)
+                # Ensure CourseUser exists with is_participant=True
+                cu, _ = CourseUser.objects.get_or_create(
+                    user=enroll_user, course=course, defaults={"is_participant": True}
+                )
+                cu.is_participant = True
+                if not cu.pace:
+                    cu.pace = pace
+                cu.save()
+                # Create enrollment
+                max_seq = (
+                    CourseRunEnrollment.objects.filter(user=enroll_user).aggregate(
+                        ModelMax("sequence")
+                    )["max__sequence"] or 0
+                )
+                CourseRunEnrollment.objects.get_or_create(
+                    user=enroll_user, course_run=course_run,
+                    defaults={"sequence": max_seq + 1},
+                )
+                messages.success(request, f"Enrolled {enroll_user.username}.")
+            except Exception as exc:
+                messages.error(request, str(exc))
+        else:
+            # Remove enrollment
+            remove_enrollment_id = request.POST.get("remove_enrollment_id")
+            if remove_enrollment_id:
+                try:
+                    enr = CourseRunEnrollment.objects.get(
+                        id=remove_enrollment_id, course_run=course_run
+                    )
+                    enr.delete()
+                    messages.success(request, f"Removed {enr.user.username}.")
+                except Exception as exc:
+                    messages.error(request, str(exc))
+
+        return redirect(
+            "courses:manage_course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    enrolled = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # Eligible users: course participants not yet in this run
+    enrolled_user_ids = {e.user_id for e in enrolled}
+    eligible = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .exclude(id__in=enrolled_user_ids)
+        .select_related("user")
+    )
+
+    return render(
+        request,
+        "courses/manage_course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "enrolled": enrolled,
+            "eligible_users": eligible,
         },
     )
 
