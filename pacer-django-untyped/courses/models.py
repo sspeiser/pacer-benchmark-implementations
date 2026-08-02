@@ -557,17 +557,32 @@ class CourseRunEnrollment(models.Model):
         help_text="Order of this course run for the participant (1, 2, 3, etc.)",
     )
     enrolled_at = models.DateTimeField(auto_now_add=True)
+    is_demo = models.BooleanField(
+        default=False,
+        help_text="True if enrollment was made via a Demo-run; such enrollments are excluded from progress aggregation.",
+    )
 
     class Meta:
+
         db_table = "course_run_enrollments"
         unique_together = ("user", "course_run")
         ordering = ["-enrolled_at"]
         indexes = [
             models.Index(fields=["user", "course_run"]),
+            models.Index(fields=["is_demo"]),
         ]
 
     def __str__(self):
         return f"{self.user.username} enrolled in {self.course_run.title}"
+
+    @classmethod
+    def get_user_course_runs_count(cls, user_id):
+        """Get the number of course runs a participant is enrolled in."""
+        from django.db.models import Count
+
+        return cls.objects.filter(user=user_id).exclude(
+            course_run__status="demo"
+        ).aggregate(total=Count("id"))["total"]
 
 
 class TestDate(models.Model):

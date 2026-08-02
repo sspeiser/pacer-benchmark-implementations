@@ -1,0 +1,49 @@
+
+@login_required
+@with_course_context(require_instructor=True)
+def enroll_in_run(
+    request, slug, course_run_id, ctx = None
+):
+    """Enroll a course participant in this run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Mark enrollments in Demo runs as is_demo=True for aggregation filtering
+    is_demo = (course_run.status == CourseRun.Status.DEMO) or \
+              (course_user.user.is_staff if hasattr(course_user, 'user') and course_user.user else False)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    course_user_id = int(request.POST.get("course_user_id"))  # Explicit type
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    existing = CourseRunEnrollment.objects.filter(
+        user=user, course_run=course_run
+    ).exists()
+
+    if existing:
+        messages.warning(
+            request, f"{user.username} is already enrolled in {course_run.title}."
+        )
+    else:
+        CourseRunEnrollment.objects.create(user=user, course_run=course_run)
+        messages.success(
+            request, f"Enrolled {user.username} in {course_run.title}."
+        )
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)

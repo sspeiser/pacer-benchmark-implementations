@@ -1,0 +1,9 @@
+    @classmethod
+    def get_user_course_runs_count(cls, user_id):
+        """Get the number of course runs a participant is enrolled in."""
+        from django.db.models import Count
+
+        return cls.objects.filter(user=user_id).exclude(course_run__status="demo").aggregate(total=Count("id"))["total"]
+
+
+class TestDate(models.Model):
