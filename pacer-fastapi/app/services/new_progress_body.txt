@@ -1,0 +1,5 @@
+
+
+        if result is not None and getattr(result, "passed", False) in (False, True): return TestStatus.FAILED if getattr(result,"attended") else TestStatus.NOT_YET_DIE
+
+    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
