@@ -64,6 +64,7 @@ class TestStatus(Enum):
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
+    PENDING_GRADE = "pending_grade"
 
     @property
     def css_class(self) -> str:
@@ -74,6 +75,7 @@ class TestStatus(Enum):
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
+            "pending_grade": "status-grey",
         }[self.value]
 
     @property
@@ -85,6 +87,7 @@ class TestStatus(Enum):
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
+            "pending_grade": "Pending grade",
         }[self.value]
 
 
@@ -124,6 +127,7 @@ class ParticipantInfo:
     completed_units: int
     total_units: int
     passed_tests: int
+    failed_tests: int
     total_tests: int
 
 
@@ -261,16 +265,26 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
+        # Requirement 4: Passed requires attended + passing result.
+        if result and result.attended and result.passed is True:
+            if due_date and registration and registration.test_date.scheduled_at > due_date:
+                return TestStatus.PASSED_LATE
+            return TestStatus.PASSED_ON_TIME
+
+        # Requirement 3: registered or sat, no pass/fail yet → Pending grade.
+        if (registration or (result and result.attended)) and not (result and result.passed is not None):
+            return TestStatus.PENDING_GRADE
+
+        # Requirement 1: attended AND graded as failing → Failed.
+        if result and result.attended and result.passed is False:
             return TestStatus.FAILED
-        if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+
+        # Everything else: past due means Overdue, before means Not yet due.
+        # This covers: never registered, absent (registered or not), and
+        # other combinations where no passing/attended/graded combination applies.
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
+
         return TestStatus.OVERDUE
 
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
@@ -463,6 +477,11 @@ class ProgressCalculator:
             overdue_tests = sum(
                 1 for ti in test_infos if ti.status == TestStatus.OVERDUE
             )
+            failed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.result is not None and ti.result.attended and ti.result.passed is False
+            )
             completed_units = sum(
                 1
                 for ui in unit_infos
@@ -491,6 +510,7 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     completed_units=completed_units,
+                    failed_tests=failed_tests,
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
@@ -593,9 +613,9 @@ class ProgressCalculator:
                     if next_test_title is None:
                         next_test_title = f"Test {test.running_number}"
                     continue
-                if res.passed:
+                if res.attended and res.passed is True:
                     passed_tests += 1
-                else:
+                elif res.attended and res.passed is False:
                     failed_tests += 1
 
             # Status determination (same thresholds as get_participant_overview)
