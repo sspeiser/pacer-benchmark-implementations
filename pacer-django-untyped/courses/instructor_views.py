@@ -370,12 +370,16 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request, slug, ctx = None
 ):
-    """Create a new course run through an in-application form."""
+    """Create a new course run through an in-application form. Instructors/staff only."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:detail", slug=slug)
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
@@ -402,12 +406,16 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request, slug, course_run_id, ctx = None
 ):
-    """Edit an existing course run through an in-application form."""
+    """Edit an existing course run through an in-application form. Instructors/staff only."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:detail", slug=slug)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
@@ -435,7 +443,7 @@ def edit_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_test_dates(
     request, slug, course_run_id, ctx = None
 ):
@@ -466,16 +474,22 @@ def course_run_test_dates(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_test_dates(
     request, slug, course_run_id, ctx = None
 ):
     """
-    Generate test dates for a course run.
+    Generate test dates for a course run. Instructors/staff only.
 
     Handles form submission to bulk-create test dates with regular intervals.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_test_dates", slug=slug, course_run_id=course_run_id
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
@@ -859,7 +873,7 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_schedule(
     request,
     slug,
@@ -1007,7 +1021,7 @@ def record_test_results(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request, slug, course_run_id, ctx = None
 ):
@@ -1104,7 +1118,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -1113,6 +1127,7 @@ def course_run_enrollments(
 
     Shows enrolled participants, allows enrolling new ones and removing existing.
     Also provides move-to-another-run control.
+    Non-instructors can view the roster but cannot change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1172,17 +1187,21 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
-    """Enroll a participant in a specific course run."""
+    """Enroll a participant in a specific course run. Only instructors can do this."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method != "POST":
         return redirect("courses:manage_course_runs", slug=slug)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
     course_user_id = request.POST.get("course_user_id")
@@ -1218,17 +1237,21 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
-    """Remove a participant from a specific course run."""
+    """Remove a participant from a specific course run. Only instructors can do this."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method != "POST":
         return redirect("courses:manage_course_runs", slug=slug)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1249,17 +1272,23 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_participant(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
-    """Move a participant from one run to another."""
+    """Move a participant from one run to another. Only instructors can do this."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method != "POST":
         return redirect("courses:manage_course_runs", slug=slug)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
