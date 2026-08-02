@@ -624,11 +624,12 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
-    /** The course-users backing this run's enrolled participants, with their real user loaded. */
+    /** The course-users backing this run's enrolled participants, with their real user loaded. Staff users are excluded. */
     private List<CourseUser> runParticipants(CourseRun run, Course course) {
         List<CourseUser> participants = new ArrayList<>();
         for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByCourseRunWithUser(run)) {
             User u = e.getUser();
+            if (u.isStaff()) continue;
             CourseUser existing = courseUserRepository.findByUserAndCourse(u, course).orElse(null);
             CourseUser cu = new CourseUser();
             cu.setUser(u);
@@ -703,11 +704,16 @@ public class InstructorController {
             if (!enrolledUserIds.contains(cu.getUser().getId())) available.add(cu);
         }
 
+        // All runs for the move-to dropdown (exclude current run)
+        List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        allRuns.removeIf(r -> r.getId().equals(run.getId()));
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("available", available);
+        model.addAttribute("allRuns", allRuns);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -763,6 +769,124 @@ public class InstructorController {
         courseRunEnrollmentRepository.delete(enrollment);
         redirectAttributes.addFlashAttribute("successMessage",
                 "Removed " + username + " from " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/move")
+    @Transactional
+    public String moveEnrollment(@PathVariable String slug,
+                                 @PathVariable Long id,
+                                 @PathVariable Long enrollmentId,
+                                 @RequestParam("target_run_id") Long targetRunId,
+                                 @AuthenticationPrincipal UserDetails principal,
+                                 RedirectAttributes redirectAttributes) {
+        User currentUser = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(currentUser, course);
+        requireInstructor(ctx);
+
+        CourseRun sourceRun = resolveRun(id, course);
+        CourseRun targetRun = resolveRun(targetRunId, course);
+
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(sourceRun.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        User target = enrollment.getUser();
+        String username = target.getUsername();
+
+        // Build map: source testDate -> (scheduledAt order index) so we can match to target
+        List<TestDate> sourceTestDates = testDateRepository.findByCourseRunOrderByScheduledAt(sourceRun);
+        List<TestDate> targetTestDates = testDateRepository.findByCourseRunOrderByScheduledAt(targetRun);
+
+        // For each registration in source run, try to find matching registration in target
+        // by preserving the result data
+        List<CourseRunEnrollment> userSourceEnrollments = courseRunEnrollmentRepository
+                .findByUserAndCourseId(target, course.getId())
+                .stream().filter(e -> e.getCourseRun().getId().equals(sourceRun.getId())).toList();
+
+        for (CourseRunEnrollment srcEnr : userSourceEnrollments) {
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseRunId(target, sourceRun.getId());
+            Map<Long, LocalDateTime> sourceTestDateOrdering = new LinkedHashMap<>();
+            for (int i = 0; i < sourceTestDates.size(); i++) {
+                sourceTestDateOrdering.put(sourceTestDates.get(i).getId(), sourceTestDates.get(i).getScheduledAt());
+            }
+
+            // Sort registrations by test date scheduled time to match target run order
+            regs.sort(Comparator.comparing(r -> sourceTestDateOrdering.getOrDefault(r.getTestDate().getId(), LocalDateTime.MAX)));
+
+            for (int i = 0; i < regs.size(); i++) {
+                TestRegistration oldReg = regs.get(i);
+                // Check if target already has a registration for this test
+                Optional<TestRegistration> existingTarget = testRegistrationRepository.findByUserAndTest(target, oldReg.getTest());
+                if (existingTarget.isPresent() && testResultRepository.findByTestRegistration(existingTarget.get()).isPresent()) {
+                    continue; // Don't overwrite existing results
+                }
+
+                // Find matching test date in target run by index
+                if (i < targetTestDates.size()) {
+                    TestDate targetTd = targetTestDates.get(i);
+                    Optional<TestRegistration> existingOnTargetDate =
+                            testRegistrationRepository.findByUserAndTestAndTestDate(target, oldReg.getTest(), targetTd);
+
+                    if (existingOnTargetDate.isEmpty()) {
+                        TestRegistration newReg = new TestRegistration();
+                        newReg.setUser(target);
+                        newReg.setTest(oldReg.getTest());
+                        newReg.setTestDate(targetTd);
+                        testRegistrationRepository.save(newReg);
+
+                        // Copy over any results
+                        testResultRepository.findByTestRegistration(oldReg).ifPresent(oldResult -> {
+                            TestResult newResult = new TestResult();
+                            newResult.setTestRegistration(newReg);
+                            newResult.setAttended(oldResult.isAttended());
+                            newResult.setPercentage(oldResult.getPercentage());
+                            newResult.setPassed(oldResult.getPassed());
+                            newResult.setNotes(oldResult.getNotes());
+                            newResult.setRecordedAt(oldResult.getRecordedAt());
+                            newResult.setRecordedBy(oldResult.getRecordedBy());
+                            testResultRepository.save(newResult);
+                        });
+                    } else if (testResultRepository.findByTestRegistration(existingOnTargetDate.get()).isEmpty()) {
+                        // Registration exists but no result — copy the result
+                        testResultRepository.findByTestRegistration(oldReg).ifPresent(oldResult -> {
+                            TestResult newResult = new TestResult();
+                            newResult.setTestRegistration(existingOnTargetDate.get());
+                            newResult.setAttended(oldResult.isAttended());
+                            newResult.setPercentage(oldResult.getPercentage());
+                            newResult.setPassed(oldResult.getPassed());
+                            newResult.setNotes(oldResult.getNotes());
+                            newResult.setRecordedAt(oldResult.getRecordedAt());
+                            newResult.setRecordedBy(oldResult.getRecordedBy());
+                            testResultRepository.save(newResult);
+                        });
+                    }
+                }
+            }
+
+            // Delete source registrations
+            List<TestRegistration> toDelete = testRegistrationRepository.findByUserAndCourseRunId(target, sourceRun.getId());
+            for (TestRegistration reg : toDelete) {
+                testResultRepository.findByTestRegistration(reg).ifPresent(testResultRepository::delete);
+                testRegistrationRepository.delete(reg);
+            }
+
+            // Delete source enrollment
+            courseRunEnrollmentRepository.delete(srcEnr);
+        }
+
+        // Create enrollment in target run if not already there
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(target, targetRun).isEmpty()) {
+            long count = courseRunEnrollmentRepository.countByCourseRun(targetRun);
+            CourseRunEnrollment newEnrollment = new CourseRunEnrollment();
+            newEnrollment.setUser(target);
+            newEnrollment.setCourseRun(targetRun);
+            newEnrollment.setSequence((int) count + 1);
+            courseRunEnrollmentRepository.save(newEnrollment);
+        }
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Moved " + username + " to " + targetRun.getTitle() + ".");
         return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
     }
 
