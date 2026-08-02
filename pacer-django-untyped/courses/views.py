@@ -91,8 +91,10 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
-    ).count()
+        user=request.user,
+        test__course=course,
+        result__passed=True,
+    ).exclude(test_date__course_run__status="demo").count()
 
     # Log activity
     log_activity(request.user, course, ActivityLog.ActivityType.UNIT_VIEW)
@@ -467,16 +469,16 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (demo runs excluded)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(user=user)
+                .exclude(test_date__course_run__status="demo")
+                .select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
