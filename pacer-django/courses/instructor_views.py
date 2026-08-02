@@ -1,12 +1,16 @@
 """
 Instructor-specific views for course management.
 
-All views in this file require instructor role, enforced by
-@with_course_context(require_instructor=True).
+Most views in this file require instructor role, enforced by
+@with_course_context(require_instructor=True). The course-run management
+views (create/edit a run, manage a run's roster) are viewable by any user
+with course access, but the mutating controls they offer are restricted to
+instructors and staff: a non-instructor participant sees the page without
+the controls and is told why.
 
 The ctx object provides:
 - ctx.course: The course being managed
-- ctx.is_instructor: Always True in this file
+- ctx.is_instructor: Whether the user may use instructor controls
 - ctx.is_staff, ctx.is_superuser: Global permissions
 """
 
@@ -44,6 +48,12 @@ from .services import ProgressCalculator
 
 if TYPE_CHECKING:
     from .context import CourseContext
+
+
+# Shown to course participants who are not instructors on the surfaces where
+# course runs are created/edited and rosters are managed. They may view these
+# pages, but only instructors (or staff) may change anything.
+ENROLLMENT_PERMISSION_MSG = "Only instructors can change enrollments."
 
 
 @login_required
@@ -318,7 +328,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -328,10 +338,15 @@ def manage_course_runs(
     Presents every run of the course in one table, sorted by semester
     descending then study program then course level. A status filter and a
     scope (my runs / all runs) narrow the table; the default shows every run.
+    Non-instructors may view the list but are told that only instructors can
+    create or edit runs.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
 
     status_filter = request.GET.get("status", "all")
     scope = request.GET.get("scope", "all")
@@ -379,16 +394,36 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Create a new course run through the in-application form.
+
+    Only instructors (or staff) may create runs; anyone else sees the page
+    without the form and is told why.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
+        if request.method == "POST":
+            return redirect("courses:manage_course_runs", slug=slug)
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": None,
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_courseruns",
+                "heading": "Create course run",
+                "button_label": "Create course run",
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=course)
@@ -414,7 +449,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest,
     slug: str,
@@ -423,12 +458,32 @@ def edit_course_run(
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Edit an existing course run through the in-application form.
+
+    Only instructors (or staff) may edit runs; anyone else sees the page
+    without the form and is told why.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
+        if request.method == "POST":
+            return redirect("courses:manage_course_runs", slug=slug)
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": None,
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_courseruns",
+                "heading": "Edit course run",
+                "button_label": "Save",
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, instance=course_run, course=course)
@@ -454,7 +509,7 @@ def edit_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_test_dates(
     request: HttpRequest,
     slug: str,
@@ -891,7 +946,7 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_schedule(
     request: HttpRequest,
     slug: str,
@@ -928,7 +983,7 @@ def course_run_schedule(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest,
     slug: str,
@@ -1029,7 +1084,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1041,10 +1096,15 @@ def course_run_enrollments(
 
     Lists the participants enrolled in the run, offers enrolling course
     participants who are not yet in the run, and removing those who are.
+    Non-instructors may view the roster but not the enroll/move/remove
+    controls, and are told why.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1100,7 +1160,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enroll(
     request: HttpRequest,
     slug: str,
@@ -1111,11 +1171,18 @@ def course_run_enroll(
     Enroll a course participant in a course run.
 
     The participant must be a course participant (CourseUser with
-    is_participant=True) and not already enrolled in this run.
+    is_participant=True) and not already enrolled in this run. Only
+    instructors (or staff) may change a run's roster.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -1158,7 +1225,7 @@ def course_run_enroll(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request: HttpRequest,
     slug: str,
@@ -1169,11 +1236,18 @@ def course_run_remove_enrollment(
     """
     Remove a participant from a course run.
 
-    Deletes the CourseRunEnrollment linking the user to this run.
+    Deletes the CourseRunEnrollment linking the user to this run. Only
+    instructors (or staff) may change a run's roster.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -1195,7 +1269,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request: HttpRequest,
     slug: str,
@@ -1209,11 +1283,18 @@ def course_run_move_enrollment(
     The destination must be another run of the same course that the participant
     is not already enrolled in. Moving only re-points the enrollment; previously
     recorded test results stay attached to their test dates and keep counting
-    toward the participant's cross-run progress.
+    toward the participant's cross-run progress. Only instructors (or staff)
+    may change a run's roster.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_PERMISSION_MSG)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
