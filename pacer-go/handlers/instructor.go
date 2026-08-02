@@ -395,6 +395,108 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+// CreateCourseRunForm shows the new course run form.
+func CreateCourseRunForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		tmpl.Render(w, "courses/course_run_create.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+		})
+	}
+}
+
+// CreateCourseRunPost creates a new course run.
+func CreateCourseRunPost(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		title := strings.TrimSpace(r.FormValue("title"))
+		weeksStr := strings.TrimSpace(r.FormValue("weeks"))
+		startDate := strings.TrimSpace(r.FormValue("start_date"))
+		endDate := strings.TrimSpace(r.FormValue("end_date"))
+		excludedWeeks := strings.TrimSpace(r.FormValue("excluded_weeks"))
+
+		if title == "" || weeksStr == "" || startDate == "" || endDate == "" {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Title, weeks, start date, and end date are required."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/create", http.StatusFound)
+			return
+		}
+
+		weeks, err := strconv.Atoi(weeksStr)
+		if err != nil || weeks <= 0 {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Weeks must be a positive number."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/create", http.StatusFound)
+			return
+		}
+
+		// Validate date format
+		_, err = time.Parse("2006-01-02", startDate)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid start date format. Use YYYY-MM-DD."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/create", http.StatusFound)
+			return
+		}
+		_, err = time.Parse("2006-01-02", endDate)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid end date format. Use YYYY-MM-DD."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/create", http.StatusFound)
+			return
+		}
+
+		// Parse excluded weeks as JSON array
+		var ew models.ExcludedWeeks
+		if excludedWeeks != "" {
+			if err := json.Unmarshal([]byte(excludedWeeks), &ew); err != nil {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Invalid excluded weeks format."})
+				http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/create", http.StatusFound)
+				return
+			}
+		} else {
+			ew = models.ExcludedWeeks{}
+		}
+
+		excludedJSON, _ := json.Marshal(ew)
+
+		result, err := db.Exec(`
+			INSERT INTO course_runs (course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			course.ID, title, startDate, endDate, weeks, string(excludedJSON), 6, 1)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not create course run."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/create", http.StatusFound)
+			return
+		}
+
+		runID, _ := result.LastInsertId()
+		_ = runID // available for future use
+
+		SetFlash(w, FlashMessage{Type: "success", Message: "Course run created successfully."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+	}
+}
+
 // ManageCourseRuns shows the course runs list.
 func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

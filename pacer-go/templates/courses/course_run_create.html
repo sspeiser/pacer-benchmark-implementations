@@ -1,0 +1,36 @@
+{{define "courses/course_run_create.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Create Course Run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Create Course Run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/create" class="card mb">
+    <div class="form-group">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required />
+    </div>
+    <div class="form-group">
+        <label for="start_date">Start Date</label>
+        <input type="date" id="start_date" name="start_date" required />
+    </div>
+    <div class="form-group">
+        <label for="end_date">End Date</label>
+        <input type="date" id="end_date" name="end_date" required />
+    </div>
+    <div class="form-group">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" min="1" value="12" required />
+    </div>
+    <div class="form-group">
+        <label for="excluded_weeks">Excluded Weeks (JSON array, e.g. [3,7])</label>
+        <input type="text" id="excluded_weeks" name="excluded_weeks" value="[]" />
+    </div>
+    <button type="submit" class="btn-primary">Create Course Run</button>
+</form>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Back to Course Runs</a>
+</div>
+{{end}}

@@ -36,6 +36,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
 
+	// Add semester/status columns to course_runs if missing.
+	if err := migrateCourseRunSemester(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

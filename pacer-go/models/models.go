@@ -145,12 +145,28 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string // YYYY-TERM (e.g. "2025-FA"); may be empty for demo runs
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Status         string // "upcoming" | "active" | "completed" | "needs_review"
+}
+
+// StatusBadge returns the CSS class for the run's status badge.
+func (cr *CourseRun) StatusBadge() string {
+	switch cr.Status {
+	case "upcoming":
+		return "badge-upcoming"
+	case "active":
+		return "badge-active"
+	case "completed":
+		return "badge-completed"
+	default:
+		return "badge-needs-review"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"strings"
 )
 
 // testScales maps a test's running number to the point scale it used to be
@@ -105,10 +106,39 @@ func migrateTestResultPointsToPercentage(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRunSemester adds semester/status columns and backfills status.
+func migrateCourseRunSemester(database *sql.DB) error {
+	hasSemester, err := hasColumn(database, "course_runs", "semester")
+	if err != nil {
+		return err
+	}
+	if !hasSemester {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add semester column: %w", err)
+		}
+	}
+
+	hasStatus, err := hasColumn(database, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if !hasStatus {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+			return fmt.Errorf("add status column: %w", err)
+		}
+		// Existing runs with no semester are marked needs_review
+		if _, err := database.Exec(`UPDATE course_runs SET status = 'needs_review' WHERE semester = ''`); err != nil {
+			log.Printf("WARNING: could not backfill needs_review: %v", err)
+		}
+	}
+
+	return nil
+}
+
 func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	rows, err := database.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
 	if err != nil {
-		return false, fmt.Errorf("table_info(%s): %w", table, err)
+		return false, fmt.Errorf("table_info(%s): %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -125,4 +155,28 @@ func hasColumn(database *sql.DB, table, column string) (bool, error) {
 		}
 	}
 	return false, rows.Err()
+}
+
+// IsValidSemesterFormat checks YYYY-TERM (FA/SP/SU).
+func IsValidSemesterFormat(semester string) bool {
+	s := strings.TrimSpace(semester)
+	if s == "" {
+		return false
+	}
+	parts := strings.SplitN(s, "-", 2)
+	if len(parts) != 2 || len(parts[0]) != 4 {
+		return false
+	}
+	for _, c := range parts[0] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	term := strings.ToUpper(parts[1])
+	return term == "FA" || term == "SP" || term == "SU"
+}
+
+// IsDemoRun returns true if the title contains "demo" (case-insensitive).
+func IsDemoRun(title string) bool {
+	return strings.Contains(strings.ToLower(strings.TrimSpace(title)), "demo")
 }
