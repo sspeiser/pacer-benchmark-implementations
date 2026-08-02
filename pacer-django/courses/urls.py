@@ -51,4 +51,16 @@ urlpatterns = [
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
 
+    # Walk-in and change-test helpers (must come after the parent route)
+    path(
+        '<slug:slug>/instructor/test-dates/<int:test_date_id>/walk-in/',
+        instructor_views.walk_in_for_test_date,
+        name='walk_in_for_test_date',
+    ),
+    path(
+        '<slug:slug>/instructor/registrations/<int:reg_id>/change-test/',
+        instructor_views.change_registration_test,
+        name='change_registration_test',
+    ),
+
 ]

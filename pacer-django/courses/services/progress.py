@@ -1170,3 +1170,39 @@ class ProgressCalculator:
 
         # Registered late and not graded
         return TestStatus.REGISTERED_NOT_GRADED
+
+    def get_next_not_passed_test(self, user_id: int) -> int | None:
+        """
+        Find the next test a participant has not passed.
+
+        A passing result requires both attended=True and passed=True.
+        Returns the lowest-numbered test without such a result, or None
+        if the participant has a passing result for every course test.
+
+        Args:
+            user_id: The participant's user ID (must be a participant of self.course)
+
+        Returns:
+            The ID of the next not-yet-passed test, or None if all tests are passed.
+        """
+        from django.db.models import Exists, OuterRef
+
+        from .models import Test, TestResult
+
+        has_passed = Exists(
+            TestResult.objects.filter(
+                test_registration__test=OuterRef("pk"),
+                test_registration__user=user_id,
+                attended=True,
+                passed=True,
+            )
+        )
+
+        test = (
+            Test.objects.filter(course=self.course)
+            .annotate(_has_passed=has_passed)
+            .order_by("running_number")
+            .filter(_has_passed=False)
+            .first()
+        )
+        return test.id if test is not None else None
