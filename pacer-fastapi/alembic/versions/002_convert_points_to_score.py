@@ -29,60 +29,67 @@ _DIVISORS = {
 
 
 def upgrade() -> None:
-    # --- Step 1: Add new score column ---
-    with op.batch_alter_table("test_results") as batch:
-        batch.add_column(sa.Column("score", sa.Float(), nullable=True))
+    conn = op.get_bind()
+
+    # Check if score column already exists (idempotency)
+    inspector = sa.inspect(conn)
+    columns = {col["name"] for col in inspector.get_columns("test_results")}
+
+    if "score" not in columns:
+        # --- Step 1: Add new score column ---
+        with op.batch_alter_table("test_results") as batch:
+            batch.add_column(sa.Column("score", sa.Float(), nullable=True))
 
     # --- Step 2: Convert existing points to percentage scores ---
-    conn = op.get_bind()
-    results = conn.execute(
-        sa.text(
-            "SELECT tr.id, t.running_number, tr.points "
-            "FROM test_results tr "
-            "JOIN test_registrations reg ON reg.id = tr.test_registration_id "
-            "JOIN tests t ON t.id = reg.test_id "
-            "WHERE tr.points IS NOT NULL"
-        )
-    ).fetchall()
+    # Only if the old 'points' column still exists
+    if "points" in columns:
+        results = conn.execute(
+            sa.text(
+                "SELECT tr.id, t.running_number, tr.points "
+                "FROM test_results tr "
+                "JOIN test_registrations reg ON reg.id = tr.test_registration_id "
+                "JOIN tests t ON t.id = reg.test_id "
+                "WHERE tr.points IS NOT NULL"
+            )
+        ).fetchall()
 
-    unconverted: list[int] = []
-    out_of_range: list[tuple[int, float]] = []
+        unconverted: list[int] = []
+        out_of_range: list[tuple[int, float]] = []
 
-    for row in results:
-        result_id = row[0]
-        running_number = row[1]
-        points = row[2]
+        for row in results:
+            result_id = row[0]
+            running_number = row[1]
+            points = row[2]
 
-        divisor = _DIVISORS.get(running_number)
-        if divisor is None:
-            unconverted.append(result_id)
-            continue
+            divisor = _DIVISORS.get(running_number)
+            if divisor is None:
+                unconverted.append(result_id)
+                continue
 
-        score = (points / divisor) * 100.0
+            score = (points / divisor) * 100.0
 
-        if not (0 <= score <= 100):
-            out_of_range.append((result_id, score))
+            if not (0 <= score <= 100):
+                out_of_range.append((result_id, score))
 
-        conn.execute(
-            sa.text("UPDATE test_results SET score = :score WHERE id = :id"),
-            {"score": score, "id": result_id},
-        )
+            conn.execute(
+                sa.text("UPDATE test_results SET score = :score WHERE id = :id"),
+                {"score": score, "id": result_id},
+            )
 
-    conn.commit()
+        if unconverted:
+            print(
+                f"WARNING: {len(unconverted)} result(s) have unknown test number; "
+                f"left unconverted: {unconverted}"
+            )
 
-    if unconverted:
-        print(
-            f"WARNING: {len(unconverted)} result(s) have unknown test number; "
-            f"left unconverted: {unconverted}"
-        )
+        if out_of_range:
+            for rid, val in out_of_range:
+                print(f"WARNING: result id={rid} converted to score={val}, outside 0-100")
 
-    if out_of_range:
-        for rid, val in out_of_range:
-            print(f"WARNING: result id={rid} converted to score={val}, outside 0-100")
-
-    # --- Step 3: Drop old points column ---
-    with op.batch_alter_table("test_results") as batch:
-        batch.drop_column("points")
+    # --- Step 3: Drop old points column if it still exists ---
+    if "points" in columns:
+        with op.batch_alter_table("test_results") as batch:
+            batch.drop_column("points")
 
 
 def downgrade() -> None:

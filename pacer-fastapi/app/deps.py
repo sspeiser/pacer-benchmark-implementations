@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, CourseRun, CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -66,3 +66,15 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def get_course_run(
+    course_run_id: int,
+    ctx: CourseContext = Depends(get_course_context),
+    db: Session = Depends(get_db),
+) -> CourseRun:
+    """Get a CourseRun by id, verifying it belongs to the course."""
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404, detail="Course run not found")
+    return course_run
