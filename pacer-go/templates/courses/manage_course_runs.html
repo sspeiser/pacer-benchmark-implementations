@@ -10,8 +10,13 @@
 {{$statusFilter := index .Data "StatusFilter"}}
 {{$scope := index .Data "Scope"}}
 {{$courseRuns := index .Data "CourseRuns"}}
+{{$canEdit := index .Data "CanEdit"}}
 
+{{if $canEdit}}
 <p><a href="/courses/{{$slug}}/instructor/courseruns/new/" class="btn-primary">Create course run</a></p>
+{{else}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{end}}
 
 <form method="get" class="flex" style="gap:0.5rem;margin-bottom:1rem;align-items:flex-end;">
     <div class="field">
@@ -47,7 +52,9 @@
             <th>Status</th>
             <th>Test dates</th>
             <th>Enrolled</th>
+            {{if $canEdit}}
             <th>Actions</th>
+            {{end}}
         </tr>
     </thead>
     <tbody>
@@ -61,11 +68,13 @@
         <td><span class="status status-{{.Status}}">{{.StatusLabel}}</span></td>
         <td>{{.TestDateCount}}</td>
         <td>{{.EnrolledCount}}</td>
+        {{if $canEdit}}
         <td>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/overview" class="btn-secondary" style="font-size:0.8rem;">View</a>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/testdates/" class="btn-secondary" style="font-size:0.8rem;">Create test dates</a>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/edit/" class="btn-primary" style="font-size:0.8rem;">Edit</a>
         </td>
+        {{end}}
     </tr>
     {{end}}
     </tbody>
