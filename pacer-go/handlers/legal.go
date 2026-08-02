@@ -69,10 +69,7 @@ func ConsentPost(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		next := r.FormValue("next")
-		if next == "" {
-			next = "/courses/"
-		}
+		next := ValidateNext(r.FormValue("next"))
 		SetFlash(w, FlashMessage{Type: "success", Message: "Privacy consent recorded. Thank you."})
 		http.Redirect(w, r, next, http.StatusFound)
 	}

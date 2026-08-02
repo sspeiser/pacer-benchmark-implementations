@@ -59,8 +59,8 @@ func LoginPost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		SetSession(w, user.ID)
-		next := r.URL.Query().Get("next")
-		if next == "" || next == "/accounts/login" {
+		next := ValidateNext(r.URL.Query().Get("next"))
+		if next == "/accounts/login" || next == "/accounts/register" {
 			next = "/courses/"
 		}
 		http.Redirect(w, r, next, http.StatusFound)

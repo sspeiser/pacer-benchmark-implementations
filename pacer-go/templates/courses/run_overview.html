@@ -1,0 +1,80 @@
+{{define "courses/run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Run: {{$run.Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{if $run.Title}}{{$run.Title}}{{else}}Run {{$run.ID}}{{end}}</h1>
+
+<div class="grid grid-3 mb">
+    <div class="card">
+        <h3>Semester</h3>
+        <p>{{if $run.Semester}}{{$run.Semester}}{{else}}<span class="badge badge-warning">Needs review</span>{{end}}</p>
+    </div>
+    <div class="card">
+        <h3>Instructor</h3>
+        <p>{{if $instructorName}}{{$instructorName}}{{else}}<span class="muted">Unassigned</span>{{end}}</p>
+    </div>
+    <div class="card">
+        <h3>Status</h3>
+        <p><span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></p>
+    </div>
+</div>
+
+<div class="grid grid-4 mb">
+    <div class="card">
+        <h3>Study Program</h3>
+        <p>{{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}—{{end}}</p>
+    </div>
+    <div class="card">
+        <h3>Course Level</h3>
+        <p>{{if $run.CourseLevel}}{{$run.CourseLevel}}{{else}}—{{end}}</p>
+    </div>
+    <div class="card">
+        <h3>Weeks</h3>
+        <p>{{$run.Weeks}}</p>
+    </div>
+    <div class="card">
+        <h3>Dates</h3>
+        <p>{{if $run.StartDate}}{{$run.StartDate}} – {{if $run.EndDate}}{{$run.EndDate}}{{else}}TBD{{end}}{{else}}—{{end}}</p>
+    </div>
+</div>
+
+<div class="card mb">
+    <h3>Enrolled Participants ({{len $participants}})</h3>
+    {{if $participants}}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Pace</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $participants}}
+        <tr>
+            <td>{{.Name}}</td>
+            <td>{{.Email}}</td>
+            <td>{{.Pace}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No participants enrolled in this run yet.</p>
+    {{end}}
+</div>
+
+<div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn">Schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn">Test Dates</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn">Manage Enrollments</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/edit/" class="btn-primary">Edit Run</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Back to Runs</a>
+</div>
+{{end}}

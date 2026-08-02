@@ -231,6 +231,18 @@ func ConsumeFlash(w http.ResponseWriter, r *http.Request) []FlashMessage {
 	return msgs
 }
 
+// ValidateNext checks that a redirect target is a safe, same-origin path.
+func ValidateNext(next string) string {
+	if next == "" || next[0] != '/' {
+		return "/courses/"
+	}
+	// Block protocol-relative URLs (//example.com)
+	if len(next) > 1 && next[1] == '/' {
+		return "/courses/"
+	}
+	return next
+}
+
 // LoadCourseAndCourseUser loads a course by slug and the current user's role.
 // Returns nil course if not found (caller should return 404).
 func LoadCourseAndCourseUser(db *sql.DB, slug string, userID int64) (*models.Course, *models.CourseUser, error) {

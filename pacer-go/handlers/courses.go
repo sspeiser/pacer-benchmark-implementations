@@ -307,13 +307,26 @@ func UnitDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			user.ID, unit.ID).Scan(&up.ID, &up.UserID, &up.UnitID, &up.StartedAt, &up.FinishedAt)
 
 		if err == sql.ErrNoRows {
-			// Create progress record
-			db.Exec(`INSERT INTO unit_progress (user_id, unit_id, started_at) VALUES (?, ?, ?)`,
+			// Create progress record — use INSERT OR IGNORE to avoid UNIQUE conflicts
+			_, execErr := db.Exec(`INSERT OR IGNORE INTO unit_progress (user_id, unit_id, started_at) VALUES (?, ?, ?)`,
 				user.ID, unit.ID, now)
+			if execErr != nil {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Error starting unit. Please try again."})
+				http.Redirect(w, r, "/courses/"+slug+"/units/"+nStr, http.StatusFound)
+				return
+			}
 			services.LogActivity(db, user.ID, course.ID, "UNIT_START", "unit", unit.ID, nil)
 		} else if err == nil && up.StartedAt == nil {
-			db.Exec(`UPDATE unit_progress SET started_at = ? WHERE id = ?`, now, up.ID)
+			_, execErr := db.Exec(`UPDATE unit_progress SET started_at = ? WHERE id = ?`, now, up.ID)
+			if execErr != nil {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Error starting unit. Please try again."})
+				http.Redirect(w, r, "/courses/"+slug+"/units/"+nStr, http.StatusFound)
+				return
+			}
 			services.LogActivity(db, user.ID, course.ID, "UNIT_START", "unit", unit.ID, nil)
+		} else if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
 		}
 
 		pc := services.NewProgressCalculator(db, *course)
@@ -641,8 +654,12 @@ func UnenrollCourseRun(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		db.Exec(`DELETE FROM course_run_enrollments WHERE id = ?`, enrollmentID)
-		SetFlash(w, FlashMessage{Type: "success", Message: "Unenrolled from course run."})
+		_, err = db.Exec(`DELETE FROM course_run_enrollments WHERE id = ?`, enrollmentID)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not unenroll. Please try again."})
+		} else {
+			SetFlash(w, FlashMessage{Type: "success", Message: "Unenrolled from course run."})
+		}
 		http.Redirect(w, r, "/courses/"+slug+"/tests", http.StatusFound)
 	}
 }
@@ -750,9 +767,13 @@ func UnregisterTest(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		db.Exec(`DELETE FROM test_registrations WHERE id = ?`, registrationID)
-		services.LogActivity(db, user.ID, course.ID, "TEST_UNREGISTER", "test", reg.TestID, nil)
-		SetFlash(w, FlashMessage{Type: "success", Message: "Test registration cancelled."})
+		_, err = db.Exec(`DELETE FROM test_registrations WHERE id = ?`, registrationID)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not cancel registration. Please try again."})
+		} else {
+			services.LogActivity(db, user.ID, course.ID, "TEST_UNREGISTER", "test", reg.TestID, nil)
+			SetFlash(w, FlashMessage{Type: "success", Message: "Test registration cancelled."})
+		}
 		http.Redirect(w, r, "/courses/"+slug+"/tests", http.StatusFound)
 	}
 }
