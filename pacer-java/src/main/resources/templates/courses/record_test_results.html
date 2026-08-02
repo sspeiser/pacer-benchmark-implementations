@@ -18,7 +18,40 @@
             </div>
         </div>
 
+        <div class="card mb">
+            <h3>Add participant</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/register(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="flex" style="gap:1rem; align-items:flex-end; flex-wrap:wrap;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="field" style="margin:0;">
+                    <label for="walkin_course_user_id">Participant</label>
+                    <select id="walkin_course_user_id" name="course_user_id">
+                        <option th:each="p : ${participants}" th:value="${p.id}" th:text="${p.user.username}"></option>
+                    </select>
+                </div>
+                <div class="field" style="margin:0;">
+                    <label for="walkin_test_id">Test</label>
+                    <select id="walkin_test_id" name="test_id">
+                        <option value="">Next not-yet-passed test</option>
+                        <option th:each="t : ${tests}" th:value="${t.id}" th:text="${t.title}"></option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
+
+        <!-- One per registration, kept outside the grading form below so this action
+             never nests a <form> inside another. The row's select is bound to it via
+             the HTML "form" attribute; the row's button is type="button" (not submit)
+             so it is never a candidate for the grading form's own implicit submission,
+             and instead submits this form explicitly via the small script below. -->
+        <form th:each="reg : ${registrations}" th:id="|changeTestForm${reg.id}|"
+              th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/{regId}/change-test(slug=${course.slug},id=${testDate.id},regId=${reg.id})}"
+              method="post" style="display:none;">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        </form>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
@@ -35,6 +68,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th>Change test</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -68,6 +102,15 @@
                                    th:name="|reg_${reg.id}_notes|"
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
+                        </td>
+                        <td>
+                            <select th:attr="form=|changeTestForm${reg.id}|" name="new_test_id"
+                                    style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                <option value="">Next not-yet-passed test</option>
+                                <option th:each="t : ${tests}" th:value="${t.id}" th:text="${t.title}"></option>
+                            </select>
+                            <button type="button" class="btn" style="font-size:0.8rem;"
+                                    th:attr="onclick=|document.getElementById('changeTestForm${reg.id}').submit()|">Change test</button>
                         </td>
                     </tr>
                 </tbody>

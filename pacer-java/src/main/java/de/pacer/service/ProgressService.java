@@ -261,6 +261,33 @@ public class ProgressService {
         return TestStatus.PENDING_GRADE;
     }
 
+    // Lowest-numbered test in the course for which the user has no recorded passing
+    // result (attended + passed=true) on any registration for it. Independent of due
+    // dates or overdue status — see spec "Correcting test registrations on the
+    // record-results page" > Definitions > "Next not-yet-passed test". Excludes
+    // registrations made through a demo-status run, consistent with the rest of the
+    // participant's progression figures.
+    public Optional<Test> findNextNotYetPassedTest(Course course, User user) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+        Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
+        for (TestRegistration tr : registrations) {
+            registrationsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
+        }
+        for (Test test : tests) {
+            boolean passed = false;
+            for (TestRegistration tr : registrationsByTestId.getOrDefault(test.getId(), List.of())) {
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {
+                    passed = true;
+                    break;
+                }
+            }
+            if (!passed) return Optional.of(test);
+        }
+        return Optional.empty();
+    }
+
     // =========================================================================
     // Instructor overview
     // =========================================================================
