@@ -15,13 +15,17 @@
 </div>
 
 {% if registrations %}
-  <form method="post">
+  <form id="grades-form" method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  </form>
+  <div class="card">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
+          <th>Change test</th>
           <th>Attended</th>
           <th>Score (%)</th>
           <th>Passed</th>
@@ -33,26 +37,41 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title }}</td>
+            <td>
+              <form method="post"
+                action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test"
+                class="flex" style="gap:0.25rem">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="test_id" style="width:140px">
+                  <option value="" selected>Next not-yet-passed test</option>
+                  {% for t in course_tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Change test</button>
+              </form>
+            </td>
             <td style="text-align:center">
-              <input type="checkbox" name="attended_{{ reg.id }}"
+              <input type="checkbox" name="attended_{{ reg.id }}" form="grades-form"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
             </td>
             <td>
               {% if reg.result and reg.result.score is not none %}
                 <span class="muted small">{{ reg.result.score }}%</span>
               {% endif %}
-              <input type="number" name="score_{{ reg.id }}" style="width:80px" min="0" max="100" step="any"
+              <input type="number" name="score_{{ reg.id }}" form="grades-form" style="width:80px" min="0" max="100" step="any"
                 value="{{ reg.result.score if reg.result and reg.result.score is not none else '' }}">%
             </td>
             <td>
-              <select name="passed_{{ reg.id }}" style="width:100px">
+              <select name="passed_{{ reg.id }}" form="grades-form" style="width:100px">
                 <option value="">—</option>
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
             </td>
             <td>
-              <input type="text" name="notes_{{ reg.id }}"
+              <input type="text" name="notes_{{ reg.id }}" form="grades-form"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
           </tr>
@@ -61,12 +80,39 @@
     </table>
 
     <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
+      <button type="submit" form="grades-form" class="btn btn-primary">Save Results</button>
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
-  </form>
+  </div>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endif %}
+
+{% if participants and course_tests %}
+  <div class="card mt" style="max-width:500px">
+    <h2>Add participant</h2>
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="add-user">Participant</label>
+        <select id="add-user" name="user_id">
+          {% for p in participants %}
+            <option value="{{ p.id }}">{{ p.username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="add-test">Test</label>
+        <select id="add-test" name="test_id">
+          <option value="" selected>Next not-yet-passed test</option>
+          {% for t in course_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </form>
+  </div>
 {% endif %}
 {% endblock %}
