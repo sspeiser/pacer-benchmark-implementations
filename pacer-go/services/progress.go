@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"time"
 
@@ -683,3 +684,6 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	}
 	return weeks, nil
 }
+
+// NextNotYetPassedTest returns title of test with lowest running_number for which user has no passing result (res.attended=1 AND res.passed=true).
+func NextNotYetPassedTest(db *sql.DB, userID int64) string {
