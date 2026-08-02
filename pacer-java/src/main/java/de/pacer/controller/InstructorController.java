@@ -23,6 +23,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Controller
 @RequestMapping("/courses/{slug}/instructor")
@@ -458,7 +459,11 @@ public class InstructorController {
         Map<Long, Long> enrollmentCounts = new HashMap<>();
         Map<Long, Long> testDateCounts = new HashMap<>();
         for (CourseRun run : runs) {
-            enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.countByCourseRun(run));
+            // Staff-role users and Demo-run enrollments contribute to no Enrolled count.
+            long count = "demo".equals(run.getStatus())
+                    ? 0
+                    : courseRunEnrollmentRepository.countNonStaffByCourseRun(run);
+            enrollmentCounts.put(run.getId(), count);
             testDateCounts.put(run.getId(), (long) testDateRepository.findByCourseRunOrderByScheduledAt(run).size());
         }
 
@@ -727,12 +732,29 @@ public class InstructorController {
                 .filter(cu -> !enrolledUserIds.contains(cu.getUser().getId()))
                 .toList();
 
+        // Move destinations per enrollment: the course's other runs this participant
+        // is not already enrolled in (never the run they are being moved from).
+        List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        Map<Long, List<CourseRun>> moveCandidatesByEnrollmentId = new HashMap<>();
+        for (CourseRunEnrollment e : enrollments) {
+            Set<Long> userRunIds = courseRunEnrollmentRepository.findByUserAndCourseId(e.getUser(), course.getId())
+                    .stream()
+                    .map(x -> x.getCourseRun().getId())
+                    .collect(Collectors.toSet());
+            List<CourseRun> moveCandidates = allRuns.stream()
+                    .filter(r -> !r.getId().equals(run.getId()))
+                    .filter(r -> !userRunIds.contains(r.getId()))
+                    .toList();
+            moveCandidatesByEnrollmentId.put(e.getId(), moveCandidates);
+        }
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("activeRunId", run.getId());
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("candidates", candidates);
+        model.addAttribute("moveCandidatesByEnrollmentId", moveCandidatesByEnrollmentId);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -788,6 +810,50 @@ public class InstructorController {
         courseRunEnrollmentRepository.delete(enrollment);
         redirectAttributes.addFlashAttribute("successMessage",
                 "Removed " + username + " from " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/move/")
+    @Transactional
+    public String moveParticipant(@PathVariable String slug,
+                                  @PathVariable Long id,
+                                  @PathVariable Long enrollmentId,
+                                  @RequestParam(name = "target_run_id") Long targetRunId,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun sourceRun = resolveRun(course, id);
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUserAndCourseRun(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(sourceRun.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        CourseRun targetRun = resolveRun(course, targetRunId);
+        if (targetRun.getId().equals(sourceRun.getId())) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Cannot move to the same course run.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(enrollment.getUser(), targetRun).isPresent()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Participant is already enrolled in that run.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
+
+        // Moving only changes the enrollment; every recorded test registration and
+        // result is left untouched, so progress reads the same before and after.
+        String username = enrollment.getUser().getUsername();
+        String targetTitle = targetRun.getTitle();
+        courseRunEnrollmentRepository.delete(enrollment);
+        long count = courseRunEnrollmentRepository.countByCourseRun(targetRun);
+        CourseRunEnrollment newEnrollment = new CourseRunEnrollment();
+        newEnrollment.setUser(enrollment.getUser());
+        newEnrollment.setCourseRun(targetRun);
+        newEnrollment.setSequence((int) count + 1);
+        courseRunEnrollmentRepository.save(newEnrollment);
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Moved " + username + " to " + targetTitle + ".");
         return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
     }
 
