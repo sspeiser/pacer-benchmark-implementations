@@ -491,6 +491,13 @@ public class CourseController {
         CourseContext ctx = buildContext(user, course);
         { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
+        // Enrollment changes are limited to instructors and staff only. A participant
+        // who reaches this endpoint directly should be told why on the page itself — not only after a futile attempt.
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/tests";
+        }
+
         CourseRun run = courseRunRepository.findWithCourseById(courseRunId)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
@@ -527,9 +534,18 @@ public class CourseController {
                            RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+
+        // Unenrolling is limited to instructors and staff only. A participant who reaches this endpoint directly should be told why on the page itself — not only after a futile attempt.
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/tests";
+        }
+
+        String denied = requireAccess(ctx, slug);
+        if (denied != null) return denied;
 
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
-                .filter(e -> e.getUser().getId().equals(user.getId()))
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_FOUND, "Enrollment not found"));
 

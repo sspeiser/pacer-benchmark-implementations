@@ -50,6 +50,12 @@
         <!-- Course Run Enrollment -->
         <h2 class="mt">Course Runs</h2>
         <div th:if="${runs.isEmpty()}" class="muted">No course runs available.</div>
+
+        <!-- Notice for participants - only instructors can change enrollments. Non-instructors should see this and not have UI controls to modify their enrollment -->
+        <th:block th:unless="${ctx != null && ctx.canInstruct()}">
+            <p class="alert alert-info" style="margin-top: 1rem; font-size: 0.95em;">
+                Only instructors can change enrollments. This course run appears in your list, but enrollment management is restricted to instructors and staff only.</p>
+        </th:block>
         <div th:each="run : ${runs}" class="card mb">
             <div class="flex flex-between mb">
                 <strong th:text="${run.title}">Run</strong>

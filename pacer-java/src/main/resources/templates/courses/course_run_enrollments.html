@@ -8,13 +8,21 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courserun-' + ${run.id})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
+
+        <!-- Non-instructor notice -->
+        <div th:if="${not #lists.isEmpty(ctx)} and not ctx.canInstruct()" class="card alert alert-info mb">
+            Only instructors can change enrollments.
+        </div>
+
         <div class="flex flex-between mb">
             <h1>Enrollments – <span th:text="${run.title}">Run</span></h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
-               class="btn">Back to course run</a>
+               class="btn"
+               sec:authorize="isAuthenticated()">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <!-- Enroll participant form - only for instructors -->
+        <div th:if="${ctx != null and ctx.canInstruct()}" class="card container-md mb">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -31,6 +39,7 @@
             </form>
         </div>
 
+        <!-- Enrolled participants roster - visible to all authenticated users -->
         <h2>Enrolled participants</h2>
         <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
 
@@ -46,7 +55,8 @@
                 <tr th:each="e : ${enrollments}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
-                    <td>
+                    <!-- Only show remove/move controls to instructors -->
+                    <th:block th:if="${ctx != null and ctx.canInstruct()}">
                         <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                                   method="post">
@@ -64,10 +74,11 @@
                                 <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
                             </form>
                         </div>
-                    </td>
+                    </th:block>
                 </tr>
             </tbody>
         </table>
+
     </main>
 </div>
 

@@ -100,6 +100,13 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
+
+        // Dashboard is only available to instructors and staff. Participants who reach this URL directly should see why — not only after hitting a 403 error.
+        if (!ctx.canInstruct()) {
+            model.addAttribute("course", course);
+            return "courses/instructor_dashboard";
+        }
+
         requireInstructor(ctx);
 
         long participantCount = courseUserRepository.findByCourseAndIsParticipantTrue(course).size();
@@ -128,6 +135,13 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
+
+        // Overview with enrollments is only available to instructors and staff. Participants who reach this URL directly should see why — not only after hitting a 403 error.
+        if (!ctx.canInstruct()) {
+            model.addAttribute("course", course);
+            return "courses/participant_overview";
+        }
+
         requireInstructor(ctx);
 
         List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
@@ -166,6 +180,13 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
+
+        // Access requests management is only available to instructors and staff. Participants who reach this URL directly should see why — not only after hitting a 403 error.
+        if (!ctx.canInstruct()) {
+            model.addAttribute("course", course);
+            return "courses/manage_access_requests";
+        }
+
         requireInstructor(ctx);
 
         List<CourseAccessRequest> requests = accessRequestRepository.findByCourseOrderByRequestedAt(course);
@@ -236,6 +257,13 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
+
+        // Participants management is only available to instructors and staff. Users who reach this URL directly should see why — not only after hitting a 403 error.
+        if (!ctx.canInstruct()) {
+            model.addAttribute("course", course);
+            return "courses/manage_participants";
+        }
+
         requireInstructor(ctx);
 
         List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
@@ -307,6 +335,14 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
+
+        // Only instructors and staff can create/edit course runs. Participants who reach this page directly should see why — not only after hitting an error.
+        if (!ctx.canInstruct()) {
+            model.addAttribute("course", course);
+            model.addAttribute("runIdsToHide", List.of()); // Keep for template context but don't show controls
+            return "courses/manage_course_runs";
+        }
+
         requireInstructor(ctx);
 
         List<CourseRun> runs = new ArrayList<>(courseRunRepository.findByCourseWithInstructor(course));
@@ -694,8 +730,9 @@ public class InstructorController {
                                        Model model) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
+
+        // Only instructors and staff can modify enrollments. Participants who reach this URL directly should see why — not only after trying an action that doesn't exist for them. The template renders the roster but hides all enrollment change controls, with a message explaining they cannot make changes here.
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
