@@ -18,6 +18,34 @@
             </div>
         </div>
 
+        <div class="card mb" th:if="${ctx.canInstruct()}">
+            <h3>Add participant</h3>
+            <form method="post"
+                  th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/register(slug=${course.slug},id=${testDate.id})}"
+                  class="flex" style="gap:1rem; align-items:flex-end;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="field" style="margin:0;">
+                    <label for="walkin-participant">Participant</label>
+                    <select id="walkin-participant" name="course_user_id">
+                        <option th:each="cu : ${participants}"
+                                th:value="${cu.id}"
+                                th:text="${cu.user.username}"
+                                th:attr="data-next-test-id=${nextTestByUserId[cu.user.id] != null ? nextTestByUserId[cu.user.id].id : ''}">
+                            username
+                        </option>
+                    </select>
+                </div>
+                <div class="field" style="margin:0;">
+                    <label for="walkin-test">Test</label>
+                    <select id="walkin-test" name="walkin_test_id">
+                        <option value="">– Select a test –</option>
+                        <option th:each="t : ${courseTests}" th:value="${t.id}" th:text="${t.title}">Test</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
@@ -68,6 +96,9 @@
                                    th:name="|reg_${reg.id}_notes|"
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
+                            <button th:if="${ctx.canInstruct()}"
+                                    type="button" class="btn"
+                                    th:attr="onclick=|document.getElementById('change-test-form-${reg.id}').submit()|">Change test</button>
                         </td>
                     </tr>
                 </tbody>
@@ -77,6 +108,41 @@
                 <button type="submit" class="btn btn-primary">Save Results</button>
             </div>
         </form>
+
+        <div class="card mb" th:if="${ctx.canInstruct() and !registrations.isEmpty()}">
+            <h3>Change test</h3>
+            <div th:each="reg : ${registrations}" class="flex flex-between"
+                 style="align-items:center; gap:1rem; padding:0.5rem 0; border-bottom:1px solid #e5e5e5;">
+                <div th:text="${reg.user.username}">username</div>
+                <form th:id="|change-test-form-${reg.id}|" method="post" class="flex"
+                      style="gap:0.5rem; align-items:center; margin:0;"
+                      th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/{regId}/change-test(slug=${course.slug},id=${testDate.id},regId=${reg.id})}">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <select name="change_test_id">
+                        <option value="">– Select a test –</option>
+                        <option th:each="t : ${courseTests}" th:value="${t.id}" th:text="${t.title}"
+                                th:selected="${nextTestByUserId[reg.user.id] != null and nextTestByUserId[reg.user.id].id == t.id}">
+                            Test
+                        </option>
+                    </select>
+                </form>
+            </div>
+        </div>
+
+        <script th:if="${ctx.canInstruct()}">
+            (function () {
+                var participantSelect = document.getElementById('walkin-participant');
+                var testSelect = document.getElementById('walkin-test');
+                if (!participantSelect || !testSelect) return;
+                function syncDefault() {
+                    var opt = participantSelect.options[participantSelect.selectedIndex];
+                    var nextTestId = opt ? opt.getAttribute('data-next-test-id') : '';
+                    testSelect.value = nextTestId || '';
+                }
+                participantSelect.addEventListener('change', syncDefault);
+                syncDefault();
+            })();
+        </script>
     </main>
 </div>
 
