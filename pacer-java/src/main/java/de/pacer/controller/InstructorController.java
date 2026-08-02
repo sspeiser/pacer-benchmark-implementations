@@ -67,6 +67,7 @@ public class InstructorController {
 
     private static final Pattern SEMESTER_PATTERN = Pattern.compile("^\\d{4}-(SS|WS)$");
     private static final String SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS.";
+    private static final String ENROLLMENTS_ACCESS_MSG = "Only instructors can change enrollments.";
 
     // =========================================================================
     // Helpers
@@ -489,7 +490,14 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            if (!ctx.canAccess()) {
+                return "redirect:/courses/" + slug;
+            }
+            populateRunForm(model, course, ctx, user, null);
+            model.addAttribute("errorMessage", ENROLLMENTS_ACCESS_MSG);
+            return "courses/course_run_form";
+        }
 
         populateRunForm(model, course, ctx, user, null);
         return "courses/course_run_form";
@@ -540,9 +548,16 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
-
         CourseRun run = resolveRun(course, id);
+        if (!ctx.canInstruct()) {
+            if (!ctx.canAccess()) {
+                return "redirect:/courses/" + slug;
+            }
+            populateRunForm(model, course, ctx, user, run);
+            model.addAttribute("errorMessage", ENROLLMENTS_ACCESS_MSG);
+            return "courses/course_run_form";
+        }
+
         populateRunForm(model, course, ctx, user, run);
         return "courses/course_run_form";
     }
@@ -720,7 +735,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
 
         CourseRun run = resolveRun(course, id);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -728,24 +745,28 @@ public class InstructorController {
         for (CourseRunEnrollment e : enrollments) {
             enrolledUserIds.add(e.getUser().getId());
         }
-        List<CourseUser> candidates = courseUserRepository.findParticipantsByCourse(course).stream()
-                .filter(cu -> !enrolledUserIds.contains(cu.getUser().getId()))
-                .toList();
+        List<CourseUser> candidates = ctx.canInstruct()
+                ? courseUserRepository.findParticipantsByCourse(course).stream()
+                        .filter(cu -> !enrolledUserIds.contains(cu.getUser().getId()))
+                        .toList()
+                : List.of();
 
         // Move destinations per enrollment: the course's other runs this participant
         // is not already enrolled in (never the run they are being moved from).
-        List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
         Map<Long, List<CourseRun>> moveCandidatesByEnrollmentId = new HashMap<>();
-        for (CourseRunEnrollment e : enrollments) {
-            Set<Long> userRunIds = courseRunEnrollmentRepository.findByUserAndCourseId(e.getUser(), course.getId())
-                    .stream()
-                    .map(x -> x.getCourseRun().getId())
-                    .collect(Collectors.toSet());
-            List<CourseRun> moveCandidates = allRuns.stream()
-                    .filter(r -> !r.getId().equals(run.getId()))
-                    .filter(r -> !userRunIds.contains(r.getId()))
-                    .toList();
-            moveCandidatesByEnrollmentId.put(e.getId(), moveCandidates);
+        if (ctx.canInstruct()) {
+            List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+            for (CourseRunEnrollment e : enrollments) {
+                Set<Long> userRunIds = courseRunEnrollmentRepository.findByUserAndCourseId(e.getUser(), course.getId())
+                        .stream()
+                        .map(x -> x.getCourseRun().getId())
+                        .collect(Collectors.toSet());
+                List<CourseRun> moveCandidates = allRuns.stream()
+                        .filter(r -> !r.getId().equals(run.getId()))
+                        .filter(r -> !userRunIds.contains(r.getId()))
+                        .toList();
+                moveCandidatesByEnrollmentId.put(e.getId(), moveCandidates);
+            }
         }
 
         model.addAttribute("ctx", ctx);
@@ -756,6 +777,9 @@ public class InstructorController {
         model.addAttribute("candidates", candidates);
         model.addAttribute("moveCandidatesByEnrollmentId", moveCandidatesByEnrollmentId);
         model.addAttribute("currentUser", user);
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENTS_ACCESS_MSG);
+        }
         return "courses/course_run_enrollments";
     }
 
@@ -768,7 +792,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENTS_ACCESS_MSG);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(course, id);
         CourseUser cu = courseUserRepository.findByIdWithUser(courseUserId)
@@ -799,7 +826,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENTS_ACCESS_MSG);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(course, id);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUserAndCourseRun(enrollmentId)
@@ -824,7 +854,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENTS_ACCESS_MSG);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun sourceRun = resolveRun(course, id);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUserAndCourseRun(enrollmentId)
