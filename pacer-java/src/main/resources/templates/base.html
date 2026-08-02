@@ -58,16 +58,17 @@
         <nav>
             <a th:href="@{/courses/{slug}/instructor(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-dashboard'} ? 'active' : ''">Dashboard</a>
-            <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-overview'} ? 'active' : ''">Overview</a>
-            <a th:href="@{/courses/{slug}/instructor/requests(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-requests'} ? 'active' : ''">Access Requests</a>
-            <a th:href="@{/courses/{slug}/instructor/participants(slug=${course.slug})}"
-               th:classappend="${activePage == 'instructor-participants'} ? 'active' : ''">Participants</a>
+
+<!-- R1: One entry per Active run where user is assigned instructor (or no assignment they manage) -->
+            <th:block th:each="item:${runsForMenu}"></th:block>
+
+            <!-- Course Runs page after all active-run menu entries as required by spec structure -->
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
                th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
+
         </nav>
     </div>
+<!-- R1: Removed the "Overview" entry - no longer exists -->
 </aside>
 
 <script th:fragment="sidebar-script">
