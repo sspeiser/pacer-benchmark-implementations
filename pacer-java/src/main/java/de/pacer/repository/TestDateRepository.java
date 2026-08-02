@@ -14,6 +14,8 @@ public interface TestDateRepository extends JpaRepository<TestDate, Long> {
 
     void deleteByCourseRun(CourseRun courseRun);
 
+    long countByCourseRun(CourseRun courseRun);
+
     // Eagerly loads courseRun/course so callers can check td.getCourseRun().getCourse()
     // without open-in-view; courseRun is otherwise LAZY and its session closes with findById.
     @Query("SELECT td FROM TestDate td JOIN FETCH td.courseRun cr JOIN FETCH cr.course WHERE td.id = :id")
