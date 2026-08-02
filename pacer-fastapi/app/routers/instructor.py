@@ -3,7 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
@@ -477,6 +478,183 @@ async def create_test_dates_post(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
     )
     add_flash(redirect, request, f"Created {generated} test date(s).", "success")
+    return redirect
+
+
+# ---- Manual: add a single test date ----
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/add")
+async def add_test_date_post(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    test_date_val: str = Form(...),       # datetime-local string "YYYY-MM-DDTHH:MM"
+    test_id: int = Form(default=0),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Parse the submitted datetime-local value. Accept both "YYYY-MM-DDTHH:MM"
+    # (browser default) and "YYYY-MM-DD HH:MM" (fallback).
+    try:
+        scheduled_at = datetime.strptime(test_date_val.replace("T", " "), "%Y-%m-%d %H:%M")
+    except ValueError:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+        )
+        add_flash(redirect, request, "Invalid date/time format.", "error")
+        return redirect
+
+    # Resolve test — 0 means no test association
+    resolved_test_id: int | None = None
+    if test_id and test_id > 0:
+        candidate = db.get(Test, test_id)
+        if candidate and candidate.course_id == ctx.course.id:
+            resolved_test_id = candidate.id
+
+    td = TestDate(
+        course_run_id=course_run_id,
+        test_id=resolved_test_id,
+        scheduled_at=scheduled_at,
+    )
+    db.add(td)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+    )
+    add_flash(redirect, request, "Test date added.", "success")
+    return redirect
+
+
+# ---- Edit test date ----
+
+@router.get("/{slug}/instructor/test-dates/{test_date_id}/edit", response_class=HTMLResponse)
+def edit_test_date_get(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Gather tests for the dropdown
+    tests = (
+        db.query(Test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(Test.running_number)
+        .all()
+    )
+
+    base.update({"test_date": test_date, "tests": tests})
+    return _templates().TemplateResponse(request, "courses/edit_test_date.html", base)
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/edit")
+async def edit_test_date_post(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    test_date_val: str = Form(...),
+    test_id: int = Form(default=0),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    try:
+        scheduled_at = datetime.strptime(test_date_val.replace("T", " "), "%Y-%m-%d %H:%M")
+    except ValueError:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/edit", status_code=302
+        )
+        add_flash(redirect, request, "Invalid date/time format.", "error")
+        return redirect
+
+    test_date.scheduled_at = scheduled_at
+
+    resolved_test_id: int | None = None
+    if test_id and test_id > 0:
+        candidate = db.get(Test, test_id)
+        if candidate and candidate.course_id == ctx.course.id:
+            resolved_test_id = candidate.id
+    test_date.test_id = resolved_test_id
+
+    db.commit()
+
+    course_run_id = test_date.course_run_id
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+    )
+    add_flash(redirect, request, "Test date updated.", "success")
+    return redirect
+
+
+# ---- Delete test date ----
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/delete")
+async def delete_test_date(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Check for existing registrations
+    reg_count = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.test_date_id == test_date_id)
+        .count()
+    )
+    if reg_count > 0:
+        course_run_id = test_date.course_run_id
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+        )
+        add_flash(
+            redirect, request, "Cannot delete: there are registrations for this test date.", "error"
+        )
+        return redirect
+
+    course_run_id = test_date.course_run_id
+
+    db.delete(test_date)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+    )
+    add_flash(redirect, request, "Test date deleted.", "success")
     return redirect
 
 

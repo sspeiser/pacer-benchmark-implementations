@@ -1,0 +1,36 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Edit Test Date – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Edit Test Date</h1>
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="test_date_val">Date &amp; Time</label>
+    <input type="datetime-local" id="test_date_val" name="test_date_val"
+           value="{{ test_date.scheduled_at.strftime('%Y-%m-%dT%H:%M') }}" required>
+  </div>
+
+  <div class="field">
+    <label for="test_id">Test (optional)</label>
+    <select id="test_id" name="test_id">
+      <option value="0"{% if not test_date.test %} selected{% endif %}>—</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}"{% if test_date.test and test_date.test.id == t.id %} selected{% endif %}>
+          Test {{ t.running_number }}: {{ t.title }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="flex mt" style="gap:0.5rem">
+    <button type="submit" class="btn btn-primary">Save Changes</button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ test_date.course_run_id }}/create-test-dates/" class="btn">Back to Test Dates</a>
+  </div>
+</form>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endblock %}
