@@ -184,6 +184,10 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    total_test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
@@ -711,13 +715,38 @@ class ProgressCalculator:
             next_test_number: int | None = None
             next_test_title: str | None = None
 
+            # Filter registrations for this specific user
+            user_all_regs = [reg for reg in all_registrations if reg.user_id == user.id]
+
+            # Total failures across whole history (Req 1)
+            total_failures = sum(
+                1 for reg in user_all_regs
+                if hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is False
+            )
+
+            # Last attended date (Req 3)
+            last_attended_date: datetime | None = None
+            for reg in user_all_regs:
+                if hasattr(reg, "result") and reg.result and reg.result.attended:
+                    if last_attended_date is None or reg.test_date.scheduled_at > last_attended_date:
+                        last_attended_date = reg.test_date.scheduled_at
+
+            days_since_last = None
+            if last_attended_date:
+                days_since_last = (now - last_attended_date).days
+
+            # Registered ahead (Req 4)
+            is_registered_ahead = any(
+                reg.test_date.scheduled_at > now for reg in user_all_regs if reg.test_date
+            )
+
             user_registrations = registration_lookup.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                # Result needs to be explicitly attended AND failed (Req 1)
+                # Result needs to be explicitly attended AND failed (Req 1 - for the a-column in original dashboard)
                 res = reg.result if reg and hasattr(reg, "result") else None
                 is_passed = res and res.attended and res.passed
                 is_failed = res and res.attended and res.passed is False
@@ -738,6 +767,17 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+
+            # Open failures for the next test (Req 2)
+            open_fails = None
+            if next_test_number is not None:
+                # Find the Test object for the next test
+                next_test_obj = next((t for t in tests if t.running_number == next_test_number), None)
+                if next_test_obj:
+                    open_fails = sum(
+                        1 for reg in user_all_regs
+                        if reg.test_id == next_test_obj.id and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is False
+                    )
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -768,6 +808,10 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    total_test_failures=total_failures,
+                    open_failures=open_fails,
+                    days_since_last_attended=days_since_last,
+                    registered_ahead=is_registered_ahead,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
@@ -1088,17 +1132,7 @@ class ProgressCalculator:
     ) -> dict[int, datetime]:
         """
         Build test due dates based on pace level.
-
-        Tests are due when their after_unit is due. This ensures tests
-        are scheduled after the required content has been covered.
-
-        Args:
-            pace: 'marathon', 'normal', or 'sprint'
-            user: Optional user to get specific enrolled runs for
-            runs: Optional list of specific runs to use (overrides user)
-
-        Returns:
-            Dict mapping test_id to due datetime
+        ...
         """
         from courses.models import Test
 
@@ -1126,6 +1160,32 @@ class ProgressCalculator:
                 schedule[test.id] = unit_schedule[after_unit_id]
 
         return schedule
+
+    def get_next_test_summary(self, participants: list[ParticipantOverviewRow]) -> list[dict[str, Any]]:
+        """
+        Generate a summary of next tests for a group of participants.
+        Used in the run overview page.
+        """
+        from courses.models import Test
+
+        tests = Test.objects.filter(course=self.course).order_by("running_number")
+        summary = []
+
+        for test in tests:
+            # How many have this as their next test?
+            up_next = [p for p in participants if p.next_test_number == test.running_number]
+
+            # Of those, how many have failed it before?
+            second_plus_try = [p for p in up_next if (p.open_failures or 0) > 0]
+
+            summary.append({
+                "test": test,
+                "up_next": len(up_next),
+                "second_plus_try": len(second_plus_try),
+            })
+
+        return summary
+
 
     def _calculate_test_status(
         self,
