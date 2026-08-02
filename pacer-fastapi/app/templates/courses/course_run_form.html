@@ -5,6 +5,10 @@
 {% block content %}
 <h1>{{ form_title }}</h1>
 
+{% if not can_manage %}
+  <p class="alert alert-error">{{ access_message }}</p>
+  <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% else %}
 <form method="post" class="card" style="max-width:640px;">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -99,4 +103,5 @@
 </form>
 
 <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endif %}
 {% endblock %}

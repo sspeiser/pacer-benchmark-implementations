@@ -71,6 +71,16 @@ def require_instructor(
     return ctx
 
 
+def can_manage_enrollments(ctx: CourseContext, current_user: User) -> bool:
+    """Whether the user may create or edit course runs and change enrollments.
+
+    Any instructor of the course, or any staff user, may act on any run of the
+    course (R11). There is no per-run access control: the assigned-instructor
+    attribute only scopes the default menu and list view, not run-scoped rights.
+    """
+    return ctx.is_instructor or current_user.is_staff
+
+
 def get_assigned_runs(db: Session, course: Course, user: User) -> list[CourseRun]:
     """Active course runs the given user is the assigned instructor of.
 
