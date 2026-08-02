@@ -1,0 +1,82 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+
+<div class="grid grid-2 mb">
+  <div class="card">
+    <p class="muted small">Instructor</p>
+    <p><strong>{% if course_run.instructor %}{{ course_run.instructor.full_name }}{% else %}—{% endif %}</strong></p>
+  </div>
+  <div class="card">
+    <p class="muted small">Status</p>
+    <p><span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize }}</span></p>
+  </div>
+  {% if course_run.semester %}
+  <div class="card">
+    <p class="muted small">Semester</p>
+    <p><strong>{{ course_run.semester }}</strong></p>
+  </div>
+  {% endif %}
+  {% if course_run.study_program %}
+  <div class="card">
+    <p class="muted small">Study program</p>
+    <p><strong>{{ course_run.study_program }}</strong></p>
+  </div>
+  {% endif %}
+  {% if course_run.course_level %}
+  <div class="card">
+    <p class="muted small">Course level</p>
+    <p><strong>{{ course_run.course_level }}</strong></p>
+  </div>
+  {% endif %}
+  <div class="card">
+    <p class="muted small">Start date</p>
+    <p><strong>{{ course_run.start_date | format_date }}</strong></p>
+  </div>
+  <div class="card">
+    <p class="muted small">End date</p>
+    <p><strong>{{ course_run.end_date | format_date }}</strong></p>
+  </div>
+</div>
+
+<div class="flex flex-between mb">
+  <h2>Enrolled Participants</h2>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn btn-primary">Manage enrollments</a>
+</div>
+
+{% if enrollments %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in enrollments %}
+        <tr>
+          <td>{{ row.user.full_name }}</td>
+          <td>{{ row.user.email }}</td>
+          <td>
+            {% if row.status %}
+              <span class="status status-{{ row.status.value }}">{{ row.status.value | capitalize }}</span>
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<div class="mt flex" style="gap:1rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a>
+</div>
+{% endblock %}
