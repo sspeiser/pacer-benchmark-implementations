@@ -10,6 +10,7 @@ This module contains views for participants to:
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -489,6 +490,64 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # Aggregate test results by test number across every run the participant is
+    # enrolled in: a pass recorded in one run and a pass recorded in another both
+    # count toward the same course progress. A pass in any run wins.
+    registrations = list(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("result", "test_date")
+        .order_by("-registered_at")
+    )
+    regs_by_test: dict[int, list[TestRegistration]] = defaultdict(list)
+    for reg in registrations:
+        regs_by_test[reg.test_id].append(reg)
+
+    test_result_map: dict[int, dict[str, object]] = {}
+    for test_id, regs in regs_by_test.items():
+        passed_reg = next(
+            (
+                r
+                for r in regs
+                if hasattr(r, "result") and r.result and r.result.passed is True
+            ),
+            None,
+        )
+        failed_reg = next(
+            (
+                r
+                for r in regs
+                if hasattr(r, "result") and r.result and r.result.passed is False
+            ),
+            None,
+        )
+        if passed_reg is not None:
+            test_result_map[test_id] = {
+                "has_registration": True,
+                "has_result": True,
+                "passed": True,
+                "percentage": passed_reg.result.percentage,
+                "notes": passed_reg.result.notes or "",
+                "test_date": passed_reg.test_date.scheduled_at,
+            }
+        elif failed_reg is not None:
+            test_result_map[test_id] = {
+                "has_registration": True,
+                "has_result": True,
+                "passed": False,
+                "percentage": failed_reg.result.percentage,
+                "notes": failed_reg.result.notes or "",
+                "test_date": failed_reg.test_date.scheduled_at,
+            }
+        else:
+            test_result_map[test_id] = {
+                "has_registration": True,
+                "has_result": False,
+                "passed": None,
+                "percentage": None,
+                "notes": "",
+                "test_date": regs[0].test_date.scheduled_at,
+            }
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
@@ -535,6 +594,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_result_map": test_result_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
