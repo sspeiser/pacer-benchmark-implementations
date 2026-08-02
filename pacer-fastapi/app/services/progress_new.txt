@@ -1,0 +1,28 @@
+        # type: ignore[misc] (param line too long) -> TestStatus:
+
+        if not registration:  # type: ignore[misc]
+            return self._test_is_overdue(due_date, now)  # type: ignore[operator]
+
+        if result is None:
+            return TestStatus.REGISTERED_NOT_GRADED
+
+        attended = (result.attended)  # bool default False per model spec
+        
+        # Req2-3: Absent but no pass/fail assigned yet => pending grade state  
+        if not attended and result.passed is None:
+            return TestStatus.REGISTERED_NOT_GRADED
+            
+        elif not attended:
+            # absent with pass/fail recorded - use the passed field's date context 
+            if result.passed == True or (hasattr(result, 'passed') and type(getattr(result, "scheduled_at", None)) is datetime):
+                return self._test_is_overdue(due_date, now)  # treated as non-graded for absence reporting but still shown in UI  
+            
+        # Now attended=True - use passed field directly. Req4: Pass=late/on-time per due date
+        if result.passed == True: 
+            if registration.test_date.scheduled_at > (due_date or datetime.max):  # check late-pass condition
+                return TestStatus.PASSED_LATE
+            else:
+                pass_status = self._test_is_overdue(due_date, now)  
+                
+# I need to think through this more carefully...
+
