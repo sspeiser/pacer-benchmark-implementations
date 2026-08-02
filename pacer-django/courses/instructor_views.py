@@ -635,9 +635,12 @@ def course_run_overview(
 
     Shows a table with comprehensive participant data including:
     - Unit and test completion with percentages
-    - Failed tests count
-    - Next unit and test
+    - Total test failures, open failures on the current test, days since
+      last attended, and whether a future test is registered
     - Overall status (green/yellow/red)
+
+    Below the table, a summary shows how many of this run's participants
+    have each test up next, and how many of those are on a repeat attempt.
 
     Supports CSV export via ?format=csv query parameter.
     """
@@ -648,7 +651,7 @@ def course_run_overview(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview(course_run=course_run)
+    participants, next_test_summary = calc.get_instructor_overview(course_run=course_run)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -669,9 +672,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -691,8 +695,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.has_upcoming_registration else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -715,6 +720,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
