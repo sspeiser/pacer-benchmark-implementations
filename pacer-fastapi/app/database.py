@@ -4,6 +4,7 @@ import os
 from collections.abc import Generator
 
 from dotenv import load_dotenv
+from fastapi import Request
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -24,9 +25,12 @@ class Base(DeclarativeBase):
     pass
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db(request: Request) -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
+        # Expose the request-scoped session on the request so templates and
+        # helpers can query without opening a second connection.
+        request.state.db = db
         yield db
     finally:
         db.close()

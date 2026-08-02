@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import FLASH_COOKIE_NAME, get_session_user_id
 from app.database import DATABASE_URL, SessionLocal, engine
-from app.models import Base, PrivacyConsent
+from app.models import Base, Course, CourseRun, PrivacyConsent
 
 BASE_DIR = Path(__file__).parent
 
@@ -69,6 +69,31 @@ templates.env.filters["format_datetime"] = format_datetime
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
+
+
+def instructor_active_runs(request: Request, course: Course, user) -> list[CourseRun]:
+    """Active course runs the given user is the assigned instructor of.
+
+    Used by the course sidebar to offer a direct entry per run. Reads from the
+    request-scoped DB session so it never opens a second connection; on pages
+    without a session it degrades to an empty list.
+    """
+    db = getattr(request.state, "db", None)
+    if db is None:
+        return []
+    return (
+        db.query(CourseRun)
+        .filter(
+            CourseRun.course_id == course.id,
+            CourseRun.instructor_id == user.id,
+            CourseRun.status == "active",
+        )
+        .order_by(CourseRun.start_date, CourseRun.id)
+        .all()
+    )
+
+
+templates.env.globals["instructor_active_runs"] = instructor_active_runs
 
 
 # --- Middleware ---
