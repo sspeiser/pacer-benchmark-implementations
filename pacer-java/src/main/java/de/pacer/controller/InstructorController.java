@@ -512,7 +512,8 @@ public class InstructorController {
                                     @PathVariable Long id,
                                     @RequestParam Map<String, String> params,
                                     @AuthenticationPrincipal UserDetails principal,
-                                    RedirectAttributes redirectAttributes) {
+                                    RedirectAttributes redirectAttributes,
+                                    Model model) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
@@ -523,6 +524,9 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        StringBuilder validationErrors = new StringBuilder();
+        boolean hasError = false;
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +539,26 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double score = Double.parseDouble(scoreStr.trim());
+                    if (score < 0 || score > 100) {
+                        validationErrors.append("Score for ")
+                                .append(reg.getUser().getDisplayName())
+                                .append(" must be between 0 and 100. Got ").append(scoreStr)
+                                .append(". Score was not saved.\n");
+                        hasError = true;
+                    } else {
+                        result.setScore(score);
+                    }
+                } catch (NumberFormatException e) {
+                    validationErrors.append("Score for ")
+                            .append(reg.getUser().getDisplayName())
+                            .append(" is not a valid number.")
+                            .append(". Score was not saved.\n");
+                    hasError = true;
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -551,6 +570,22 @@ public class InstructorController {
             result.setNotes(notes);
 
             testResultRepository.save(result);
+        }
+
+        if (hasError) {
+            // Re-load results to show current state
+            Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+            for (TestRegistration reg : registrations) {
+                testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+            }
+            model.addAttribute("ctx", ctx);
+            model.addAttribute("course", course);
+            model.addAttribute("testDate", testDate);
+            model.addAttribute("registrations", registrations);
+            model.addAttribute("results", resultByRegistrationId);
+            model.addAttribute("currentUser", user);
+            model.addAttribute("errorMessage", validationErrors.toString().trim());
+            return "courses/record_test_results";
         }
 
         redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
