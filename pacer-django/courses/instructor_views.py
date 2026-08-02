@@ -662,36 +662,60 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
-            "Units Completed",
-            "Units Due",
-            "Units %",
-            "Tests Completed",
-            "Tests Due",
-            "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Course runs",
+            "Units",
+            "Tests",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            open_fails_val = (
+                str(p.open_failures_count)
+                if p.open_failures_count is not None
+                else ""
+            )
+            days_val = (
+                str(p.days_since_last_attended)
+                if p.days_since_last_attended is not None
+                else ""
+            )
+            registered_val = "yes" if p.has_upcoming_registration else "no"
             writer.writerow([
                 p.display_name,
                 p.username,
                 p.email,
-                p.units_completed,
-                p.units_due,
-                f"{p.units_percentage}%",
-                p.tests_completed,
-                p.tests_due,
-                f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.course_runs_count,
+                f"{p.units_completed}/{p.units_due} ({p.units_percentage}%)",
+                f"{p.tests_completed}/{p.tests_due} ({p.tests_percentage}%)",
+                p.total_test_failures,
+                open_fails_val,
+                days_val,
+                registered_val,
                 p.status.label,
             ])
 
         return response
+
+    # --- Next-test summary for this run (Requirement 6) ---
+    next_test_summary: list[dict[str, Any]] = []
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    for test in all_tests:
+        up_next = 0
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next += 1
+                if p.open_failures_count is not None and p.open_failures_count > 0:
+                    second_or_later += 1
+        next_test_summary.append({
+            "test": test,
+            "up_next": up_next,
+            "second_or_later": second_or_later,
+        })
 
     return render(
         request,
@@ -702,6 +726,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
