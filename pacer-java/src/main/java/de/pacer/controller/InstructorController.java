@@ -624,7 +624,7 @@ public class InstructorController {
             paceByUserId.put(cu.getUser().getId(), cu.getPace());
         }
 
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getRunOverview(course, participants, paceByUserId);
+        List<ProgressService.RunOverviewRow> rows = progressService.getRunOverviewRows(course, participants, paceByUserId);
 
         Map<Long, Long> courseRunCounts = new HashMap<>();
         for (User participant : participants) {
@@ -636,22 +636,26 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Tests Failed,Status");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Test Failures,Status");
+            for (ProgressService.RunOverviewRow row : rows) {
+                ProgressService.ParticipantOverviewRow base = row.base();
                 writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%s%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.status().label());
+                        base.user().getDisplayName(), base.user().getEmail(), base.pace(),
+                        base.unitsStarted(), base.unitsCompleted(), base.totalUnits(),
+                        base.testsRegistered(), base.testsPassed(), row.testFailuresTotal(),
+                        base.status().label());
             }
             return null;
         }
+
+        List<ProgressService.TestUpNextSummary> testSummary = progressService.nextTestSummary(course, rows);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
         model.addAttribute("courseRunCounts", courseRunCounts);
+        model.addAttribute("testSummary", testSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
