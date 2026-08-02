@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,7 +553,9 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
 
@@ -563,11 +566,14 @@ class ProgressCalculator:
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        When ``course_run`` is given, the rows are scoped to that run's enrolled
+        participants (regardless of their course role flags); otherwise every
+        course participant is included.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -576,15 +582,33 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        # Roster: every course participant, or the users enrolled in the given
+        # run. For a run we use the enrollments directly so that a staff-role
+        # user who is genuinely enrolled still appears.
+        if course_run is not None:
+            run_enrollments = course_run.enrollments.select_related("user").order_by(
+                "user__last_name", "user__first_name", "user__username"
+            )
+            users = [e.user for e in run_enrollments]
+        else:
+            course_users = (
+                CourseUser.objects.filter(course=self.course, is_participant=True)
+                .select_related("user")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            users = [cu.user for cu in course_users]
 
-        if not participants:
+        if not users:
             return []
 
-        participant_ids = [p.user_id for p in participants]
+        participant_ids = [u.id for u in users]
+
+        # Pace levels for participants (users without a participant record fall
+        # back to the normal pace).
+        course_users = CourseUser.objects.filter(
+            course=self.course, user_id__in=participant_ids, is_participant=True
+        )
+        pace_by_user: dict[int, str] = {cu.user_id: cu.pace for cu in course_users}
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
@@ -635,9 +659,8 @@ class ProgressCalculator:
 
         results: list[ParticipantOverviewRow] = []
 
-        for participant in participants:
-            user = participant.user
-            pace = participant.pace or "normal"
+        for user in users:
+            pace = pace_by_user.get(user.id) or "normal"
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
