@@ -523,6 +523,63 @@ public class ProgressService {
     }
 
     // =========================================================================
+    // Student detail (read-only, whole-history view for an instructor)
+    // =========================================================================
+
+    public record StudentCourseRun(CourseRun courseRun, int sequence) {}
+
+    public record StudentUnitProgress(Unit unit, LocalDateTime startedAt, LocalDateTime finishedAt) {}
+
+    public record StudentTestSitting(Test test, TestDate testDate, TestResult result) {}
+
+    public record StudentDetail(
+            RunParticipantRow stats,
+            long courseRunCount,
+            List<StudentCourseRun> courseRuns,
+            List<StudentUnitProgress> finishedUnits,
+            List<StudentUnitProgress> inProgressUnits,
+            List<StudentTestSitting> testHistory
+    ) {}
+
+    // Everything a student detail page needs, aggregated over the student's whole
+    // history in the course - same figures as the run overview (RunParticipantRow),
+    // plus the runs they've been enrolled in, their unit progress split into
+    // finished/in-progress, and their full test-sitting history.
+    public StudentDetail getStudentDetail(Course course, User student, String pace) {
+        OverviewContext ov = buildOverviewContext(course);
+        RunParticipantRow stats = computeRunParticipantRow(course, ov, student, pace);
+        long courseRunCount = courseRunEnrollmentRepository.countByUserAndCourseIdExcludingDemo(student, course.getId());
+
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+        List<StudentCourseRun> courseRuns = enrollments.stream()
+                .map(e -> new StudentCourseRun(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        List<StudentUnitProgress> finishedUnits = new ArrayList<>();
+        List<StudentUnitProgress> inProgressUnits = new ArrayList<>();
+        for (UnitProgress up : unitProgresses) {
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnitProgress(up.getUnit(), up.getStartedAt(), up.getFinishedAt()));
+            } else if (up.getStartedAt() != null) {
+                inProgressUnits.add(new StudentUnitProgress(up.getUnit(), up.getStartedAt(), null));
+            }
+        }
+        finishedUnits.sort(Comparator.comparingInt(sup -> sup.unit().getRunningNumber()));
+        inProgressUnits.sort(Comparator.comparingInt(sup -> sup.unit().getRunningNumber()));
+
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemoWithTest(student, course.getId());
+        List<StudentTestSitting> testHistory = new ArrayList<>();
+        for (TestRegistration tr : registrations) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            testHistory.add(new StudentTestSitting(tr.getTest(), tr.getTestDate(), result));
+        }
+        testHistory.sort(Comparator.comparing(s -> s.testDate().getScheduledAt()));
+
+        return new StudentDetail(stats, courseRunCount, courseRuns, finishedUnits, inProgressUnits, testHistory);
+    }
+
+    // =========================================================================
     // Next not-yet-passed test
     // =========================================================================
 
