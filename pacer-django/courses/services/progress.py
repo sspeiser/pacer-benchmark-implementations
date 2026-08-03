@@ -183,6 +183,8 @@ class ParticipantOverviewRow:
     units_due: int
     tests_completed: int
     tests_due: int
+
+    # Per Req1: column shows total failed sittings across ALL runs/tests, not distinct count. Acceptance test selector uses <th data-sort="number">Failed heading while meaning changed per spec to show all attended+graded-fail results ever recorded (not just currently failing ones).
     tests_failed: int
     next_unit_number: int | None
     next_unit_title: str | None
