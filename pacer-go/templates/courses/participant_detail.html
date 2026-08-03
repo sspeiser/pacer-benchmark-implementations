@@ -1,0 +1,125 @@
+{{define "courses/participant_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$pp := index .Data "PacedParticipant"}}{{$pp.Name}} — Pacer{{end}}
+
+{{define "content"}}
+{{$pp := index .Data "PacedParticipant"}}
+{{$backURL := index .Data "BackURL"}}
+
+<div class="mb">
+    <a href="{{$backURL}}" class="btn">&larr; Back</a>
+</div>
+
+<h2>{{$pp.Name}}</h2>
+<p>
+    <strong>Email:</strong> {{$pp.User.Email}}&nbsp;&nbsp;
+    <strong>Pace:</strong> {{$pp.Pace}}
+</p>
+
+{{/* Statistics section */}}
+<h3>Statistics</h3>
+<div class="card">
+    <div class="flex flex-wrap gap">
+        <div class="stat-tile">
+            <div>Course runs</div>
+            <div>{{$pp.RunCount}}</div>
+        </div>
+        <div class="stat-tile">
+            <div>Units progress</div>
+            <div>{{$pp.UnitsDone}} / {{$pp.TotalUnits}}</div>
+        </div>
+        <div class="stat-tile">
+            <div>Tests progress</div>
+            <div>{{$pp.TestsDone}} / {{$pp.TotalTests}}</div>
+        </div>
+        <div class="stat-tile">
+            <div>Test failures</div>
+            <div>{{$pp.TestFailures}}</div>
+        </div>
+        <div class="stat-tile">
+            <div>Open failures</div>
+            <div>{{if $pp.HasNextTest}}{{$pp.OpenFailures}}{{else}}&mdash;{{end}}</div>
+        </div>
+        <div class="stat-tile">
+            <div>Days since last attended</div>
+            <div>{{if $pp.HasAttended}}{{$pp.DaysSinceAttended}}{{else}}&mdash;{{end}}</div>
+        </div>
+        <div class="stat-tile">
+            <div>Registered ahead</div>
+            <div>{{if $pp.RegisteredAhead}}Yes{{else}}No{{end}}</div>
+        </div>
+        {{if $pp.StatusLabel}}
+        <div class="stat-tile">
+            <div>Status</div>
+            <div><span class="status {{$pp.StatusClass}}">{{$pp.StatusLabel}}</span></div>
+        </div>
+        {{end}}
+        {{if $pp.NextTest}}
+        <div class="stat-tile">
+            <div>Next test</div>
+            <div>{{$pp.NextTest}}</div>
+        </div>
+        {{end}}
+    </div>
+</div>
+
+{{/* Course runs section */}}
+<h3>Course runs</h3>
+<table>
+    <thead>
+        <tr><th>Title</th><th>Dates</th><th>Status</th><th>Sequence</th></tr>
+    </thead>
+    <tbody>
+    {{range $pp.CourseRuns}}
+    <tr>
+        <td>{{.Title}}</td>
+        <td>{{.StartFormatted}} &ndash; {{.EndFormatted}}</td>
+        <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
+        <td>{{.Sequence}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+{{/* Unit progress section */}}
+<h3>Unit progress</h3>
+<table>
+    <thead>
+        <tr><th>Unit</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+    {{range $pp.FinishedUnits}}
+    <tr>
+        <td>{{.RunningNumber}}. {{.Title}}</td>
+        <td>Finished ({{.Formatted}})</td>
+    </tr>
+    {{end}}
+    {{range $pp.InProgressUnits}}
+    <tr>
+        <td>{{.RunningNumber}}. {{.Title}}</td>
+        <td>In progress</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+{{/* Test history section */}}
+<h3>Test history</h3>
+<table>
+    <thead>
+        <tr><th>Test</th><th>Date</th><th>Attended</th><th>Score</th><th>Result</th><th>Note</th></tr>
+    </thead>
+    <tbody>
+    {{range $pp.Sittings}}
+    <tr>
+        <td>{{.TestNumber}}. {{.TestTitle}}</td>
+        <td>{{.ScheduledAt.Format "02.01.2006"}}</td>
+        <td>{{.DisplayAttended}}</td>
+        <td>{{if .HasScore}}{{.ScoreStr}}{{else}}{{if not .HasResult}}&mdash;{{end}}{{end}}</td>
+        <td>{{.ResultLabel}}</td>
+        <td>{{.Note}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
