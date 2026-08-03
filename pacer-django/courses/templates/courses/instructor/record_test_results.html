@@ -17,6 +17,30 @@
 </div>
 {% endif %}
 
+{# Add walk-in form #}
+<section class="card mb">
+    <h2>Add participant</h2>
+    <form method="post" action="">
+        {% csrf_token %}
+        <input type="hidden" name="add_walk_in" value="1">
+        <label for="id_participant_id">Participant:</label>
+        <select name="participant_id" id="id_participant_id" required aria-label="Select participant to add">
+            <option value="">— Choose participant —</option>
+            {% for cu in available_participants %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+        <label for="id_add_test_id">Test:</label>
+        <select name="test_id" id="id_add_test_id">
+            <option value="">Next not-yet-passed test</option>
+            {% for t in course_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" name="action" value="add_walk_in" aria-label="Add participant">Add participant</button>
+    </form>
+</section>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -29,6 +53,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change Test</th>
             </tr>
         </thead>
         <tbody>
@@ -62,6 +87,21 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select id="change_test_select_{{ reg.id }}">
+                        {% for t in course_tests %}
+                        <option value="{{ t.id }}"
+                            {% if reg.next_not_yet_passed_test_id == t.id %}selected{% endif %}>
+                            {{ t.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button"
+                            onclick="submitChangeTest({{ reg.id }}, '{{ csrf_token }}')"
+                            aria-label="Change test">
+                        Change test
+                    </button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -71,6 +111,43 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+function submitChangeTest(regId, csrfToken) {
+    var select = document.getElementById('change_test_select_' + regId);
+    var testId = select ? select.value : '';
+    if (!testId) {
+        alert('Please select a test.');
+        return;
+    }
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = window.location.href;
+    var csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = csrfToken;
+    form.appendChild(csrfInput);
+    var actionInput = document.createElement('input');
+    actionInput.type = 'hidden';
+    actionInput.name = 'change_test';
+    actionInput.value = '1';
+    form.appendChild(actionInput);
+    var regInput = document.createElement('input');
+    regInput.type = 'hidden';
+    regInput.name = 'registration_id';
+    regInput.value = regId;
+    form.appendChild(regInput);
+    var testInput = document.createElement('input');
+    testInput.type = 'hidden';
+    testInput.name = 'new_test_id';
+    testInput.value = testId;
+    form.appendChild(testInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
