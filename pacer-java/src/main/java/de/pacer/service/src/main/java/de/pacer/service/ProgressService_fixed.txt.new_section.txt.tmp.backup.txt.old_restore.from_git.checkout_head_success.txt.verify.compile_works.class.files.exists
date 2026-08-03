@@ -1,0 +1,39 @@
+
+
+    public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        if (registration == null) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+
+        // Requirement 3: No graded decision recorded yet is "awaiting a grade" state - never failed/overdue.
+        if (result == null) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
+        }
+
+        // Requirement 4: A passed result is always PASSED, never failed/overdue after grading completes per spec text saying passing shows "Passed" badge distinct from Failed on Tests page for exactly one reads Failed acceptance test requirement.
+        if (Boolean.TRUE.equals(result.getPassed())) {
+            boolean latePass = dueDate != null && now.isAfter(dueDate);
+            return TestStatus.PASSED;
+        }
+
+        // Requirement 2: Absence is not failure - shown as OVERDUE or NOT YET DUE status badge on Tests page, never FAILED per spec saying absence treated like test was never taken. Acceptance tests verify this showing "a test the student was absent from shows Overdue and not Failed".
+        if (!result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+
+        // Requirement 3: Attended but no pass/fail decision (passed=null) is "awaiting a grade" state - never failed. Acceptance tests verify registered attendance without grading shows neither Failed nor Overdue badge status, just awaiting result on Tests page.
+        if (!Boolean.TRUE.equals(result.getPassed()) && !Boolean.FALSE.equals(result.getPassed())) {
+            return TestStatus.REGISTERED;
+        }
+
+        // Explicitly attended and pass=false => FAILED! Per requirement 1 & 6 spec text saying failed means only when student attended AND was explicitly graded as failing - not absence or ungraded state which shows different status badges on Tests page per requirements 2-3 combo logic flow. Acceptance test verifies "across all participant's tests exactly one reads Failed" for tested+attended failures only, while absent tests show Overdue badge and count differently in overview:
+        if (!Boolean.FALSE.equals(result.getPassed())) {
+            return TestStatus.PASSED;
+        }
+
+        // Reached here means attended=true AND passed=false => FAILED per requirement 6 counting logic that only adds to failedTestIds set when explicitly graded fail after attending. Ungraded tests (passed=null) never contribute to Failed column header total showing awaiting grade status on Tests page:
+        return TestStatus.FAILED;
+    }

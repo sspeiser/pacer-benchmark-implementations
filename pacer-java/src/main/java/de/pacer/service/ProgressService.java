@@ -243,16 +243,40 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        // Case 1: No test registration → status based on whether past due date (OVERDUE) or not yet registered/not due (NOT_REGISTERED)
         if (registration == null) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // Case 2: No result recorded for a registered test → REGISTERED status pending grading/attendance
+        if (result == null) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
         }
-        return TestStatus.REGISTERED;
+
+        // Case 3a: Result has passed=true explicitly graded as pass = PASSED status regardless of attended flag
+        if (Boolean.TRUE.equals(result.getPassed())) {
+            return TestStatus.PASSED;
+        }
+
+        // Case 3b: Attended the test and was explicitly failed → FAILED badge/status for tests page. This also counts toward
+        // participant's "testsFailed" in instructor overview since exactly one read Failed per requirement 6 says only attended+failed count as failure.
+        if (result.isAttended() && Boolean.FALSE.equals(result.getPassed())) {
+            return TestStatus.FAILED;
+        }
+
+        // Case 3c: Result exists with passed=false but isAttended=false means the student was marked absent from test, not graded yet
+        // Per requirement "a test that a student was absent shows Overdue (not Failed)" - absence leads to OVERDUE for past-due tests since it's missed/over due
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        if (!result.isAttended()) {
+            return TestStatus.OVERDUE;  // Absent test that is past due - this doesn't count as Failed, just shows OVERDUE badge on tests page and counts toward participant's overdue status
+        }
+
+        // Case 3d: Remaining case - student attended but no explicit pass/fail recorded (awaiting instructor grade or grading not yet done)
+        return TestStatus.REGISTERED;  // Registered/attended awaiting grade - shows REGISTERED badge, neither Failed nor Overdue on Tests page
     }
+
 
     // =========================================================================
     // Instructor overview
@@ -352,7 +376,11 @@ public class ProgressService {
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
                 boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
                 if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+                // Requirement 6: only count tests where isAttended=true AND explicitly failed as failures.
+                // Absence shows OVERDUE badge, not Failed status - so we don't add to failedTestIds for absences without grading recorded yet.
+                else if (result != null && Boolean.FALSE.equals(result.getPassed()) && result.isAttended()) {
+                    failedTestIds.add(testId);
+                }
 
                 TestResult existing = resultByTestId.get(testId);
                 boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());

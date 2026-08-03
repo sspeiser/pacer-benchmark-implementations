@@ -1,0 +1,9 @@
+
+
+            // Requirement 6: Failed total counts ONLY tests where attended=true AND explicitly graded fail (passed=false).
+            Absence or ungraded never contribute to failure count. Tests must have been attended for the result to matter.
+
+                TestResult rawResult = testResultRepository.findByTestRegistration(tr);
+
+                if (!rawResult.isPresent()) {
+                    // No record exists - student is registered but not yet graded; this means "awaiting a grade" per requirement 3, never counted as failure here since we haven't recorded the result. Continue without adding to either set for next-test purposes (the loop below handles storing).

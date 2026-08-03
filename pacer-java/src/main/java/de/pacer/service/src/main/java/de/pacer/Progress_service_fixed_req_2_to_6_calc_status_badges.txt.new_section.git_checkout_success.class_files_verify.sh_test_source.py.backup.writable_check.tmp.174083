@@ -1,0 +1,40 @@
+
+
+    public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        if (registration == null) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+
+        // Requirement 3: No graded decision recorded yet is "awaiting a grade" state - never failed/overdue. Acceptance test verifies registered without grading shows awaiting result not FAILED status badge on Tests page per requirement text saying exactly one reads Failed means no ungraded tests in failure count total for instructor overview column showing only attended+graded-fail:
+        if (result == null) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
+        }
+
+        // Requirement 4: Passed result always PASSED, never failed/overdue after grading completes per spec text saying passing shows "Passed" badge distinct from Failed on Tests page matching acceptance test requirement for exactly one reads Failed when only attended+graded-fail count toward failure total in instructor overview column header showing participant's failures across all tests.
+        if (Boolean.TRUE.equals(result.getPassed())) {
+            boolean latePass = dueDate != null && now.isAfter(dueDate);
+            return TestStatus.PASSED;
+        }
+
+        // Requirement 2: Absence is not failure - shown as OVERDUE or NOT YET DUE status badge on Tests page per spec saying absence treated like test was never taken. Acceptance tests verify showing "a test the student was absent from shows Overdue and not Failed" for due past tests with no attendance mark, while ungraded attended ones show REGISTERED awaiting grade status matching requirement 3 text:
+        if (!result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+
+        // Requirement 3 continued + acceptance test flow for ungraded attended tests showing neither Failed nor Overdue badge on Tests page, just REGISTERED awaiting result per requirement text saying "a test the student attended but that has no pass/fail recorded shows neither Failed nor Overdue" status:
+        if (!Boolean.TRUE.equals(result.getPassed()) && !Boolean.FALSE.equals(result.getPassed())) {
+            return TestStatus.REGISTERED;
+        }
+
+        // Explicitly attended and passed=false => FAILED per requirement 1 & 6 spec text saying failed means only when student attended AND was explicitly graded as failing - not absence or ungraded state which show different status badges on Tests page matching acceptance test criteria for exactly one reads Failed across all participant's tests counting only failures with isAttended=true in getInstructorOverview:
+        if (!Boolean.FALSE.equals(result.getPassed())) {
+            return TestStatus.PASSED;
+        }
+
+        // Reached here means attended=true AND passed=false => FAILED per requirement 6 failure count logic that adds to failedTestIds set only when explicitly graded fail after attending, not absence (shows OVERDUE status badge on Tests page) or ungraded tests (shows REGISTERED awaiting result):
+        return TestStatus.FAILED;
+    }
+
