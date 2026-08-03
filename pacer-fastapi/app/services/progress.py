@@ -138,6 +138,12 @@ class ParticipantInfo:
     next_unit: str | None = None
     next_test: str | None = None
     course_runs_count: int = 0
+    # Whole-history derived figures (across every run in the course).
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_number: int | None = None
 
 
 class ProgressCalculator:
@@ -442,6 +448,74 @@ class ProgressCalculator:
             .count()
         )
 
+    def _history_test_metrics(
+        self, user_id: int
+    ) -> tuple[int, int | None, int | None, bool, int | None]:
+        """Compute whole-history test figures for a participant.
+
+        Returns (total_test_failures, open_failures, days_since_last_attended,
+        registered_ahead, next_test_number). Everything is derived from every
+        registration and result the student has in this course, across all runs.
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+            )
+            .all()
+        )
+
+        failed_by_test: dict[int, int] = {}
+        passed_test_ids: set[int] = set()
+        total_failures = 0
+        last_attended: datetime | None = None
+        registered_ahead = False
+
+        for reg in registrations:
+            scheduled = reg.test_date.scheduled_at
+            if scheduled.tzinfo is None:
+                scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+            if scheduled > now:
+                registered_ahead = True
+
+            result = reg.result
+            if not (result and result.attended):
+                continue
+            if last_attended is None or scheduled > last_attended:
+                last_attended = scheduled
+            if result.passed is True:
+                passed_test_ids.add(reg.test_id)
+            elif result.passed is False:
+                failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
+                total_failures += 1
+
+        # Next test: the lowest-numbered test with no recorded passing result.
+        next_test = next(
+            (t for t in self.course.tests if t.id not in passed_test_ids), None
+        )
+        if next_test is not None:
+            open_failures: int | None = failed_by_test.get(next_test.id, 0)
+            next_test_number: int | None = next_test.running_number
+        else:
+            open_failures = None
+            next_test_number = None
+
+        days_since_last_attended = (
+            (now - last_attended).days if last_attended is not None else None
+        )
+
+        return (
+            total_failures,
+            open_failures,
+            days_since_last_attended,
+            registered_ahead,
+            next_test_number,
+        )
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -488,6 +562,14 @@ class ProgressCalculator:
         else:
             status = ParticipantStatus.GREEN
 
+        (
+            total_test_failures,
+            open_failures,
+            days_since_last_attended,
+            registered_ahead,
+            next_test_number,
+        ) = self._history_test_metrics(user.id)
+
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
@@ -504,6 +586,11 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_runs_count=self._course_runs_count(user.id),
+            total_test_failures=total_test_failures,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
+            next_test_number=next_test_number,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:

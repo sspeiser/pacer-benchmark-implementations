@@ -713,12 +713,23 @@ def course_run_overview(
             },
         )
 
+    # Next-test summary over this run's participants: for each test of the course,
+    # how many participants have it up next and how many of those have failed it.
+    next_test_summary = []
+    for test in ctx.course.tests:
+        up_next = [p for p in participants if p.next_test_number == test.running_number]
+        second_plus = sum(1 for p in up_next if (p.open_failures or 0) >= 1)
+        next_test_summary.append(
+            {"test": test, "up_next": len(up_next), "second_plus": second_plus}
+        )
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "participants": participants,
             "status_labels": STATUS_LABELS,
+            "next_test_summary": next_test_summary,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
