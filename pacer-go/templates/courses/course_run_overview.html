@@ -35,9 +35,10 @@
             <th>Email</th>
             <th>Units</th>
             <th>Tests</th>
-            <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -49,10 +50,31 @@
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
-        <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{.TestFailures}}</td>
+        <td>{{if .HasOpenFailures}}{{.OpenFailuresValue}}{{else}}—{{end}}</td>
+        <td>{{if .HasDaysSinceLastAttended}}{{.DaysSinceLastAttendedValue}}{{else}}—{{end}}</td>
+        <td>{{if .HasRegisteredAhead}}✓{{else}} {{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<h3 class="mt mb">Next-test summary for this run</h3>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $summary := index .Data "NextTestSummary"}}
+    <tr>
+        <td>{{.Test.RunningNumber}}. {{.Test.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.SecondPlus}}</td>
     </tr>
     {{end}}
     </tbody>
