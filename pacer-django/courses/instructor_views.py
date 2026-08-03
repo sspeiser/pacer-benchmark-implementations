@@ -733,6 +733,72 @@ def course_run_overview(
 
 
 @login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student, over their whole history
+    in the course: headline stats, enrolled course runs, unit progress and
+    full test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    row = next((p for p in overview if p.user_id == user_id), None)
+    assert row is not None
+
+    next_test = (
+        Test.objects.filter(id=row.next_test_id).first()
+        if row.next_test_id is not None
+        else None
+    )
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    unit_statuses = calc.get_statuses_for_user(student)
+    finished_units = [u for u in unit_statuses if u.finished_at is not None]
+    in_progress_units = [
+        u for u in unit_statuses if u.started_at is not None and u.finished_at is None
+    ]
+
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "course_run_overview",
+            "student": student,
+            "row": row,
+            "next_test": next_test,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        },
+    )
+
+
+@login_required
 @with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
