@@ -10,6 +10,9 @@
     {% endfor %}
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-error">Only instructors can change enrollments.</div>
+{% else %}
 <form method="post" novalidate>
     {% csrf_token %}
 
@@ -89,5 +92,6 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+{% endif %}
 
 {% endblock %}
