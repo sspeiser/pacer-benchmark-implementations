@@ -668,13 +668,23 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            open_f = (
+                str(p.open_failures)
+                if p.open_failures is not None else "None"
+            )
+            days = (
+                str(p.days_since_last_attended)
+                if p.days_since_last_attended is not None else "None"
+            )
+            reg_ahead = "Yes" if p.has_upcoming_registration else "No"
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -685,13 +695,56 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_failures,
+                open_f,
+                days,
+                reg_ahead,
                 p.status.label,
             ])
 
         return response
+
+    # Next-test summary: for each test, how many of this run's participants
+    # have it as their next test and how many are on a 2nd+ try.
+    tests = sorted(
+        course.tests.all(), key=lambda t: t.running_number
+    )
+
+    # Fetch all registrations for these participants to count failures per test.
+    enrolled_user_ids_set = {p.user_id for p in participants}
+    regs = (
+        TestRegistration.objects.filter(
+            user_id__in=enrolled_user_ids_set,
+            test__course=course,
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("result", "test")
+    )
+    # Group failures by (user_id, test_id) for quick lookup
+    fail_counts: dict[int, dict[int, int]] = {}
+    for reg in regs:
+        r = (
+            reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+        )
+        if r is not None and r.attended and r.passed is False:
+            fail_counts.setdefault(reg.user_id, {})[reg.test_id] = (
+                fail_counts.get(reg.user_id, {}).get(reg.test_id, 0) + 1
+            )
+
+    test_summary: list[dict[str, Any]] = []
+    for test in tests:
+        up_next = sum(1 for p in participants if p.next_test_id == test.id)
+        second_plus = sum(
+            1
+            for p in participants
+            if p.next_test_id == test.id
+            and fail_counts.get(p.user_id, {}).get(test.id, 0) >= 1
+        )
+        test_summary.append({
+            "test": test,
+            "up_next": up_next,
+            "second_plus": second_plus,
+        })
 
     return render(
         request,
@@ -702,6 +755,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
         },
     )
 
