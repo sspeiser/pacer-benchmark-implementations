@@ -80,7 +80,13 @@
                 </thead>
                 <tbody>
                     <tr th:each="m : ${materials}">
-                        <td><strong th:text="${m.title}">Material</strong></td>
+                        <td>
+                            <a th:if="${m.link != null and !m.link.isBlank()}"
+                               th:href="${m.link}" target="_blank" rel="noopener"
+                               th:text="${m.title}">Material</a>
+                            <strong th:unless="${m.link != null and !m.link.isBlank()}"
+                                    th:text="${m.title}">Material</strong>
+                        </td>
                         <td>
                             <span th:text="${m.materialType != null ? m.materialType.toLowerCase() : '–'}" class="status small"></span>
                         </td>

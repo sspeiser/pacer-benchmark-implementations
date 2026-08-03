@@ -420,9 +420,10 @@ public class CourseController {
 
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
-        if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
-        }
+        // The click is recorded, then the participant is returned to the unit page.
+        // Opening the material itself is done via the title link (target="_blank"),
+        // so this action never navigates away to an external host that may be
+        // unreachable.
         return "redirect:/courses/" + slug + "/units/" + n;
     }
 
