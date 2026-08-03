@@ -1550,3 +1550,123 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, user_id, ctx=None):
+    """Read-only detail page for a single student across their whole course history."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from .models import CourseUser, TestDate, UnitProgress
+    from .services import ProgressCalculator
+
+    # Fetch the target participant
+    student_cu = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        is_participant=True,
+        user_id=user_id,
+    )
+    student_user = student_cu.user
+
+    # Progress data across whole-course history (all runs)
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats_row = None
+    for row in overview:
+        if row.user_id == student_user.id:
+            stats_row = row
+            break
+
+    course_runs_qs = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user,
+            course_run__course=course,
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    units_qs = UnitProgress.objects.filter(
+        user=student_user, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    sittings_qs = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        )
+        .select_related("test", "result", "test_date", "test_date__course_run")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    # Group sittings by registration for easy iteration
+    test_sittings = []
+    for reg in sittings_qs:
+        result = getattr(reg, "result", None) or getattr(reg, "result", None)
+        if not result and hasattr(reg, "result"):
+            result = reg.result
+        test_sittings.append({
+            "test": reg.test,
+            "test_date": reg.test_date,
+            "attended": result.attended if result else None,
+            "score_percentage": result.score_percentage if result else None,
+            "passed": result.passed if result else None,
+            "notes": result.notes if result else None,
+        })
+
+    # Group units into finished / in-progress
+    finished_units = []
+    in_progress_units = []
+    for p in units_qs:
+        if p.finished_at:
+            finished_units.append({"unit": p.unit, "finished_at": p.finished_at})
+        elif p.started_at:
+            in_progress_units.append({"unit": p.unit, "started_at": p.started_at})
+
+    # Derived counts
+    course_runs_count = len(course_runs_qs)
+    units_completed = stats_row.units_completed if stats_row else 0
+    units_due = stats_row.units_due if stats_row else 0
+    tests_completed = stats_row.tests_completed if stats_row else 0
+    tests_due = stats_row.tests_due if stats_row else 0
+    tests_failed_total = stats_row.tests_failed_total if stats_row else 0
+    open_failures = stats_row.open_failures if stats_row else None
+    days_since_last_attended = stats_row.days_since_last_attended if stats_row else None
+    registered_ahead = stats_row.registered_ahead if stats_row else False
+    next_test_number = stats_row.next_test_number if stats_row else None
+    next_test_title = stats_row.next_test_title if stats_row else None
+    overall_status_label = stats_row.status.label if stats_row else "—"
+    pace_display = student_cu.get_pace_display()
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student_user": student_user,
+            "stats": {
+                "course_runs_count": course_runs_count,
+                "units_completed": units_completed,
+                "units_due": units_due,
+                "tests_completed": tests_completed,
+                "tests_due": tests_due,
+                "tests_failed_total": tests_failed_total,
+                "open_failures": open_failures,
+                "days_since_last_attended": days_since_last_attended,
+                "registered_ahead": registered_ahead,
+                "next_test_number": next_test_number,
+                "next_test_title": next_test_title,
+                "overall_status_label": overall_status_label,
+            },
+            "course_runs": course_runs_qs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+            "pace_display": pace_display,
+        },
+    )
+
