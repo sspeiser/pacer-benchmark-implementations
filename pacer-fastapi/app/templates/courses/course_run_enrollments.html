@@ -1,0 +1,64 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<div class="mb">
+  <h2>Add participant</h2>
+  {% if available_users %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field inline-field">
+        <label for="course_user_id">Participant</label>
+        <select name="course_user_id" id="course_user_id">
+          {% for cu in available_users %}
+            <option value="{{ cu.id }}">{{ cu.user.username or cu.user.email }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  {% else %}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+  {% endif %}
+</div>
+
+<h2>Enrolled participants</h2>
+
+{% if enrollments %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Sequence</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for enrollment in enrollments %}
+        {% set cu = cu_map.get(enrollment.user_id) %}
+        <tr>
+          <td>{{ enrollment.user.username or enrollment.user.full_name }}</td>
+          <td>{{ enrollment.user.email }}</td>
+          <td>{{ enrollment.sequence }}</td>
+          <td>
+            {% if cu %}
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove" style="display:inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.8rem">Remove from run</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
+{% endblock %}

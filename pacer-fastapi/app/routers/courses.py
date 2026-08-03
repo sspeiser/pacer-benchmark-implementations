@@ -452,9 +452,7 @@ async def material_click(
 
     log_activity(db, current_user.id, ctx.course.id, "MATERIAL_CLICK", "material", material_id)
 
-    if material.link:
-        return RedirectResponse(url=material.link, status_code=302)
-    return RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
+    return {"ok": True}
 
 
 # ---- Tests page ----

@@ -40,10 +40,7 @@
             <td><span class="muted small">{{ m.skill_level }}</span></td>
             <td>
               {% if m.link %}
-                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="btn btn-primary" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
-                </form>
+                <a href="{{ m.link }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary material-click-link" data-unit-id="{{ unit.id }}" data-material-id="{{ m.id }}" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</a>
               {% endif %}
             </td>
           </tr>
@@ -67,10 +64,7 @@
             <td><span class="muted small">{{ m.skill_level }}</span></td>
             <td>
               {% if m.link %}
-                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="btn" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
-                </form>
+                <a href="{{ m.link }}" target="_blank" rel="noopener noreferrer" class="btn material-click-link" data-unit-id="{{ unit.id }}" data-material-id="{{ m.id }}" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</a>
               {% endif %}
             </td>
           </tr>
@@ -141,4 +135,30 @@
     <span></span>
   {% endif %}
 </div>
+
+<!-- Material click tracking via JavaScript: fires a background fetch to log activity -->
+<script>
+(function() {
+  document.querySelectorAll('.material-click-link').forEach(function(link) {
+    link.addEventListener('click', function(e) {
+      var slug = '{{ course.slug }}';
+      var unitN = '{{ unit.running_number }}';
+      var materialId = this.dataset.materialId;
+      var csrfToken = '{{ csrf_token }}';
+
+      e.preventDefault();
+
+      // Log the click first
+      fetch('/courses/' + slug + '/units/' + unitN + '/materials/' + materialId + '/click', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'csrf_token=' + encodeURIComponent(csrfToken),
+      }).then(function(res) {
+        // Open the link in a new tab after logging succeeds
+        window.open(link.getAttribute('href'), '_blank');
+      });
+    });
+  });
+})();
+</script>
 {% endblock %}
