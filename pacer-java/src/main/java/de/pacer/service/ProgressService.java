@@ -292,11 +292,14 @@ public class ProgressService {
             int totalUnits,
             int goalsAchieved,
             int totalGoals,
-            int testsRegistered,
-            int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
+            /** Total number of failed sittings across all tests and runs */
+            int testFailures,
+            /** Failed sittings on next test only; -1 if no next test exists (all passed) */
+            Integer openFailures,
+            /** Days since last attended a test; null if never attended any test */
+            Integer daysSinceLastAttended,
+            /** Whether they have an upcoming registration in the future */
+            boolean registeredAhead,
             ParticipantStatus status
     ) {}
 
