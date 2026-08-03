@@ -523,6 +523,55 @@ public class ProgressService {
     }
 
     // =========================================================================
+    // Student detail (instructor's read-only per-student page)
+    // =========================================================================
+
+    public record TestSitting(Test test, TestRegistration registration, TestResult result) {}
+
+    public record StudentDetail(
+            User user,
+            String pace,
+            long courseRunCount,
+            RunParticipantRow stats,
+            List<CourseRunEnrollment> courseRunEnrollments,
+            List<UnitProgress> finishedUnits,
+            List<UnitProgress> inProgressUnits,
+            List<TestSitting> testSittings
+    ) {}
+
+    // Aggregates everything the student detail page shows, over the student's whole
+    // history in the course: the same headline figures as the run overview
+    // (RunParticipantRow), every run they've been enrolled in, their finished/in-progress
+    // units, and their full test-sitting history (registration + recorded result, if any).
+    public StudentDetail getStudentDetail(Course course, User user, String pace) {
+        OverviewContext ov = buildOverviewContext(course);
+        RunParticipantRow stats = computeRunParticipantRow(course, ov, user, pace);
+        long courseRunCount = courseRunEnrollmentRepository.countByUserAndCourseIdExcludingDemo(user, course.getId());
+
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())
+                .stream()
+                .sorted(Comparator.comparing(e -> e.getCourseRun().getStartDate()))
+                .toList();
+
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+        List<UnitProgress> finishedUnits = unitProgresses.stream()
+                .filter(up -> up.getFinishedAt() != null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .toList();
+        List<UnitProgress> inProgressUnits = unitProgresses.stream()
+                .filter(up -> up.getStartedAt() != null && up.getFinishedAt() == null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .toList();
+
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemoWithTest(user, course.getId());
+        List<TestSitting> testSittings = registrations.stream()
+                .map(reg -> new TestSitting(reg.getTest(), reg, testResultRepository.findByTestRegistration(reg).orElse(null)))
+                .toList();
+
+        return new StudentDetail(user, pace, courseRunCount, stats, enrollments, finishedUnits, inProgressUnits, testSittings);
+    }
+
+    // =========================================================================
     // Next not-yet-passed test
     // =========================================================================
 
