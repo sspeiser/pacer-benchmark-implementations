@@ -46,11 +46,11 @@
                     <span class="status status-passed">Passed</span>
                     {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                {% elif reg.result.passed == False and reg.result.attended == True %}
                     <span class="status status-failed">Failed</span>
                     {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                {% elif reg and test_s or (not test_s.status.label == "Overdue" or not reg) %}
                     <span class="status status-registered">Registered</span>
                     <small>{{ reg.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
