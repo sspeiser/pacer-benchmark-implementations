@@ -71,7 +71,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-registered",  # Neutral grey for pending grade state
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -274,17 +274,49 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
+        """
+        Calculate the status of a test for a specific user.
+
+        Requirements per specification:
+        - Failed means attended AND graded as fail (only)
+        - Absence is not failure — shown as Not yet due or Overdue depending on date
+        - Registered but not-yet-graded shows pending, never overdue/failed
+        - Passed always wins when result.passed=True
+
+        Returns TestStatus enum which maps to CSS classes and labels.
+        """
+        # No registration at all: treat like Never registered from spec (item 5)
+        if registration is None:
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        # A result has been recorded for this user's test registration.
+        if result is not None:
+            # Requirement 2 (Absence): If not attended, absence overrides any outcome.
+            # The record shows as Not yet due or Overdue based on date — never Failed/Passed.
+            if not result.attended:
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Attended with a recorded outcome (Requirement 1 & 4)
+            if result.passed is True:
+                # Requirement 4 (Pass unchanged): check for late pass distinction
+                test_date = registration.test_date.scheduled_at
+                if due_date and test_date > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
-        if due_date is None or now < due_date:
-            return TestStatus.NOT_YET_DUE
-        return TestStatus.OVERDUE
+
+            # Attended, but result.passed is False or None (not a true decision) —
+            # Requirement 1 (Failed means attended-and-graded-as-fail): only show Failed if passed=False.
+            if result.passed == False:
+                return TestStatus.FAILED
+
+        # No pass/fail recorded yet for an otherwise registered/attended test.
+        # Requirements 2 & 3: this is "awaiting grade", not failed, not overdue.
+        # We use REGISTERED_NOT_GRADED which displays as neutral/pending — visibly distinct from Failed and Overdue.
+        return TestStatus.REGISTERED_NOT_GRADED
 
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
