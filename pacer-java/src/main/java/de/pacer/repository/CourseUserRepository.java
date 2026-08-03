@@ -13,6 +13,10 @@ import java.util.Optional;
 public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
     Optional<CourseUser> findByUserAndCourse(User user, Course course);
 
+    /** Like findByUserAndCourse but eagerly loads the user. */
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user WHERE cu.user = :user AND cu.course = :course")
+    Optional<CourseUser> findWithUserByUserAndCourse(@Param("user") User user, @Param("course") Course course);
+
     List<CourseUser> findByCourse(Course course);
 
     List<CourseUser> findByCourseAndIsParticipantTrue(Course course);
@@ -22,4 +26,11 @@ public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
 
     @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user WHERE cu.course = :course AND cu.isInstructor = true")
     List<CourseUser> findInstructorsByCourse(@Param("course") Course course);
+
+    /** Participants of the course who are NOT enrolled in the given course run. */
+    @Query("SELECT DISTINCT cu FROM CourseUser cu JOIN FETCH cu.user " +
+            "WHERE cu.course = :course AND cu.isParticipant = true " +
+            "AND NOT EXISTS (SELECT 1 FROM CourseRunEnrollment cre " +
+            "WHERE cre.user = cu.user AND cre.courseRun.id = :runId)")
+    List<CourseUser> findParticipantsNotInRun(@Param("course") Course course, @Param("runId") Long runId);
 }
