@@ -669,20 +669,29 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        ProgressService.CourseRunOverview overview = progressService.getCourseRunOverview(course, run, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
             writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
+            for (ProgressService.CourseRunParticipantRow row : overview.rows()) {
+                int testsFailed = row.testsFailedTotal();
+                String nextUnit = "—";
+                List<ProgressService.ParticipantOverviewRow> instRows = progressService.getInstructorOverview(course, participants);
+                for (ProgressService.ParticipantOverviewRow ir : instRows) {
+                    if (ir.user().getId().equals(row.user().getId())) {
+                        nextUnit = ir.nextUnit();
+                        break;
+                    }
+                }
                 writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(), testsFailed,
+                        nextUnit, "—");
             }
             return null;
         }
@@ -690,7 +699,8 @@ public class InstructorController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
-        model.addAttribute("rows", rows);
+        model.addAttribute("rows", overview.rows());
+        model.addAttribute("nextTestSummary", overview.nextTestSummary());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
