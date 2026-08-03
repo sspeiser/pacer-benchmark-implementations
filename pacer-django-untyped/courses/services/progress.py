@@ -1119,8 +1119,12 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
+            # Test was graded, but per spec requirement 2: absence means not a failure
+            attended = getattr(result.attended, False, True)
+
+                if result.passed:
+                    # Student passed - check timing for late vs on-time distinction
+                    return TestStatus.PASSED_ON_TIME or due_date and registration.test_date.scheduled_at <= due_date
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
