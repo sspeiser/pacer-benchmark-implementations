@@ -138,6 +138,19 @@ class ParticipantInfo:
     next_unit: str | None = None
     next_test: str | None = None
     course_runs_count: int = 0
+    # Whole-history figures (over every run the student is/was enrolled in).
+    total_failed_sittings: int = 0
+    next_test_id: int | None = None
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+
+
+@dataclass
+class NextTestSummaryRow:
+    test: Test
+    up_next: int
+    second_or_later: int
 
 
 class ProgressCalculator:
@@ -442,6 +455,54 @@ class ProgressCalculator:
             .count()
         )
 
+    def _history_test_stats(
+        self, user_id: int
+    ) -> tuple[dict[int, int], set[int], datetime | None, bool]:
+        """Derive whole-history test figures for a user across every run.
+
+        Returns:
+        - failed_by_test: number of failed sittings (attended and graded a fail)
+          per test id;
+        - passed_test_ids: tests with at least one recorded passing sitting;
+        - last_attended: scheduled date of the most recent test the user
+          attended, or None;
+        - registered_ahead: whether any registration is for a future date.
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+        test_ids = [t.id for t in self.course.tests]
+        failed_by_test: dict[int, int] = {tid: 0 for tid in test_ids}
+        passed_test_ids: set[int] = set()
+        last_attended: datetime | None = None
+        registered_ahead = False
+
+        if not test_ids:
+            return failed_by_test, passed_test_ids, last_attended, registered_ahead
+
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id.in_(test_ids),
+            )
+            .all()
+        )
+        for reg in registrations:
+            scheduled = reg.test_date.scheduled_at
+            if scheduled.tzinfo is None:
+                scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+            if scheduled > now:
+                registered_ahead = True
+            result = reg.result
+            if result and result.attended:
+                if last_attended is None or scheduled > last_attended:
+                    last_attended = scheduled
+                if result.passed is True:
+                    passed_test_ids.add(reg.test_id)
+                elif result.passed is False:
+                    failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
+
+        return failed_by_test, passed_test_ids, last_attended, registered_ahead
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -488,6 +549,25 @@ class ProgressCalculator:
         else:
             status = ParticipantStatus.GREEN
 
+        # Whole-history test figures across every run of the course.
+        failed_by_test, passed_test_ids, last_attended, registered_ahead = (
+            self._history_test_stats(user.id)
+        )
+        total_failed_sittings = sum(failed_by_test.values())
+        # Next test: lowest-numbered test with no recorded passing result.
+        next_test_obj = next(
+            (t for t in self.course.tests if t.id not in passed_test_ids), None
+        )
+        next_test_id = next_test_obj.id if next_test_obj else None
+        open_failures = (
+            failed_by_test.get(next_test_obj.id, 0) if next_test_obj else None
+        )
+        if last_attended is not None:
+            now = datetime.now(tz=BERLIN_TZ)
+            days_since_last_attended = (now.date() - last_attended.date()).days
+        else:
+            days_since_last_attended = None
+
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
@@ -504,6 +584,11 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_runs_count=self._course_runs_count(user.id),
+            total_failed_sittings=total_failed_sittings,
+            next_test_id=next_test_id,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -558,3 +643,28 @@ class ProgressCalculator:
             self._build_participant_info(e.user, pace_by_user.get(e.user_id, "normal"))
             for e in enrollments
         ]
+
+    def get_next_test_summary(
+        self, participants: list[ParticipantInfo]
+    ) -> list[NextTestSummaryRow]:
+        """Per-test distribution of the run's participants' next test.
+
+        For each test of the course (in order): how many participants have it as
+        their next test (``up_next``), and how many of those have at least one
+        failed sitting of it (``second_or_later``).
+        """
+        rows: list[NextTestSummaryRow] = []
+        for test in self.course.tests:
+            up_next = 0
+            second_or_later = 0
+            for p in participants:
+                if p.next_test_id == test.id:
+                    up_next += 1
+                    if p.open_failures and p.open_failures >= 1:
+                        second_or_later += 1
+            rows.append(
+                NextTestSummaryRow(
+                    test=test, up_next=up_next, second_or_later=second_or_later
+                )
+            )
+        return rows

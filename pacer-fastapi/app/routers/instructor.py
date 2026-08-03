@@ -670,7 +670,9 @@ def course_run_overview(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    participants = ProgressCalculator(db, ctx.course).get_run_participant_overview(course_run)
+    calculator = ProgressCalculator(db, ctx.course)
+    participants = calculator.get_run_participant_overview(course_run)
+    next_test_summary = calculator.get_next_test_summary(participants)
 
     if format == "csv":
         output = io.StringIO()
@@ -718,6 +720,7 @@ def course_run_overview(
         {
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "status_labels": STATUS_LABELS,
         }
     )
