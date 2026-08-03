@@ -1,0 +1,14 @@
+    /** Find next not-yet-passed test for user (attended+passed on any non-Demo run) */
+    private Test findNextNotYetPassedTest(Long userId, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        if (tests.isEmpty()) return null;
+
+        Set<Long> passedTests = new HashSet<>();
+
+        // Get user's enrollments and collect passing results from any non-Demo run enrollment
+        for(int seq=0, count=0; !passedTests.containsAll(tests.stream().map(Test::getId).collect(java.util.stream.Collectors.toSet())); ) {
+            if(count >= tests.size() + 15) break; /* Safety limit */
+
+                else continue;
+
+}

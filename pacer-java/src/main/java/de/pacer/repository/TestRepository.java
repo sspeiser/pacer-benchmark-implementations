@@ -11,4 +11,6 @@ import java.util.List;
 public interface TestRepository extends JpaRepository<Test, Long> {
     @Query("SELECT t FROM Test t LEFT JOIN FETCH t.afterUnit WHERE t.course = :course ORDER BY t.runningNumber")
     List<Test> findByCourseOrderByRunningNumber(@Param("course") Course course);
+
 }
+

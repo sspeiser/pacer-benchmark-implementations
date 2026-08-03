@@ -69,6 +69,7 @@
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
                         </td>
+<td style="width:auto;"><select th:name="${reg.id}_new_test" class="test-select"><option value="">Select test</option></select><button type="submit"name="_changeTest"class="btn-change-test">Change test</button></td>
                     </tr>
                 </tbody>
             </table>

@@ -14,6 +14,9 @@ import java.util.Optional;
 public interface TestRegistrationRepository extends JpaRepository<TestRegistration, Long> {
     Optional<TestRegistration> findByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
 
+    @Query("SELECT tr FROM TestRegistration tr WHERE tr.testDate.id = :testDateId ORDER BY tr.user.lastName, tr.user.firstName")
+    List<TestRegistration> findByTestDateOrderByUserName(@Param("testDateId") Long testDateId);
+
     Optional<TestRegistration> findByUserAndTest(User user, Test test);
 
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
@@ -38,4 +41,7 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
+    // Check if there's any existing registration for a user on a specific test date (for duplicate prevention)
+    boolean existsByUserAndTestDate(User user, TestDate testDate);
 }
