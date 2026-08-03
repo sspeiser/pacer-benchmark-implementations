@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"pacer/models"
@@ -451,7 +452,10 @@ func MaterialClick(db *sql.DB) http.HandlerFunc {
 		services.LogActivity(db, user.ID, course.ID, "MATERIAL_CLICK", "material", materialID,
 			map[string]any{"title": material.Title})
 
-		if material.Link != "" {
+		// Only follow the link server-side when it points back into the app. For an
+		// off-site material we record the click and return to the unit page rather
+		// than 302-ing the request onward to an external host we cannot vouch for.
+		if strings.HasPrefix(material.Link, "/") {
 			http.Redirect(w, r, material.Link, http.StatusFound)
 			return
 		}
