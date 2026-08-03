@@ -17,25 +17,21 @@ from app.database import get_db
 from app.deps import (
     CourseContext,
     can_manage_course,
-    get_course_context,
     get_current_user,
     require_course_access,
     require_instructor,
     require_instructor_or_staff,
 )
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])

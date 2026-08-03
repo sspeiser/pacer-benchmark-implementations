@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,8 +13,6 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -61,7 +59,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    REGISTERED_NOT_GRADED = "registered_not_graded"  # Registered, no result yet (including score)
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -71,10 +69,10 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-registered",  # Grey/neutral for awaiting grade
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
-            "failed": "status-failed",
+            "failed": "status-failed",  # Red only when attended + graded as fail
         }[self.value]
 
     @property
@@ -82,10 +80,10 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",  # Neutral wording distinct from Failed/Overdue
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
-            "failed": "Failed",
+            "failed": "Failed",  # Only shown when attended AND graded as fail
         }[self.value]
 
 
@@ -274,16 +272,30 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
+        # A FAILED test is ONLY when attended AND explicitly graded as failed.
+        if result and not (result.passed or result.attended):  # TRUE failure case!
             return TestStatus.FAILED
-        if registration:
+
+        # If a pass/fail decision exists (passed=True), check for late passing.
+        if result is not None and result.passed is True:
+            if due_date and registration is not None and registration.test_date.scheduled_at > due_date:  # type: ignore[comparison-overlap]
+                return TestStatus.PASSED_LATE
+            return TestStatus.PASSED_ON_TIME
+
+        # If there's engagement (registered OR attended) but NO pass/fail decision recorded,
+        # this is "Awaiting grade" - never FAILED or OVERDUE per spec.
+        if registration is not None and result is None:  # Registered but no result at all yet
             return TestStatus.REGISTERED_NOT_GRADED
-        if due_date is None or now < due_date:
+
+        if (result is not None) and result.attended:  # Attended, awaiting pass/fail decision from instructor
+            return TestStatus.REGISTERED_NOT_GRADED
+
+        # No test date due yet -> Not yet due for all other cases
+
+        if (due_date is None) or now < due_date:  # type: ignore[operator]
             return TestStatus.NOT_YET_DUE
+
+        # Everything else past its due date that's not handled above = OVERDUE.
         return TestStatus.OVERDUE
 
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:

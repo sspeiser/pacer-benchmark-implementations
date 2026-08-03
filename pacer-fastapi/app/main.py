@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from alembic.config import Config
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from alembic import command
-from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
+from app.auth import get_session_user_id
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
@@ -123,12 +122,14 @@ app.include_router(legal.router)
 
 # --- Root redirect ---
 
+
 @app.get("/", include_in_schema=False)
 async def root():
     return RedirectResponse(url="/courses/", status_code=302)
 
 
 # --- Make templates and helpers available to routers ---
+
 
 def get_templates() -> Jinja2Templates:
     return templates
