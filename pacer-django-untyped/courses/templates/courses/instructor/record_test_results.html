@@ -15,6 +15,28 @@
     {% endfor %}
 {% endif %}
 
+{# --- Add walk-in control (separate form) --- #}
+<form method="post" class="mb">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <label for="id_walkin_user_id">Add participant</label>
+    <select name="walkin_user_id" id="id_walkin_user_id">
+        <option value="">— Select participant —</option>
+        {% for cu in all_participants %}
+        <option value="{{ cu.id }}" data-user-id="{{ cu.user_id }}">
+            {{ cu.user.username }}
+        </option>
+        {% endfor %}
+    </select>
+    <select name="walkin_test_id" id="id_walkin_test_id">
+        <option value="">— Next not-yet-passed test —</option>
+        {% for test in all_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -32,9 +54,7 @@
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
@@ -65,13 +85,60 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="action" value="save_results" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+{# Per-registration change-test controls (separate forms) #}
+{% for reg in registrations %}
+<div style="margin-bottom: 0.5rem;">
+    <form method="post" style="display:inline;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="change_test">
+        <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+        <span>Change test for {{ reg.user.get_full_name|default:reg.user.username }}:</span>
+        <select name="change_test_id">
+            <option value="">— Next not-yet-passed test —</option>
+            {% for t in all_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Change test</button>
+    </form>
+</div>
+{% endfor %}
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    var walkinUserSelect = document.getElementById('id_walkin_user_id');
+    var walkinTestSelect = document.getElementById('id_walkin_test_id');
+
+    var nextNotPassed = {};
+    {% for user_id, test in next_not_passed_map.items %}
+        nextNotPassed[{{ user_id }}] = {{ test.id }};
+    {% endfor %}
+
+    if (walkinUserSelect && walkinTestSelect) {
+        walkinUserSelect.addEventListener('change', function() {
+            var cuId = this.value;
+            if (!cuId) return;
+            var opt = this.options[this.selectedIndex];
+            var userId = opt.getAttribute('data-user-id');
+            var npTest = nextNotPassed[userId];
+            if (npTest) {
+                walkinTestSelect.value = npTest;
+            } else {
+                walkinTestSelect.value = '';
+            }
+        });
+    }
+})();
+</script>
 
 {% endblock %}
