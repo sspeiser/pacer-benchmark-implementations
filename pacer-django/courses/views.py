@@ -98,7 +98,10 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
     ).count()
 
     # Log activity
@@ -504,11 +507,16 @@ def course_tests(
 
     test_result_map: dict[int, dict[str, object]] = {}
     for test_id, regs in regs_by_test.items():
+        # A pass or fail only counts when the student attended. A result that
+        # carries a pass/fail value without attendance is treated as not taken.
         passed_reg = next(
             (
                 r
                 for r in regs
-                if hasattr(r, "result") and r.result and r.result.passed is True
+                if hasattr(r, "result")
+                and r.result
+                and r.result.attended
+                and r.result.passed is True
             ),
             None,
         )
@@ -516,7 +524,10 @@ def course_tests(
             (
                 r
                 for r in regs
-                if hasattr(r, "result") and r.result and r.result.passed is False
+                if hasattr(r, "result")
+                and r.result
+                and r.result.attended
+                and r.result.passed is False
             ),
             None,
         )
@@ -525,6 +536,7 @@ def course_tests(
                 "has_registration": True,
                 "has_result": True,
                 "passed": True,
+                "is_absent": False,
                 "percentage": passed_reg.result.percentage,
                 "notes": passed_reg.result.notes or "",
                 "test_date": passed_reg.test_date.scheduled_at,
@@ -534,18 +546,35 @@ def course_tests(
                 "has_registration": True,
                 "has_result": True,
                 "passed": False,
+                "is_absent": False,
                 "percentage": failed_reg.result.percentage,
                 "notes": failed_reg.result.notes or "",
                 "test_date": failed_reg.test_date.scheduled_at,
             }
         else:
+            absent_reg = next(
+                (
+                    r
+                    for r in regs
+                    if hasattr(r, "result")
+                    and r.result
+                    and r.result.attended is False
+                ),
+                None,
+            )
+            is_absent = absent_reg is not None
             test_result_map[test_id] = {
                 "has_registration": True,
                 "has_result": False,
                 "passed": None,
+                "is_absent": is_absent,
                 "percentage": None,
                 "notes": "",
-                "test_date": regs[0].test_date.scheduled_at,
+                "test_date": (
+                    absent_reg.test_date.scheduled_at
+                    if absent_reg is not None
+                    else regs[0].test_date.scheduled_at
+                ),
             }
 
     # Get course runs the user is enrolled in
