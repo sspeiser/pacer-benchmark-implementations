@@ -1409,3 +1409,97 @@ def record_test_results(
             "tests": tests,
         },
     )
+
+@login_required
+@with_course_context()
+def student_detail(
+    request, slug, course_user_id, ctx = None
+):
+    """
+    Read-only detail page for a student across their whole history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, user_id=course_user_id, course=course, is_participant=True
+    )
+    student = course_user.user
+
+    # Statistics: reuse the calculator logic for this specific student
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    student_stats = next((p for p in overview if p.user_id == student.id), None)
+
+    if not student_stats:
+        messages.error(request, "Student statistics not found.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Course Runs
+    runs = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    run_list = [
+        {
+            "title": e.course_run.title,
+            "start_date": e.course_run.start_date,
+            "end_date": e.course_run.end_date,
+            "status": e.course_run.status,
+            "sequence": e.sequence,
+        }
+        for e in runs
+    ]
+
+    # Unit Progress
+    unit_statuses = calc.get_statuses_for_user(student)
+    finished_units = []
+    in_progress_units = []
+
+    from .services.progress import UnitStatus
+    for us in unit_statuses:
+        if us.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+            finished_units.append({
+                "number": us.unit_number,
+                "title": us.unit_title,
+                "finished_at": us.finished_at,
+            })
+        elif us.started_at and not us.finished_at:
+            in_progress_units.append({
+                "number": us.unit_number,
+                "title": us.unit_title,
+            })
+
+    # Test History
+    test_registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+    test_history = []
+    for reg in test_registrations:
+        res = getattr(reg, "result", None)
+        test_history.append({
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "date": reg.test_date.scheduled_at if reg.test_date else None,
+            "result": res if res else None,
+        })
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "course_user": course_user,
+            "stats": student_stats,
+            "runs": run_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
