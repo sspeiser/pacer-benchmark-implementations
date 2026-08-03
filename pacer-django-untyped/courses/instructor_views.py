@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1549,4 +1550,96 @@ def record_test_results(
         request,
         "courses/instructor/record_test_results.html",
         render_context,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, user_id, ctx=None):
+    """Read-only detail page for a single participant across their whole history."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Verify the user is actually a participant of this course
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    participant = course_user.user
+
+    # Use the calculator to get all statistics for this participant
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats = None
+    for row in overview:
+        if row.user_id == user_id:
+            stats = row
+            break
+
+    if stats is None:
+        # Should not happen, but handle gracefully
+        from django.http import Http404
+        raise Http404("Participant not found")
+
+    # Load course runs the participant is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=participant, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Load unit progress for this participant
+    unit_progress_qs = UnitProgress.objects.filter(
+        user=participant, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    finished_units = []
+    in_progress_units = []
+    for up in unit_progress_qs:
+        if up.finished_at:
+            finished_units.append(up)
+        else:
+            in_progress_units.append(up)
+
+    # Load all test registrations for this participant (every run)
+    reg_qs = (
+        TestRegistration.objects.filter(
+            user=participant,
+            test__course=course,
+            test_date__course_run__course=course,
+        )
+        .select_related("test", "test_date")
+        .prefetch_related("result")
+        .order_by("registered_at")
+    )
+
+    tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+    next_test = None
+    for t in tests:
+        result = stats.next_test_title
+        if t.title == result:
+            next_test = f"Test {t.running_number}: {t.title}"
+            break
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "participant": participant,
+            "stats": stats,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": reg_qs,
+            "next_test": next_test,
+        },
     )
