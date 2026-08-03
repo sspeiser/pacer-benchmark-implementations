@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1043,6 +1044,88 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student, over their whole history in
+    the course.
+
+    Gathers the same headline figures the run overview shows, the runs the
+    student is enrolled in, their finished and in-progress units, and their
+    full test history. It changes nothing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, course=course, user_id=user_id, is_participant=True
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    row = next((p for p in overview if p.user_id == student.id), None)
+
+    # Course runs the student is enrolled in, earliest first.
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Finished and in-progress units, identified by number and title.
+    progress_records = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in progress_records if p.finished_at]
+    in_progress_units = [
+        p for p in progress_records if p.started_at and not p.finished_at
+    ]
+
+    # Every test sitting: one entry per registration, with its result if any.
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    sittings = []
+    for reg in registrations:
+        result = reg.result if hasattr(reg, "result") else None
+        sittings.append(
+            {
+                "test_number": reg.test.running_number,
+                "test_title": reg.test.title,
+                "test_date": reg.test_date.scheduled_at,
+                "result": result,
+            }
+        )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "course_user": course_user,
+            "row": row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
         },
     )
 
