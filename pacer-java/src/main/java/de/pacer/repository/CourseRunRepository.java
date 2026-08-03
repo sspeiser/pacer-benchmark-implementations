@@ -19,6 +19,12 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
 
     /**
+     * Eagerly loads course AND instructor so callers can access both without open-in-view.
+     */
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
+    Optional<CourseRun> findWithCourseAndInstructorById(@Param("id") Long id);
+
+    /**
      * Find all runs of a course, eagerly loading instructor, ordered by
      * semester DESC (NULL last), then studyProgram ASC, then courseLevel ASC.
      */
@@ -75,4 +81,16 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
      */
     @Query("SELECT r FROM CourseRun r WHERE r.status IS NULL OR r.status = ''")
     List<CourseRun> findRunsMissingStatus();
+
+    /**
+     * Find active runs assigned to a specific instructor, ordered by identity attributes.
+     */
+    @Query("SELECT DISTINCT r FROM CourseRun r " +
+           "LEFT JOIN FETCH r.instructor " +
+           "WHERE r.course = :course AND r.status = 'active' AND r.instructor.id = :instructorId " +
+           "ORDER BY CASE WHEN r.semester IS NULL THEN 1 ELSE 0 END, " +
+           "r.semester DESC, " +
+           "r.studyProgram ASC, " +
+           "r.courseLevel ASC")
+    List<CourseRun> findActiveRunsByInstructorId(@Param("course") Course course, @Param("instructorId") Long instructorId);
 }

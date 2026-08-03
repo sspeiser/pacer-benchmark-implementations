@@ -161,6 +161,7 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
+        model.addAttribute("myActiveRuns", courseRunRepository.findActiveRunsByInstructorId(course, user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/course_overview";
     }
@@ -240,6 +241,7 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
+        model.addAttribute("myActiveRuns", courseRunRepository.findActiveRunsByInstructorId(course, user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/course_units";
     }
@@ -301,6 +303,7 @@ public class CourseController {
         model.addAttribute("prevUnit", prevUnit);
         model.addAttribute("nextUnit", nextUnit);
         model.addAttribute("allGoalsAchieved", allGoalsAchieved);
+        model.addAttribute("myActiveRuns", courseRunRepository.findActiveRunsByInstructorId(course, user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/unit_detail";
     }
@@ -464,6 +467,7 @@ public class CourseController {
         model.addAttribute("userEnrollments", enrollmentByCourseRunId);
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
         model.addAttribute("now", now);
+        model.addAttribute("myActiveRuns", courseRunRepository.findActiveRunsByInstructorId(course, user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/course_tests";
     }
@@ -636,6 +640,7 @@ public class CourseController {
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
+        model.addAttribute("myActiveRuns", courseRunRepository.findActiveRunsByInstructorId(course, user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/help";
     }
