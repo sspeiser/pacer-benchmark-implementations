@@ -31,59 +31,43 @@
 
     {% if participants %}
     <div style="overflow-x: auto;">
-    <table>
+    <table class="participant-table">
         <thead>
             <tr>
                 <th>Name</th>
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
         <tbody>
         {% for p in participants %}
-            <tr>
-                <td>
+            <tr class="participant-row" data-email="{{ p.email }}">
+                <td class="col-name">
                     <strong>{{ p.display_name }}</strong>
                     <div class="muted small">{{ p.email }}</div>
                 </td>
-                <td>{{ p.course_runs_count }}</td>
-                <td>
+                <td class="col-courseruns">{{ p.course_runs_count }}</td>
+                <td class="col-units">
                     {{ p.units_completed }}/{{ p.units_due }}
                     <span class="muted small">({{ p.units_percentage }}%)</span>
                 </td>
-                <td>
+                <td class="col-tests">
                     {{ p.tests_completed }}/{{ p.tests_due }}
                     <span class="muted small">({{ p.tests_percentage }}%)</span>
                 </td>
-                <td>
-                    {% if p.tests_failed > 0 %}
-                    <span class="status status-red">{{ p.tests_failed }}</span>
-                    {% else %}
-                    <span class="muted">0</span>
-                    {% endif %}
+                <td class="col-testfailures">{{ p.total_failed_sittings }}</td>
+                <td class="col-openfailures">{% if p.open_failures is not None %}{{ p.open_failures }}{% else %}&mdash;{% endif %}</td>
+                <td class="col-dayslastattended">{% if p.days_since_last_attended is not None %}{{ p.days_since_last_attended }}{% else %}&mdash;{% endif %}</td>
+                <td class="col-registeredahead">
+                    {% if p.has_upcoming_registration %}&#10003;{% else %}&ndash;{% endif %}
                 </td>
-                <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
-                    {% else %}
-                    <span class="muted">—</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
-                    {% else %}
-                    <span class="muted">—</span>
-                    {% endif %}
-                </td>
-                <td>
+                <td class="col-status">
                     <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
                 </td>
             </tr>
@@ -91,6 +75,30 @@
         </tbody>
     </table>
     </div>
+
+    <h2>Next-test summary</h2>
+    <p>This run&rsquo;s next-test distribution across all course tests.</p>
+    <div style="overflow-x: auto;">
+    <table class="summary-table">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in summary_rows %}
+            <tr>
+                <td class="col-testname">Test {{ row.test.running_number }}: {{ row.test.title }}</td>
+                <td class="col-upnext">{{ row.up_next }}</td>
+                <td class="col-secondtry">{{ row.second_or_later }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
