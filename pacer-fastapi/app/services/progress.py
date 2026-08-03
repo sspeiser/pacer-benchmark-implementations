@@ -126,6 +126,7 @@ class ParticipantInfo:
     user_id: int
     email: str
     full_name: str
+    username: str
     pace: str
     overdue_units: int
     overdue_tests: int
@@ -142,6 +143,41 @@ class ParticipantInfo:
     open_failures: int | None
     days_since_last_attended: int | None
     has_upcoming_registration: bool
+
+
+@dataclass
+class CourseRunEnrollmentInfo:
+    course_run: CourseRun
+    sequence: int
+
+
+@dataclass
+class FinishedUnitInfo:
+    unit: Unit
+    finished_at: datetime
+
+
+@dataclass
+class InProgressUnitInfo:
+    unit: Unit
+
+
+@dataclass
+class TestSitting:
+    test: Test
+    test_date: TestDate
+    result: TestResult | None
+
+
+@dataclass
+class StudentDetail:
+    user: User
+    pace: str
+    info: ParticipantInfo
+    course_runs: list[CourseRunEnrollmentInfo]
+    finished_units: list[FinishedUnitInfo]
+    in_progress_units: list[InProgressUnitInfo]
+    test_sittings: list[TestSitting]
 
 
 class ProgressCalculator:
@@ -509,6 +545,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
@@ -601,3 +638,55 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def get_student_detail(self, user_id: int) -> StudentDetail:
+        """Whole-history detail for a single student: stats, runs, unit and test history."""
+        from app.models import CourseUser
+
+        user = self.db.get(User, user_id)
+        if user is None:
+            raise ValueError(f"No such user: {user_id}")
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        pace = cu.pace if cu else "normal"
+
+        info = self._build_participant_info(user, pace)
+
+        enrollments = self._real_enrollments(user_id)
+        course_runs = [
+            CourseRunEnrollmentInfo(course_run=e.course_run, sequence=e.sequence) for e in enrollments
+        ]
+
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        finished_units = [
+            FinishedUnitInfo(unit=ui.unit, finished_at=ui.progress.finished_at)
+            for ui in unit_infos
+            if ui.progress and ui.progress.finished_at
+        ]
+        in_progress_units = [
+            InProgressUnitInfo(unit=ui.unit)
+            for ui in unit_infos
+            if ui.progress and ui.progress.started_at and not ui.progress.finished_at
+        ]
+
+        registrations = sorted(
+            self._all_test_registrations_for_user(user_id),
+            key=lambda r: r.test_date.scheduled_at,
+        )
+        test_sittings = [
+            TestSitting(test=r.test, test_date=r.test_date, result=r.result) for r in registrations
+        ]
+
+        return StudentDetail(
+            user=user,
+            pace=pace,
+            info=info,
+            course_runs=course_runs,
+            finished_units=finished_units,
+            in_progress_units=in_progress_units,
+            test_sittings=test_sittings,
+        )

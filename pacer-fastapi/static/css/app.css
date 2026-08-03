@@ -41,5 +41,7 @@ button:hover, .btn:hover { background: var(--bg); }
 .flex { display: flex; gap: 0.5rem; align-items: center; } .flex-between { justify-content: space-between; }
 .mb { margin-bottom: 1rem; } .mb-2 { margin-bottom: 2rem; } .mt { margin-top: 1rem; }
 .container-sm { max-width: 400px; margin: 2rem auto; } .container-md { max-width: 600px; margin: 0 auto; }
+.stat-list { margin: 0; } .stat-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
+.stat-row:last-child { border-bottom: none; } .stat-row dt { color: var(--muted); margin: 0; } .stat-row dd { margin: 0; font-weight: 500; }
 body.sidebar-collapsed .app-layout { grid-template-columns: 1fr; } body.sidebar-collapsed .app-sidebar { display: none; }
 @media (max-width: 768px) { .app-layout { grid-template-columns: 1fr; } .app-sidebar { position: fixed; inset: var(--header-height) auto 0 0; width: var(--sidebar-width); transform: translateX(-100%); transition: transform 0.15s; z-index: 10; } body.sidebar-open .app-sidebar { transform: translateX(0); } .grid-2 { grid-template-columns: 1fr; } }
