@@ -37,9 +37,16 @@ def delete_session(response: Response) -> None:
 def add_flash(response: Response, request: Request, message: str, category: str = "info") -> None:
     """Append a flash message to the flash cookie."""
     existing = _read_flash_cookie(request)
+    # When several flashes are added to the same response, each call must see
+    # the ones already queued, not just the request's original cookie. Keep a
+    # running list on the request scope so earlier messages are not overwritten.
+    pending = request.scope.get("_pending_flash")
+    if pending is not None:
+        existing = existing + pending
     existing.append({"type": category, "message": message})
     token = serializer.dumps(existing)
     response.set_cookie(FLASH_COOKIE_NAME, token, httponly=True, samesite="lax")
+    request.scope["_pending_flash"] = existing
 
 
 def get_and_clear_flash(request: Request, response: Response) -> list[dict]:
