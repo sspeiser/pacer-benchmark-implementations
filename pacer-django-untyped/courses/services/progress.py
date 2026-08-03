@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=1,
+        total_test_failures=None,
+        open_failures=None,
+        days_since_last_attended=None,
+        has_future_registration=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,13 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs_count = course_runs_count
+        # New per-run metrics (Requirement 1-4)
+        if total_test_failures is None:
+            total_test_failures = tests_failed
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.has_future_registration = has_future_registration
 
     @property
     def units_percentage(self):
@@ -783,7 +794,7 @@ class ProgressCalculator:
 
         # Filter out staff users
         if not enrollments_in_run:
-            return []
+            return [], {}
 
         enrolled_user_ids = [
             e.user_id for e in enrollments_in_run if not e.user.is_staff
@@ -795,7 +806,7 @@ class ProgressCalculator:
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
-            return []
+            return [], {}
 
         participant_ids = [p.user_id for p in participants]
 
@@ -853,12 +864,39 @@ class ProgressCalculator:
                 if not existing_result or not existing_result.passed:
                     registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # Count total failed sittings per user (across ALL registrations)
+        user_total_failures = {}
+        user_test_failure_counts = {}
+        user_last_attended = {}
+        user_has_future_reg = {}
+        now = timezone.now()
+
+        for reg in all_registrations:
+            uid = reg.user_id
+            tid = reg.test_id
+            if hasattr(reg, "result") and reg.result:
+                result = reg.result
+                if result.attended and result.passed is False:
+                    user_total_failures[uid] = user_total_failures.get(uid, 0) + 1
+                    pair_key = (uid, tid)
+                    user_test_failure_counts[pair_key] = user_test_failure_counts.get(pair_key, 0) + 1
+                if result.attended:
+                    sched = reg.test_date.scheduled_at
+                    if uid not in user_last_attended or sched > user_last_attended[uid]:
+                        user_last_attended[uid] = sched
+            sched_dt = reg.test_date.scheduled_at
+            if sched_dt > now:
+                user_has_future_reg[uid] = True
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
-        now = timezone.now()
 
         results = []
+        # Track next-test summary: test_id -> {"up_next": count, "failed_before": count}
+        next_test_summary = {}
+        for test in tests:
+            next_test_summary[test.id] = {"up_next": 0, "failed_before": 0}
 
         for participant in participants:
             user = participant.user
@@ -907,6 +945,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            next_test_id = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -931,6 +970,7 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
 
             # Determine overall status
             if overdue_units >= 4 or overdue_tests >= 2:
@@ -939,6 +979,25 @@ class ProgressCalculator:
                 status = ParticipantStatus.YELLOW
             else:
                 status = ParticipantStatus.GREEN
+
+            # Compute days since last attended test
+            last_attended_dt = user_last_attended.get(user.id)
+            if last_attended_dt is not None:
+                days_since = (now - last_attended_dt).days
+            else:
+                days_since = None
+
+            # Open failures: failed sittings of the next test
+            if next_test_id is not None:
+                open_fails = user_test_failure_counts.get((user.id, next_test_id), 0)
+            else:
+                open_fails = None
+
+            # Update next-test summary
+            if next_test_id is not None:
+                next_test_summary[next_test_id]["up_next"] += 1
+                if user_test_failure_counts.get((user.id, next_test_id), 0) > 0:
+                    next_test_summary[next_test_id]["failed_before"] += 1
 
             results.append(
                 ParticipantOverviewRow(
@@ -962,10 +1021,14 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs_count=len(run_counts.get(user.id, set())),
+                    total_test_failures=user_total_failures.get(user.id, 0),
+                    open_failures=open_fails,
+                    days_since_last_attended=days_since,
+                    has_future_registration=user_has_future_reg.get(user.id, False),
                 )
             )
 
-        return results
+        return results, next_test_summary
 
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""

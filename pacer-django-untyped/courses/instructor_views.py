@@ -1183,7 +1183,19 @@ def course_run_overview(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview_for_run(course_run)
+    participants, next_test_summary = calc.get_instructor_overview_for_run(course_run)
+
+    # Build summary rows: one per course test with up-next and 2nd+ try counts
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    summary_rows = []
+    for test in all_tests:
+        summary_data = next_test_summary.get(test.id, {"up_next": 0, "failed_before": 0})
+        summary_rows.append({
+            "number": test.running_number,
+            "title": test.title,
+            "up_next": summary_data["up_next"],
+            "second_or_later": summary_data["failed_before"],
+        })
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -1204,9 +1216,7 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1225,9 +1235,7 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1251,6 +1259,7 @@ def course_run_overview(
             "current_run_id": course_run_id,
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
             "stats": {
                 "total": total,
                 "green": green_count,
