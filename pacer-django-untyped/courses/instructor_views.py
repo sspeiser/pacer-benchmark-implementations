@@ -1287,6 +1287,186 @@ def course_run_schedule(
     )
 
 
+def _next_not_yet_passed_tests(course, users):
+    """
+    Map each user to their next not-yet-passed test of the course.
+
+    A test counts as passed when the user attended and was graded as having
+    passed. Users who have passed every test map to None.
+    """
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_ids_by_user = {}
+    for user_id, test_id in TestRegistration.objects.filter(
+        user__in=users,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id"):
+        passed_ids_by_user.setdefault(user_id, set()).add(test_id)
+
+    result = {}
+    for user in users:
+        passed_ids = passed_ids_by_user.get(user.id, set())
+        result[user.id] = next(
+            (test for test in tests if test.id not in passed_ids), None
+        )
+    return result
+
+
+def _add_walkin_registration(request, course, test_date):
+    """
+    Register a course participant for a test on this test date.
+
+    The test defaults to the participant's next not-yet-passed test when no
+    test is chosen. The registration deadline and the date having passed are
+    deliberately not checked: this is an instructor correction tool that works
+    on the day and after the fact. Never creates a score or pass/fail.
+    """
+    participant_id = request.POST.get("participant_id")
+    if not participant_id:
+        messages.error(request, "No participant selected.")
+        return
+
+    course_user = get_object_or_404(
+        CourseUser, id=participant_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    test_id = request.POST.get("test_id")
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        test = _next_not_yet_passed_tests(course, [user])[user.id]
+        if test is None:
+            messages.error(
+                request,
+                f"{user.username} has passed every test; choose a test explicitly.",
+            )
+            return
+
+    if TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).exists():
+        messages.error(
+            request,
+            f"{user.username} is already registered for {test.title} on this date.",
+        )
+        return
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(request, f"Registered {user.username} for {test.title}.")
+
+
+def _change_registration_test(request, course, test_date):
+    """
+    Re-point a registration on this date to another test of the course.
+
+    The test defaults to the participant's next not-yet-passed test when no
+    test is chosen. An already-recorded score, pass/fail, attendance and note
+    on the registration are left untouched.
+    """
+    registration_id = request.POST.get("registration_id")
+    registration = get_object_or_404(
+        TestRegistration,
+        id=registration_id,
+        test_date=test_date,
+        test__course=course,
+    )
+    user = registration.user
+
+    test_id = request.POST.get("test_id")
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        test = _next_not_yet_passed_tests(course, [user])[user.id]
+        if test is None:
+            messages.error(
+                request,
+                f"{user.username} has passed every test; choose a test explicitly.",
+            )
+            return
+
+    existing = TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).exclude(id=registration.id)
+    if existing.exists():
+        messages.error(
+            request,
+            f"{user.username} is already registered for {test.title} on this date.",
+        )
+        return
+
+    registration.test = test
+    registration.save()
+    messages.success(request, f"Moved {user.username} to {test.title}.")
+
+
+def _save_test_results(request, test_date):
+    """
+    Save the grade grid for a test date: attendance, score, pass/fail, notes.
+
+    An empty score and an unset pass/fail stay unset; a score or pass/fail
+    changes only when the instructor enters or changes it directly.
+    """
+    registrations = (
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "result")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    results_data = []
+    errors = []
+
+    for reg in registrations:
+        prefix = f"reg_{reg.id}"
+        attended = request.POST.get(f"{prefix}_attended") == "on"
+        percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
+        passed_str = request.POST.get(f"{prefix}_passed", "")
+        notes = request.POST.get(f"{prefix}_notes", "").strip()
+
+        percentage = None
+        if percentage_str:
+            try:
+                percentage = float(percentage_str)
+            except ValueError:
+                errors.append(
+                    f"Score for {reg.user.get_full_name() or reg.user.username} "
+                    f"is not a number; score was not saved."
+                )
+                continue
+            if not (0 <= percentage <= 100):
+                errors.append(
+                    f"Score for {reg.user.get_full_name() or reg.user.username} "
+                    f"must be between 0 and 100; score was not saved."
+                )
+                continue
+
+        passed = None
+        if passed_str == "true":
+            passed = True
+        elif passed_str == "false":
+            passed = False
+
+        results_data.append((reg, attended, percentage, passed, notes))
+
+    if errors:
+        for error in errors:
+            messages.error(request, error)
+    else:
+        for reg, attended, percentage, passed, notes in results_data:
+            TestResult.objects.update_or_create(
+                test_registration=reg,
+                defaults={
+                    "attended": attended,
+                    "percentage": percentage,
+                    "passed": passed,
+                    "notes": notes,
+                    "recorded_by": request.user,
+                },
+            )
+        messages.success(request, "Test results saved successfully.")
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1298,6 +1478,9 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Also lets the instructor correct the record from the same page: register a
+    walk-in participant, re-point a registration to a different test, and mark
+    attendance and notes independently of grading.
     """
     assert ctx is not None
     course = ctx.course
@@ -1307,70 +1490,65 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            import os
+            with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "post_debug.log"), "a") as f:
+                f.write(f"URL={slug} TD={test_date_id} POST={dict(request.POST)}\n")
+        except Exception:
+            pass
+        if action == "add":
+            _add_walkin_registration(request, course, test_date)
+        elif action == "change":
+            _change_registration_test(request, course, test_date)
+        else:
+            _save_test_results(request, test_date)
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
-    if request.method == "POST":
-        results_data = []
-        errors = []
+    tests = Test.objects.filter(course=course).order_by("running_number")
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
 
-        for reg in registrations:
-            prefix = f"reg_{reg.id}"
-            attended = request.POST.get(f"{prefix}_attended") == "on"
-            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
-            passed_str = request.POST.get(f"{prefix}_passed", "")
-            notes = request.POST.get(f"{prefix}_notes", "").strip()
+    # Next not-yet-passed test for every participant, used for the add form's
+    # default test and for each registration row's change-test default.
+    next_test_by_user = _next_not_yet_passed_tests(
+        course, [cu.user for cu in participants]
+    )
+    next_test_id_by_user = {
+        user_id: (test.id if test is not None else None)
+        for user_id, test in next_test_by_user.items()
+    }
 
-            percentage = None
-            if percentage_str:
-                try:
-                    percentage = float(percentage_str)
-                except ValueError:
-                    errors.append(
-                        f"Score for {reg.user.get_full_name() or reg.user.username} "
-                        f"is not a number; score was not saved."
-                    )
-                    continue
-                if not (0 <= percentage <= 100):
-                    errors.append(
-                        f"Score for {reg.user.get_full_name() or reg.user.username} "
-                        f"must be between 0 and 100; score was not saved."
-                    )
-                    continue
+    default_participant = participants.first()
+    default_test_id = None
+    if default_participant:
+        default_test = next_test_by_user.get(default_participant.user_id)
+        default_test_id = default_test.id if default_test else None
 
-            passed = None
-            if passed_str == "true":
-                passed = True
-            elif passed_str == "false":
-                passed = False
-
-            results_data.append((reg, attended, percentage, passed, notes))
-
-        if errors:
-            for error in errors:
-                messages.error(request, error)
-        else:
-            for reg, attended, percentage, passed, notes in results_data:
-                TestResult.objects.update_or_create(
-                    test_registration=reg,
-                    defaults={
-                        "attended": attended,
-                        "percentage": percentage,
-                        "passed": passed,
-                        "notes": notes,
-                        "recorded_by": request.user,
-                    },
-                )
-            messages.success(request, "Test results saved successfully.")
-
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+    default_tests_json = json.dumps(
+        {
+            str(cu.id): (
+                str(next_test_by_user[cu.user_id].id)
+                if next_test_by_user.get(cu.user_id)
+                else ""
+            )
+            for cu in participants
+        }
+    )
 
     return render(
         request,
@@ -1381,5 +1559,13 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "tests": tests,
+            "participants": participants,
+            "default_participant_id": (
+                default_participant.id if default_participant else None
+            ),
+            "default_test_id": default_test_id,
+            "default_tests_json": default_tests_json,
+            "next_test_by_user": next_test_id_by_user,
         },
     )
