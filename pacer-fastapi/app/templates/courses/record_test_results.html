@@ -14,6 +14,52 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# -- Add walk-in form -- #}
+<div class="card mb">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" class="flex gap-2 align-center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <select name="user_id" id="add_participant_select">
+      <option value="" disabled selected>Participant</option>
+      {% for cu in participants %}
+        <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+      {% endfor %}
+    </select>
+    <select name="test_id" id="add_test_select">
+      <option value="" disabled selected>Test</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary" aria-label="Add participant">Add participant</button>
+  </form>
+</div>
+
+{# -- Auto-select next-not-yet-passed test when participant is chosen in walk-in form -- #}
+<script>
+(function() {
+  var pSelect = document.getElementById('add_participant_select');
+  var tSelect = document.getElementById('add_test_select');
+  if (!pSelect || !tSelect) return;
+
+  // Map: user_id -> next-not-yet-passed test id
+  var yynptMap = {{ yynpt_map | tojson }};
+
+  function updateDefault() {
+    var uid = pSelect.value;
+    if (!uid) return;
+    var defId = yynptMap[uid];
+    if (defId !== undefined && defId !== null) {
+      tSelect.value = String(defId);
+    } else {
+      tSelect.selectedIndex = 0;  // reset to disabled prompt
+    }
+  }
+
+  pSelect.addEventListener('change', updateDefault);
+})();
+</script>
+
 {% if registrations %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -22,6 +68,7 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -31,8 +78,9 @@
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,7 +92,7 @@
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
+                <option value="">Unset</option>
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
@@ -63,6 +111,24 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# -- Change test controls: separate forms below the grid, one per registration -- #}
+  {% for reg in registrations %}
+    {% set yynpt_test_id = yynpt_map.get(reg.user.id) %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test/" class="change-test-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="registration_id" value="{{ reg.id }}">
+      <label for="ct_test_{{ reg.id }}">
+        <span class="small muted">{{ reg.user.username }} — Change test:</span>
+        <select name="test_id" id="ct_test_{{ reg.id }}">
+          {% for t in tests %}
+            <option value="{{ t.id }}" {% if yynpt_test_id is not none and yynpt_test_id == t.id %}selected{% endif %}>{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn-small" aria-label="Change test">Change test</button>
+    </form>
+  {% endfor %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
