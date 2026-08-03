@@ -98,7 +98,10 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user,
+        test__course=course,
+        result__passed=True,
+        result__attended=True,
     ).count()
 
     # Log activity
@@ -504,11 +507,16 @@ def course_tests(
 
     test_result_map: dict[int, dict[str, object]] = {}
     for test_id, regs in regs_by_test.items():
+        # Attendance is authoritative: a recorded absence means the test was
+        # not taken, so it never counts as passed or failed here.
         passed_reg = next(
             (
                 r
                 for r in regs
-                if hasattr(r, "result") and r.result and r.result.passed is True
+                if hasattr(r, "result")
+                and r.result
+                and r.result.attended
+                and r.result.passed is True
             ),
             None,
         )
@@ -516,7 +524,10 @@ def course_tests(
             (
                 r
                 for r in regs
-                if hasattr(r, "result") and r.result and r.result.passed is False
+                if hasattr(r, "result")
+                and r.result
+                and r.result.attended
+                and r.result.passed is False
             ),
             None,
         )
