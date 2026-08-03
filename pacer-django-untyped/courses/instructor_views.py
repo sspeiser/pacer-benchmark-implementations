@@ -1550,3 +1550,147 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request, slug, participant_id, ctx = None
+):
+    """
+    Read-only detail page for a single participant across their whole history in the course.
+
+    Shows headline statistics, course runs, unit progress, and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+
+    from courses.models import CourseRunEnrollment, UnitProgress
+    from courses.services import ParticipantOverviewRow, ParticipantStatus
+
+    # Fetch the participant; only instructors reach this page (decorator)
+    user_model = get_user_model()
+    participant = get_object_or_404(
+        user_model.objects.prefetch_related("course_users").filter(
+            course_users__course=course,
+            course_users__is_participant=True,
+        ),
+        id=participant_id,
+    )
+
+    # Ensure the current user is an instructor (double-check)
+    if not ctx.is_instructor:
+        return redirect("courses:detail", slug=slug)
+
+    calc = ProgressCalculator(course)
+
+    # --- Headline statistics (same figures as the run overview for this participant) ---
+    all_participants = calc.get_instructor_overview()
+    p = None
+    for row in all_participants:
+        if row.user_id == participant.id:
+            p = row
+            break
+
+    if p is None:
+        # Participant has no data yet (no enrollments, etc.) — create a minimal row
+        p = ParticipantOverviewRow(
+            user_id=participant.id,
+            username=participant.username,
+            first_name=participant.first_name,
+            last_name=participant.last_name,
+            email=participant.email,
+            pace="normal",
+            earliest_course_run=None,
+            course_runs_count=0,
+            units_completed=0,
+            units_due=0,
+            tests_completed=0,
+            tests_due=0,
+            tests_failed=0,
+            next_unit_number=None,
+            next_unit_title=None,
+            next_test_number=None,
+            next_test_title=None,
+            overdue_units=0,
+            overdue_tests=0,
+            tests_failed_total=0,
+            open_failures=0,
+            days_since_last_attended=None,
+            registered_ahead=False,
+            status=ParticipantStatus.GREEN,
+        )
+
+    # --- Course runs the participant is enrolled in ---
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=participant)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # --- Unit progress: finished and in-progress ---
+    all_progress = UnitProgress.objects.filter(
+        user=participant, unit__course=course
+    ).select_related("unit").all()
+
+    finished_units = []
+    in_progress_units = []
+    for up in all_progress:
+        if up.finished_at:
+            finished_units.append((up.unit, up.finished_at))
+        elif up.started_at:
+            in_progress_units.append((up.unit, up.started_at))
+
+    # --- Test history: every registration (sitting) for this participant ---
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user=participant,
+            test__course=course,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    sittings = []
+    for reg in test_registrations:
+        result = getattr(reg, "result", None) or (reg.result if hasattr(reg, "result") and reg.result else None)
+        attended = result.attended if result else False
+        score = result.score_percentage if result else None
+        passed_val = result.passed if result else None
+        notes = result.notes if result else ""
+
+        sittings.append({
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at,
+            "attended": attended,
+            "score": score,
+            "passed": passed_val,
+            "notes": notes,
+        })
+
+    # Pace from course_users
+    pace = "normal"
+    for cu in participant.course_users.filter(course=course, is_participant=True):
+        pace = cu.pace or "normal"
+        break
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "participant": participant,
+            "pace": pace,
+            "p": p,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
