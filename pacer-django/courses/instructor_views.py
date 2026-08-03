@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1496,4 +1497,137 @@ def course_run_enrollments(
         request,
         "courses/course_run_enrollments.html",
         context_data,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest,
+    slug: str,
+    user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Display detail page for a student showing their complete history.
+
+    Shows headline statistics, course runs, unit progress, and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the student
+    try:
+        student_user = CourseUser.objects.get(
+            course=course, user_id=user_id, is_participant=True
+        ).user
+    except CourseUser.DoesNotExist:
+        return redirect("courses:participant_overview", slug=slug)
+
+    # Get pace level
+    course_user = CourseUser.objects.get(
+        course=course, user_id=user_id, is_participant=True
+    )
+    pace = course_user.pace
+
+    # Get calculator
+    calc = ProgressCalculator(course)
+
+    # Get all statistics from overview
+    overview_data = calc.get_instructor_overview()
+    student_overview = None
+    for row in overview_data:
+        if row.user_id == user_id:
+            student_overview = row
+            break
+
+    if student_overview is None:
+        # Student has no progress yet, create basic row
+        student_overview = None
+
+    # Get all course runs the student is enrolled in
+    run_enrollments = (
+        CourseRunEnrollment.objects.filter(user_id=user_id, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    runs = [e.course_run for e in run_enrollments]
+
+    # Get unit progress
+    unit_progress_records = (
+        UnitProgress.objects.filter(user_id=user_id, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    progress_by_unit_id = {up.unit_id: up for up in unit_progress_records}
+
+    # Get all units
+    units = Unit.objects.filter(course=course).order_by("running_number")
+
+    # Categorize units
+    finished_units = []
+    in_progress_units = []
+    for unit in units:
+        progress = progress_by_unit_id.get(unit.id)
+        if progress and progress.finished_at:
+            finished_units.append(
+                {
+                    "number": unit.running_number,
+                    "title": unit.title,
+                    "finished_at": progress.finished_at,
+                }
+            )
+        elif progress and progress.started_at:
+            in_progress_units.append(
+                {
+                    "number": unit.running_number,
+                    "title": unit.title,
+                    "started_at": progress.started_at,
+                }
+            )
+
+    # Get test history
+    test_registrations = (
+        TestRegistration.objects.filter(user_id=user_id, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    test_sittings = []
+    for reg in test_registrations:
+        sitting = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": False,
+            "attended": None,
+            "percentage": None,
+            "passed": None,
+            "notes": "",
+        }
+
+        if hasattr(reg, "result") and reg.result:
+            sitting["has_result"] = True
+            sitting["attended"] = reg.result.attended
+            sitting["percentage"] = reg.result.percentage
+            sitting["passed"] = reg.result.passed
+            sitting["notes"] = reg.result.notes
+
+        test_sittings.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student_user": student_user,
+            "pace": pace,
+            "student_overview": student_overview,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+        },
     )
