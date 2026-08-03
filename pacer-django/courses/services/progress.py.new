@@ -1,0 +1,348 @@
+"""
+Progress calculation service for determining unit status.
+
+This module calculates the status of each unit for participants based on:
+- Their pace level (marathon/normal/sprint)
+- The course run schedule (test dates)
+- Their actual progress (started/finished timestamps)
+- Test results (passed/failed)
+
+Usage:
+    from courses.services import ProgressCalculator
+
+    # For a single participant
+    calc = ProgressCalculator(course)
+    statuses = calc.get_statuses_for_user(user)
+
+    # For instructor dashboard
+    overview = calc.get_participant_overview()
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone as tz_module_timeZone
+from enum import Enum
+from typing import TYPE_CHECKING, Any
+
+from django.db.models import Prefetch
+from django.utils import timezone
+
+
+if TYPE_CHECKING:
+    from accounts.models import User
+    from courses.models import (
+        Course,
+        CourseRun,
+        Test,
+        TestDate,
+        TestRegistration,
+        Unit,
+        UnitProgress,
+    )
+
+
+class UnitStatus(Enum):
+    """Status of a unit for a participant."""
+
+    NOT_YET_DUE = "not_yet_due"  # Grey - not time to start yet
+    NOT_STARTED = "not_started"  # Red - should have started but hasn't
+    IN_PROGRESS = "in_progress"  # Blue - started and on schedule
+    BEHIND = "behind"  # Yellow - started but past due date
+    COMPLETED = "completed"  # Green - finished
+    COMPLETED_LATE = "completed_late"  # Green variant - finished after due date
+
+    @property
+    def css_class(self) -> str:
+        """CSS class for styling this status."""
+        return {
+            UnitStatus.NOT_YET_DUE: "status-grey",
+            UnitStatus.NOT_STARTED: "status-red",
+            UnitStatus.IN_PROGRESS: "status-blue",
+            UnitStatus.BEHIND: "status-yellow",
+            UnitStatus.COMPLETED: "status-green",
+            UnitStatus.COMPLETED_LATE: "status-green",
+        }[self]
+
+    @property
+    def label(self) -> str:
+        """Human-readable label for this status."""
+        return {
+            UnitStatus.NOT_YET_DUE: "Not yet due",
+            UnitStatus.NOT_STARTED: "Overdue",
+            UnitStatus.IN_PROGRESS: "In progress",
+            UnitStatus.BEHIND: "Behind schedule",
+            UnitStatus.COMPLETED: "Completed",
+            UnitStatus.COMPLETED_LATE: "Completed (late)",
+        }[self]
+
+
+class TestStatus(Enum):
+    """Status of a test for a participant."""
+
+    NOT_YET_DUE = "not_yet_due"  # Grey - test not yet due
+    OVERDUE = "overdue"  # Red - test is due but not taken
+    REGISTERED_NOT_GRADED = "registered_not_graded"  # Registered, waiting for grade
+    PASSED_ON_TIME = "passed_on_time"  # Passed on time (green)
+    PASSED_LATE = "passed_late"  # Passed but late (green)
+    FAILED = "failed"  # Failed (red)
+
+    @property
+    def css_class(self) -> str:
+        """CSS class for styling this test status."""
+        return {
+            TestStatus.NOT_YET_DUE: "status-grey",
+            TestStatus.OVERDUE: "status-red",
+            TestStatus.REGISTERED_NOT_GRADED: "status-registered",
+            TestStatus.PASSED_ON_TIME: "status-green",
+            TestStatus.PASSED_LATE: "status-green",
+            TestStatus.FAILED: "status-red",
+        }[self]
+
+    @property
+    def label(self) -> str:
+        """Human-readable label for this test status."""
+        return {
+            TestStatus.NOT_YET_DUE: "Not yet due",
+            TestStatus.OVERDUE: "Overdue",
+            TestStatus.REGISTERED_NOT_GRADED: "Registered",
+            TestStatus.PASSED_ON_TIME: "Passed",
+            TestStatus.PASSED_LATE: "Passed (late)",
+            TestStatus.FAILED: "Failed",
+        }[self]
+
+
+class ParticipantStatus(Enum):
+    """Overall status of a participant."""
+
+    GREEN = "green"  # On track
+    YELLOW = "yellow"  # 2+ units or 1+ test overdue
+    RED = "red"  # 4+ units or 2+ tests overdue
+
+    @property
+    def css_class(self) -> str:
+        return {
+            ParticipantStatus.GREEN: "status-green",
+            ParticipantStatus.YELLOW: "status-yellow",
+            ParticipantStatus.RED: "status-red",
+        }[self]
+
+    @property
+    def label(self) -> str:
+        return {
+            ParticipantStatus.GREEN: "On track",
+            ParticipantStatus.YELLOW: "Behind",
+            ParticipantStatus.RED: "At risk",
+        }[self]
+
+
+@dataclass
+class UnitStatusResult:
+    """Result of status calculation for a single unit."""
+
+    unit_id: int
+    unit_number: int
+    unit_title: str
+    status: UnitStatus
+    due_date: datetime | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+    @property
+    def is_actionable(self) -> bool:
+        """Whether the participant should take action on this unit."""
+        return self.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+
+
+@dataclass
+class TestStatusResult:
+    """Result of status calculation for a single test."""
+
+    test_id: int
+    test_number: int
+    test_title: str
+    status: TestStatus
+    due_date: datetime | None = None
+    test_date: datetime | None = None  # When test was actually taken
+    graded_at: datetime | None = None
+
+
+@dataclass
+class ParticipantOverviewRow:
+    """A row in the instructor overview table."""
+
+    user_id: int
+    username: str
+    first_name: str
+    last_name: str
+    email: str
+    pace: str
+    earliest_course_run: str | None
+    course_runs_count: int
+    units_completed: int
+    units_due: int
+    tests_completed: int
+    tests_due: int
+    tests_failed: int  # Renamed to be clearer - this now shows total failed sittings count (Requirement 1)
+    next_unit_number: int | None
+    next_unit_title: str | None
+    next_test_number: int | None
+    next_test_title: str | None
+    overdue_units: int
+    overdue_tests: int
+    status: ParticipantStatus
+
+    # New fields for richer per-student metrics (spec requirements)
+    total_test_failures: int  # Total number of failed sittings across all tests and runs (Requirement 1)
+    open_failures: str | None = None  # Failed sittings on next test, or non-numeric if no next test (Requirement 2)
+    days_since_last_attended: str | int = "never"  # Days since last attended test, or non-numeric if never attended (Requirement 3)
+    registered_ahead_bool: bool = False  # True if has any upcoming registration (Requirement 4)
+
+    @property
+    def units_percentage(self) -> int:
+        if self.units_due == 0:
+            return 0
+        return round(self.units_completed / self.units_due * 100)
+
+    @property
+    def tests_percentage(self) -> int:
+        if self.tests_due == 0:
+            return 0
+        return round(self.tests_completed / self.tests_due * 100)
+
+    @property
+    def display_name(self) -> str:
+        if self.first_name or self.last_name:
+            return f"{self.last_name}, {self.first_name}".strip(", ")
+        return self.username
+
+
+class ProgressCalculator:
+    """
+    Calculates unit status for participants in a course run.
+
+    The calculator determines due dates based on test dates and pace level,
+    then computes status by comparing due dates against actual progress.
+
+    Attributes:
+        course: The Course to calculate progress for
+    """
+
+    def __init__(self, course: Course) -> None:
+        self.course = course
+        self._units: list[Unit] | None = None
+        self._test_dates: list[TestDate] | None = None
+        self._tests_by_after_unit: dict[int, Test] | None = None
+
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
+        """
+        Get comprehensive overview data for participants.
+
+        Returns data for the instructor overview table including:
+        - Unit and test completion counts and percentages
+        - Failed test count (total failed sittings)
+        - New metrics: total failures, open failures, days since last attended, registered ahead
+        - Earliest course run enrolled
+        - Next unit and test
+        - Overall status (green/yellow/red)
+
+        Args:
+            course_run: If given, restrict the roster to exactly the
+                participants enrolled in that run. If None, include every
+                participant of the course.
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import (
+            CourseRunEnrollment,
+            CourseUser,
+            TestRegistration,
+            UnitProgress,
+        )
+
+        # Get participants - either all or only those enrolled in the run.
+        participants_qs = CourseUser.objects.filter(
+            course=self.course, is_participant=True, user__is_staff=False
+        )
+        if course_run is not None:
+            enrolled_user_ids = list(
+                CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
+            )
+            participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
+
+        participants = (
+            participants_qs.select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        ).prefetch_related(
+            Prefetch(
+                "course_run_enrollments",
+                queryset=CourseRunEnrollment.objects.filter(user_id__in=[p.user_id for p in participants_qs]).select_related("course_run"),
+                to_attr="enrollments" if hasattr(next(iter(participants_qs)), 'pk') else [],
+            )
+        )
+
+        if not participants:
+            return []
+
+        participant_ids = [p.user_id for p in participants]
+
+        # Get enrollments - exclude Demo runs from counting
+        all_enrollments = (
+            CourseRunEnrollment.objects.filter(
+                user_id__in=participant_ids, course_run__course=self.course
+            ).exclude(course_run__status="demo").order_by("user_id", "sequence")
+        )
+
+        # Group by user -> runs (preserve sequence order)
+        user_runs_map: dict[int, list[CourseRun]] = {}
+        for e in all_enrollments:
+            if e.user_id not in user_runs_map:
+                user_runs_map[e.user_id] = []
+            user_runs_map[e.user_id].append(e.course_run)
+
+        # Load tests - ordered by running_number so we can process them sequentially to find "next" test
+        all_tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        unit_to_test: dict[int, Test] = {}  # after_unit_id -> test mapping
+        for t in all_tests:
+            if not hasattr(t, 'after_unit') or t.after_unit is None:
+                continue
+            unit_to_test[t.after_unit_id] = t
+
+        # Batch load progress records
+        all_progress = UnitProgress.objects.filter(
+            user_id__in=participant_ids, unit__course=self.course
+        )
+        prog_by_user_and_unit = {(p.user_id, p.unit_id): p for p in all_progress}
+
+        # Load ALL test registrations across participant's entire history (excluding Demo runs)
+        # These are ordered by scheduled_at to help us understand sitting order
+        all_regs_qs = TestRegistration.objects.filter(
+            user_id__in=participant_ids
+        ).exclude(test_date__course_run__status="demo")
+
+        def get_sitting_order_key(reg: Any, res: "TestResult | None"):  # type: ignore
+            """Get key for sorting test sittings by when they were recorded."""
+            scheduled = reg.test_date.scheduled_at if hasattr(reg, 'test_date') else datetime.min.replace(tzinfo=timezone.utc)
+            result_time = getattr(res, 'recorded_at', None) or res is not None and True  # type: ignore[return-value]
+            return (scheduled, tz_module_timeZone.now() - scheduled).total_seconds(), reg.test_id
+
+        # Group registrations by user with their test date and results
+        regs_by_user = {}
+        for r in all_regs_qs.select_related("test", "result"):
+            uid = r.user_id
+
+            if not hasattr(r, 'test') or not unit_to_test.get(r.test.after_unit_id):  # type: ignore[attr-defined]
+                continue
+
+            after_unit_key = (r.test_date.scheduled_at, getattr(getattr(r.result, 'recorded_at', None), 'timestamp', r.registered_at.timestamp()) if hasattr(r, "result") else 0)  # type: ignore[union-attr, arg-type]
+
+            if uid not in regs_by_user:
+                regs_by_user[uid] = []
+
+    def get_instructor_overview(
+        self, course_run=None
+    ):
