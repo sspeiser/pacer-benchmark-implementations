@@ -254,15 +254,26 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    /**
+     * A test is failed only when the student attended it and a failing result was
+     * recorded. A recorded absence is authoritative and counts as not having taken
+     * the test (not yet due / overdue). A registered or attended test with no
+     * pass/fail recorded is awaiting a grade — never failed, never overdue.
+     */
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Registered but nothing recorded yet: awaiting a grade, regardless of due date.
+        if (result == null) return TestStatus.REGISTERED;
+        // Attendance is authoritative: an absence is a test not taken.
+        if (!result.isAttended()) {
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Attended, score or not, but no pass/fail recorded: awaiting a grade.
         return TestStatus.REGISTERED;
     }
 
@@ -298,6 +309,7 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
             ParticipantStatus status
     ) {}
 
@@ -336,12 +348,14 @@ public class ProgressService {
 
             // Test results aggregated by test number across every non-Demo run.
             Map<Long, TestAggregate> testAggregates = aggregateTestResults(user, course);
-            int registered = 0, passed = 0;
+            int registered = 0, passed = 0, failed = 0;
             for (Test test : tests) {
                 TestAggregate agg = testAggregates.get(test.getId());
                 if (agg == null || agg.registration() == null) continue;
                 registered++;
                 if (agg.result() != null && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
+                else if (agg.result() != null && agg.result().isAttended()
+                        && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -371,7 +385,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, overall));
         }
         return rows;
     }
@@ -407,9 +421,7 @@ public class ProgressService {
             int bestRank = -1;
             for (TestRegistration tr : regs) {
                 Optional<TestResult> r = testResultRepository.findByTestRegistration(tr);
-                int rank = 0;
-                if (r.isPresent() && Boolean.TRUE.equals(r.get().getPassed())) rank = 2;
-                else if (r.isPresent() && Boolean.FALSE.equals(r.get().getPassed())) rank = 1;
+                int rank = outcomeRank(r.orElse(null));
                 if (rank > bestRank) {
                     bestRank = rank;
                     bestReg = tr;
@@ -419,6 +431,19 @@ public class ProgressService {
             result.put(test.getId(), new TestAggregate(test, bestReg, bestResult));
         }
         return result;
+    }
+
+    /**
+     * Ranks one test outcome for cross-run aggregation: higher is better for the
+     * participant. A recorded absence ranks below a mere registration, so a stray
+     * fail recorded against an absent student never reads as a failure.
+     */
+    private int outcomeRank(TestResult result) {
+        if (result == null) return 1;  // registered, nothing recorded — awaiting a grade
+        if (!result.isAttended()) return 0;  // absent — test not taken
+        if (Boolean.TRUE.equals(result.getPassed())) return 3;   // attended + passed
+        if (Boolean.FALSE.equals(result.getPassed())) return 2;  // attended + failed
+        return 1;  // attended, no pass/fail yet — awaiting a grade
     }
 
     // =========================================================================
@@ -487,7 +512,8 @@ public class ProgressService {
                 if (agg == null || agg.registration() == null) continue;
                 registered++;
                 if (agg.result() != null && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
-                else if (agg.result() != null && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
+                else if (agg.result() != null && agg.result().isAttended()
+                        && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -525,7 +551,8 @@ public class ProgressService {
             Test nextTest = null;
             for (Test test : tests) {
                 TestAggregate agg = testAggregates.get(test.getId());
-                if (agg == null || !(agg.result() != null && Boolean.TRUE.equals(agg.result().getPassed()))) {
+                if (agg == null || !(agg.result() != null && agg.result().isAttended()
+                        && Boolean.TRUE.equals(agg.result().getPassed()))) {
                     nextTest = test;
                     break;
                 }
