@@ -60,7 +60,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -70,7 +70,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-registered",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -288,13 +288,28 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.attended:
+                # Student attended the test
+                if result.passed is True:
+                    # Passed
+                    if due_date and registration and registration.test_date.scheduled_at > due_date:
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+                elif result.passed is False:
+                    # Attended AND explicitly graded as fail = FAILED
+                    return TestStatus.FAILED
+                else:
+                    # Attended but no pass/fail recorded = PENDING_GRADE
+                    return TestStatus.PENDING_GRADE
+            else:
+                # Absent — treat as "not taken": overdue if past due date, otherwise not yet due
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+        # No result recorded at all
         if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            return TestStatus.PENDING_GRADE
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -447,24 +462,34 @@ class ProgressCalculator:
             regs_for_test = reg_by_test.get(test.id, [])
             best_registration: TestRegistration | None = None
             best_result: TestResult | None = None
-            has_passed = False
-            has_failed = False
 
             for reg in regs_for_test:
                 if reg.result:
-                    if reg.result.passed:
-                        has_passed = True
-                        best_registration = reg
-                        best_result = reg.result
-                        break  # Pass is the best possible outcome
-                    elif reg.result.passed is False:
-                        has_failed = True
+                    if reg.result.passed is True:
+                        # Only count as passed when the student attended
+                        if reg.result.attended:
+                            best_registration = reg
+                            best_result = reg.result
+                            break  # Pass is the best possible outcome
+                    elif reg.result.passed is False and reg.result.attended:
+                        # Only count as failed when attended AND explicitly graded as fail
                         if best_result is None:
                             best_registration = reg
                             best_result = reg.result
-                elif best_registration is None:
-                    # Ungraded registration — use it as fallback
+
+            # If no resolution found yet, fall back to any registration with a result
+            if best_result is None:
+                for reg in regs_for_test:
+                    if reg.result:
+                        best_registration = reg
+                        best_result = reg.result
+                        break
+
+            # Ungraded registration — use it as fallback
+            if best_registration is None:
+                for reg in regs_for_test:
                     best_registration = reg
+                    break
 
             # If no registration at all, status depends on due date
             status = self._calculate_test_status(
