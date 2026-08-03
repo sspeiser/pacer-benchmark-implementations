@@ -36,4 +36,7 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
            "WHERE tr.user = :user AND tr.testDate.scheduledAt > :now " +
            "AND tr.testDate.courseRun.course.id = :courseId")
     boolean hasUpcomingRegistration(@Param("user") User user, @Param("courseId") Long courseId, @Param("now") java.time.LocalDateTime now);
+
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test JOIN FETCH tr.testDate WHERE tr.user = :user ORDER BY tr.testDate.scheduledAt ASC")
+    List<TestRegistration> findByUserOrderByTestDateScheduledAt(@Param("user") User user);
 }
