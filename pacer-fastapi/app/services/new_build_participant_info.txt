@@ -1,0 +1,41 @@
+
+    def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+        unit_infos = self.get_unit_progress_for_user(user.id)
+
+        # Get all test registrations for this user across their whole history (excluding demo runs).
+        from app.models import CourseRunEnrollment as CRE, TestRegistration, TestDate
+
+        enrollments_query = (
+            db.query(CRE)
+            .join(CRE.course_run)
+            .filter(
+                CRE.user_id == user.id,
+                CRE.course_id == self.course.id,
+                CRE._CourseRun__status != "demo",  # exclude demo runs from consideration
+            )
+        ).all()
+
+        if not enrollments_query:
+            return ParticipantInfo(
+                user_id=user.id, email="", full_name="", pace=pace,
+                overdue_units=0, overdue_tests=0, status=ParticipantStatus.GREEN,
+                completed_units=0, total_units=0, passed_tests=0, total_tests=0,
+                failed_sittings_count=0, next_unit=None, open_failures_on_next_test=0,
+                days_since_last_attended="—", registered_ahead_has_upcoming_registrations=False,
+                course_run_count=len(enrollments_query),
+            )
+
+        # Build unit schedule for pace-specific due dates and collect all registrations
+        from datetime import time as TimeTz  # type hint workaround if needed
+        now = datetime.now(tz=BERLIN_TZ)
+
+        def _epoch_ms(dt):
+            if dt is None: return 0.0
+            try: utc_dt = dt.replace(tzinfo=BERLIN_TZ).astimezone(ZoneInfo("UTC"))
+            except Exception: return 0.0
+            return utc_dt.timestamp() * 1000
+
+        # Collect ALL test registrations from user's non-demo run enrollments for failed-sittings counting and future registration check
+        regs_for_this_user = []
+
+        def _collect_regs_from_run(enrollment):

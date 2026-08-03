@@ -1,0 +1,31 @@
+
+    def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+        unit_infos = self.get_unit_progress_for_user(user.id)
+
+        # Get all test registrations for this user across their whole history (excluding demo runs).
+        from app.models import CourseRunEnrollment as CRE
+
+        enrollments_query = (
+            db.query(CRE)
+            .join(CRE.course_run)
+            .filter(
+                CRE.user_id == user.id,
+                CRE.course_id == self.course.id,
+                CRE._CourseRun__status != "demo",  # exclude demo runs from consideration
+            )
+        ).all()
+
+        if not enrollments_query:
+            return ParticipantInfo(
+                user_id=user.id, email="", full_name="", pace=pace,
+                overdue_units=0, overdue_tests=0, status=ParticipantStatus.GREEN,
+                completed_units=0, total_units=0, passed_tests=0, total_tests=0,
+                failed_sittings_count=0, next_unit=None, open_failures_on_next_test=0,
+                days_since_last_attended="—", registered_ahead_has_upcoming_registrations=False,
+                course_run_count=0,
+            )
+
+        # Build unit schedule for pace-specific due dates and collect all registrations
+        now = datetime.now(tz=BERLIN_TZ)
+        runs_list = [e.course_run for e in enrollments_query]
+        unit_schedule = self._build_schedule(pace, runs_list)
