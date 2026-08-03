@@ -834,6 +834,77 @@ func loadHistoricalTestStats(db *sql.DB, courseID, userID int64) (*historicalTes
 	return stats, rows.Err()
 }
 
+// computeParticipantStats computes the whole-history figures the course-run
+// overview (and the student detail page) show for a single participant:
+// their course-run count, unit/test progress, failure counts, next test and
+// overall status. Used both for a run's roster and for a single student
+// looked up directly (whole history, not scoped to one run).
+func computeParticipantStats(db *sql.DB, course *models.Course, u models.User, pace string) (runParticipantRow, error) {
+	row := runParticipantRow{User: u}
+
+	db.QueryRow(`
+		SELECT COUNT(*) FROM course_run_enrollments cre2
+		JOIN course_runs cr2 ON cr2.id = cre2.course_run_id
+		WHERE cre2.user_id = ? AND cr2.course_id = ? AND cr2.status != ?`,
+		u.ID, course.ID, models.CourseRunStatusDemo).Scan(&row.CourseRunCount)
+
+	pc := services.NewProgressCalculator(db, *course)
+
+	units, err := pc.ComputeUnitsWithStatus(u.ID, pace)
+	if err != nil {
+		return row, err
+	}
+	row.TotalUnits = len(units)
+	for _, unit := range units {
+		if unit.Status == services.StatusCompleted || unit.Status == services.StatusCompletedLate {
+			row.UnitsDone++
+		} else if row.NextUnit == "" {
+			row.NextUnit = unit.Unit.Title
+		}
+	}
+
+	tests, err := pc.ComputeTestsWithStatus(u.ID, pace)
+	if err != nil {
+		return row, err
+	}
+	row.TotalTests = len(tests)
+	for _, t := range tests {
+		if t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate {
+			row.TestsPassed++
+		}
+	}
+
+	nextTest, err := nextNotYetPassedTest(db, course.ID, u.ID)
+	if err != nil {
+		return row, err
+	}
+
+	stats, err := loadHistoricalTestStats(db, course.ID, u.ID)
+	if err != nil {
+		return row, err
+	}
+	row.Failed = stats.TotalFailures
+	row.RegisteredAhead = stats.RegisteredAhead
+	if stats.LastAttended != nil {
+		row.HasAttended = true
+		row.DaysSinceLast = int(time.Since(*stats.LastAttended).Hours() / 24)
+	}
+	if nextTest != nil {
+		row.NextTest = nextTest.Title
+		row.NextTestID = nextTest.ID
+		row.HasNextTest = true
+		row.OpenFailures = stats.FailuresByTest[nextTest.ID]
+	}
+
+	status, err := pc.ParticipantStatus(u.ID, pace)
+	if err != nil {
+		return row, err
+	}
+	row.Status = status
+
+	return row, nil
+}
+
 // loadRunParticipants computes the overview/CSV participant rows for the
 // participants enrolled in a single course run. Staff-role users and
 // Demo-run enrollments never contribute to these figures (Requirement 6).
@@ -866,69 +937,12 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]runP
 		return nil, err
 	}
 
-	pc := services.NewProgressCalculator(db, *course)
 	var participants []runParticipantRow
 	for _, eu := range enrolled {
-		row := runParticipantRow{User: eu.user}
-
-		db.QueryRow(`
-			SELECT COUNT(*) FROM course_run_enrollments cre2
-			JOIN course_runs cr2 ON cr2.id = cre2.course_run_id
-			WHERE cre2.user_id = ? AND cr2.course_id = ? AND cr2.status != ?`,
-			eu.user.ID, course.ID, models.CourseRunStatusDemo).Scan(&row.CourseRunCount)
-
-		units, err := pc.ComputeUnitsWithStatus(eu.user.ID, eu.pace)
+		row, err := computeParticipantStats(db, course, eu.user, eu.pace)
 		if err != nil {
 			return nil, err
 		}
-		row.TotalUnits = len(units)
-		for _, u := range units {
-			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
-				row.UnitsDone++
-			} else if row.NextUnit == "" {
-				row.NextUnit = u.Unit.Title
-			}
-		}
-
-		tests, err := pc.ComputeTestsWithStatus(eu.user.ID, eu.pace)
-		if err != nil {
-			return nil, err
-		}
-		row.TotalTests = len(tests)
-		for _, t := range tests {
-			if t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate {
-				row.TestsPassed++
-			}
-		}
-
-		nextTest, err := nextNotYetPassedTest(db, course.ID, eu.user.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		stats, err := loadHistoricalTestStats(db, course.ID, eu.user.ID)
-		if err != nil {
-			return nil, err
-		}
-		row.Failed = stats.TotalFailures
-		row.RegisteredAhead = stats.RegisteredAhead
-		if stats.LastAttended != nil {
-			row.HasAttended = true
-			row.DaysSinceLast = int(time.Since(*stats.LastAttended).Hours() / 24)
-		}
-		if nextTest != nil {
-			row.NextTest = nextTest.Title
-			row.NextTestID = nextTest.ID
-			row.HasNextTest = true
-			row.OpenFailures = stats.FailuresByTest[nextTest.ID]
-		}
-
-		status, err := pc.ParticipantStatus(eu.user.ID, eu.pace)
-		if err != nil {
-			return nil, err
-		}
-		row.Status = status
-
 		participants = append(participants, row)
 	}
 	return participants, nil
@@ -1041,6 +1055,212 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"InstructorName": instructorName,
 				"Participants":   participants,
 				"TestSummary":    testSummary,
+			},
+		})
+	}
+}
+
+// studentRunRow is one course run a student is (or was) enrolled in, for the
+// student detail page's Course runs section (Requirement 4).
+type studentRunRow struct {
+	Title     string
+	StartDate string
+	EndDate   string
+	Status    string
+	Sequence  int
+}
+
+// loadStudentRuns returns the non-Demo course runs a student is enrolled in,
+// ordered by their enrollment sequence — consistent with the CourseRunCount
+// figure computeParticipantStats reports for them.
+func loadStudentRuns(db *sql.DB, courseID, userID int64) ([]studentRunRow, error) {
+	rows, err := db.Query(`
+		SELECT cr.title, cr.start_date, cr.end_date, cr.status, cre.sequence
+		FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != ?
+		ORDER BY cre.sequence ASC`, userID, courseID, models.CourseRunStatusDemo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var runs []studentRunRow
+	for rows.Next() {
+		var run studentRunRow
+		if err := rows.Scan(&run.Title, &run.StartDate, &run.EndDate, &run.Status, &run.Sequence); err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+// studentUnitRow is one finished or in-progress unit for the student detail
+// page's Unit progress section (Requirement 5).
+type studentUnitRow struct {
+	Number     int
+	Title      string
+	Finished   bool
+	FinishedAt *time.Time
+}
+
+// loadStudentUnitProgress returns the units the student has finished or
+// started but not finished, in unit order. Units never started are omitted:
+// this section shows what the student has worked through, not the full
+// syllabus.
+func loadStudentUnitProgress(pc *services.ProgressCalculator, userID int64, pace string) ([]studentUnitRow, error) {
+	units, err := pc.ComputeUnitsWithStatus(userID, pace)
+	if err != nil {
+		return nil, err
+	}
+
+	var result []studentUnitRow
+	for _, u := range units {
+		if u.Progress == nil {
+			continue
+		}
+		if u.Progress.FinishedAt != nil {
+			result = append(result, studentUnitRow{
+				Number: u.Unit.RunningNumber, Title: u.Unit.Title,
+				Finished: true, FinishedAt: u.Progress.FinishedAt,
+			})
+		} else if u.Progress.StartedAt != nil {
+			result = append(result, studentUnitRow{
+				Number: u.Unit.RunningNumber, Title: u.Unit.Title, Finished: false,
+			})
+		}
+	}
+	return result, nil
+}
+
+// studentSittingRow is one test registration (with its result, if recorded)
+// for the student detail page's Test history section (Requirement 6).
+type studentSittingRow struct {
+	TestNumber int
+	TestTitle  string
+	TestDate   time.Time
+	HasResult  bool
+	Attended   bool
+	Score      *float64
+	Passed     *bool
+	Notes      string
+}
+
+// loadStudentTestHistory returns every test sitting the student has ever
+// registered for in the course — across every non-Demo run, consistent with
+// the historical test stats shown alongside it — ordered by test date.
+func loadStudentTestHistory(db *sql.DB, courseID, userID int64) ([]studentSittingRow, error) {
+	rows, err := db.Query(`
+		SELECT t.running_number, t.title, td.scheduled_at,
+		       res.id IS NOT NULL, res.attended, res.score, res.passed, res.notes
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id AND cr.status != ?
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		ORDER BY td.scheduled_at ASC`, models.CourseRunStatusDemo, userID, courseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var sittings []studentSittingRow
+	for rows.Next() {
+		var s studentSittingRow
+		var attended sql.NullBool
+		var score sql.NullFloat64
+		var passed sql.NullBool
+		var notes sql.NullString
+		if err := rows.Scan(&s.TestNumber, &s.TestTitle, &s.TestDate,
+			&s.HasResult, &attended, &score, &passed, &notes); err != nil {
+			return nil, err
+		}
+		s.Attended = attended.Valid && attended.Bool
+		if score.Valid {
+			v := score.Float64
+			s.Score = &v
+		}
+		if passed.Valid {
+			v := passed.Bool
+			s.Passed = &v
+		}
+		s.Notes = notes.String
+		sittings = append(sittings, s)
+	}
+	return sittings, rows.Err()
+}
+
+// StudentDetail shows a single participant's read-only detail page: the
+// same headline figures the course-run overview shows for them, the course
+// runs they are enrolled in, their finished/in-progress units and their
+// full test history — all over their whole history in the course. It has
+// no controls that change the student's data (Requirement 2).
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		studentID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		var student models.User
+		var pace string
+		err := db.QueryRow(`
+			SELECT u.id, u.email, u.username, u.first_name, u.last_name, cu2.pace
+			FROM course_users cu2
+			JOIN users u ON u.id = cu2.user_id
+			WHERE cu2.user_id = ? AND cu2.course_id = ? AND cu2.is_participant = 1`,
+			studentID, course.ID).Scan(&student.ID, &student.Email, &student.Username,
+			&student.FirstName, &student.LastName, &pace)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		stats, err := computeParticipantStats(db, course, student, pace)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		runs, err := loadStudentRuns(db, course.ID, studentID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		pc := services.NewProgressCalculator(db, *course)
+		unitProgress, err := loadStudentUnitProgress(pc, studentID, pace)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		sittings, err := loadStudentTestHistory(db, course.ID, studentID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Student":      student,
+				"Pace":         pace,
+				"Stats":        stats,
+				"Runs":         runs,
+				"UnitProgress": unitProgress,
+				"Sittings":     sittings,
 			},
 		})
 	}
