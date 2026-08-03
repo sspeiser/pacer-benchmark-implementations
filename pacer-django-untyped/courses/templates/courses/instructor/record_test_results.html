@@ -15,6 +15,28 @@
     {% endfor %}
 {% endif %}
 
+{# Add walk-in participant #}
+{% if participants %}
+<form method="post" class="mb">
+    {% csrf_token %}
+    <label for="add_participant_id">Participant</label>
+    <select name="add_participant_id" id="add_participant_id">
+        <option value="">--- Select participant ---</option>
+        {% for cu in participants %}
+        <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+    </select>
+    <label for="add_test_id">Test</label>
+    <select name="add_test_id" id="add_test_id">
+        <option value="">--- Default (next not-yet-passed) ---</option>
+        {% for test in all_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" name="action_add_participant" value="add">Add participant</button>
+</form>
+{% endif %}
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -31,10 +53,8 @@
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+            <tr data-reg="{{ reg.id }}">
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
@@ -59,6 +79,14 @@
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                    <br/>
+                    <select name="change_test_select_{{ reg.id }}" id="change_test_select_{{ reg.id }}">
+                        <option value="">--- Default (next not-yet-passed) ---</option>
+                        {% for test in all_tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" onclick="changeTest({{ reg.id }})">Change test</button>
                 </td>
             </tr>
             {% endfor %}
@@ -69,6 +97,34 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+function changeTest(regId) {
+    var select = document.getElementById('change_test_select_' + regId);
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = window.location.href;
+    var token = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    var input1 = document.createElement('input');
+    input1.type = 'hidden';
+    input1.name = 'csrfmiddlewaretoken';
+    input1.value = token;
+    var input2 = document.createElement('input');
+    input2.type = 'hidden';
+    input2.name = 'change_test_' + regId;
+    input2.value = 'change';
+    var input3 = document.createElement('input');
+    input3.type = 'hidden';
+    input3.name = 'change_test_select_' + regId;
+    input3.value = select.value;
+    form.appendChild(input1);
+    form.appendChild(input2);
+    form.appendChild(input3);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
