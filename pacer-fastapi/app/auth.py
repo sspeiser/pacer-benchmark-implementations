@@ -35,11 +35,50 @@ def delete_session(response: Response) -> None:
 # --- Flash messages stored in a signed cookie ---
 
 def add_flash(response: Response, request: Request, message: str, category: str = "info") -> None:
-    """Append a flash message to the flash cookie."""
+    """Append a flash message to the flash cookie.
+
+    A route may call this several times on the same response (e.g. one error
+    and one success message for the same submission). Each call sets the flash
+    cookie on the response, so later calls must merge with the messages earlier
+    calls already queued there — otherwise the last call would overwrite the
+    earlier ones.
+    """
     existing = _read_flash_cookie(request)
+    existing.extend(_read_flash_from_response(response))
     existing.append({"type": category, "message": message})
     token = serializer.dumps(existing)
+    # Drop any flash cookie already queued on this response so the merged
+    # cookie below is the response's single Set-Cookie header for it.
+    response.raw_headers[:] = [
+        (key, value)
+        for (key, value) in response.raw_headers
+        if not (
+            key.lower() == b"set-cookie"
+            and value.decode("latin-1").lstrip().lower().startswith(FLASH_COOKIE_NAME + "=")
+        )
+    ]
     response.set_cookie(FLASH_COOKIE_NAME, token, httponly=True, samesite="lax")
+
+
+def _read_flash_from_response(response: Response) -> list[dict]:
+    """Flash messages already queued on the response's Set-Cookie headers."""
+    from urllib.parse import unquote
+
+    for key, value in response.raw_headers:
+        if key.lower() != b"set-cookie":
+            continue
+        header = value.decode("latin-1").lstrip()
+        prefix = FLASH_COOKIE_NAME + "="
+        if not header.lower().startswith(prefix):
+            continue
+        raw_value = header[len(prefix):].split(";", 1)[0]
+        try:
+            data = serializer.loads(unquote(raw_value), max_age=86400)
+        except Exception:
+            continue
+        if isinstance(data, list):
+            return data
+    return []
 
 
 def get_and_clear_flash(request: Request, response: Response) -> list[dict]:
