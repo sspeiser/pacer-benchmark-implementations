@@ -139,16 +139,62 @@ func CourseOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			}
 		}
 
+		// Load enrolled course runs for "My course runs" section (participants only)
+		var myCourseRuns []models.CourseRun
+		if cu.IsParticipant {
+			runRows, err := db.Query(`
+				SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+				       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+				       cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status
+				FROM course_runs cr
+				JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
+				WHERE cre.user_id = ? AND cr.course_id = ?
+				ORDER BY cr.start_date ASC`, user.ID, course.ID)
+			if err == nil {
+				defer runRows.Close()
+				for runRows.Next() {
+					var cr models.CourseRun
+					var excludedJSON string
+					var semester, studyProgram, courseLevel sql.NullString
+					var instructorID sql.NullInt64
+					if err := runRows.Scan(
+						&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+						&cr.Weeks, &excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
+						&semester, &studyProgram, &courseLevel, &instructorID, &cr.Status,
+					); err != nil {
+						http.Error(w, "db error", http.StatusInternalServerError)
+						return
+					}
+					json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+					if semester.Valid {
+						cr.Semester = semester.String
+					}
+					if studyProgram.Valid {
+						cr.StudyProgram = studyProgram.String
+					}
+					if courseLevel.Valid {
+						cr.CourseLevel = courseLevel.String
+					}
+					if instructorID.Valid {
+						v := instructorID.Int64
+						cr.InstructorID = &v
+					}
+					myCourseRuns = append(myCourseRuns, cr)
+				}
+			}
+		}
+
 		tmpl.Render(w, "courses/course_overview.html", PageData{
-			User:      user,
-			Course:    course,
+			User:       user,
+			Course:     course,
 			CourseUser: cu,
-			Flash:     flash,
-			ActiveTab: "overview",
+			Flash:      flash,
+			ActiveTab:  "overview",
 			Data: map[string]any{
 				"Units":          units,
 				"CompletedUnits": completedUnits,
 				"TotalUnits":     len(units),
+				"MyCourseRuns":   myCourseRuns,
 			},
 		})
 	}
@@ -485,10 +531,11 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 
 		// Load course runs with enrollment status
 		type CourseRunItem struct {
-			Run        models.CourseRun
-			Enrollment *models.CourseRunEnrollment
-			TestDates  []models.TestDate
-			CanEnroll  bool
+			Run             models.CourseRun
+			Enrollment      *models.CourseRunEnrollment
+			TestDates       []models.TestDate
+			CanEnroll       bool
+			EnrollmentCount int
 		}
 
 		rows, err := db.Query(`
@@ -527,6 +574,9 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				}
 			}
 			item.CanEnroll = item.Run.EnrollmentOpen && cu.IsParticipant
+
+			// Load enrollment count for this run
+			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, item.Run.ID).Scan(&item.EnrollmentCount)
 
 			// Load test dates for this run
 			tdRows, _ := db.Query(`SELECT id, course_run_id, scheduled_at, registration_deadline FROM test_dates WHERE course_run_id = ? ORDER BY scheduled_at ASC`, item.Run.ID)

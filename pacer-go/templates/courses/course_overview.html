@@ -38,6 +38,31 @@
     {{end}}
 </div>
 
+{{$myCourseRuns := index .Data "MyCourseRuns"}}
+{{if $myCourseRuns}}
+<h2>My Course Runs</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Run</th>
+            <th>Start Date</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $myCourseRuns}}
+    <tr>
+        <td><strong>{{.Title}}</strong></td>
+        <td>{{.StartDate}}</td>
+        <td>
+            <span class="status {{if eq .Status "active"}}status-green{{else if eq .Status "completed"}}status-completed{{else}}status-grey{{end}}">{{.StatusLabel}}</span>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
 <h2>Units</h2>
 {{if not $units}}
 <p class="muted">No units in this course yet.</p>
