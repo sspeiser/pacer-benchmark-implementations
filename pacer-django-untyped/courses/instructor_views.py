@@ -1409,3 +1409,57 @@ def record_test_results(
             "tests": tests,
         },
     )
+
+@login_required
+@with_course_context()
+def student_detail(
+    request, slug, student_id, ctx = None
+):
+    """
+    Read-only detail page for a student across their whole history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if not ctx.is_instructor:
+        from django.http import HttpResponseForbidden
+        return HttpResponseForbidden("Only instructors can access student details.")
+
+    # Get the student (CourseUser)
+    from .models import CourseUser, CourseRunEnrollment, TestRegistration
+    student_user = get_object_or_404(
+        CourseUser, user_id=student_id, course=course, is_participant=True
+    )
+    user = student_user.user
+
+    # 1. Statistics (Headline figures)
+    calc = ProgressCalculator(course)
+    stats = calc.get_participant_stats(user)
+
+    # 2. Course Runs
+    runs = CourseRunEnrollment.objects.filter(
+        user=user, course_run__course=course
+    ).select_related("course_run").order_by("sequence")
+
+    # 3. Unit Progress
+    unit_statuses = calc.get_statuses_for_user(user)
+
+    # 4. Test History
+    test_history = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student_user,
+            "stats": stats,
+            "runs": runs,
+            "unit_statuses": unit_statuses,
+            "test_history": test_history,
+        },
+    )

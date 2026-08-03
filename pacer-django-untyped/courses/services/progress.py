@@ -114,6 +114,16 @@ class UnitStatusResult:
         """Whether the participant should take action on this unit."""
         return self.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
 
+    @property
+    def is_finished(self):
+        """Whether the unit is finished."""
+        return self.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+
+    @property
+    def is_in_progress(self):
+        """Whether the unit is currently in progress (started but not finished)."""
+        return self.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND)
+
 
 class TestStatusResult:
     """Result of status calculation for a single test."""
@@ -564,6 +574,162 @@ class ProgressCalculator:
             "behind": behind_count,
             "at_risk": at_risk_count,
         }
+
+    def get_participant_stats(self, user):
+        """
+        Get comprehensive overview data for a single participant.
+
+        Returns:
+            ParticipantOverviewRow
+        """
+        from courses.models import (
+            CourseRun,
+            CourseRunEnrollment,
+            CourseUser,
+            Test,
+            TestRegistration,
+            Unit,
+            UnitProgress,
+        )
+
+        # Get pace level for participant
+        try:
+            course_user = CourseUser.objects.get(
+                course=self.course, user=user, is_participant=True
+            )
+            pace = course_user.pace or "normal"
+        except CourseUser.DoesNotExist:
+            pace = "normal"
+
+        # Get enrollments for this participant
+        runs = list(CourseRunEnrollment.objects.filter(
+            course_run__course=self.course, user=user
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO
+        ).select_related("course_run").order_by("sequence"))
+
+        runs = [e.course_run for e in runs]
+
+        # Get or build schedules for this configuration
+        unit_schedule = self._build_schedule(pace, runs=runs)
+        test_schedule = self._build_test_schedule(pace, runs=runs)
+        now = timezone.now()
+
+        # Calculate test stats
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        user_regs = list(TestRegistration.objects.filter(
+            test__course=self.course, user=user
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        ).select_related("result", "test", "test_date"))
+
+        # Build registration lookup for a single user: {test_id: registration} - most recent only
+        registration_lookup = {}
+        for reg in user_regs:
+            existing = registration_lookup.get(reg.test_id)
+            if existing is None or (reg.test_date and existing.test_date and
+                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
+                registration_lookup[reg.test_id] = reg
+
+        tests_completed = 0
+        tests_due = 0
+        tests_failed = 0
+        overdue_tests = 0
+        next_test_number = None
+        next_test_title = None
+
+        for test in tests:
+            due_date = test_schedule.get(test.id)
+            reg = registration_lookup.get(test.id)
+            res = reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+
+            is_passed = res and res.attended and res.passed is True
+            is_failed = res and res.attended and res.passed is False
+            is_absent = res and not res.attended
+
+            if is_passed:
+                tests_completed += 1
+            if is_failed:
+                tests_failed += 1
+
+            if due_date and due_date <= now:
+                tests_due += 1
+                if not reg or is_absent:
+                    overdue_tests += 1
+
+            if not is_passed and next_test_number is None:
+                next_test_number = test.running_number
+                next_test_title = test.title
+
+        # Total failures across all tests and runs
+        total_test_failures = 0
+        last_attended_date = None
+        registered_ahead = False
+
+        for reg in user_regs:
+            res = reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+            if res and res.attended:
+                if res.passed is False:
+                    total_test_failures += 1
+                reg_date = reg.test_date.scheduled_at if reg.test_date else None
+                if reg_date:
+                    if last_attended_date is None or reg_date > last_attended_date:
+                        last_attended_date = reg_date
+            if reg.test_date and reg.test_date.scheduled_at > now:
+                registered_ahead = True
+
+        # Open failures for the next test
+        open_failures = None
+        if next_test_number is not None:
+            next_test_id = next(t.id for t in tests if t.running_number == next_test_number)
+            open_failures = sum(
+                1 for reg in user_regs
+                if reg.test_id == next_test_id and
+                hasattr(reg, "result") and reg.result and
+                reg.result.attended and reg.result.passed is False
+            )
+
+        days_since_last_attended = None
+        if last_attended_date:
+            delta = now.date() - last_attended_date.date()
+            days_since_last_attended = delta.days
+
+        # Determine overall status
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        earliest_run_title = runs[0].title if runs else None
+
+        return ParticipantOverviewRow(
+            user_id=user.id,
+            username=user.username,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            pace=pace,
+            earliest_course_run=earliest_run_title,
+            course_runs_count=len(runs),
+            units_completed=units_completed,
+            units_due=units_due,
+            tests_completed=tests_completed,
+            tests_due=tests_due,
+            tests_failed=tests_failed,
+            next_unit_number=next_unit_number,
+            next_unit_title=next_unit_title,
+            next_test_number=next_test_number,
+            next_test_title=next_test_title,
+            overdue_units=overdue_units,
+            overdue_tests=overdue_tests,
+            status=status,
+            total_test_failures=total_test_failures,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
+        )
 
     def get_instructor_overview(self, course_run=None):
         """
