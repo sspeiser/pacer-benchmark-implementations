@@ -21,6 +21,8 @@ Usage:
 from __future__ import annotations
 
 import math
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum
@@ -1214,3 +1216,65 @@ class ProgressCalculator:
         }
         statuses = [self._calculate_test_status(r, due_date, now) for r in registrations]
         return max(statuses, key=lambda s: precedence[s])
+
+
+def get_next_not_passed_test(course: Course, user: User) -> Test | None:
+    """
+    Return a participant's next not-yet-passed test.
+
+    The next not-yet-passed test is the lowest-numbered test in the course for
+    which the participant has no recorded passing result. A passing result is
+    one where the participant attended and was graded as having passed; a test
+    that was failed, missed, or is merely registered-for or ungraded does not
+    count as passed. Returns ``None`` when the participant has passed every
+    test.
+    """
+    from courses.models import Test, TestResult
+
+    passed_test_ids = set(
+        TestResult.objects.filter(
+            test_registration__user=user,
+            test_registration__test__course=course,
+            attended=True,
+            passed=True,
+        ).values_list("test_registration__test_id", flat=True)
+    )
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
+def get_next_not_passed_test_ids(
+    course: Course, user_ids: Iterable[int]
+) -> dict[int, int | None]:
+    """
+    Map many users to their next not-yet-passed test id in one pass.
+
+    Returns ``{user_id: test_id | None}`` where ``None`` means the user has
+    passed every test in the course.
+    """
+    from courses.models import Test, TestResult
+
+    user_ids = list(user_ids)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_rows = TestResult.objects.filter(
+        test_registration__user_id__in=user_ids,
+        test_registration__test__course=course,
+        attended=True,
+        passed=True,
+    ).values_list("test_registration__user_id", "test_registration__test_id")
+    passed_by_user: dict[int, set[int]] = defaultdict(set)
+    for user_id, test_id in passed_rows:
+        passed_by_user[user_id].add(test_id)
+
+    result: dict[int, int | None] = {}
+    for user_id in user_ids:
+        passed = passed_by_user.get(user_id, set())
+        next_id: int | None = None
+        for test in tests:
+            if test.id not in passed:
+                next_id = test.id
+                break
+        result[user_id] = next_id
+    return result
