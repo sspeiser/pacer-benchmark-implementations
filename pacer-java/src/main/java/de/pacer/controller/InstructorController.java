@@ -699,6 +699,48 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/student/{id}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Resolve the participant (by user ID) and find their CourseUser record for pace.
+        User target = userRepository.findById(id).orElse(null);
+        if (target == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
+        de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(target, course).orElse(null);
+        // If no CourseUser record exists yet (enrolled but not approved), synthesize one.
+        if (cu == null) {
+            cu = new de.pacer.domain.CourseUser();
+            cu.setUser(target);
+            cu.setCourse(course);
+            cu.setPace("normal");
+        }
+
+        ProgressService.StudentDetailData data = progressService.getStudentDetail(course, cu, target);
+
+        // Provide sidebarRuns for the course sidebar navigation.
+        List<CourseRun> sidebarRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("data", data);
+        model.addAttribute("currentUser", user);
+        model.addAttribute("sidebarRuns", sidebarRuns);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================
 
