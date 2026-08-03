@@ -192,6 +192,11 @@ class ParticipantOverviewRow:
     overdue_tests: int
     status: ParticipantStatus
 
+    # NEW optional fields with defaults (added for requirements 1-4) - placed here at end of class body before properties
+    open_failures: int | None = None  # Failed sittings of next test only (Requirement 2) or None if no next test
+    days_since_last_attended: int | None = None  # Whole days since last attended test, or None (Requirement 3)
+    registered_ahead: bool = False  # Has any future registration for an upcoming date (Requirement 4)
+
     @property
     def units_percentage(self) -> int:
         if self.units_due == 0:
@@ -721,9 +726,20 @@ class ProgressCalculator:
 
             user_registrations = registration_lookup.get(user.id, {})
 
+            # Track these for the new metrics (Requirement 1-4)
+            last_attended_date: datetime | None = None  # Most recent attended test date across history
+            open_failures_count: int = 0  # Failed sittings on next_test only
+            has_future_registration: bool = False
+
+            # First pass over all tests to find due dates, failed counts, and future registrations
             for test in tests:
                 due_date = test_schedule.get(test.id)
+
                 reg = user_registrations.get(test.id)
+
+                result = (
+                    reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+                )
 
                 result = (
                     reg.result if (reg and hasattr(reg, "result") and reg.result) else None
