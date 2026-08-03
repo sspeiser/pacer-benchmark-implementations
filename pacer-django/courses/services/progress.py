@@ -171,6 +171,7 @@ class ParticipantStatus(Enum):
 class ParticipantOverviewRow:
     """A row in the instructor overview table."""
 
+    course_user_id: int
     user_id: int
     username: str
     first_name: str
@@ -795,6 +796,7 @@ class ProgressCalculator:
 
             results.append(
                 ParticipantOverviewRow(
+                    course_user_id=participant.id,
                     user_id=user.id,
                     username=user.username,
                     first_name=user.first_name,

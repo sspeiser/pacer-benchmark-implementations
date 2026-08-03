@@ -1398,17 +1398,105 @@ def record_test_results(
             "next_test_id": next_test_map.get(reg.user_id)
         })
 
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a student across their entire history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from .services import ProgressCalculator, UnitStatus
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+
+    # 1. Statistics (Reuse logic from get_instructor_overview but for one user)
+    all_stats = calc.get_instructor_overview()
+    stats_row = next((p for p in all_stats if p.user_id == course_user.id), None)
+
+    if not stats_row:
+        return redirect("courses:participant_overview", slug=slug)
+
+    # 2. Course Runs
+    course_runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    runs_data = [
+        {
+            "title": e.course_run.title,
+            "start_date": e.course_run.start_date,
+            "end_date": e.course_run.end_date,
+            "status": e.course_run.status,
+            "sequence": e.sequence,
+        }
+        for e in course_runs
+    ]
+
+    # 3. Unit Progress
+    unit_statuses = calc.get_statuses_for_user(user)
+    finished_units = [
+        {
+            "number": s.unit_number,
+            "title": s.unit_title,
+            "finished_at": s.finished_at,
+        }
+        for s in unit_statuses if s.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    ]
+    in_progress_units = [
+        {
+            "number": s.unit_number,
+            "title": s.unit_title,
+        }
+        for s in unit_statuses if s.status == UnitStatus.IN_PROGRESS or s.status == UnitStatus.BEHIND
+    ]
+
+    # 4. Test History
+    test_registrations = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+    test_history = []
+    for reg in test_registrations:
+        res = getattr(reg, "result", None)
+        test_history.append({
+            "test": reg.test,
+            "date": reg.test_date.scheduled_at,
+            "attended": res.attended if res else None,
+            "percentage": res.percentage if res else None,
+            "passed": res.passed if res else None,
+            "note": res.notes if res else None,
+            "has_result": res is not None,
+        })
+
+    # Additional stats from the spec: next test
+    next_test = calc.get_next_not_yet_passed_test(user)
+
     return render(
         request,
-        "courses/instructor/record_test_results.html",
+        "courses/student_detail.html",
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "test_date": test_date,
-            "registrations": registrations_with_defaults,
-            "participants": participants,
-            "tests": tests,
-            "next_test_map": next_test_map,
+            "student": user,
+            "course_user": course_user,
+            "stats": stats_row,
+            "runs": runs_data,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+            "next_test": next_test,
         },
     )
