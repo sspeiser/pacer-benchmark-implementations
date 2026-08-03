@@ -385,6 +385,43 @@ class Test(models.Model):
         return self.registrations.filter(user=user).first()
 
 
+    def get_next_not_yet_passed_test_for_user(self, user):
+        """
+        Get the lowest-numbered test for which the user has no passing result.
+
+        A passing result is one where attended=True and passed=True in TestResult.
+
+        Returns:
+            Test with running_number=1 if not passed yet, else next failing number,
+            or None if all tests are passed.
+        """
+        from .models import CourseRunEnrollment
+
+        for i in range(1, 25):  # Check up to 24 standard tests
+            try:
+                current_test = Test.objects.get(running_number=i)
+
+                # Get user's registrations and results for this test across all dates
+                registration_list = list(TestRegistration.objects.filter(user=user, test=current_test))
+
+                has_passed_for_this_test = False
+                for reg in registration_list:
+                    result = getattr(reg, 'result', None)
+
+                    if result is not None:
+                        # Check if passed and attended - both required for a "passing result"
+                        if result.passed is True and result.attended is True:
+                            has_passed_for_this_test = True
+
+                if not has_passed_for_this_test:
+                    return current_test
+
+            except Test.DoesNotExist:
+                continue
+
+        return None
+
+
 class CourseRun(models.Model):
     """
     A specific run (semester/session) of a course.
