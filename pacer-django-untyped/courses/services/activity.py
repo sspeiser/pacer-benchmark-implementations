@@ -5,8 +5,6 @@ This module provides functions for logging user activity in courses.
 Activity logs are used for analytics and tracking user engagement.
 """
 
-
-
 from courses.models import ActivityLog
 
 
@@ -14,9 +12,9 @@ def log_activity(
     user,
     course,
     activity_type,
-    entity_type = None,
-    entity_id = None,
-    metadata = None,
+    entity_type=None,
+    entity_id=None,
+    metadata=None,
 ):
     """
     Log user activity in a course.

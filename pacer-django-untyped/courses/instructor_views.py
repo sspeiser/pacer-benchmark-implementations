@@ -20,6 +20,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1567,5 +1568,139 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
             "available": available_participants,
             "user_move_candidates": user_move_candidates,
             "can_modify": can_modify,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, user_id, ctx=None, course_run_id=None):
+    """
+    Show comprehensive detail page for a student.
+
+    Displays:
+    - Student name, email, and pace
+    - Headline statistics (course runs, units, tests, failures, etc.)
+    - Course runs enrolled in
+    - Unit progress (finished and in-progress)
+    - Complete test history with registration and result details
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    student = get_object_or_404(User, id=user_id)
+
+    course_user = get_object_or_404(
+        CourseUser, user=student, course=course, is_participant=True
+    )
+
+    course_run = None
+    if course_run_id:
+        course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    calc = ProgressCalculator(course)
+
+    # Get statistics
+    all_overview = calc.get_instructor_overview()
+    student_overview = None
+    for p in all_overview:
+        if p.user_id == student.id:
+            student_overview = p
+            break
+
+    if not student_overview:
+        return redirect("courses:course_run_overview", slug=slug)
+
+    # Add additional metrics
+    student_overview.total_test_failures = calc.get_total_test_failures(student)
+    next_test = calc.get_next_not_yet_passed_test(student)
+    student_overview.next_test = next_test
+    student_overview.open_failures = calc.get_open_failures(student, next_test)
+    student_overview.days_since_last_attended = calc.get_days_since_last_attended(
+        student
+    )
+    student_overview.has_future_registration = calc.has_future_registration(
+        student, timezone.now().date()
+    )
+
+    # Get course runs enrolled in (all non-Demo)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress (finished and in-progress)
+    from courses.models import Unit, UnitProgress
+
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    unit_progress_map = {
+        up.unit_id: up
+        for up in UnitProgress.objects.filter(user=student, unit__course=course)
+    }
+
+    finished_units = []
+    in_progress_units = []
+
+    for unit in units:
+        progress = unit_progress_map.get(unit.id)
+        if progress and progress.finished_at:
+            finished_units.append(
+                {
+                    "unit": unit,
+                    "finished_at": progress.finished_at,
+                }
+            )
+        elif progress and progress.started_at:
+            in_progress_units.append(
+                {
+                    "unit": unit,
+                    "started_at": progress.started_at,
+                }
+            )
+
+    # Get test history - all registrations with their results
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    test_history = []
+    for reg in registrations:
+        entry = {
+            "registration": reg,
+            "test": reg.test,
+            "test_date": reg.test_date,
+            "has_result": hasattr(reg, "result") and reg.result is not None,
+        }
+        if entry["has_result"]:
+            entry["result"] = reg.result
+
+        test_history.append(entry)
+
+    active_instructor_runs = get_active_instructor_runs(
+        course, ctx.user_id, ctx.is_staff, ctx.is_superuser
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "course_user": course_user,
+            "overview": student_overview,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+            "active_instructor_runs": active_instructor_runs,
         },
     )
