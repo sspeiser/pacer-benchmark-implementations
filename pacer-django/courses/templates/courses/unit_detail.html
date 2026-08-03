@@ -61,7 +61,7 @@
         <div>
             <strong>
                 {% if material.link %}
-                <form method="post" action="{% url 'courses:log_material_click' course.slug unit.running_number material.id %}" class="inline">
+                <form method="post" action="{% url 'courses:log_material_click' course.slug unit.running_number material.id %}" class="inline" data-material-link="{{ material.link }}">
                     {% csrf_token %}
                     <button type="submit" style="background: none; border: none; color: var(--accent); cursor: pointer; font-weight: 600;">{{ material.title }}</button>
                 </form>
@@ -86,5 +86,14 @@
     <a href="{% url 'courses:units' course.slug %}">All Units</a>
     <a href="{% url 'courses:unit_detail' course.slug unit.running_number|add:'1' %}">Next Unit &rarr;</a>
 </div>
+
+<script>
+// Material links open in a new tab while the click is still logged by the app.
+document.querySelectorAll('form[data-material-link]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+        window.open(form.dataset.materialLink, '_blank', 'noopener');
+    });
+});
+</script>
 
 {% endblock %}

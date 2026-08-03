@@ -98,7 +98,7 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__passed=True, result__attended=True
     ).count()
 
     # Log activity
@@ -448,9 +448,8 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
-    if material.link:
-        return redirect(material.link)
+    # Return to the unit page; the material link itself is opened in a new tab
+    # by the client so the participant never leaves the app in this tab.
     return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
 
@@ -503,50 +502,31 @@ def course_tests(
         regs_by_test[reg.test_id].append(reg)
 
     test_result_map: dict[int, dict[str, object]] = {}
+    now_tz = timezone.now()
     for test_id, regs in regs_by_test.items():
-        passed_reg = next(
+        due_date = (
+            test_status_map[test_id].due_date if test_id in test_status_map else None
+        )
+        status = calc._aggregate_test_status(regs, due_date, now_tz)
+
+        # Pick the registration that produced the aggregate status so the
+        # displayed score/notes match the badge.
+        detail_reg = next(
             (
                 r
                 for r in regs
-                if hasattr(r, "result") and r.result and r.result.passed is True
+                if calc._calculate_test_status(r, due_date, now_tz) == status
             ),
-            None,
+            regs[0],
         )
-        failed_reg = next(
-            (
-                r
-                for r in regs
-                if hasattr(r, "result") and r.result and r.result.passed is False
-            ),
-            None,
-        )
-        if passed_reg is not None:
-            test_result_map[test_id] = {
-                "has_registration": True,
-                "has_result": True,
-                "passed": True,
-                "percentage": passed_reg.result.percentage,
-                "notes": passed_reg.result.notes or "",
-                "test_date": passed_reg.test_date.scheduled_at,
-            }
-        elif failed_reg is not None:
-            test_result_map[test_id] = {
-                "has_registration": True,
-                "has_result": True,
-                "passed": False,
-                "percentage": failed_reg.result.percentage,
-                "notes": failed_reg.result.notes or "",
-                "test_date": failed_reg.test_date.scheduled_at,
-            }
-        else:
-            test_result_map[test_id] = {
-                "has_registration": True,
-                "has_result": False,
-                "passed": None,
-                "percentage": None,
-                "notes": "",
-                "test_date": regs[0].test_date.scheduled_at,
-            }
+
+        test_result_map[test_id] = {
+            "has_registration": True,
+            "status": status,
+            "percentage": detail_reg.result.percentage if hasattr(detail_reg, "result") and detail_reg.result else None,
+            "notes": detail_reg.result.notes if hasattr(detail_reg, "result") and detail_reg.result else "",
+            "test_date": detail_reg.test_date.scheduled_at,
+        }
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(

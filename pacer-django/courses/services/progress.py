@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -664,16 +665,12 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
-        registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # {user_id: {test_id: [registrations, ...]}}
+        registrations_by_test: dict[int, dict[int, list[TestRegistration]]] = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            if reg.user_id not in registrations_by_test:
+                registrations_by_test[reg.user_id] = {}
+            registrations_by_test[reg.user_id].setdefault(reg.test_id, []).append(reg)
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -731,14 +728,18 @@ class ProgressCalculator:
             next_test_number: int | None = None
             next_test_title: str | None = None
 
-            user_registrations = registration_lookup.get(user.id, {})
+            user_registrations = registrations_by_test.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
+                regs = user_registrations.get(test.id, [])
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                test_status = self._aggregate_test_status(regs, due_date, now)
+                is_passed = test_status in (
+                    TestStatus.PASSED_ON_TIME,
+                    TestStatus.PASSED_LATE,
+                )
+                is_failed = test_status == TestStatus.FAILED
                 has_result = bool(is_passed or is_failed)
 
                 if is_failed:
@@ -754,8 +755,8 @@ class ProgressCalculator:
                 # run whose dates lie ahead of the viewed run's schedule).
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if not has_result and not reg:
-                        # Not registered and overdue
+                    if test_status == TestStatus.OVERDUE:
+                        # Never registered or recorded absent and past due
                         overdue_tests += 1
                 elif has_result:
                     tests_due += 1
@@ -1060,9 +1061,7 @@ class ProgressCalculator:
             registration = registrations[0] if registrations else None
             due_date = test_schedule.get(test.id)
 
-            status = self._calculate_test_status(
-                registration=registration, due_date=due_date, now=now
-            )
+            status = self._aggregate_test_status(registrations, due_date, now)
 
             results.append(
                 TestStatusResult(
@@ -1138,6 +1137,11 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        A test is reported as failed only when the student attended it and a
+        failing result was recorded. A recorded absence is treated as a test
+        that was not taken (not yet due / overdue), and a registered or
+        attended test without a recorded pass/fail is awaiting a grade.
+
         Args:
             registration: TestRegistration record (or None if not registered)
             due_date: When the test is due (or None if no schedule)
@@ -1154,22 +1158,59 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
-                if due_date and registration.test_date.scheduled_at <= due_date:
-                    return TestStatus.PASSED_ON_TIME
-                return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+        result = registration.result if hasattr(registration, "result") else None
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+        # Registered or attended but no pass-or-fail decision recorded yet.
+        # This is awaiting a grade — never failed, never overdue.
+        if result is None or result.passed is None:
             return TestStatus.REGISTERED_NOT_GRADED
 
-        # Registered late and not graded
-        return TestStatus.REGISTERED_NOT_GRADED
+        # Attendance is authoritative: a pass/fail stored for a test the
+        # student did not attend means the test was not taken.
+        if not result.attended:
+            if due_date is None:
+                return TestStatus.NOT_YET_DUE
+            if now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        # Attended and graded.
+        if result.passed:
+            if due_date and registration.test_date.scheduled_at <= due_date:
+                return TestStatus.PASSED_ON_TIME
+            return TestStatus.PASSED_LATE
+        return TestStatus.FAILED
+
+    def _aggregate_test_status(
+        self,
+        registrations: list[TestRegistration],
+        due_date: datetime | None,
+        now: datetime,
+    ) -> TestStatus:
+        """
+        Aggregate a test's status across all of its registrations.
+
+        A definite result (pass or fail) in any registration wins over an
+        awaiting-grade state, which wins over a recorded absence (not taken).
+
+        Args:
+            registrations: Registrations for the test (may be empty)
+            due_date: When the test is due (or None if no schedule)
+            now: Current timestamp
+
+        Returns:
+            TestStatus enum value
+        """
+        if not registrations:
+            return self._calculate_test_status(None, due_date, now)
+
+        precedence = {
+            TestStatus.PASSED_ON_TIME: 4,
+            TestStatus.PASSED_LATE: 4,
+            TestStatus.FAILED: 3,
+            TestStatus.REGISTERED_NOT_GRADED: 2,
+            TestStatus.NOT_YET_DUE: 1,
+            TestStatus.OVERDUE: 1,
+        }
+        statuses = [self._calculate_test_status(r, due_date, now) for r in registrations]
+        return max(statuses, key=lambda s: precedence[s])
