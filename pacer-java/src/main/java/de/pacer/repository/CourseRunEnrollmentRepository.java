@@ -1,8 +1,6 @@
 package de.pacer.repository;
 
-import de.pacer.domain.CourseRun;
-import de.pacer.domain.CourseRunEnrollment;
-import de.pacer.domain.User;
+import de.pacer.domain.*;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,4 +26,5 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // without open-in-view.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("run") CourseRun run);
+
 }
