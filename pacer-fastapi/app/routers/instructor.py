@@ -226,6 +226,58 @@ def instructor_overview(
     return _render(request, "courses/participant_overview.html", base)
 
 
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    student = db.get(User, user_id)
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not student or not course_user:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+    participant_info = calc.get_participant_info(student)
+    enrollments = calc.get_enrollments_for_user(student.id)
+
+    unit_infos = calc.get_unit_progress_for_user(student.id)
+    finished_units = [ui for ui in unit_infos if ui.progress and ui.progress.finished_at]
+    in_progress_units = [
+        ui for ui in unit_infos if ui.progress and ui.progress.started_at and not ui.progress.finished_at
+    ]
+
+    sittings = calc.get_test_sittings_for_user(student.id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "participant_info": participant_info,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+            "status_labels": COURSE_RUN_STATUS_LABELS,
+        }
+    )
+    return _render(request, "courses/student_detail.html", base)
+
+
 # ---- Access requests ----
 
 @router.get("/{slug}/instructor/requests", response_class=HTMLResponse)

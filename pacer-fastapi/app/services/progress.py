@@ -125,6 +125,7 @@ class TestInfo:
 class ParticipantInfo:
     user_id: int
     email: str
+    username: str
     full_name: str
     pace: str
     overdue_units: int
@@ -508,6 +509,7 @@ class ProgressCalculator:
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
+            username=user.username,
             full_name=user.full_name,
             pace=pace,
             overdue_units=overdue_units,
@@ -601,3 +603,26 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def get_participant_info(self, user: User) -> ParticipantInfo:
+        """Headline statistics for a single student, matching the run overview's figures."""
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user.id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        pace = cu.pace if cu else "normal"
+        return self._build_participant_info(user, pace)
+
+    def get_enrollments_for_user(self, user_id: int) -> list[CourseRunEnrollment]:
+        """Course runs (excluding Demo) the user is enrolled in, ordered by sequence."""
+        return self._real_enrollments(user_id)
+
+    def get_test_sittings_for_user(self, user_id: int) -> list[TestRegistration]:
+        """Every test registration for this user's whole history of this course, oldest first."""
+        return sorted(
+            self._all_test_registrations_for_user(user_id),
+            key=lambda r: r.test_date.scheduled_at,
+        )
