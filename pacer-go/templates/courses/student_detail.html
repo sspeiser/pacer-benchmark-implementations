@@ -1,0 +1,125 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{(index .Data "Student").Username}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$student := index .Data "Student"}}
+{{$pace := index .Data "Pace"}}
+{{$stats := index .Data "Stats"}}
+{{$runs := index .Data "Runs"}}
+{{$units := index .Data "Units"}}
+{{$sittings := index .Data "Sittings"}}
+
+<h1>{{$student.Username}}</h1>
+<p class="muted">{{$student.Email}} &middot; {{$pace}}</p>
+
+<h2>Statistics</h2>
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Course runs:</strong> {{$stats.CourseRunCount}}</div>
+        <div><strong>Units:</strong> {{$stats.UnitsDone}} / {{$stats.TotalUnits}}</div>
+        <div><strong>Tests:</strong> {{$stats.TestsPassed}} / {{$stats.TotalTests}}</div>
+        <div><strong>Test failures:</strong> {{$stats.Failed}}</div>
+        <div><strong>Open failures:</strong> {{if $stats.HasNextTest}}{{$stats.OpenFailures}}{{else}}<span class="muted small">—</span>{{end}}</div>
+        <div><strong>Days since last attended:</strong> {{if $stats.HasAttended}}{{$stats.DaysSinceLast}}{{else}}<span class="muted small">—</span>{{end}}</div>
+        <div><strong>Registered ahead:</strong> {{if $stats.RegisteredAhead}}Yes{{else}}No{{end}}</div>
+        <div><strong>Next test:</strong> {{if $stats.HasNextTest}}{{$stats.NextTest}}{{else}}<span class="muted small">—</span>{{end}}</div>
+        <div><strong>Pace:</strong> {{$pace}}</div>
+        <div><strong>Status:</strong> <span class="status {{statusClass $stats.Status}}">{{statusLabel $stats.Status}}</span></div>
+    </div>
+</div>
+
+<h2>Enrolled runs</h2>
+{{if not $runs}}
+<div class="alert alert-info">Not enrolled in any course run.</div>
+{{else}}
+<ul>
+    {{range $runs}}
+    <li>
+        <strong>{{.Run.Title}}</strong>
+        — {{.Run.StartDate}} to {{.Run.EndDate}}
+        — status:
+        {{if eq .Run.Status "active"}}<span class="status status-blue">Active</span>
+        {{else if eq .Run.Status "completed"}}<span class="status status-green">Completed</span>
+        {{else}}<span class="status status-grey">Demo</span>
+        {{end}}
+        — sequence {{.Sequence}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+<h2>Unit progress</h2>
+{{if not $units}}
+<div class="alert alert-info">No units started yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Unit</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $units}}
+    <tr>
+        <td>{{.Unit.RunningNumber}}. {{.Unit.Title}}</td>
+        <td>
+            {{if .Finished}}
+            <span class="status status-completed">Finished</span> {{formatDatePtr .FinishedAt}}
+            {{else}}
+            <span class="status status-progress">In progress</span>
+            {{end}}
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<h2>Test history</h2>
+{{if not $sittings}}
+<div class="alert alert-info">No test registrations yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Date</th>
+            <th>Attended</th>
+            <th>Score (%)</th>
+            <th>Result</th>
+            <th>Note</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $sittings}}
+    <tr>
+        <td>{{.Test.RunningNumber}}. {{.Test.Title}}</td>
+        <td>{{formatDate .TestDate}}</td>
+        <td>
+            {{if not .HasResult}}<span class="muted small">—</span>
+            {{else if .Attended}}Yes
+            {{else}}No
+            {{end}}
+        </td>
+        <td>{{if .HasScore}}{{.ScorePercent}}%{{else}}<span class="muted small">—</span>{{end}}</td>
+        <td>
+            {{if not .HasResult}}<span class="status status-registered">Awaiting a result</span>
+            {{else if not .Attended}}<span class="muted small">—</span>
+            {{else if .HasPassed}}
+                {{if .Passed}}<span class="status status-passed">Passed</span>{{else}}<span class="status status-red">Failed</span>{{end}}
+            {{else}}<span class="muted small">—</span>
+            {{end}}
+        </td>
+        <td>{{.Notes}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}
