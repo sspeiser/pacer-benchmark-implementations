@@ -473,6 +473,25 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
+    # Pre-fetch all user registrations across runs for best-result aggregation
+    all_user_regs = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("result", "test_date")
+    # Build map: test_id -> best registration (pass > fail > any result > registered)
+    best_reg_by_test: dict[int, TestRegistration] = {}
+    for reg in all_user_regs:
+        tid = reg.test_id
+        existing = best_reg_by_test.get(tid)
+        if existing is None or (
+            hasattr(reg, "result")
+            and reg.result
+            and (
+                not (hasattr(existing, "result") and existing.result)
+                or (reg.result.passed and not existing.result.passed)
+            )
+        ):
+            best_reg_by_test[tid] = reg
+
     # Get all tests with user's registrations
     tests = (
         Test.objects.filter(course=course)
@@ -535,6 +554,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_reg_by_test": best_reg_by_test,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
