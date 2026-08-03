@@ -914,6 +914,73 @@ def remove_from_run(
 
 @login_required
 @with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Detail page for a single student across their whole history in the course.
+    Read-only view showing statistics, runs, unit progress and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    # 1. Statistics (Req 3)
+    calc = ProgressCalculator(course)
+    stats = calc.get_user_overview(course_user)
+
+    # Get the actual test object for "next test" if it exists
+    next_test = None
+    if stats.next_test_number:
+        next_test = Test.objects.filter(
+            course=course, running_number=stats.next_test_number
+        ).first()
+
+    # 2. Course Runs (Req 4)
+    runs = CourseRunEnrollment.objects.filter(
+        user=user, course_run__course=course
+    ).select_related("course_run").order_by("sequence")
+    course_runs = [e.course_run for e in runs]
+
+    # 3. Unit Progress (Req 5)
+    # We want finished units and in-progress units
+    unit_progress = UnitProgress.objects.filter(
+        user=user, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    finished_units = [up for up in unit_progress if up.finished_at]
+    in_progress_units = [up for up in unit_progress if not up.finished_at and up.started_at]
+
+    # 4. Test History (Req 6)
+    test_sittings = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "course_user": course_user,
+            "user": user,
+            "stats": stats,
+            "next_test": next_test,
+            "course_runs": course_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
 def participant_overview(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:

@@ -1,0 +1,149 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Student Detail {% endblock %}
+
+{% block course_content %}
+<main>
+    <div class="flex flex-between mb">
+        <div>
+            <h1>{{ user.username }}</h1>
+            <div class="muted">{{ user.email }} | Pace: {{ stats.pace|title }}</div>
+        </div>
+    </div>
+
+    <section class="mb-2">
+        <h2>Statistics</h2>
+        <div class="grid grid-3 mb">
+            <div class="card">
+                <div class="muted small">Course runs</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">{{ stats.num_runs }}</div>
+            </div>
+            <div class="card">
+                <div class="muted small">Units progress</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">
+                    {{ stats.units_completed }}/{{ stats.units_due }} ({{ stats.units_percentage }}%)
+                </div>
+            </div>
+            <div class="card">
+                <div class="muted small">Tests progress</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">
+                    {{ stats.tests_completed }}/{{ stats.tests_due }} ({{ stats.tests_percentage }}%)
+                </div>
+            </div>
+            <div class="card">
+                <div class="muted small">Test failures</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">{{ stats.total_test_failures }}</div>
+            </div>
+            <div class="card">
+                <div class="muted small">Open failures</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">{{ stats.open_failures|default:"—" }}</div>
+            </div>
+            <div class="card">
+                <div class="muted small">Days since last attended</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">{{ stats.days_since_last_attended|default:"—" }}</div>
+            </div>
+            <div class="card">
+                <div class="muted small">Registered ahead</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">{% if stats.registered_ahead %}Yes{% else %}No{% endif %}</div>
+            </div>
+            <div class="card">
+                <div class="muted small">Next test</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">{{ next_test.title|default:"None" }}</div>
+            </div>
+            <div class="card">
+                <div class="muted small">Overall status</div>
+                <div style="font-size: 1.25rem; font-weight: 600;">
+                    <span class="status {{ stats.status.css_class }}">{{ stats.status.label }}</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="mb-2">
+        <h2>Course runs</h2>
+        <div class="grid grid-2 mb" style="gap: 1rem;">
+            {% for run in course_runs %}
+            <div class="card">
+                <strong>{{ run.title }}</strong>
+                <div class="muted small">
+                    {{ run.start_date }} to {{ run.end_date }} | Status: {{ run.get_status_display }}
+                </div>
+                <div class="muted small">Sequence: {{ run.sequence }}</div>
+            </div>
+            {% empty %}
+            <p class="muted">No course runs enrolled.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="mb-2">
+        <h2>Unit progress</h2>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for up in finished_units %}
+                    <tr>
+                        <td>{{ up.unit.running_number }}. {{ up.unit.title }}</td>
+                        <td><span class="status status-green">finished</span> ({{ up.finished_at|date:"Y-m-d" }})</td>
+                    </tr>
+                    {% endfor %}
+                    {% for up in in_progress_units %}
+                    <tr>
+                        <td>{{ up.unit.running_number }}. {{ up.unit.title }}</td>
+                        <td><span class="status status-blue">in progress</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="mb-2">
+        <h2>Test history</h2>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Date</th>
+                        <th>Attended</th>
+                        <th>Score (%)</th>
+                        <th>Result</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sitting in test_sittings %}
+                    <tr>
+                        <td>{{ sitting.test.running_number }}. {{ sitting.test.title }}</td>
+                        <td class="muted small">{{ sitting.test_date.scheduled_at|date:"Y-m-d" }}</td>
+                        <td>{% if sitting.result.attended %}yes{% else %}no{% endif %}</td>
+                        <td>{{ sitting.result.percentage|default:"—" }}%</td>
+                        <td>
+                            {% if not sitting.result %}
+                                <span class="muted">awaiting</span>
+                            {% elif not sitting.result.attended %}
+                                <span class="muted">—</span>
+                            {% elif sitting.result.passed %}
+                                <span class="status status-green">passed</span>
+                            {% else %}
+                                <span class="status status-red">failed</span>
+                            {% endif %}
+                        </td>
+                        <td class="muted small">{{ sitting.result.notes|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="muted text-center">No test registrations found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+{% endblock %}

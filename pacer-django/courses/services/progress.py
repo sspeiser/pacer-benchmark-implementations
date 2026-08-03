@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from courses.models import (
         Course,
         CourseRun,
+        CourseUser,
         Test,
         TestDate,
         TestRegistration,
@@ -560,9 +561,163 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(
-        self, course_run: CourseRun | None = None
-    ) -> list[ParticipantOverviewRow]:
+    def get_user_overview(
+        self, course_user: CourseUser
+    ) -> ParticipantOverviewRow:
+        """
+        Get comprehensive overview data for a single participant.
+        """
+        from courses.models import CourseRunEnrollment, Unit, UnitProgress, Test, TestRegistration, CourseUser
+
+        user = course_user.user
+        pace = course_user.pace or "normal"
+
+        # Get user specific runs
+        runs = list(CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=self.course
+        ).select_related("course_run").order_by("sequence"))
+        runs_objs = [e.course_run for e in runs]
+        run_ids = tuple(r.id for r in runs_objs)
+
+        unit_schedule = self._build_schedule(pace, runs=runs_objs)
+        test_schedule = self._build_test_schedule(pace, runs=runs_objs)
+        now = timezone.now()
+
+        # Calculate unit stats
+        units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
+        all_progress = UnitProgress.objects.filter(
+            unit__course=self.course, user_id=user.id
+        )
+        progress_lookup = {p.unit_id: p for p in all_progress}
+
+        units_completed = 0
+        units_due = 0
+        overdue_units = 0
+        next_unit_number: int | None = None
+        next_unit_title: str | None = None
+
+        for unit in units:
+            due_date = unit_schedule.get(unit.id)
+            progress = progress_lookup.get(unit.id)
+            is_finished = progress and progress.finished_at
+
+            if due_date and due_date <= now:
+                units_due += 1
+                if is_finished:
+                    units_completed += 1
+                else:
+                    overdue_units += 1
+
+            if not is_finished and next_unit_number is None:
+                next_unit_number = unit.running_number
+                next_unit_title = unit.title
+
+        # Calculate test stats
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        user_all_regs = list(TestRegistration.objects.filter(
+            test__course=self.course, user_id=user.id
+        ).select_related("result", "test", "test_date"))
+
+        total_failures = sum(
+            1 for reg in user_all_regs
+            if hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is False
+        )
+
+        last_attended_date: datetime | None = None
+        for reg in user_all_regs:
+            if hasattr(reg, "result") and reg.result and reg.result.attended:
+                if last_attended_date is None or reg.test_date.scheduled_at > last_attended_date:
+                    last_attended_date = reg.test_date.scheduled_at
+
+        days_since_last = None
+        if last_attended_date:
+            days_since_last = (now - last_attended_date).days
+
+        is_registered_ahead = any(
+            reg.test_date.scheduled_at > now for reg in user_all_regs if reg.test_date
+        )
+
+        registration_lookup = {}
+        for reg in user_all_regs:
+            existing = registration_lookup.get(reg.test_id)
+            if existing is None or (reg.test_date and existing.test_date and
+                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
+                registration_lookup[reg.test_id] = reg
+
+        tests_completed = 0
+        tests_due = 0
+        tests_failed = 0
+        overdue_tests = 0
+        next_test_number: int | None = None
+        next_test_title: str | None = None
+
+        for test in tests:
+            due_date = test_schedule.get(test.id)
+            reg = registration_lookup.get(test.id)
+            res = reg.result if reg and hasattr(reg, "result") else None
+            is_passed = res and res.attended and res.passed
+            is_failed = res and res.attended and res.passed is False
+
+            if is_failed:
+                tests_failed += 1
+
+            if due_date and due_date <= now:
+                tests_due += 1
+                if is_passed:
+                    tests_completed += 1
+                elif not reg:
+                    overdue_tests += 1
+
+            if not is_passed and next_test_number is None:
+                next_test_number = test.running_number
+                next_test_title = test.title
+
+        open_fails = None
+        if next_test_number is not None:
+            next_test_obj = next((t for t in tests if t.running_number == next_test_number), None)
+            if next_test_obj:
+                open_fails = sum(
+                    1 for reg in user_all_regs
+                    if reg.test_id == next_test_obj.id and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is False
+                )
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        earliest_run_title = runs[0].course_run.title if runs else None
+
+        return ParticipantOverviewRow(
+            user_id=course_user.user_id,
+            username=user.username,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            pace=pace,
+            num_runs=len(runs),
+            earliest_course_run=earliest_run_title,
+            units_completed=units_completed,
+            units_due=units_due,
+            tests_completed=tests_completed,
+            tests_due=tests_due,
+            tests_failed=tests_failed,
+            total_test_failures=total_failures,
+            open_failures=open_fails,
+            days_since_last_attended=days_since_last,
+            registered_ahead=is_registered_ahead,
+            next_unit_number=next_unit_number,
+            next_unit_title=next_unit_title,
+            next_test_number=next_test_number,
+            next_test_title=next_test_title,
+            overdue_units=overdue_units,
+            overdue_tests=overdue_tests,
+            status=status,
+        )
+
+
         """
         Get comprehensive overview data for participants.
 
