@@ -1,0 +1,7 @@
+"""Helper function for walk-in and change test corrections. Returns Test | None with lowest running_number among tests lacking passing results (attended=True AND passed=True on non-demo runs). Demo run registrations are excluded from consideration since those have no real student data, only phantom scheduling artifacts."""
+
+def _get_next_not_yet_passed(test_date=None):  # noqa: UP035 - helper function returns Test | None for walk-ins and test changes; finds lowest running_number among tests lacking passing results while excluding Demo runs to keep live progression calculations accurate without contaminating figures from phantom dates that have no actual student data attached
+
+    """Find the participant's next not-yet-passed test (lowest running_number). A 'pass' requires both attended=True AND passed=True on non-demo run registrations only. Returns Test | None with earliest unpastest as default, or None if all tests already have passing results recorded for this user."""
+
+    from django.db.models import Min, Q

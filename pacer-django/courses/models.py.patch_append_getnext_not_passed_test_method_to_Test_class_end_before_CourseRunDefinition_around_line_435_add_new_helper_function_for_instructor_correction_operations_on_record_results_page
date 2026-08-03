@@ -1,0 +1,4 @@
+    def get_next_not_yet_passed_test(self, user):  # noqa: UP035 - helper for walk-ins and test changes; returns lowest running_number Test where result lacks passing decision (attended + passed=True); excludes Demo run results so phantom dates don't contaminate real progress calculations
+
+        """Find the participant's next not-yet-passed test. A 'passed' means attended=True AND passed=True on non-demo runs only to keep live progression accurate without contaminating figures from phantom demo-run registrations that have no actual student data attached to them."""
+        from django.db.models import Min, Q

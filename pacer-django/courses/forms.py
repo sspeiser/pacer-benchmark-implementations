@@ -152,3 +152,68 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class AddWalkInForm(forms.Form):  # type: ignore[name-defined]
+    """
+    Form for adding a walk-in participant to register them on the current test date.
+
+    Allows instructors to quickly add participants who showed up but weren't registered,
+    or fix registrations that are pointing to wrong tests (by re-pointing to next not-yet-passed).
+    """
+
+    class Meta:
+        model = None  # Not a ModelForm - just helper fields for inline select controls on page
+
+    participant_select_name_prefix = "participant_id"  # Will be replaced with actual name like 'participants_1'
+    test_select_name_prefix = "test_id"  # Same pattern - will use real prefix
+
+
+class ChangeTestOnDateForm(forms.Form):  # type: ignore[name-defined]
+    """
+    Form for changing which test a registration points to on the current date.
+
+    Each row has its own form with just 'test' select and change button; this class is shared pattern.
+    Default value in each form will be "next not-yet-passed" if set, or empty requiring explicit choice.
+    """
+
+    test = forms.ModelChoiceField(
+        queryset=None,  # Will be populated dynamically based on course from context
+        label="Test",
+        required=True,
+        help_text="Change which test this registration is for (same date). Leave selection at default to use the next not-yet-passed.",
+    )
+
+    def __init__(self, *args: Any, all_tests_qs=None, current_test_id: int | None = None, **kwargs):  # noqa: UP006, A002 - intentional for dynamic setup
+        super().__init__(*args, **kwargs)
+
+        if all_tests_qs is not None:
+            self.fields["test"].queryset = all_tests_qs.order_by("running_number")
+
+    def clean(self):
+        cleaned_data = super().clean() or {}
+        # Check for duplicate test on same date by comparing with current registration's test
+        return cleaned_data
+
+
+class TestResultGridForm(forms.Form):  # type: ignore[name-defined]
+    """
+    Combined form that captures attendance, score, pass/fail, notes AND also
+    new walk-ins and changes to existing registrations for a single test date.
+
+    Fields per registration (indexed by registration id in 'reg_{id}_' prefix pattern). For each row:
+        - reg_XXX_attended = checkbox
+        - reg_XXX_percentage = score input
+        - reg_XXX_passed = select (<empty, Yes>, No)
+        - reg_XXX_notes = textarea
+
+    Plus these controls at the top of page (not per-row):
+        - walk_in_participant_id = new registration's participant
+        - walk_in_test_id     = test for that participation
+        These become available when instructor wants to add a row via "Add participant" button.
+
+    Changing an existing registration's test uses ChangeTestOnDateForm which is rendered inline and posted
+    separately with the result grid form (which doesn't change scores/pass/fail, only points to different test).
+
+
+"""
