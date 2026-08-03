@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1496,4 +1497,72 @@ def course_run_enrollments(
         request,
         "courses/course_run_enrollments.html",
         context_data,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Display a read-only detail page for a student.
+
+    Shows the student's headline statistics, course runs, unit progress,
+    and complete test history across all runs they're enrolled in.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from accounts.models import User
+    student = get_object_or_404(User, id=user_id)
+
+    # Verify student is a participant in this course
+    course_user = get_object_or_404(
+        CourseUser, user=student, course=course, is_participant=True
+    )
+
+    # Get participant overview data
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    participant_data = next((p for p in all_participants if p.user_id == user_id), None)
+
+    if not participant_data:
+        return redirect("courses:course_run_overview", slug=slug)
+
+    # Get course runs the student is enrolled in
+    course_run_enrollments = CourseRunEnrollment.objects.filter(
+        user=student
+    ).select_related("course_run").order_by("course_run__start_date")
+
+    # Get unit progress for the student
+    unit_progress_all = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    finished_units = [up for up in unit_progress_all if up.is_finished]
+    in_progress_units = [up for up in unit_progress_all if up.is_started and not up.is_finished]
+
+    # Get all test registrations and results for the student
+    test_registrations = TestRegistration.objects.filter(
+        user=student, test__course=course
+    ).select_related(
+        "test", "test_date__course_run", "result"
+    ).order_by("-test_date__scheduled_at", "test__running_number")
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "course_user": course_user,
+            "participant_data": participant_data,
+            "course_run_enrollments": course_run_enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_registrations": test_registrations,
+        },
     )
