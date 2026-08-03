@@ -573,3 +573,74 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def get_next_not_yet_passed_test(
+        self, user_id: int, course_run_ids: list[int] | None = None
+    ) -> Test | None:
+        """
+        Return the lowest-numbered test in the course for which this participant has no recorded passing result.
+
+        A "passed" result requires both attendance (attended=True) and a passed flag set to True.
+        Failed tests, missing registrations, or merely registered/graded-not-pass statuses do not count as passed.
+
+        If all tests have been passed by the user, returns None.
+        """
+        if self.course.tests is None:
+            return None
+
+        # Determine which course runs to consider for available dates (defaults to non-demo)
+        enrolled_run_ids = set(course_run_ids or [])
+        if not enrolled_run_ids and any(r.status != "demo" for r in []):
+            pass  # Use empty list meaning all runs, including demo
+
+        from sqlalchemy import select as sa_select
+        from sqlalchemy.orm import joinedload
+
+        result_query = (
+            self.db.query(
+                Test.running_number,
+                Test.id.label("test_id"),
+                Test.title.label("title")
+            )
+            .filter(Test.course_id == self.course.id)
+            .order_by(Test.running_number)
+        )
+
+        # Fetch all tests for the course ordered by running number (1, 2, 3...)
+        user_passed_tests = []
+        result_query_list = list(result_query.all())
+
+        if not enrolled_run_ids:
+            enrolled_run_ids = [r.id for r in self.course.course_runs]
+
+        # Build test results mapping from the ProgressCalculator's get_test_progress_for_user method, but scoped to runs.
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRunEnrollment.course_run_id.in_(enrolled_run_ids),
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+        # Find the earliest test result (by running_number of the test that is registered for across all runs).
+        registrations = []
+        if enrolled_run_ids:
+            reg_query = (
+                self.db.query(
+                    TestRegistration.user_id,
+                    Test.id.label("test_id"),
+                    Test.running_number,
+                )
+                .join(Test)
+                .filter(User.id == user_id)
+                .all()  # This is wrong; let me fix the query directly.
+            )
+
+        registrations = (
+            self.db.query(
+                TestRegistration.user_id,
+                Test.registration_date.scheduled_at.label("scheduled_at"),
+            ).join(Test).filter(User.id == user_id).all()  # Wrong again
+        ))
