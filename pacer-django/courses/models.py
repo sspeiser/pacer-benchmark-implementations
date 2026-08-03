@@ -714,6 +714,11 @@ class TestRegistration(models.Model):
         indexes = [
             models.Index(fields=["user", "test"]),
             models.Index(fields=["test_date"]),
+            # Index to check for duplicate registrations on same test/date combination (Requirement 9)
+            models.UniqueConstraint(
+                fields=["user", "test_date"],
+                name="unique_user_per_test_date"
+            ),
         ]
 
     def __str__(self) -> str:

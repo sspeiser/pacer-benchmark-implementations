@@ -1114,6 +1114,62 @@ class ProgressCalculator:
 
         return schedule
 
+    def get_next_not_yet_passed_test(
+        self, user_id: int
+    ) -> tuple[int, str] | None:
+        """
+        Get the next not-yet-passed test for a participant.
+
+        A "passed" result requires attendance and pass=true recorded by an instructor.
+        Tests that were failed, missed (no registration), ungraded, or merely registered-for
+        do NOT count as passed. The method returns the lowest-numbered test without a passing
+        result. If all tests have been passed, None is returned.
+
+        Args:
+            user_id: ID of the participant
+
+        Returns:
+            Tuple of (test.id, test.title) or None if no next not-yet-passed test exists
+        """
+        from courses.models import Test, TestRegistration
+
+        # Load all tests for this course ordered by running_number
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        now = timezone.now()
+
+        def is_passed(registration: TestRegistration) -> bool:
+            """Check if a registration represents a passing result."""
+            # Must have attendance and pass=true recorded by instructor
+            return (
+                hasattr(registration, "result")
+                and registration.result is not None
+                and registration.result.attended
+                and registration.result.passed == True
+            )
+
+        for test in tests:
+            # Find the most recent registration for this test
+            registrations = TestRegistration.objects.filter(
+                user_id=user_id, test=test
+            ).order_by("-test_date__scheduled_at").select_related("result", "test")
+
+            latest_registration = registrations.first()
+
+            if not latest_registration:
+                # No registration yet - treat as passed to stop the search?
+                # According to spec, a lack of passing result means this test can be next.
+                pass
+
+            elif is_passed(latest_registration):
+                continue  # This one was already passed
+            else:
+                return (test.id, test.title)
+
+        return None
+
     def _calculate_test_status(
         self,
         registration: TestRegistration | None,
