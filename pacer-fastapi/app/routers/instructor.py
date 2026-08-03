@@ -273,6 +273,123 @@ def manage_participants(
     return _templates().TemplateResponse(request, "courses/manage_participants.html", base)
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/participants/{user_id}/detail/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404)
+
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    if not course_user or not course_user.is_participant:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Get statistics
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    test_infos = calc.get_test_progress_for_user(user_id)
+
+    # Get course runs
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Get test sittings (all registrations with their results)
+    test_sittings = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.user_id == user_id)
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(TestRegistration.test_id, TestRegistration.registered_at)
+        .all()
+    )
+
+    # Calculate statistics
+    from app.services.progress import UnitStatus, TestStatus
+
+    overdue_units = sum(
+        1
+        for ui in unit_infos
+        if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+    )
+    overdue_tests = sum(
+        1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+    )
+    completed_units = sum(
+        1
+        for ui in unit_infos
+        if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    )
+    passed_tests = sum(
+        1
+        for ti in test_infos
+        if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+    )
+    failed_tests = sum(
+        1
+        for ti in test_infos
+        if ti.status == TestStatus.FAILED
+    )
+
+    # Overall status
+    if overdue_units >= 4 or overdue_tests >= 2:
+        overall_status = "At risk"
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        overall_status = "Behind"
+    else:
+        overall_status = "On track"
+
+    total_failed_sittings = calc._count_total_failed_sittings(user_id)
+    next_test = calc._get_next_not_yet_passed_test(user_id)
+    open_failures = None
+    if next_test:
+        open_failures = calc._count_failed_sittings_for_test(user_id, next_test.id)
+    days_since_last_attended = calc._get_days_since_last_attended(user_id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "student": user,
+        "course_user": course_user,
+        "unit_infos": unit_infos,
+        "test_infos": test_infos,
+        "enrollments": enrollments,
+        "test_sittings": test_sittings,
+        "completed_units": completed_units,
+        "total_units": len(unit_infos),
+        "passed_tests": passed_tests,
+        "total_tests": len(test_infos),
+        "course_runs_count": len(enrollments),
+        "total_failed_sittings": total_failed_sittings,
+        "open_failures": open_failures,
+        "days_since_last_attended": days_since_last_attended,
+        "next_test": next_test,
+        "overall_status": overall_status,
+        "UnitStatus": UnitStatus,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 @router.post("/{slug}/instructor/participants/{course_user_id}/remove")
 async def remove_participant(
     slug: str,
