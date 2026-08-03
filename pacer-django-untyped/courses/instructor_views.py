@@ -37,6 +37,12 @@ from .models import (
 )
 from .services import ProgressCalculator
 
+def get_available_tests_for_course_run(course):
+    """Get all unique tests ordered by running_number (lowest first)."""
+    return list(Test.objects.filter(course=course).order_by("running_number"))
+
+
+
 
 @login_required
 @with_course_context(require_instructor=True)
