@@ -387,7 +387,8 @@ public class CourseController {
     public String materialClick(@PathVariable String slug,
                                 @PathVariable int n,
                                 @PathVariable Long materialId,
-                                @AuthenticationPrincipal UserDetails principal) {
+                                @AuthenticationPrincipal UserDetails principal,
+                                RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
@@ -402,8 +403,9 @@ public class CourseController {
 
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
-        if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
+        String link = material.getLink();
+        if (link != null && !link.isBlank()) {
+            redirectAttributes.addFlashAttribute("materialLink", link);
         }
         return "redirect:/courses/" + slug + "/units/" + n;
     }

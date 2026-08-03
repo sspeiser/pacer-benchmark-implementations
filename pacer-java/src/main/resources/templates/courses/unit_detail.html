@@ -9,6 +9,9 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
 
+        <!-- Open material link in new tab (flash attribute from controller) -->
+        <script th:if="${materialLink}">window.open(['${materialLink}'], '_blank');</script>
+
         <!-- Navigation -->
         <div class="flex flex-between mb">
             <div>
