@@ -538,6 +538,80 @@ def course_run_overview(
 
 
 @login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    A read-only detail page for one student, over their whole history in the
+    course.
+
+    Gathers the same headline figures the run overview shows for the student,
+    the course runs they are enrolled in, their finished and in-progress units,
+    and their complete test history. Changes nothing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, course=course, user_id=user_id, is_participant=True
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+
+    # Headline statistics: identical to what the run overview shows for this
+    # student, aggregated over their whole history in the course.
+    overview = calc.get_instructor_overview()
+    row = next((p for p in overview if p.user_id == user.id), None)
+
+    # Course runs the student is enrolled in, with their sequence. Demo-run
+    # enrollments are excluded, matching the run overview's figures.
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Unit progress: the units the student has finished and the ones they have
+    # started but not finished.
+    unit_statuses = calc.get_statuses_for_user(user, pace=course_user.pace or "normal")
+    progress_rows = [
+        s
+        for s in unit_statuses
+        if s.finished_at or s.started_at
+    ]
+
+    # Complete test history: one entry per registration, with its recorded
+    # result if one exists.
+    sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": user,
+            "course_user": course_user,
+            "row": row,
+            "enrollments": enrollments,
+            "progress_rows": progress_rows,
+            "sittings": sittings,
+        },
+    )
+
+
+@login_required
 @with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
