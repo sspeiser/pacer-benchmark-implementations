@@ -14,7 +14,36 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
-{% if registrations %}
+{% if registrations or participants %}
+  {# ---- Add participant (walk-in) form ---- #}
+  {% if participants %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/walkin/" class="mb">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div style="display:flex;gap:0.5rem;align-items:end;flex-wrap:wrap;">
+        <label>
+          <span class="small">Participant</span><br>
+          <select name="user_id" id="walkin_user" onchange="_update_walkin_test_default()">
+            <option value="">-- Choose participant --</option>
+            {% for p in participants %}
+              <option value="{{ p.id }}">{{ p.username }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span class="small">Test</span><br>
+          <select name="test_id" id="walkin_test">
+            <option value="">-- Next not-yet-passed (default) --</option>
+            {% for t in tests %}
+              <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Add participant</button>
+      </div>
+    </form>
+  {% endif %}
+
+  {# ---- Grade grid form ---- #}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
@@ -22,17 +51,20 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,7 +76,7 @@
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
+                <option value="">Unset</option>
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
@@ -52,6 +84,23 @@
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+            <td>
+              <div style="display:flex;gap:0.25rem;align-items:center;">
+                <select name="change_test_{{ reg.id }}" id="change_test_{{ reg.id }}">
+                  <option value="">-- Next not-yet-passed (default) --</option>
+                  {% for t in tests %}
+                    {% if t.id != reg.test_id %}
+                      <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test/" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="test_id" id="change_test_hidden_{{ reg.id }}" value="">
+                  <button type="submit">Change test</button>
+                </form>
+              </div>
             </td>
           </tr>
         {% endfor %}
@@ -65,6 +114,67 @@
   </form>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
+
+  {# Even with no registrations, allow adding walk-ins if there are participants #}
+  {% if participants %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/walkin/" class="mb mt">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div style="display:flex;gap:0.5rem;align-items:end;flex-wrap:wrap;">
+        <label>
+          <span class="small">Participant</span><br>
+          <select name="user_id" id="walkin_user" onchange="_update_walkin_test_default()">
+            <option value="">-- Choose participant --</option>
+            {% for p in participants %}
+              <option value="{{ p.id }}">{{ p.username }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span class="small">Test</span><br>
+          <select name="test_id" id="walkin_test">
+            <option value="">-- Next not-yet-passed (default) --</option>
+            {% for t in tests %}
+              <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Add participant</button>
+      </div>
+    </form>
+  {% endif %}
+
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+// Store next-not-yet-passed test ids per participant
+var _participantNextTest = {{ participant_next_test | tojson }};
+
+function _update_walkin_test_default() {
+  var userId = document.getElementById('walkin_user').value;
+  var testSelect = document.getElementById('walkin_test');
+  if (userId && _participantNextTest[userId]) {
+    // Set to the next not-yet-passed test
+    testSelect.value = _participantNextTest[userId];
+  } else {
+    testSelect.value = '';
+  }
+}
+
+// When "Change test" is clicked, copy the select value to the hidden input
+{% for reg in registrations %}
+(function() {
+  var btn = document.querySelector(
+    'form[action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test/"] button'
+  );
+  if (btn) {
+    btn.addEventListener('click', function() {
+      var sel = document.getElementById('change_test_{{ reg.id }}');
+      var hidden = document.getElementById('change_test_hidden_{{ reg.id }}');
+      hidden.value = sel.value;
+    });
+  }
+})();
+{% endfor %}
+</script>
 {% endblock %}
