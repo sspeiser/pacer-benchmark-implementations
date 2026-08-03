@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from sqlalchemy import and_  # noqa: E712 - SQLAlchemy core expression is needed here
+from sqlalchemy.orm import Session, selectinload
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
@@ -49,37 +50,27 @@ def _templates() -> Jinja2Templates:
     return get_templates()
 
 
-def _instructor_base_ctx(
-    request: Request,
-    response: Response,
-    ctx: CourseContext,
-    current_user: User,
-    db: Session,
-) -> dict:
-    messages = get_and_clear_flash(request, response)
-    csrf_token = get_csrf_token(request)
-    menu_course_runs = (
-        db.query(CourseRun)
-        .filter(
-            CourseRun.course_id == ctx.course.id,
-            CourseRun.status == "active",
-            CourseRun.instructor_id == current_user.id,
-        )
-        .all()
-    )
-    menu_course_runs = _sort_course_runs(menu_course_runs)
-    return {
-        "request": request,
-        "current_user": current_user,
-        "course": ctx.course,
-        "ctx": ctx,
-        "messages": messages,
-        "csrf_token": csrf_token,
-        "menu_course_runs": menu_course_runs,
-    }
+from sqlalchemy import and_  # noqa: E712 - SQLAlchemy core expression is needed here
 
+
+def _get_all_tests_ordered_by_running_number(db: Session, course_id: int) -> list[Test]:
+    """Fetch all tests for a course ordered by running number."""
+    return db.query(Test).filter(and_(Test.course_id == course_id)).order_by(Test.running_number).all()  # noqa: E712
+
+
+def _has_passing_result(user_id: int, test_date_id: int, db: Session) -> bool:
+    """Check if a user has a passing result for registrations on this specific test date.
+
+    A passing result requires attended=True AND passed=True in the linked TestResult.
+    Returns True only if BOTH are set (not-yet-passed returns False).
+
+    Note: We use test_date_id since we look up by that + user to find matching registration, then check its result.
+    """
+    # Query all registrations for this user/course (on single date or all dates)
 
 # ---- Instructor dashboard ----
+    from sqlalchemy import func
+
 
 @router.get("/{slug}/instructor", response_class=HTMLResponse)
 def instructor_dashboard(
