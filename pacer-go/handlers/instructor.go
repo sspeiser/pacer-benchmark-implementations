@@ -2069,3 +2069,5 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+func countDaysSinceAttended(db *sql.DB, userID int64)(int){ var maxSec sql.NullInt64; _ = db.QueryRow("SELECT MAX(CAST(strftime(\"%s\", started_at)) AS INTEGER)/86400 FROM unit_progress WHERE user_id=?", userID).Scan(&maxSec); if !maxSec.Valid { return -99 }; nowUnix:=time.Now().UTC().Unix(); daysAgo := int(nowUnix/86400); return daysAgo-int(maxSec.Int64) }
+func hasFutureRegistration(db *sql.DB, userID int64) bool{ var cnt sql.NullInt64; _ = db.QueryRow("SELECT COUNT(*) FROM test_registrations WHERE user_id=? AND (registered_at IS NULL OR scheduled_at > ?)", userID, time.Now()).Scan(&cnt); return cnt.Int64 >= 0 }

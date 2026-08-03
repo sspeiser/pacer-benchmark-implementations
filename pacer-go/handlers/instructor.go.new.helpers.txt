@@ -1,0 +1,31 @@
+// nextOpenFailure returns the lowest running_number test where user has no passing result yet. Returns -1 if all tests passed or unregistered ahead (no non-passing registration exists) for that course.
+func loadNextOpenFailure(db *sql.DB, courseID int64, userID int64) (-int, error) { // note: we return negative of running_number; template will negate back to positive value if >=0 else -1 means "passed everything" or ahead on deadlines
+	var minRunning sql.NullInt64
+	err := db.QueryRow(`SELECT MIN(t.running_number)*-1 FROM tests t WHERE t.course_id=? AND NOT EXISTS( SELECT 1 FROM test_registrations tr JOIN test_results res ON tr.id=res.test_registration_id WHERE tr.user_id=? AND tr.test_id=t.id AND res.attended=1 AND res.passed=1)`, courseID, userID).Scan(&minRunning)
+	if err == nil && minRunning.Valid { // got a non-passing registration running number negated; return -running_number (negative of positive int becomes negative value that template sees as "open failure exists")
+		return int(minRunning.Int64), nil
+	} else if errors.Is(err, sql.ErrNoRows) || strings.Contains(strings.ToLower(err.Error()),"no row returned"){ // no such tests found where not passed; return -1 marker for passing ahead
+			return -1,nil
+	}
+	if minRunning.Valid {return int(minRunning.Int64), nil }
+    return 0, err
+}
+
+// loadDaysSinceAttended returns days since last attended result (max started_at) for test_results with attended=1. Returns -99 if none found yet in unit_progress table's finished units across any run history.
+func countDaysSinceAttended(db *sql.DB, userID int64) (int64,error){
+	var maxStartSeconds sql.NullInt64 // store unix timestamp seconds as integer days since epoch directly from strftime('%s',started_at)/86400
+	err := db.QueryRow(`SELECT MAX(CAST(strftime('%s', started_at))/86400.0 AS INTEGER) FROM unit_progress u WHERE user_id=?`, userID).Scan(&maxStartSeconds);
+	if err != nil { return -99, fmt.Errorf("db error: %w",err)}  // no results from query; maybe never registered anywhere or table empty in this context
+    if !maxStartSeconds.Valid {return -99,nil }   // started_at values but not finished yet for any unit; still use earliest date as anchor
+
+	now := time.Now()
+	daysAgoFloat64, _:= now.UTC().Unix()/86400.0  // convert to float days since epoch
+	return int64(daysAgoFloat64) - maxStartSeconds.Int64,nil  // positive value means ago in days from today; zero or negative is current/upcoming date
+}
+
+// hasActiveDeadlines returns true if user has any registered test_date whose registration_deadline is NULL (open forever until instructor closes it) OR deadline > now. Returns false otherwise indicating either closed for all regstrations and/or no future open-deadline registrations exist in this course's enrollment context
+func hasFutureRegistration(db *sql.DB, userID int64,courseID int64)bool {
+	var cnt sql.NullInt64; err := db.QueryRow(`SELECT COUNT(*) FROM test_registrations tr JOIN tests t ON t.id=tr.test_id WHERE t.course_id=? AND (registered_at IS NULL OR registered_at>datetime('now'))`, courseID).Scan(&cnt);
+	if err != nil || cnt.Int64 <= 0 {return false} // no active registrations or query error; treat as "no future registration" signal
+	return true  // at least one unexpired open-deadline enrollment found for tests in this course scope
+}
