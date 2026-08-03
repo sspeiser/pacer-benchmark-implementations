@@ -710,18 +710,22 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<CourseUser> enrolled = enrolledParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, enrolled);
+        ProgressService.RunOverview overview = progressService.getRunOverview(course, enrolled);
+        List<ProgressService.RunOverviewRow> rows = overview.rows();
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Tests Failed,Status");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%s%n",
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Status");
+            for (ProgressService.RunOverviewRow row : rows) {
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%s,%s,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
+                        row.testsRegistered(), row.testsPassed(), row.totalTestFailures(),
+                        row.openFailures() == null ? "" : row.openFailures().toString(),
+                        row.daysSinceLastAttended() == null ? "" : row.daysSinceLastAttended().toString(),
+                        row.registeredAhead() ? "yes" : "",
                         row.status().label());
             }
             return null;
@@ -731,6 +735,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", overview.summary());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
