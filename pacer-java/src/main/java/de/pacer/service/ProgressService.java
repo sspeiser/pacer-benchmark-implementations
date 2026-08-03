@@ -255,14 +255,20 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        // Attendance is authoritative: a recorded absence is treated exactly as a test
+        // the student has not taken — never reported as failed, never awaiting a grade.
+        if (result != null && !result.isAttended()) {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
+        // Registered or attended, but no pass-or-fail result recorded yet: awaiting a grade.
         return TestStatus.REGISTERED;
     }
 
@@ -298,6 +304,7 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
             ParticipantStatus status
     ) {}
 
@@ -336,12 +343,13 @@ public class ProgressService {
 
             // Test results aggregated by test number across every non-Demo run.
             Map<Long, TestAggregate> testAggregates = aggregateTestResults(user, course);
-            int registered = 0, passed = 0;
+            int registered = 0, passed = 0, failed = 0;
             for (Test test : tests) {
                 TestAggregate agg = testAggregates.get(test.getId());
                 if (agg == null || agg.registration() == null) continue;
                 registered++;
-                if (agg.result() != null && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
+                if (agg.result() != null && agg.result().isAttended() && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
+                else if (agg.result() != null && agg.result().isAttended() && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -371,7 +379,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, overall));
         }
         return rows;
     }
@@ -408,8 +416,11 @@ public class ProgressService {
             for (TestRegistration tr : regs) {
                 Optional<TestResult> r = testResultRepository.findByTestRegistration(tr);
                 int rank = 0;
-                if (r.isPresent() && Boolean.TRUE.equals(r.get().getPassed())) rank = 2;
-                else if (r.isPresent() && Boolean.FALSE.equals(r.get().getPassed())) rank = 1;
+                // Only attended results can decide an outcome; a recorded absence is
+                // treated as the test not being taken, and ungraded attendance is
+                // awaiting a grade, so neither outranks a decisive attended result.
+                if (r.isPresent() && r.get().isAttended() && Boolean.TRUE.equals(r.get().getPassed())) rank = 2;
+                else if (r.isPresent() && r.get().isAttended() && Boolean.FALSE.equals(r.get().getPassed())) rank = 1;
                 if (rank > bestRank) {
                     bestRank = rank;
                     bestReg = tr;
@@ -486,8 +497,8 @@ public class ProgressService {
                 TestAggregate agg = testAggregates.get(test.getId());
                 if (agg == null || agg.registration() == null) continue;
                 registered++;
-                if (agg.result() != null && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
-                else if (agg.result() != null && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
+                if (agg.result() != null && agg.result().isAttended() && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
+                else if (agg.result() != null && agg.result().isAttended() && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -525,7 +536,7 @@ public class ProgressService {
             Test nextTest = null;
             for (Test test : tests) {
                 TestAggregate agg = testAggregates.get(test.getId());
-                if (agg == null || !(agg.result() != null && Boolean.TRUE.equals(agg.result().getPassed()))) {
+                if (agg == null || !(agg.result() != null && agg.result().isAttended() && Boolean.TRUE.equals(agg.result().getPassed()))) {
                     nextTest = test;
                     break;
                 }
