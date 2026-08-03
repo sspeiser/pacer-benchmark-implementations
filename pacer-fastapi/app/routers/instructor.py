@@ -33,6 +33,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -1491,3 +1493,191 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+# ---- Student detail ----
+
+
+def _student_course_runs(
+    db: Session, course_id: int, user_id: int, exclude_demo: bool = True,
+) -> list[dict]:
+    """Return every non-demo run the student is enrolled in, with join data."""
+    runs = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRunEnrollment.course_run.has(CourseRun.course_id == course_id),
+        )
+    )
+    if exclude_demo:
+        runs = runs.filter(CourseRun.status != "demo")
+    rows = runs.order_by(CourseRunEnrollment.sequence).all()
+    return [
+        {
+            "run": r.course_run,
+            "sequence": r.sequence,
+            "enrolled_at": r.enrolled_at,
+        }
+        for r in rows
+    ]
+
+
+def _student_unit_progress(
+    db: Session, user_id: int, course_units: list[Unit],
+) -> dict[int, UnitProgress]:
+    """Fetch every unit-progress row the student has and return a unit_id -> progress map."""
+    if not course_units:
+        return {}
+    ids = [u.id for u in course_units]
+    records = (
+        db.query(UnitProgress)
+        .filter(UnitProgress.user_id == user_id, UnitProgress.unit_id.in_(ids))
+        .all()
+    )
+    return {r.unit_id: r for r in records}
+
+
+def _student_test_sittings(
+    db: Session, course: Course, user_id: int,
+) -> list[dict]:
+    """Every registration the student has for tests of *course* (excluding demo runs)."""
+    reg_rows = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            TestRegistration.user_id == user_id,
+            CourseRunEnrollment.course_run.has(CourseRun.course_id == course.id),
+        )
+        .order_by(TestDate.scheduled_at)
+        .all()
+    )
+    return [
+        {
+            "registration": reg,
+            "test_date_scheduled": reg.test_date.scheduled_at,
+        }
+        for reg in reg_rows
+    ]
+
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/participants/{user_id}/")
+def student_detail(
+    slug: str,
+    course_run_id: int,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    participant = db.get(User, user_id)
+    if not participant:
+        raise HTTPException(status_code=404)
+
+    # Only participants (not staff-only roles) get a student detail page.
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == participant.id,
+            CourseUser.course_id == ctx.course.id,
+        )
+        .first()
+    )
+    pace = course_user.pace if course_user else "normal"
+
+    # --- statistics (reuse ProgressCalculator for headline figures) ---
+    calc = ProgressCalculator(db, ctx.course)
+    overview_participants = calc.get_run_participant_overview(course_run)
+    stat_row: ParticipantInfo | None = None
+    for p in overview_participants:
+        if p.user_id == participant.id:
+            stat_row = p
+            break
+
+    # When the student is enrolled across multiple runs, we still want a complete picture.
+    # Fallback to the global overview if not found on this run's roster.
+    if stat_row is None:
+        all_participants = calc.get_participant_overview()
+        for p in all_participants:
+            if p.user_id == participant.id:
+                stat_row = p
+                break
+
+    # Compute per-run course list
+    enrolled_runs = _student_course_runs(db, ctx.course.id, participant.id)
+
+    # Unit progress — finished vs in-progress
+    unit_map = _student_unit_progress(db, participant.id, ctx.course.units)
+    finished_units: list[dict] = []
+    in_progress_units: list[dict] = []
+    for unit in ctx.course.units:
+        prog = unit_map.get(unit.id)
+        if prog and prog.finished_at:
+            finished_units.append({"unit": unit, "finished_at": prog.finished_at})
+        elif prog and prog.started_at:
+            in_progress_units.append({"unit": unit, "started_at": prog.started_at})
+
+    # Test sittings
+    all_reg = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            TestRegistration.user_id == participant.id,
+            CourseRunEnrollment.course_run.has(CourseRun.course_id == ctx.course.id),
+        )
+        .order_by(TestDate.scheduled_at)
+        .all()
+    )
+    sittings: list[dict] = []
+    for reg in all_reg:
+        sit = {
+            "registration": reg,
+            "test": reg.test,
+            "test_date_scheduled": reg.test_date.scheduled_at,
+        }
+        if reg.result:
+            sit["result"] = reg.result
+        else:
+            sit["result"] = None
+        sittings.append(sit)
+
+    # Next test (lowest-numbered not-yet-passed)
+    next_test = calc.compute_next_test_id(ctx.course, participant.id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "participant": participant,
+        "course_run": course_run,
+        "pace": pace,
+        # Statistics
+        "stat_course_run_count": stat_row.course_run_count if stat_row else 0,
+        "stat_completed_units": stat_row.completed_units if stat_row else 0,
+        "stat_total_units": stat_row.total_units if stat_row else len(ctx.course.units),
+        "stat_passed_tests": stat_row.passed_tests if stat_row else 0,
+        "stat_total_tests": stat_row.total_tests if stat_row else len(ctx.course.tests),
+        "stat_failed_tests": stat_row.failed_tests if stat_row else 0,
+        "stat_open_failures": stat_row.open_failures if stat_row else "—",
+        "stat_days_since_last_attended": stat_row.days_since_last_attended if stat_row else None,
+        "stat_has_upcoming_registration": stat_row.has_upcoming_registration if stat_row else False,
+        "stat_status_label": stat_row.status.label if stat_row else "On track",
+        "stat_status_value": stat_row.status.value if stat_row else "green",
+        "stat_pace": stat_row.pace if stat_row else pace,
+        # Next test (title)
+        "next_test": db.get(Test, next_test) if next_test else None,
+        # Course runs the student is enrolled in
+        "enrolled_runs": enrolled_runs,
+        # Unit progress
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        # Test history
+        "sittings": sittings,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
