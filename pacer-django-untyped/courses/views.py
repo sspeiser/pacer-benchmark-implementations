@@ -441,9 +441,13 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
+    # Open the material link in a new tab (avoids navigation to external URL)
     if material.link:
-        return redirect(material.link)
+        return render(
+            request,
+            "courses/material_redirect.html",
+            {"material_link": material.link},
+        )
     return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
 

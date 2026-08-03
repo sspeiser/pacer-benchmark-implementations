@@ -11,3 +11,9 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def concat_str(a, b):
+    """Concatenate two values as strings."""
+    return f"{a}{b}"
