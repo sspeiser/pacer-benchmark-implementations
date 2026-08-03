@@ -162,6 +162,83 @@ def instructor_overview(
     return _templates().TemplateResponse(request, "courses/participant_overview.html", base)
 
 
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.user_id == user_id,
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+    student = course_user.user
+
+    calc = ProgressCalculator(db, ctx.course)
+    info = calc.get_participant_info(student, course_user.pace)
+
+    next_test = db.get(Test, info.next_test_id) if info.next_test_id else None
+
+    # Units the student has finished, and those started but not yet finished.
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    progress_units = [
+        ui
+        for ui in unit_infos
+        if ui.progress and (ui.progress.finished_at or ui.progress.started_at)
+    ]
+
+    # Every course run the student is enrolled in, in enrolment sequence.
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # The full test history: one entry per registration across every run.
+    registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            Test.course_id == ctx.course.id,
+            TestRegistration.user_id == user_id,
+        )
+        .all()
+    )
+    registrations.sort(
+        key=lambda r: (r.test.running_number, r.test_date.scheduled_at)
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "info": info,
+            "next_test": next_test,
+            "progress_units": progress_units,
+            "enrollments": enrollments,
+            "registrations": registrations,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Access requests ----
 
 @router.get("/{slug}/instructor/requests", response_class=HTMLResponse)

@@ -126,6 +126,7 @@ class ParticipantInfo:
     user_id: int
     email: str
     full_name: str
+    username: str
     pace: str
     overdue_units: int
     overdue_tests: int
@@ -574,6 +575,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
@@ -592,6 +594,10 @@ class ProgressCalculator:
             registered_ahead=history["registered_ahead"],
             next_test_id=history["next_test_id"],
         )
+
+    def get_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+        """Headline figures for a single participant over their whole history."""
+        return self._build_participant_info(user, pace)
 
     def next_test_summary(
         self, participants: list[ParticipantInfo]
