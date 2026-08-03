@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -31,6 +33,7 @@
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$thisRow := .}}
         <tr>
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
@@ -66,7 +69,68 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
+{{/* Change test section - separate forms per row so they don't submit with the grade grid */}}
+<div class="mt">
+    <h3>Change registration test</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Student</th>
+                <th>Current Test</th>
+                <th>Change to</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $registrations}}
+        {{$regID := printf "%d" .Reg.ID}}
+        {{$defaultTestID := .NextTestID}}
+        <tr>
+            <td><strong>{{.User.FirstName}} {{.User.LastName}}</strong></td>
+            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="test_id">
+                        {{if $defaultTestID}}
+                        <option value="" selected>— Next not-yet-passed —</option>
+                        {{end}}
+                        {{range $tests}}
+                        <option value="{{.ID}}"{{if eq .ID $.Reg.Test.ID}}{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn" style="margin-left:0.25rem;">Change test</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
 {{end}}
+
+{{/* Add walk-in section */}}
+<div class="mt card" style="padding:1rem;">
+    <h3>Add participant</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-walk-in/">
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <label for="walkin_participant_id">Participant:</label>
+            <select name="participant_id" id="walkin_participant_id">
+                {{range $participants}}
+                <option value="{{.ID}}">{{.Username}}</option>
+                {{end}}
+            </select>
+            <label for="walkin_test_id">Test:</label>
+            <select name="test_id" id="walkin_test_id">
+                <option value="">— Next not-yet-passed —</option>
+                {{range $tests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+                {{end}}
+            </select>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</div>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
