@@ -1,0 +1,141 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ student.username }}{% endblock %}
+
+{% block course_content %}
+
+<section>
+    <h1>{{ student.username }}</h1>
+    <p class="muted">
+        {{ student.email }}
+        &nbsp;
+        <span class="badge">{{ course_user.get_pace_display }}</span>
+    </p>
+
+    <h2>Statistics</h2>
+    {% if stats %}
+    <dl class="stats">
+        <div><dt>Course runs</dt><dd>{{ stats.course_runs_count }}</dd></div>
+        <div>
+            <dt>Units</dt>
+            <dd>{{ stats.units_completed }}/{{ stats.units_due }} ({{ stats.units_percentage }}%)</dd>
+        </div>
+        <div>
+            <dt>Tests</dt>
+            <dd>{{ stats.tests_completed }}/{{ stats.tests_due }} ({{ stats.tests_percentage }}%)</dd>
+        </div>
+        <div><dt>Test failures</dt><dd>{{ stats.total_test_failures }}</dd></div>
+        <div>
+            <dt>Open failures</dt>
+            <dd>{% if stats.open_failures is None %}—{% else %}{{ stats.open_failures }}{% endif %}</dd>
+        </div>
+        <div>
+            <dt>Days since last attended</dt>
+            <dd>{% if stats.days_since_last_attended is None %}—{% else %}{{ stats.days_since_last_attended }}{% endif %}</dd>
+        </div>
+        <div>
+            <dt>Registered ahead</dt>
+            <dd>{% if stats.registered_ahead %}✓{% else %}✗{% endif %}</dd>
+        </div>
+        <div>
+            <dt>Next test</dt>
+            <dd>{% if stats.next_test_number %}Test {{ stats.next_test_number }}: {{ stats.next_test_title }}{% else %}None{% endif %}</dd>
+        </div>
+        <div><dt>Pace</dt><dd>{{ course_user.get_pace_display }}</dd></div>
+        <div>
+            <dt>Overall status</dt>
+            <dd><span class="status {{ stats.status.css_class }}">{{ stats.status.label }}</span></dd>
+        </div>
+    </dl>
+    {% else %}
+    <p class="muted">No statistics available.</p>
+    {% endif %}
+
+    <h2>Enrolled runs</h2>
+    {% if enrollments %}
+    <ul class="card-list">
+        {% for e in enrollments %}
+        <li class="card">
+            <strong>{{ e.course_run.title }}</strong>
+            <span class="badge status-{{ e.course_run.status }}">{{ e.course_run.get_status_display }}</span>
+            <div class="muted small">{{ e.course_run.start_date }} – {{ e.course_run.end_date }}</div>
+            <div class="muted small">Sequence {{ e.sequence }}</div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Not enrolled in any course run.</p>
+    {% endif %}
+
+    <h2>Unit progress</h2>
+    {% if unit_rows %}
+    <table>
+        <thead>
+            <tr>
+                <th>Unit</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for u in unit_rows %}
+            <tr>
+                <td>Unit {{ u.number }}: {{ u.title }}</td>
+                <td>
+                    {% if u.is_finished %}
+                    Finished ({{ u.finished_at }})
+                    {% else %}
+                    In progress
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No unit progress recorded.</p>
+    {% endif %}
+
+    <h2>Test history</h2>
+    {% if sittings %}
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Date</th>
+                <th>Attended</th>
+                <th>Score</th>
+                <th>Result</th>
+                <th>Note</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for s in sittings %}
+            <tr>
+                <td>Test {{ s.number }}: {{ s.title }}</td>
+                <td>{{ s.test_date }}</td>
+                {% if s.has_result %}
+                <td>{% if s.attended %}Yes{% else %}No{% endif %}</td>
+                <td>{% if s.percentage is not None %}{{ s.percentage }}%{% else %}—{% endif %}</td>
+                <td>
+                    {% if s.passed is True %}
+                    <span class="status-passed">Passed</span>
+                    {% elif s.passed is False %}
+                    Failed
+                    {% else %}
+                    —
+                    {% endif %}
+                </td>
+                <td>{{ s.notes }}</td>
+                {% else %}
+                <td colspan="4" class="muted">Awaiting a result</td>
+                {% endif %}
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test registrations.</p>
+    {% endif %}
+</section>
+
+{% endblock %}

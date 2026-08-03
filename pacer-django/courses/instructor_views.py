@@ -16,7 +16,7 @@ import csv
 import json
 import math
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -720,6 +721,121 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@dataclass
+class StudentUnitRow:
+    """One unit the student has finished or is still working on."""
+
+    number: int
+    title: str
+    is_finished: bool
+    finished_at: datetime | None
+
+
+@dataclass
+class StudentTestSitting:
+    """One test registration, together with its recorded result if any."""
+
+    number: int
+    title: str
+    test_date: datetime | None
+    has_result: bool
+    attended: bool | None
+    percentage: float | None
+    passed: bool | None
+    notes: str
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student over their whole history.
+
+    Gathers, for one participant across every run they are enrolled in: the
+    headline figures the run overview shows, the course runs they are part of,
+    the units they have finished and are still working on, and their full test
+    history with the recorded results. It changes nothing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    stats = next(
+        (row for row in calc.get_instructor_overview() if row.user_id == student.id),
+        None,
+    )
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+
+    progress_records = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    unit_rows = [
+        StudentUnitRow(
+            number=progress.unit.running_number,
+            title=progress.unit.title,
+            is_finished=progress.finished_at is not None,
+            finished_at=progress.finished_at,
+        )
+        for progress in progress_records
+        if progress.finished_at is not None or progress.started_at is not None
+    ]
+
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    sittings: list[StudentTestSitting] = []
+    for reg in registrations:
+        result = getattr(reg, "result", None)
+        sittings.append(
+            StudentTestSitting(
+                number=reg.test.running_number,
+                title=reg.test.title,
+                test_date=reg.test_date.scheduled_at if reg.test_date else None,
+                has_result=result is not None,
+                attended=result.attended if result else None,
+                percentage=result.percentage if result else None,
+                passed=result.passed if result else None,
+                notes=result.notes if result else "",
+            )
+        )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "course_user": course_user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "unit_rows": unit_rows,
+            "sittings": sittings,
         },
     )
 
