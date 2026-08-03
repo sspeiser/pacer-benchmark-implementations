@@ -443,6 +443,39 @@ class ProgressCalculator:
 
         return result
 
+    def get_next_not_passed_test(self, user_id: int) -> Test | None:
+        """The participant's next not-yet-passed test.
+
+        The lowest-numbered test in the course for which the participant has no
+        recorded passing result. A passing result is one where the participant
+        attended and was graded as having passed; a failed, missed, merely
+        registered or ungraded test does not count as passed. Returns None when
+        the participant has a passing result for every test.
+        """
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .all()
+        )
+        reg_by_test: dict[int, TestRegistration] = {}
+        for reg in registrations:
+            # Keep the most recent result-bearing registration per test.
+            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+                reg_by_test[reg.test_id] = reg
+
+        for test in self.course.tests:  # ordered by running_number
+            reg = reg_by_test.get(test.id)
+            result = reg.result if reg is not None else None
+            passed = result is not None and result.attended and result.passed is True
+            if not passed:
+                return test
+        return None
+
     def _build_participant_info(
         self,
         user: User,
