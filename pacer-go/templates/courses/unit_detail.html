@@ -78,7 +78,7 @@
             <td><span class="small">{{.SkillLevel}}</span></td>
             <td>
                 {{if .Link}}
-                <form method="post" action="/courses/{{$.Course.Slug}}/units/{{$unit.RunningNumber}}/materials/{{.ID}}/click/">
+                <form method="post" target="_blank" rel="noopener noreferrer" action="/courses/{{$.Course.Slug}}/units/{{$unit.RunningNumber}}/materials/{{.ID}}/click/">
                     <button type="submit" class="btn" style="font-size:0.8rem;">Open ↗</button>
                 </form>
                 {{end}}

@@ -149,6 +149,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Status    string
 			UnitsDone int
 			TotalUnits int
+			Failed    int
 		}
 
 		// Get total units count
@@ -176,6 +177,18 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
 
+			// Count failed tests. A test is failed only when the participant
+			// attended it and a failing result was recorded; ungraded or absent
+			// tests never contribute to the count.
+			tests, err := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
+			if err == nil {
+				for _, t := range tests {
+					if t.Status == services.StatusFailed {
+						p.Failed++
+					}
+				}
+			}
+
 			participants = append(participants, p)
 		}
 
@@ -184,13 +197,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.Failed),
 					p.Status,
 				})
 			}

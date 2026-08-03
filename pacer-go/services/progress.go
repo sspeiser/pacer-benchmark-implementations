@@ -205,23 +205,48 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// A test is Failed only when the student attended it and a failing result has
+// actually been recorded. A recorded absence is authoritative and is treated
+// exactly as a test the student never took: it is not yet due before the due
+// date and overdue after, never failed. A test that is registered or attended
+// but has no pass-or-fail recorded is awaiting a grade — never failed, and
+// never overdue, even after its due date has passed.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// Never registered: not yet due before the due date, overdue after.
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+	// Registered but nothing recorded yet: awaiting a grade.
+	if result == nil {
+		return StatusRegisteredNotGraded
 	}
-	return StatusRegisteredNotGraded
+	// A recorded absence is treated as a test not taken. Attendance is
+	// authoritative, so a stray pass/fail stored against an absent student is
+	// ignored and the test falls due like any other unregistered one.
+	if !result.Attended {
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+	// Attended but no pass-or-fail recorded yet: awaiting a grade. A recorded
+	// score on its own is not a pass-or-fail decision.
+	if result.Passed == nil {
+		return StatusRegisteredNotGraded
+	}
+	// Attended with a recorded pass.
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+	// Attended with a recorded fail.
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
