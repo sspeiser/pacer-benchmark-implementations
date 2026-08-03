@@ -1223,6 +1223,104 @@ def course_run_schedule(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, course_run_id: int, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Instructor detail page for a single participant.
+
+    Shows the student across their whole history in the course: headline stats,
+    enrolled course runs, finished and in-progress units, and full test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Validate the participant exists and is enrolled in this run
+    course_run = get_object_or_404(
+        CourseRun.objects.select_related("instructor"),
+        id=course_run_id,
+        course=course,
+    )
+    enrollment = get_object_or_404(
+        CourseRunEnrollment.objects.select_related("user"),
+        course_run=course_run,
+        user_id=user_id,
+    )
+    participant = enrollment.user
+    course_user = get_object_or_404(
+        CourseUser, course=course, user=participant, is_participant=True
+    )
+
+    # Headline stats across the student's whole course history.
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview()
+
+    p_row: ParticipantOverviewRow | None = None
+    for row in overview_rows:
+        if row.user_id == participant.id:
+            p_row = row
+            break
+
+    # Course runs the student is enrolled in (across the whole course)
+    all_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=participant, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Unit progress — finished and in-progress
+    unit_progress_qs = UnitProgress.objects.filter(
+        user=participant, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    finished_units: list[tuple[Unit, UnitProgress]] = []
+    in_progress_units: list[tuple[Unit, UnitProgress]] = []
+    for up in unit_progress_qs:
+        if up.finished_at:
+            finished_units.append((up.unit, up))
+        elif up.started_at:
+            in_progress_units.append((up.unit, up))
+
+    # Test history — every registration with its result (if any)
+    registrations = (
+        TestRegistration.objects.filter(
+            user=participant, test__course=course
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    next_test: Test | None = None
+    if p_row and p_row.next_test_number:
+        next_test = Test.objects.get(
+            course=course, running_number=p_row.next_test_number
+        )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "participant": participant,
+            "course_user": course_user,
+            "stats": p_row,
+            "enrollments": all_enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+            "next_test": next_test,
+        },
+    )
+
+
 def _next_not_yet_passed_test(course: Course, user: User) -> Test | None:
     """Return the participant's lowest-numbered test with no passing result.
 
