@@ -467,6 +467,20 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Next-test summary: for every test of the course, how many of this run's
+    # participants have it up next, and how many of those have already failed it.
+    tests = Test.objects.filter(course=course).order_by("running_number")
+    next_test_summary = []
+    for test in tests:
+        up_next = [p for p in participants if p.next_test_number == test.running_number]
+        second_try = sum(1 for p in up_next if p.open_failures)
+        next_test_summary.append({
+            "number": test.running_number,
+            "title": test.title,
+            "up_next": len(up_next),
+            "second_try": second_try,
+        })
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run.id}_overview.csv"
@@ -520,6 +534,7 @@ def course_run_overview(
             "active_course_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
