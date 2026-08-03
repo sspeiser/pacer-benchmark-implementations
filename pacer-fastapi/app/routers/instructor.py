@@ -589,7 +589,62 @@ async def course_run_edit_post(
     add_flash(redirect, request, "Course run updated.", "success")
     return redirect
 
-# ---- Course run overview ----
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Ensure the student is actually part of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+    stats = calc.get_participant_info(user_id)
+    if not stats:
+        raise HTTPException(status_code=404)
+
+    # Course runs history
+    runs = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(CourseRunEnrollment.user_id == user_id, CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRunEnrollment.enrolled_at)
+        .all()
+    )
+
+    # Unit progress
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+
+    # Test history (every registration)
+    test_history = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(TestRegistration.user_id == user_id, Test.course_id == ctx.course.id)
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "student": course_user.user,
+        "stats": stats,
+        "runs": runs,
+        "unit_infos": unit_infos,
+        "test_history": test_history,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/overview", response_class=HTMLResponse)
 def course_run_overview(

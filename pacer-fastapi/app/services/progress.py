@@ -489,6 +489,20 @@ class ProgressCalculator:
 
         return result
 
+    def get_participant_info(self, user_id: int) -> ParticipantInfo | None:
+        """Return detailed info for a single participant."""
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if not cu:
+            return None
+
+        return self._calculate_overview_for_users([cu])[0]
+
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
         from app.models import CourseUser
