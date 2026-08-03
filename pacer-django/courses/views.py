@@ -491,27 +491,30 @@ def course_tests(
         .order_by("running_number")
     )
 
-    # Build best-result lookup per test: prefer pass, else most recent
+    # Build best-result lookup per test: prefer attended+pass, then attended, else most recent
     best_registration_map: dict[int, TestRegistration | None] = {}
     for test in tests:
         regs = getattr(test, "user_registrations", [])
         if not regs:
             best_registration_map[test.id] = None
             continue
-        # Pick a passing registration if one exists
-        passed_reg = None
+        # Pick a passing attended registration if one exists, otherwise the most recent attended, else most recent
+        best_attended_pass = None
+        best_attended = None
         latest_reg = None
         for reg in regs:
-            has_passed = (
-                hasattr(reg, "result")
-                and reg.result is not None
-                and reg.result.passed
-            )
-            if has_passed and passed_reg is None:
-                passed_reg = reg
+            has_result = hasattr(reg, "result") and reg.result is not None
+            attended = has_result and getattr(reg.result, "attended", False)
+            has_passed = has_result and reg.result.passed is True
+            if has_passed and attended and best_attended_pass is None:
+                best_attended_pass = reg
+            if attended and best_attended is None:
+                best_attended = reg
             if latest_reg is None:
                 latest_reg = reg
-        best_registration_map[test.id] = passed_reg or latest_reg
+        best_registration_map[test.id] = (
+            best_attended_pass or best_attended or latest_reg
+        )
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
