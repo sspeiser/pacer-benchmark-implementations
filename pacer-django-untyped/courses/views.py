@@ -422,7 +422,7 @@ def log_material_click(
     """
     Log when a user clicks on a material link.
 
-    Logs the activity and redirects to the material URL.
+    Logs the activity and returns to the unit page with a confirmation.
     """
     assert ctx is not None
     user = request.user
@@ -441,9 +441,7 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
-    if material.link:
-        return redirect(material.link)
+    messages.success(request, f"Material visit logged: {material.title}")
     return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
 
