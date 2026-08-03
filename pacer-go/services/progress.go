@@ -20,11 +20,11 @@ const (
 	StatusNotStarted     = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime  = "PASSED_ON_TIME"
+	StatusPassedLate    = "PASSED_LATE"
+	StatusFailed        = "FAILED"
+	StatusPendingGrade  = "PENDING_GRADE"
+	StatusOverdue       = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -205,23 +205,51 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// A test is reported as failed only when the student attended it and a failing
+// result has been recorded. An absence is treated as a test that was not taken:
+// it can fall due and become overdue, but it is never failed. A registration or
+// attendance with no pass-or-fail recorded is awaiting a grade — never failed,
+// never overdue, even after the due date. Attendance is authoritative: a stray
+// pass/fail value on a test the student did not attend is ignored.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
+		// Never registered: unchanged.
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+
+	if result == nil {
+		// Registered, nothing recorded: awaiting a grade.
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	if !result.Attended {
+		// Recorded absent: the test was not taken. It is not yet due before its
+		// due date and overdue once that due date has passed.
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+
+	if result.Passed == nil {
+		// Attended but no pass-or-fail recorded: awaiting a grade, even after
+		// the due date and even when a score has been recorded.
+		return StatusPendingGrade
+	}
+
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+
+	// Attended and graded as failing: the only situation reported as a failure.
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
