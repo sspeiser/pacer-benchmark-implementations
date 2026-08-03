@@ -13,9 +13,11 @@
         </div>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <p>
         <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
     </p>
+    {% endif %}
 
     <form method="get" class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
         <label>Status
