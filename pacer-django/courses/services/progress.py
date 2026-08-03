@@ -219,6 +219,13 @@ class ParticipantOverviewRow:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
 
+    @property
+    def next_test_label(self) -> str:
+        """Return the next test label for statistics (e.g. 'Test 3: Midterm')."""
+        if self.next_test_number and self.next_test_title:
+            return f"Test {self.next_test_number}: {self.next_test_title}"
+        return "All passed"
+
 
 class ProgressCalculator:
     """

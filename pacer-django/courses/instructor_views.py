@@ -41,7 +41,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ParticipantOverviewRow, ProgressCalculator
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -1480,4 +1480,118 @@ def _change_registration_test(
     )
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant.
+
+    Shows their whole history in the course: headline statistics, course runs they
+    are enrolled in, unit progress (finished and in-progress), and full test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Fetch the participant; must be a participant of this course.
+    participant = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        is_participant=True,
+        user_id=user_id,
+    )
+    user = participant.user
+
+    # Compute headline stats using the same calculator that powers the overview.
+    calc = ProgressCalculator(course)
+    rows = calc.get_instructor_overview()
+    stat: ParticipantOverviewRow | None = None
+    for row in rows:
+        if row.user_id == user.id:
+            stat = row
+            break
+
+    # Course runs the student is enrolled in (with sequence).
+    course_runs_qs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    run_rows: list[dict[str, Any]] = []
+    for enroll in course_runs_qs:
+        cr = enroll.course_run
+        run_rows.append({
+            "title": cr.title,
+            "start_date": cr.start_date,
+            "end_date": cr.end_date,
+            "status": cr.status,
+            "status_label": cr.get_status_display(),
+            "sequence": enroll.sequence,
+        })
+
+    # Unit progress: finished and in-progress units.
+    all_units = list(Unit.objects.filter(course=course).order_by("running_number"))
+    all_progress_qs = UnitProgress.objects.filter(
+        user=user, unit__course=course
+    ).select_related("unit")
+    progress_map: dict[int, UnitProgress] = {p.unit_id: p for p in all_progress_qs}
+
+    finished_units: list[dict[str, Any]] = []
+    in_progress_units: list[dict[str, Any]] = []
+
+    for unit in all_units:
+        prog = progress_map.get(unit.id)
+        if prog is not None and prog.finished_at:
+            finished_units.append({
+                "number": unit.running_number,
+                "title": unit.title,
+                "finished_at": prog.finished_at,
+            })
+        elif prog is not None and prog.started_at:
+            in_progress_units.append({
+                "number": unit.running_number,
+                "title": unit.title,
+            })
+
+    # Test history: one entry per registration.
+    all_regs = (
+        TestRegistration.objects.filter(
+            user=user, test__course=course
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+    sittings: list[dict[str, Any]] = []
+    for reg in all_regs:
+        result = (reg.result if hasattr(reg, "result") and reg.result else None)
+        sittings.append({
+            "test": reg.test,
+            "test_date": reg.test_date,
+            "attended": result.attended if result is not None else None,
+            "percentage": result.percentage if result is not None else None,
+            "passed": result.passed if result is not None else None,
+            "notes": result.notes if result is not None else "",
+            "has_result": result is not None,
+        })
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "participant": participant,
+            "stat": stat,
+            "run_rows": run_rows,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
     )
