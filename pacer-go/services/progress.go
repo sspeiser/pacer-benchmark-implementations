@@ -419,6 +419,43 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	return result, nil
 }
 
+// NextNotPassedTest returns the lowest-numbered test of the course for which the
+// user has no recorded passing result, or nil when the user has passed every
+// test. A passing result is one where the participant attended and was graded as
+// having passed. A test that was failed, missed, or is merely registered-for or
+// ungraded does not count as passed, so it can still be the next one. Passing
+// results recorded against a Demo-run test date are ignored, matching how Demo
+// runs are excluded from every other progress figure.
+func (p *ProgressCalculator) NextNotPassedTest(userID int64) (*models.Test, error) {
+	var t models.Test
+	err := p.db.QueryRow(`
+		SELECT t.id, t.course_id, t.running_number, t.title, t.description, t.after_unit_id
+		FROM tests t
+		WHERE t.course_id = ?
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM test_registrations tr
+			JOIN test_results res ON res.test_registration_id = tr.id
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN course_runs cr ON cr.id = td.course_run_id
+			WHERE tr.user_id = ?
+			  AND tr.test_id = t.id
+			  AND res.attended = 1
+			  AND res.passed = 1
+			  AND cr.status != 'demo'
+		  )
+		ORDER BY t.running_number ASC
+		LIMIT 1`, p.course.ID, userID).Scan(
+		&t.ID, &t.CourseID, &t.RunningNumber, &t.Title, &t.Description, &t.AfterUnitID)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 // CountFailedTests returns the number of tests the user attended and was
 // recorded as failing. A test is failed only when both hold: the student
 // attended and a failing result was recorded. Ungraded tests and tests the
