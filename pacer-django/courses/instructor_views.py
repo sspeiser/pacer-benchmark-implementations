@@ -1398,17 +1398,66 @@ def record_test_results(
             "next_test_id": next_test_map.get(reg.user_id)
         })
 
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a student.
+    Shows overall history in the course: stats, runs, units, and tests.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+
+    # 1. Statistics
+    all_stats = calc.get_instructor_overview()
+    student_stats = next((s for s in all_stats if s.user_id == course_user.id), None)
+
+    if not student_stats:
+        return HttpResponse("Student statistics not found.", status=404)
+
+    next_test = calc.get_next_not_yet_passed_test(user)
+
+    # 2. Course Runs
+    runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    student_runs = [e.course_run for e in runs]
+
+    # 3. Unit Progress
+    unit_statuses = calc.get_statuses_for_user(user)
+
+    # 4. Test History
+    test_sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
     return render(
         request,
-        "courses/instructor/record_test_results.html",
+        "courses/student_detail.html",
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "test_date": test_date,
-            "registrations": registrations_with_defaults,
-            "participants": participants,
-            "tests": tests,
-            "next_test_map": next_test_map,
+            "student": user,
+            "course_user": course_user,
+            "stats": student_stats,
+            "next_test": next_test,
+            "runs": student_runs,
+            "unit_statuses": unit_statuses,
+            "test_sittings": test_sittings,
         },
     )
