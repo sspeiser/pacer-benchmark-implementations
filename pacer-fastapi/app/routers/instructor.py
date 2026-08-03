@@ -670,7 +670,9 @@ def course_run_overview(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    participants = ProgressCalculator(db, ctx.course).get_run_participant_overview(course_run)
+    calc = ProgressCalculator(db, ctx.course)
+    participants = calc.get_run_participant_overview(course_run)
+    next_test_summary = calc.get_next_test_summary(participants)
 
     if format == "csv":
         output = io.StringIO()
@@ -679,13 +681,15 @@ def course_run_overview(
             [
                 "Name",
                 "Email",
+                "Course Runs",
                 "Completed Units",
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test Failures",
+                "Open Failures",
+                "Days Since Last Attended",
+                "Registered Ahead",
                 "Status",
             ]
         )
@@ -694,13 +698,15 @@ def course_run_overview(
                 [
                     p.full_name,
                     p.email,
+                    p.course_runs_count,
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit or "",
-                    p.next_test or "",
+                    p.total_failed_sittings,
+                    "" if p.open_failures is None else p.open_failures,
+                    "" if p.days_since_last_attended is None else p.days_since_last_attended,
+                    "Yes" if p.registered_ahead else "",
                     p.status.label,
                 ]
             )
@@ -718,6 +724,7 @@ def course_run_overview(
         {
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "status_labels": STATUS_LABELS,
         }
     )
