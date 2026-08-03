@@ -1,9 +1,16 @@
 Running the acceptance suite against your current code (this takes a couple of minutes)...
 
-111 of 112 acceptance tests pass.
+112 of 120 acceptance tests pass.
 
 Still failing:
-  FAIL  days since last attended is a number for an attended student and none for a never-attended one
+  FAIL  clicking a student's name on the run overview opens their detail page
+  FAIL  the detail page shows the student's headline statistics
+  FAIL  the detail page lists the course runs the student is enrolled in
+  FAIL  the detail page shows a finished unit and an in-progress unit, distinctly
+  FAIL  an attended, graded sitting shows its percentage, pass/fail and attendance
+  FAIL  a no-show sitting shows attended = no, not a pass or fail
+  FAIL  a registration with no result shows as awaiting a result
+  FAIL  the page has no control that changes the student's data
 
 Passing:
   ok    login with valid credentials redirects to course list
@@ -114,6 +121,7 @@ Passing:
   ok    two failed sittings of the current test count toward both test failures and open failures
   ok    a failure of a since-passed test counts in test failures but not open failures
   ok    a no-show counts as neither a test failure nor an open failure
+  ok    days since last attended is a number for an attended student and none for a never-attended one
   ok    registered ahead is marked only for a student with a future registration
   ok    the participant table has no next-unit or next-test column
   ok    the summary counts each test's up-next and 2nd+-try over this run's participants
