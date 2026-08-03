@@ -28,6 +28,7 @@
     <thead>
         <tr>
             <th>Name</th>
+            <th>Course runs</th>
             <th>Email</th>
             <th>Units Done</th>
             <th>Tests Done</th>
@@ -45,6 +46,7 @@
     {{if and (eq $displayName " ") (eq $username "")}}{{$displayName = .User.Email}}{{end}}
     <tr>
         <td>{{$displayName}}</td>
+        <td>{{.CourseRunsCnt}}</td>
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
