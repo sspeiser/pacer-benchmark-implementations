@@ -912,6 +912,65 @@ def course_run_move_enrollment(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student, across their whole
+    history in the course: headline stats, course runs, unit progress
+    and full test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview()
+    stats = next((row for row in overview_rows if row.user_id == student.id), None)
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    unit_statuses = calc.get_statuses_for_user(student, pace=course_user.pace)
+    finished_units = [u for u in unit_statuses if u.finished_at]
+    in_progress_units = [
+        u for u in unit_statuses if u.started_at and not u.finished_at
+    ]
+
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("-test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "course_user": course_user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        },
+    )
+
+
 class WeekScheduleCell:
     """A cell in the schedule grid showing what's due for a pace/run combination."""
 
