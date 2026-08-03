@@ -721,8 +721,20 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed
+                )
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed == False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -948,8 +960,20 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed
+                )
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed == False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -1351,19 +1375,30 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+
+            # Attendance is authoritative: absent means the test was not taken.
+            # An absent test behaves like a never-registered test — it can become
+            # overdue when past its due date, but is never reported as failed.
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Student attended — a pass/fail decision may or may not be recorded.
+            # A recorded score alone is NOT a pass-or-fail decision; only an
+            # explicit True/False on the passed field counts.
+            if result.passed is None:
+                # No pass-or-fail recorded yet — awaiting grade, never overdue.
+                return TestStatus.REGISTERED_NOT_GRADED
+
+            # Attended and graded as pass/fail
             if result.passed:
-                # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
+
+            # Attended and graded as fail — this is the ONLY case that is Failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered but no result at all — awaiting grade, never overdue.
         return TestStatus.REGISTERED_NOT_GRADED
