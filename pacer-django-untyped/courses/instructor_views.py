@@ -1298,6 +1298,10 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Beyond grading, this page also lets an instructor correct registrations:
+    register a participant who was not registered (a walk-in) and move an
+    existing registration to a different test on the same date. Those
+    structural corrections take effect on their own and never touch grades.
     """
     assert ctx is not None
     course = ctx.course
@@ -1314,6 +1318,16 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Structural corrections are handled on their own, independent of the
+        # grade grid, and are never blocked by deadlines or past test dates.
+        if request.POST.get("add_participant"):
+            return _add_walkin_registration(request, course, test_date)
+        change_registration_id = request.POST.get("change_test")
+        if change_registration_id:
+            return _change_registration_test(
+                request, course, test_date, change_registration_id
+            )
+
         results_data = []
         errors = []
 
@@ -1372,6 +1386,24 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # Everything below is only needed to render the page.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    calc = ProgressCalculator(course)
+    users = [p.user for p in participants] + [r.user for r in registrations]
+    unique_users = list({u.id: u for u in users}.values())
+    next_test_by_user = calc.get_next_not_yet_passed_tests(unique_users)
+
+    for participant in participants:
+        participant.next_test = next_test_by_user.get(participant.user_id)
+    for reg in registrations:
+        reg.next_test = next_test_by_user.get(reg.user_id)
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1381,5 +1413,125 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "tests": tests,
+            "participants": participants,
         },
+    )
+
+
+def _add_walkin_registration(request, course, test_date):
+    """
+    Register a course participant for a test on this test date.
+
+    Called from the record-results page's add-participant control. The test
+    defaults to the participant's next not-yet-passed test; the instructor may
+    pick any test of the course instead. Never creates or alters a grade.
+    """
+    user_id = request.POST.get("walkin_user_id")
+    test_id = request.POST.get("walkin_test_id")
+
+    course_user = get_object_or_404(
+        CourseUser, id=user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        calc = ProgressCalculator(course)
+        test = calc.get_next_not_yet_passed_test(user)
+        if test is None:
+            messages.error(
+                request,
+                f"{user.username} has passed every test; choose a test "
+                f"to register them for.",
+            )
+            return redirect(
+                "courses:record_test_results",
+                slug=course.slug,
+                test_date_id=test_date.id,
+            )
+
+    existing = TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).exists()
+    if existing:
+        messages.warning(
+            request,
+            f"{user.username} is already registered for {test.title} on this date.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=course.slug,
+            test_date_id=test_date.id,
+        )
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(
+        request,
+        f"Registered {user.username} for {test.title}.",
+    )
+    return redirect(
+        "courses:record_test_results",
+        slug=course.slug,
+        test_date_id=test_date.id,
+    )
+
+
+def _change_registration_test(request, course, test_date, registration_id):
+    """
+    Re-point a registration to a different test of the course on the same date.
+
+    Called from a registration row's change-test control. The test defaults to
+    the participant's next not-yet-passed test. Any already-recorded score,
+    pass/fail, attendance and note stay on the registration untouched.
+    """
+    registration = get_object_or_404(
+        TestRegistration, id=registration_id, test_date=test_date,
+        test__course=course,
+    )
+    test_id = request.POST.get(f"change_test_{registration_id}")
+
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        calc = ProgressCalculator(course)
+        test = calc.get_next_not_yet_passed_test(registration.user)
+        if test is None:
+            messages.error(
+                request,
+                f"{registration.user.username} has passed every test; choose "
+                f"a test explicitly.",
+            )
+            return redirect(
+                "courses:record_test_results",
+                slug=course.slug,
+                test_date_id=test_date.id,
+            )
+
+    duplicate = TestRegistration.objects.filter(
+        user=registration.user, test=test, test_date=test_date
+    ).exclude(pk=registration.pk).exists()
+    if duplicate:
+        messages.warning(
+            request,
+            f"{registration.user.username} is already registered for "
+            f"{test.title} on this date.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=course.slug,
+            test_date_id=test_date.id,
+        )
+
+    registration.test = test
+    registration.save()
+    messages.success(
+        request,
+        f"Moved {registration.user.username}'s registration to {test.title}.",
+    )
+    return redirect(
+        "courses:record_test_results",
+        slug=course.slug,
+        test_date_id=test_date.id,
     )

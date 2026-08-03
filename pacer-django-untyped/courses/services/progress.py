@@ -792,6 +792,62 @@ class ProgressCalculator:
 
         return results
 
+    def get_next_not_yet_passed_test(self, user):
+        """
+        Return the lowest-numbered test of the course the user has not passed.
+
+        A test counts as passed only when the user attended it and a passing
+        result was recorded. Failed, missed, or merely registered-for tests do
+        not count, so they can still be a next not-yet-passed test. Returns
+        None when the user has a passing result for every test.
+        """
+        from courses.models import Test, TestRegistration
+
+        passed_test_ids = set(
+            TestRegistration.objects.filter(
+                user=user,
+                test__course=self.course,
+                result__attended=True,
+                result__passed=True,
+            ).values_list("test_id", flat=True)
+        )
+        for test in Test.objects.filter(course=self.course).order_by("running_number"):
+            if test.id not in passed_test_ids:
+                return test
+        return None
+
+    def get_next_not_yet_passed_tests(self, users):
+        """
+        Map each user's id to their next not-yet-passed test.
+
+        Users with a passing result for every test map to None. Loads the
+        passing results for all users in a single query to avoid N+1 lookups.
+        """
+        from courses.models import Test, TestRegistration
+
+        users = list(users)
+        if not users:
+            return {}
+        user_ids = [u.id for u in users]
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+        passed_by_user = {}
+        for user_id, test_id in TestRegistration.objects.filter(
+            user_id__in=user_ids,
+            test__course=self.course,
+            result__attended=True,
+            result__passed=True,
+        ).values_list("user_id", "test_id"):
+            passed_by_user.setdefault(user_id, set()).add(test_id)
+        next_test_by_user = {}
+        for user in users:
+            passed_ids = passed_by_user.get(user.id, set())
+            next_test_by_user[user.id] = next(
+                (test for test in tests if test.id not in passed_ids), None
+            )
+        return next_test_by_user
+
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""
         from courses.models import CourseUser
