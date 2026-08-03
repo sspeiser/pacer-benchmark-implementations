@@ -38,6 +38,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -538,6 +539,95 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    A read-only detail page for a single student, over their whole history in
+    the course.
+
+    Gathers the headline figures the run overview shows for this student, the
+    course runs they are enrolled in, the units they have finished and are still
+    working on, and their complete test history with the recorded results. It
+    changes nothing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    # Headline statistics, taken from the same source that feeds the run
+    # overview so the figures match exactly.
+    calc = ProgressCalculator(course)
+    stats = next(
+        (row for row in calc.get_instructor_overview() if row.user_id == student.id),
+        None,
+    )
+
+    # Course runs the student is enrolled in, over their whole history.
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+
+    # Unit progress: finished units and started-but-not-finished units.
+    progress_records = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+    )
+    progress_by_unit = {p.unit_id: p for p in progress_records}
+
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    unit_rows = []
+    for unit in units:
+        progress = progress_by_unit.get(unit.id)
+        if progress is None:
+            continue
+        if progress.finished_at is not None:
+            unit_rows.append(
+                {"unit": unit, "finished": True, "finished_at": progress.finished_at}
+            )
+        elif progress.started_at is not None:
+            unit_rows.append(
+                {"unit": unit, "finished": False, "finished_at": None}
+            )
+
+    # Test history: one row per registration, with its result if recorded.
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "course_user": course_user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "unit_rows": unit_rows,
+            "registrations": registrations,
         },
     )
 
