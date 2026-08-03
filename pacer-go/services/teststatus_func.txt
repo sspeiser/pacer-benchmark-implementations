@@ -1,0 +1,15 @@
+// testStatus computes the status of a test given its due date, registration, and result.
+func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	if reg == nil {
+		// Never registered - per spec requirement 5: traditional overdue logic (unregistered tests become overdue)
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+
+	// Student is registered. Per requirements:
+	//   Req1: FAILED only when attended AND graded as fail (result.Passes==false && result.Attended=true)
+	//   Req2-3: Absent or ungraded -> NOT failed; use traditional overdue logic for absent, PENDING_GRADE otherwise
+
+	if result != nil {
