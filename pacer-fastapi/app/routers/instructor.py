@@ -339,7 +339,35 @@ async def change_pace(
     return redirect
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not ctx.is_admin:
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/dashboard", status_code=302)
+        add_flash(redirect, request, "Only instructors can view student details.", "error")
+        return redirect
+
+    calc = ProgressCalculator(db, ctx.course)
+    data = calc.get_student_detail_data(user_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="Student not found in this course.")
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({"student": data})
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course runs ----
+
 
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
 STUDY_PROGRAMS = ["BIF", "BWI"]

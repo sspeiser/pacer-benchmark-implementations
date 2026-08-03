@@ -132,6 +132,7 @@ class TestInfo:
 @dataclass
 class ParticipantInfo:
     user_id: int
+    username: str
     email: str
     full_name: str
     pace: str
@@ -660,6 +661,7 @@ class ProgressCalculator:
             participants.append(
                 ParticipantInfo(
                     user_id=user.id,
+                    username=user.username,
                     email=user.email,
                     full_name=user.full_name,
                     pace=cu.pace,
@@ -682,3 +684,54 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_student_detail_data(self, user_id: int) -> dict | None:
+        """Gather all information for a student's detail page across their whole history."""
+        from app.models import CourseUser, CourseRunEnrollment, TestRegistration
+
+        # 1. Statistics (via ParticipantInfo)
+        cu = self.db.query(CourseUser).filter(
+            CourseUser.user_id == user_id, CourseUser.course_id == self.course.id
+        ).first()
+        if not cu:
+            return None
+
+        # Use the existing overview calculation for a single user
+        stats = self._calculate_overview_for_users([cu])[0]
+
+        # 2. Course Runs
+        runs_info = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRunEnrollment.course_run.course_id == self.course.id,
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+        # 3. Unit Progress
+        units = self.get_unit_progress_for_user(user_id)
+
+        # 4. Test History
+        test_history = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test.course_id == self.course.id,
+            )
+            .order_by(TestRegistration.registered_at)
+            .all()
+        )
+
+        return {
+            "stats": stats,
+            "runs": runs_info,
+            "units": units,
+            "tests": test_history,
+            "user": cu.user,
+            "pace": cu.pace,
+        }
+
