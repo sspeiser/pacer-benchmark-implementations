@@ -91,7 +91,7 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__attended=True, result__passed=True
     ).count()
 
     # Log activity
@@ -441,9 +441,9 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
-    if material.link:
-        return redirect(material.link)
+    # Return to the unit page. A material link may point at any external
+    # URL, and a browser following it to an unreachable host shows an
+    # error page; keeping the participant on the unit page avoids that.
     return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
 
