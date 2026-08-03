@@ -1,0 +1,73 @@
+{{define "courses/run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$run := index .Data "Run"}}Enrollments – {{$run.Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$unenrolled := index .Data "UnenrolledParticipants"}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="mb">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+</div>
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    {{if not $unenrolled}}
+    <p class="muted small">All participants are already enrolled in this run.</p>
+    {{else}}
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">
+        <div class="flex" style="gap:0.5rem;align-items:center;">
+            <select name="course_user_id">
+                {{range $unenrolled}}
+                <option value="{{.CourseUserID}}">{{.User.Username}} ({{.User.Email}})</option>
+                {{end}}
+            </select>
+            <button type="submit" class="btn btn-primary">Enroll</button>
+        </div>
+    </form>
+    {{end}}
+</div>
+
+<h2>Enrolled participants</h2>
+
+{{if not $enrolled}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolled}}
+    {{$displayName := .User.FirstName}}{{if and .User.FirstName .User.LastName}} {{.User.LastName}}{{end}}
+    {{if or (not .User.FirstName) (and (not .User.LastName) (not .User.FirstName))}}{{$displayName = .User.Username}}{{end}}
+    <tr>
+        <td>{{$displayName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>{{.EnrolledAt}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/remove-from-run/" style="display:inline;">
+                <input type="hidden" name="user_id" value="{{.User.ID}}" />
+                <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;"
+                        onclick="return confirm('Remove this participant from the run?')">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}

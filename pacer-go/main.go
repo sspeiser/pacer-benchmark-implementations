@@ -35,7 +35,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("templates: %v", err)
 	}
-	renderer := handlers.NewRenderer(tmpl)
+	renderer := handlers.NewEnrichedRenderer(database, handlers.NewRenderer(tmpl))
 
 	// Router
 	mux := http.NewServeMux()
@@ -81,13 +81,18 @@ func main() {
 
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Run-scoped pages (spec 003)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.RunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.RunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.RunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/remove-from-run/", handlers.RunRemoveFromRun(database))
 
 	// Course run management (spec 002)
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
@@ -200,6 +205,9 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 	// Spec 002: course-run management routes with trailing slash
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	// Spec 003: run-scoped pages with trailing slash
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/remove-from-run/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -307,8 +315,8 @@ func parseTemplates() (*template.Template, error) {
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
 				"OVERDUE":               "Overdue",
-				"GREEN":                 "On Track",
-				"YELLOW":                "At Risk",
+				"GREEN":                 "On track",
+				"YELLOW":                "At risk",
 				"RED":                   "Behind",
 			}
 			if l, ok := labels[status]; ok {
@@ -364,6 +372,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return m
 		},
+		"printf": fmt.Sprintf,
 	}
 
 	// Parse only the base layout; page templates are parsed per-request in DefaultRenderer.Render.
