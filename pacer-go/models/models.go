@@ -271,3 +271,23 @@ type PrivacyConsent struct {
 	PolicyVersion  string
 	IPAddress      *string
 }
+
+// TestOption represents an available test choice for registration controls on results page.
+type TestOption struct {
+	RunningNumber int    // The running number (1, 2, 3...) used as the option value in select HTML
+	Title         string // Display text shown to user - "Test X: Title"
+}
+
+// ParticipantForDateRow is a row from loadTestRegistrationsForDate.
+type testRegRow struct {
+	RegID      int64
+	UserID     int64
+	TestID     int64
+	Email      string
+	FirstName  string
+	LastName   string
+	Username   string // Used as the participant option text when showing user list in "Add" dropdown
+
+	// Populated from result data for display on results grid
+	ResultAttended bool // true if attended=true in test_results table (regardless of pass/fail)
+}
