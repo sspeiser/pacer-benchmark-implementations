@@ -10,7 +10,8 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1>Course runs</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
+            <a th:if="${ctx.canInstruct()}"
+               th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
                class="btn btn-primary">Create course run</a>
         </div>
 
@@ -46,7 +47,7 @@
                     <th>Status</th>
                     <th>Test dates</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${ctx.canInstruct()}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -73,7 +74,7 @@
                     </td>
                     <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
                     <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}">View</a>
                         <span class="muted">·</span>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a>

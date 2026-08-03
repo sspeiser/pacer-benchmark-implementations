@@ -420,9 +420,6 @@ public class CourseController {
 
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
-        if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
-        }
         return "redirect:/courses/" + slug + "/units/" + n;
     }
 

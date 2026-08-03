@@ -67,6 +67,7 @@ public class InstructorController {
 
     private static final Pattern SEMESTER_PATTERN = Pattern.compile("^\\d{4}-(SS|WS)$");
     private static final String SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS.";
+    private static final String INSTRUCTOR_ONLY_MESSAGE = "Only instructors can change enrollments.";
 
     // =========================================================================
     // Helpers
@@ -91,6 +92,18 @@ public class InstructorController {
         if (!ctx.canInstruct()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
         }
+    }
+
+    /**
+     * Returns a redirect view name if the user lacks course access, or null if
+     * access is fine. Run pages that carry mutating controls stay visible to any
+     * course participant, but only instructors and staff get the controls (R11).
+     */
+    private String requireRunViewAccess(CourseContext ctx, String slug) {
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
+        return null;
     }
 
     /**
@@ -438,7 +451,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireRunViewAccess(ctx, slug); if (denied != null) return denied; }
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+        }
 
         List<CourseRun> runs = new ArrayList<>(courseRunRepository.findByCourseWithInstructor(course));
 
@@ -489,7 +505,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireRunViewAccess(ctx, slug); if (denied != null) return denied; }
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+        }
 
         populateRunForm(model, course, ctx, user, null);
         return "courses/course_run_form";
@@ -514,7 +533,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns";
+        }
 
         if (semesterInvalid(semester, status)) {
             populateRunForm(model, course, ctx, user, null);
@@ -540,7 +562,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireRunViewAccess(ctx, slug); if (denied != null) return denied; }
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+        }
 
         CourseRun run = resolveRun(course, id);
         populateRunForm(model, course, ctx, user, run);
@@ -567,7 +592,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns";
+        }
 
         CourseRun run = resolveRun(course, id);
 
@@ -720,7 +748,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireRunViewAccess(ctx, slug); if (denied != null) return denied; }
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+        }
 
         CourseRun run = resolveRun(course, id);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -768,7 +799,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(course, id);
         CourseUser cu = courseUserRepository.findByIdWithUser(courseUserId)
@@ -799,7 +833,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(course, id);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUserAndCourseRun(enrollmentId)
@@ -824,7 +861,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun sourceRun = resolveRun(course, id);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findByIdWithUserAndCourseRun(enrollmentId)
