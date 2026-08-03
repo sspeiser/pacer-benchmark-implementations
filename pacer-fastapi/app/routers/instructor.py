@@ -1227,3 +1227,43 @@ async def test_results_post(
     )
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect
+
+
+# ---- Test date correction helpers and routes ----
+
+def _tests_for_course(ctx: CourseContext) -> list[Test]:
+    """Return all tests sorted by running_number for the course."""
+    return ctx.course.tests.copy()  # Copy to avoid mutation of original
+
+@router.get("/{slug}/instructor/test-dates/{test_date_id}/results/add/")
+def test_results_add_participant_get(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Get the view where instructors can add walk-in participants."""
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    course_users_query = (
+        db.query(CourseUser).join(User, CourseUser.user_id == User.id).filter(  # noqa: E712
+            CourseUser.course_id == ctx.course.id,
+            User.is_staff == False,
+            CourseUser.is_participant == True,
+        )
+    ).order_by(User.username or User.email)
+
+    tests_list = _tests_for_course(ctx)
+
+    existing_registrations_on_date = (
+        db.query(TestRegistration).join(  # noqa: E712
+            TestResult, and_(TestRegistration.result_id == TestResult.id),
+        ).filter(TestRegistration.test_date_id == test_date_id)
+    ).order_by(User.username or User.email).all()
+
