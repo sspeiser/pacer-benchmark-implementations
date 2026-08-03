@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$participants := index .Data "Participants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -22,6 +24,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -31,17 +34,26 @@
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$next := .NextTest}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
+                <strong>{{if .User.Username}}{{.User.Username}}{{else}}{{.User.FirstName}} {{.User.LastName}}{{end}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
+                <select name="change_test_to_{{$regID}}" form="change-form-{{$regID}}" style="width:auto;">
+                    {{if not $next}}
+                    <option value="">— Choose a test —</option>
+                    {{end}}
+                    {{range $tests}}
+                    <option value="{{.ID}}" {{if and $next (eq .ID $next.ID)}}selected{{end}}>{{.Title}}</option>
+                    {{end}}
                 </select>
+                <button type="button" class="btn" style="font-size:0.8rem;" onclick="document.getElementById('change-form-{{$regID}}').submit()">Change test</button>
+            </td>
+            <td>
+                <input type="checkbox" name="attended_{{$regID}}" value="1" {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
             </td>
             <td>
                 <input type="number" name="score_{{$regID}}" step="any" style="width:5rem;"
@@ -49,9 +61,9 @@
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
+                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>unset</option>
+                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>passed</option>
+                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>failed</option>
                 </select>
             </td>
             <td>
@@ -66,9 +78,59 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+{{range $registrations}}
+{{$regID := printf "%d" .Reg.ID}}
+<form id="change-form-{{$regID}}" method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+    <input type="hidden" name="change_test" value="{{$regID}}">
+</form>
 {{end}}
+{{end}}
+
+<div class="card mt">
+    <h3>Add participant</h3>
+    <form id="add-walkin-form" method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add/">
+        <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
+            <div class="field">
+                <label for="walkin-participant">Participant</label>
+                <select id="walkin-participant" name="participant">
+                    {{range $participants}}
+                    <option value="{{.User.ID}}" data-next="{{if .NextTest}}{{.NextTest.ID}}{{end}}">{{if .User.Username}}{{.User.Username}}{{else}}{{.User.Email}}{{end}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="walkin-test">Test</label>
+                <select id="walkin-test" name="test">
+                    <option value="">— Next not-yet-passed test —</option>
+                    {{range $tests}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('add-walkin-form').submit()">Add participant</button>
+        </div>
+    </form>
+</div>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+// Keep the add-participant test select defaulted to the chosen participant's
+// next not-yet-passed test. Each participant option carries that test's id in
+// data-next; leaving the select alone registers for it.
+document.addEventListener('DOMContentLoaded', function () {
+    var participantSelect = document.getElementById('walkin-participant');
+    var testSelect = document.getElementById('walkin-test');
+    if (!participantSelect || !testSelect) return;
+    function updateTestDefault() {
+        var opt = participantSelect.selectedOptions[0];
+        var next = opt ? opt.getAttribute('data-next') : '';
+        testSelect.value = next || '';
+    }
+    participantSelect.addEventListener('change', updateTestDefault);
+    updateTestDefault();
+});
+</script>
 {{end}}

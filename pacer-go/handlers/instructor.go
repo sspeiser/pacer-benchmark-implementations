@@ -1837,6 +1837,50 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+// recordTestRegistrationRow is one row of the record-results grid.
+type recordTestRegistrationRow struct {
+	Reg    models.TestRegistration
+	User   models.User
+	Test   models.Test
+	Result *models.TestResult
+	// NextTest is the participant's next not-yet-passed test (nil when every
+	// course test already has a passing result). It seeds the change-test select.
+	NextTest *models.Test
+}
+
+// recordTestParticipant is a course participant offered by the add-walk-in form.
+type recordTestParticipant struct {
+	User     models.User
+	Pace     string
+	NextTest *models.Test
+}
+
+// nextNotYetPassedTest returns the participant's lowest-numbered course test
+// with no recorded passing result, or nil when every test is already passed. A
+// test counts as passed only when its most recent registration carries an
+// attended, graded pass — the same rule the participant's own test list uses.
+// A failed, missed, registered-only or ungraded test is still a candidate.
+func nextNotYetPassedTest(db *sql.DB, course *models.Course, userID int64, pace string) (*models.Test, error) {
+	pc := services.NewProgressCalculator(db, *course)
+	tests, err := pc.ComputeTestsWithStatus(userID, pace)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tests {
+		t := tests[i]
+		if t.Status != services.StatusPassedOnTime && t.Status != services.StatusPassedLate {
+			test := t.Test
+			return &test, nil
+		}
+	}
+	return nil, nil
+}
+
+// recordTestResultsURL is the record-results page URL for a test date.
+func recordTestResultsURL(slug string, testDateID int64) string {
+	return "/courses/" + slug + "/instructor/test-dates/" + strconv.FormatInt(testDateID, 10) + "/results/"
+}
+
 // RecordTestResultsForm shows the results recording form.
 func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1867,16 +1911,9 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		type RegistrationRow struct {
-			Reg    models.TestRegistration
-			User   models.User
-			Test   models.Test
-			Result *models.TestResult
-		}
-
 		rows, err := db.Query(`
 			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id,
-			       u.email, u.first_name, u.last_name,
+			       u.email, u.username, u.first_name, u.last_name,
 			       t.id, t.running_number, t.title,
 			       res.id, res.attended, res.score, res.passed, res.notes
 			FROM test_registrations tr
@@ -1891,15 +1928,15 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 		defer rows.Close()
 
-		var registrations []RegistrationRow
+		var registrations []recordTestRegistrationRow
 		for rows.Next() {
-			var row RegistrationRow
+			var row recordTestRegistrationRow
 			var resID, resAttended, resPassed sql.NullInt64
 			var resScore sql.NullFloat64
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
-				&row.User.Email, &row.User.FirstName, &row.User.LastName,
+				&row.User.Email, &row.User.Username, &row.User.FirstName, &row.User.LastName,
 				&row.Test.ID, &row.Test.RunningNumber, &row.Test.Title,
 				&resID, &resAttended, &resScore, &resPassed, &resNotes,
 			)
@@ -1923,6 +1960,61 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			registrations = append(registrations, row)
 		}
 
+		// All course tests, for the add-walk-in and change-test selects.
+		var tests []models.Test
+		tRows, err := db.Query(`
+			SELECT id, course_id, running_number, title, description, after_unit_id
+			FROM tests WHERE course_id = ? ORDER BY running_number ASC`, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		for tRows.Next() {
+			var t models.Test
+			if err := tRows.Scan(&t.ID, &t.CourseID, &t.RunningNumber, &t.Title, &t.Description, &t.AfterUnitID); err != nil {
+				continue
+			}
+			tests = append(tests, t)
+		}
+		tRows.Close()
+
+		// Course participants, for the add-walk-in participant select.
+		pRows, err := db.Query(`
+			SELECT u.id, u.email, u.username, u.first_name, u.last_name, COALESCE(cu.pace, 'normal')
+			FROM course_users cu
+			JOIN users u ON u.id = cu.user_id
+			WHERE cu.course_id = ? AND cu.is_participant = 1
+			ORDER BY u.username ASC, u.id ASC`, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		var participants []recordTestParticipant
+		for pRows.Next() {
+			var p recordTestParticipant
+			if err := pRows.Scan(&p.User.ID, &p.User.Email, &p.User.Username, &p.User.FirstName, &p.User.LastName, &p.Pace); err != nil {
+				continue
+			}
+			next, _ := nextNotYetPassedTest(db, course, p.User.ID, p.Pace)
+			p.NextTest = next
+			participants = append(participants, p)
+		}
+		pRows.Close()
+
+		// Each registration's next test seeds its change-test select.
+		for i := range registrations {
+			pace := "normal"
+			db.QueryRow(`SELECT pace FROM course_users WHERE user_id = ? AND course_id = ?`,
+				registrations[i].Reg.UserID, course.ID).Scan(&pace)
+			if pace == "" {
+				pace = "normal"
+			}
+			next, err := nextNotYetPassedTest(db, course, registrations[i].Reg.UserID, pace)
+			if err == nil {
+				registrations[i].NextTest = next
+			}
+		}
+
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
 			User:       user,
 			Course:     course,
@@ -1932,6 +2024,8 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
+				"Tests":         tests,
+				"Participants":  participants,
 			},
 		})
 	}
@@ -1960,6 +2054,15 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		err := db.QueryRow(`SELECT cr.course_id FROM test_dates td JOIN course_runs cr ON cr.id = td.course_run_id WHERE td.id = ?`, testDateID).Scan(&runCourseID)
 		if err != nil || runCourseID != course.ID {
 			http.NotFound(w, r)
+			return
+		}
+
+		// The grid's per-row "Change test" control submits this same form. When it
+		// is the activated control, only the registration's test changes — the
+		// grade inputs (which travel with the form) are ignored, and unsaved grid
+		// edits are deliberately not required for the change to take effect.
+		if changeRegIDStr := r.FormValue("change_test"); changeRegIDStr != "" {
+			changeTestForRegistration(w, r, db, course, slug, testDateID, changeRegIDStr)
 			return
 		}
 
@@ -2051,6 +2154,179 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 
 		SetFlash(w, FlashMessage{Type: "success", Message: "Results saved."})
 		http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+	}
+}
+
+// changeTestForRegistration re-points a single test registration to another test
+// of the course, on the same test date. It is the handler behind the grid's
+// per-row "Change test" control. When the instructor leaves the test unset, the
+// registration is moved to the participant's next not-yet-passed test; the
+// instructor may instead choose any course test explicitly. Any recorded score,
+// pass/fail, attendance or note on the registration is left untouched, and no
+// registration deadline or test-date timing is consulted.
+func changeTestForRegistration(w http.ResponseWriter, r *http.Request, db *sql.DB, course *models.Course, slug string, testDateID int64, changeRegIDStr string) {
+	changeRegID, _ := strconv.ParseInt(changeRegIDStr, 10, 64)
+	resultsURL := recordTestResultsURL(slug, testDateID)
+
+	// Load the registration; it must belong to this test date.
+	var regUserID int64
+	var username string
+	err := db.QueryRow(`
+		SELECT tr.user_id, u.username
+		FROM test_registrations tr
+		JOIN users u ON u.id = tr.user_id
+		WHERE tr.id = ? AND tr.test_date_id = ?`, changeRegID, testDateID).Scan(&regUserID, &username)
+	if err != nil {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Registration not found."})
+		http.Redirect(w, r, resultsURL, http.StatusFound)
+		return
+	}
+
+	pace := "normal"
+	db.QueryRow(`SELECT pace FROM course_users WHERE user_id = ? AND course_id = ?`, regUserID, course.ID).Scan(&pace)
+	if pace == "" {
+		pace = "normal"
+	}
+
+	newTestID, _ := strconv.ParseInt(r.FormValue("change_test_to_"+changeRegIDStr), 10, 64)
+	var newTestTitle string
+	if newTestID == 0 {
+		next, err := nextNotYetPassedTest(db, course, regUserID, pace)
+		if err != nil || next == nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "This participant has no next test; choose a test explicitly."})
+			http.Redirect(w, r, resultsURL, http.StatusFound)
+			return
+		}
+		newTestID = next.ID
+		newTestTitle = next.Title
+	} else {
+		err = db.QueryRow(`SELECT title FROM tests WHERE id = ? AND course_id = ?`, newTestID, course.ID).Scan(&newTestTitle)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid test."})
+			http.Redirect(w, r, resultsURL, http.StatusFound)
+			return
+		}
+	}
+
+	// No duplicate registrations: another registration for the same participant,
+	// test and date must not already exist (the current one is the registration
+	// being moved, so it does not count).
+	var existing int
+	db.QueryRow(`
+		SELECT COUNT(*) FROM test_registrations
+		WHERE user_id = ? AND test_id = ? AND test_date_id = ? AND id != ?`,
+		regUserID, newTestID, testDateID, changeRegID).Scan(&existing)
+	if existing > 0 {
+		SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("%s is already registered for %s on this date.", username, newTestTitle)})
+		http.Redirect(w, r, resultsURL, http.StatusFound)
+		return
+	}
+
+	if _, err := db.Exec(`UPDATE test_registrations SET test_id = ? WHERE id = ?`, newTestID, changeRegID); err != nil {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Could not change the test."})
+		http.Redirect(w, r, resultsURL, http.StatusFound)
+		return
+	}
+
+	SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Moved %s's registration to %s.", username, newTestTitle)})
+	http.Redirect(w, r, resultsURL, http.StatusFound)
+}
+
+// RecordTestResultsAdd registers a course participant for a test on the test
+// date's record-results page — a "walk-in". The instructor picks the participant
+// and, optionally, the test; leaving the test unset registers the participant
+// for their next not-yet-passed test. The registration is created with no score
+// and no pass/fail, regardless of any registration deadline or whether the test
+// date has already passed.
+func RecordTestResultsAdd(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		testDateIDStr := r.PathValue("id")
+		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
+
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		// Verify test date belongs to course
+		var runCourseID int64
+		err := db.QueryRow(`SELECT cr.course_id FROM test_dates td JOIN course_runs cr ON cr.id = td.course_run_id WHERE td.id = ?`, testDateID).Scan(&runCourseID)
+		if err != nil || runCourseID != course.ID {
+			http.NotFound(w, r)
+			return
+		}
+
+		resultsURL := recordTestResultsURL(slug, testDateID)
+
+		participantID, _ := strconv.ParseInt(r.FormValue("participant"), 10, 64)
+		if participantID == 0 {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Select a participant to add."})
+			http.Redirect(w, r, resultsURL, http.StatusFound)
+			return
+		}
+
+		// The participant must be a participant of the course.
+		var username, pace string
+		err = db.QueryRow(`
+			SELECT u.username, COALESCE(cu.pace, 'normal')
+			FROM course_users cu
+			JOIN users u ON u.id = cu.user_id
+			WHERE cu.course_id = ? AND cu.is_participant = 1 AND cu.user_id = ?`,
+			course.ID, participantID).Scan(&username, &pace)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid participant."})
+			http.Redirect(w, r, resultsURL, http.StatusFound)
+			return
+		}
+
+		testID, _ := strconv.ParseInt(r.FormValue("test"), 10, 64)
+		var testTitle string
+		if testID == 0 {
+			next, err := nextNotYetPassedTest(db, course, participantID, pace)
+			if err != nil || next == nil {
+				SetFlash(w, FlashMessage{Type: "error", Message: "This participant has no next test; choose a test explicitly."})
+				http.Redirect(w, r, resultsURL, http.StatusFound)
+				return
+			}
+			testID = next.ID
+			testTitle = next.Title
+		} else {
+			err = db.QueryRow(`SELECT title FROM tests WHERE id = ? AND course_id = ?`, testID, course.ID).Scan(&testTitle)
+			if err != nil {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Invalid test."})
+				http.Redirect(w, r, resultsURL, http.StatusFound)
+				return
+			}
+		}
+
+		// Refuse a duplicate registration for the same participant, test and date.
+		var existing int
+		db.QueryRow(`
+			SELECT COUNT(*) FROM test_registrations
+			WHERE user_id = ? AND test_id = ? AND test_date_id = ?`,
+			participantID, testID, testDateID).Scan(&existing)
+		if existing > 0 {
+			SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("%s is already registered for %s on this date.", username, testTitle)})
+			http.Redirect(w, r, resultsURL, http.StatusFound)
+			return
+		}
+
+		if _, err := db.Exec(`
+			INSERT INTO test_registrations (user_id, test_id, test_date_id)
+			VALUES (?, ?, ?)`, participantID, testID, testDateID); err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not register the participant."})
+			http.Redirect(w, r, resultsURL, http.StatusFound)
+			return
+		}
+
+		SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Registered %s for %s.", username, testTitle)})
+		http.Redirect(w, r, resultsURL, http.StatusFound)
 	}
 }
 
