@@ -516,6 +516,51 @@ class ProgressCalculator:
             course_runs_count=course_runs_count,
         )
 
+    def get_next_not_yet_passed_tests(self, user_ids: list[int]) -> dict[int, Test | None]:
+        """Return the next not-yet-passed test for each given course participant.
+
+        The next not-yet-passed test is the lowest-numbered test of the course
+        for which the user has no recorded passing result. A passing result is
+        one where the participant attended and was graded as having passed; a
+        test that was failed, missed, merely registered-for, or graded without
+        attendance never counts, so it can still be a next not-yet-passed test.
+        Demo-run results never count toward progress (Requirement 6).
+        """
+        if not user_ids:
+            return {}
+        passed_rows = (
+            self.db.query(TestRegistration.user_id, Test.id)
+            .join(TestRegistration.test)
+            .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id.in_(user_ids),
+                Test.course_id == self.course.id,
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == True,  # noqa: E712
+                CourseRun.status != "demo",
+            )
+            .distinct()
+            .all()
+        )
+        passed_by_user: dict[int, set[int]] = {}
+        for user_id, test_id in passed_rows:
+            passed_by_user.setdefault(user_id, set()).add(test_id)
+
+        result: dict[int, Test | None] = {}
+        for user_id in user_ids:
+            passed = passed_by_user.get(user_id, set())
+            result[user_id] = next(
+                (test for test in self.course.tests if test.id not in passed),
+                None,
+            )
+        return result
+
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Convenience wrapper for a single participant."""
+        return self.get_next_not_yet_passed_tests([user_id]).get(user_id)
+
     def get_course_runs_counts(self, user_ids: list[int]) -> dict[int, int]:
         """Number of non-Demo course runs each user is enrolled in.
 
