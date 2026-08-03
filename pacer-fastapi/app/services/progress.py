@@ -83,7 +83,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -296,12 +296,29 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.attended:
+                # The student sat the test. Attendance makes a recorded pass
+                # or fail authoritative.
+                if result.passed is True:
+                    if due_date and registration and registration.test_date.scheduled_at > due_date:
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+                if result.passed is False:
+                    # Attended and graded as failing — the only case reported
+                    # as Failed.
+                    return TestStatus.FAILED
+                # Attended but no pass-or-fail recorded yet: awaiting a grade,
+                # never failed and never overdue.
+                return TestStatus.REGISTERED_NOT_GRADED
+            # Recorded absent: treated exactly as a test the student did not
+            # take. It may fall due, but it is never a failure, whatever else
+            # is stored against it.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
         if registration:
+            # Registered but nothing recorded: awaiting a grade, not failed
+            # and not overdue even once the due date has passed.
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE

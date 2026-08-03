@@ -35,10 +35,17 @@ def delete_session(response: Response) -> None:
 # --- Flash messages stored in a signed cookie ---
 
 def add_flash(response: Response, request: Request, message: str, category: str = "info") -> None:
-    """Append a flash message to the flash cookie."""
+    """Append a flash message to the flash cookie.
+
+    Multiple calls within one request accumulate. The request's own cookie is
+    not refreshed when the response's cookie is set, so without tracking the
+    messages queued this request a second ``add_flash`` would clobber the
+    first (e.g. an error followed by a success note).
+    """
     existing = _read_flash_cookie(request)
-    existing.append({"type": category, "message": message})
-    token = serializer.dumps(existing)
+    queued: list[dict] = request.scope.setdefault("_flash_queued", [])
+    queued.append({"type": category, "message": message})
+    token = serializer.dumps(existing + queued)
     response.set_cookie(FLASH_COOKIE_NAME, token, httponly=True, samesite="lax")
 
 
