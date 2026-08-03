@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -297,7 +298,13 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            // New columns for the run overview (Requirements 1–4):
+            int totalFailures,           // total failed sittings across all tests
+            Integer openFailures,        // failed sittings of next test; null if no next test
+            Integer daysSinceLastAttended, // whole days since most recent attended test; null if never attended
+            boolean hasRegisteredAhead,  // any registration with future scheduled date
+            Long nextTestId              // id of next not-yet-passed test (for summary), null if all passed
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -376,6 +383,69 @@ public class ProgressService {
             int passed = passedTestIds.size();
             int failed = failedTestIds.size();
 
+            // === New metrics (Requirements 1–4) ===
+
+            // Requirement 1: total test failures — every failed sitting counts, not just distinct tests.
+            int totalFailures = 0;
+            for (TestRegistration tr : registrations) {
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed())) {
+                    totalFailures++;
+                }
+            }
+
+            // Requirement 5: next test — needed for summary even though not shown as a column.
+            Long nextTestId = null;
+            for (Test test : tests) {
+                if (!passedTestIds.contains(test.getId())) {
+                    nextTestId = test.getId();
+                    break;
+                }
+            }
+
+            // Requirement 2: open failures — failed sittings of the next test.
+            Integer openFailures = null; // null means "no next test" (all passed)
+            if (nextTestId != null) {
+                int openFails = 0;
+                for (TestRegistration tr : registrations) {
+                    TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (tr.getTest().getId().equals(nextTestId)
+                            && result != null && result.isAttended()
+                            && Boolean.FALSE.equals(result.getPassed())) {
+                        openFails++;
+                    }
+                }
+                openFailures = openFails;
+            }
+
+            // Requirement 3: days since last attended — whole days from most recent attended test date.
+            Integer daysSinceLastAttended = null;
+            LocalDate today = LocalDate.now(BERLIN);
+            LocalDate lastAttendedDate = null;
+            for (TestRegistration tr : registrations) {
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (result != null && result.isAttended()) {
+                    LocalDate d = tr.getTestDate().getScheduledAt()
+                            .atZone(BERLIN).toLocalDate();
+                    if (lastAttendedDate == null || d.isAfter(lastAttendedDate)) {
+                        lastAttendedDate = d;
+                    }
+                }
+            }
+            if (lastAttendedDate != null) {
+                daysSinceLastAttended = (int) ChronoUnit.DAYS.between(lastAttendedDate, today);
+            }
+
+            // Requirement 4: registered ahead — any registration with a future scheduled date.
+            boolean hasRegisteredAhead = false;
+            LocalDateTime nowBerlin = LocalDateTime.now(BERLIN);
+            for (TestRegistration tr : registrations) {
+                if (tr.getTestDate().getScheduledAt().isAfter(nowBerlin)) {
+                    hasRegisteredAhead = true;
+                    break;
+                }
+            }
+
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
             for (Unit unit : units) {
@@ -421,7 +491,8 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, courseRunCount, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall,
+                    totalFailures, openFailures, daysSinceLastAttended, hasRegisteredAhead, nextTestId));
         }
         return rows;
     }

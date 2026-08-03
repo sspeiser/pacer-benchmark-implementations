@@ -675,22 +675,44 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Total Failures,Open failures,Days since last attended,Registered ahead");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
                         row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.totalFailures(),
+                        row.openFailures() != null ? row.openFailures().toString() : "",
+                        row.daysSinceLastAttended() != null ? row.daysSinceLastAttended().toString() : "",
+                        row.hasRegisteredAhead() ? "yes" : "");
             }
             return null;
+        }
+
+        // Compute next-test summary for this run's participants.
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, long[]> nextTestSummary = new LinkedHashMap<>();
+        for (Test t : tests) {
+            nextTestSummary.put(t.getId(), new long[]{0, 0}); // [upNext, secondOrLater]
+        }
+        for (ProgressService.ParticipantOverviewRow row : rows) {
+            Long nt = row.nextTestId();
+            if (nt != null && nextTestSummary.containsKey(nt)) {
+                long[] counts = nextTestSummary.get(nt);
+                counts[0]++; // up next
+                if (row.openFailures() != null && row.openFailures() > 0) {
+                    counts[1]++; // second-or-later try
+                }
+            }
         }
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("nextTestSummary", nextTestSummary);
+        model.addAttribute("tests", tests);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
