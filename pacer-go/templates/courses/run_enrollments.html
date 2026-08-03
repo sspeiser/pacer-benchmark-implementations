@@ -1,0 +1,70 @@
+{{define "courses/run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{index .Data "Run".Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$notEnrolled := index .Data "NotEnrolled"}}
+
+<h1>Enrollments – {{$run.Title}}</h1>
+
+<div class="flex" style="gap:1rem;margin-bottom:0.5rem;flex-wrap:wrap;">
+    <span class="status {{runStatusClass $run.Status}}">{{runStatusLabel $run.Status}}</span>
+</div>
+
+<h2>Enrolled Participants</h2>
+
+{{if not $enrolled}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolled}}
+    <tr>
+        <td>{{if .Username}}{{.Username}}{{else}}<em>—</em>{{end}}</td>
+        <td>{{.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
+                <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;"
+                        onclick="return confirm('Remove this participant from the run?')">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<h2>Enroll Participant</h2>
+
+{{if not $notEnrolled}}
+<div class="alert alert-info">All course participants are already enrolled in this run.</div>
+{{else}}
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments">
+    <div class="flex" style="gap:0.5rem;align-items:flex-end;">
+        <div class="field" style="margin-bottom:0;">
+            <label for="course_user_id">Participant</label>
+            <select id="course_user_id" name="course_user_id">
+                {{range $notEnrolled}}
+                <option value="{{.UserID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Enroll</button>
+    </div>
+</form>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">← Course Runs</a>
+</div>
+{{end}}

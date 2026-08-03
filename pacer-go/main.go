@@ -97,9 +97,15 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditAction(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.RunTestDatesAction(database, renderer))
 
+	// Run-scoped instructor pages (spec 003)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.RunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.RunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.EnrollInRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/remove/", handlers.RemoveFromRun(database))
+
 	// Legacy course run routes (backward compatible)
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.RunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
@@ -200,6 +206,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 	// Spec 002: course-run management routes with trailing slash
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	// Spec 003: run-scoped instructor pages with trailing slash
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -364,6 +372,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return m
 		},
+		"printf": fmt.Sprintf,
 	}
 
 	// Parse only the base layout; page templates are parsed per-request in DefaultRenderer.Render.

@@ -1,0 +1,67 @@
+{{define "courses/run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{index .Data "Run".Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$participants := index .Data "Participants"}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="flex" style="gap:1rem;margin-bottom:0.5rem;flex-wrap:wrap;">
+    <span>
+        {{if $instructorName}}Instructor: {{$instructorName}}{{else}}<span class="needs-review">Needs review</span>{{end}}
+    </span>
+    <span class="status {{runStatusClass $run.Status}}">{{runStatusLabel $run.Status}}</span>
+</div>
+
+<div class="flex" style="gap:0.5rem;margin-bottom:1.5rem;flex-wrap:wrap;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">View schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates" class="btn">Test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments" class="btn">Enrollments</a>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units Done</th>
+            <th>Tests Passed</th>
+            <th>Failed</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{if .Username}}{{.Username}}{{else}}<em>—</em>{{end}}</td>
+        <td>{{.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsPassed}} / {{.TotalTests}}</td>
+        <td>{{.Failed}}</td>
+        <td>
+            {{if .NextUnit}}Unit {{.NextUnit}}{{else}}—{{end}}
+        </td>
+        <td>
+            {{if .NextTest}}Test {{.NextTest}}{{else}}—{{end}}
+        </td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">← Course Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}
