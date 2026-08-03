@@ -59,6 +59,22 @@
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Remove from run</button>
                         </form>
+                        <!-- Move to another run — shown if candidate runs exist -->
+                        <div th:if="${candidateRunsByUserId[e.user.id] != null}"
+                             th:with="candidates=${candidateRunsByUserId[e.user.id]}">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{runId}/enrollments/{userId}/move/(slug=${course.slug},runId=${run.id},userId=${e.user.id})}"
+                                  method="post" style="display:inline;"
+                                  th:if="${candidates.size() > 0}">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="target_run_id" required>
+                                    <option value="">Move to...</option>
+                                    <option th:each="cr : ${candidates}"
+                                            th:value="${cr.id}"
+                                            th:text="${cr.title}">Run</option>
+                                </select>
+                                <button type="submit" class="btn">Move to another run</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             </tbody>

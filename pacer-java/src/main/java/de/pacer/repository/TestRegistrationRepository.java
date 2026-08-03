@@ -16,7 +16,7 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
 
     Optional<TestRegistration> findByUserAndTest(User user, Test test);
 
-    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
+    @Query("SELECT DISTINCT tr FROM TestRegistration tr JOIN FETCH tr.testDate JOIN FETCH tr.test WHERE tr.user = :user AND tr.test.course.id = :courseId")
     List<TestRegistration> findByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
 
     @Query("SELECT tr FROM TestRegistration tr WHERE tr.testDate.courseRun.id = :courseRunId AND tr.user = :user")
@@ -31,4 +31,12 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
+    /** Registrations for a user on test dates belonging to specific course runs, with test loaded. */
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test WHERE tr.user = :user AND tr.testDate.courseRun.id IN :courseRunIds")
+    List<TestRegistration> findByUserAndCourseRunIds(@Param("user") User user, @Param("courseRunIds") List<Long> courseRunIds);
+
+    /** Registrations for a user on test dates belonging to specific course runs, with test and testDate loaded. */
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.testDate.courseRun.id IN :courseRunIds")
+    List<TestRegistration> findByUserAndCourseRunIdsWithDetails(@Param("user") User user, @Param("courseRunIds") List<Long> courseRunIds);
 }

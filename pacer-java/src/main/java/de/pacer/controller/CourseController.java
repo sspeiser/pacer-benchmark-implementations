@@ -429,11 +429,27 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations — aggregate across all runs by test number (Requirement 2)
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+
+        // Build a map of test ID -> best registration (PASSED > FAILED > no result)
+        Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            if (!registrationByTestId.containsKey(testId)) {
+                registrationByTestId.put(testId, tr);
+            } else {
+                // Compare results: prefer PASSED, then FAILED, then no result
+                TestRegistration existing = registrationByTestId.get(testId);
+                TestResult existingResult = testResultRepository.findByTestRegistration(existing).orElse(null);
+                TestResult thisResult = testResultRepository.findByTestRegistration(tr).orElse(null);
+
+                int existingRank = rankResult(existingResult);
+                int thisRank = rankResult(thisResult);
+                if (thisRank > existingRank) {
+                    registrationByTestId.put(testId, tr);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -650,5 +666,13 @@ public class CourseController {
             return "redirect:/courses/" + slug;
         }
         return null;
+    }
+
+    /** Rank a test result for comparison: 2 = passed, 1 = failed, 0 = no result/attended only. */
+    private static int rankResult(TestResult result) {
+        if (result == null) return 0;
+        if (Boolean.TRUE.equals(result.getPassed())) return 2;
+        if (Boolean.FALSE.equals(result.getPassed())) return 1;
+        return 0;
     }
 }

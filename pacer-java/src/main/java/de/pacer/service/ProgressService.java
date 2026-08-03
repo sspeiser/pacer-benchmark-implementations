@@ -304,7 +304,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRuns
     ) {}
 
     /** Returns run-scoped overview rows for the participants enrolled in the given course run. */
@@ -316,14 +317,20 @@ public class ProgressService {
         int totalUnits = units.size();
         LocalDateTime now = LocalDateTime.now(BERLIN);
 
-        // Collect the test dates belonging to this run so we know which registrations belong here
-        Set<Long> testDateIdsInRun = testDateRepository.findByCourseRunOrderByScheduledAt(run)
-                .stream().map(TestDate::getId).collect(java.util.stream.Collectors.toSet());
+        // Get ALL historical enrollments for each user to know which runs they've been in
+        // (for cross-run test result aggregation)
 
         List<RunParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+
+            // Filter out staff users (Requirement 6)
+            if (user.isStaff()) continue;
+
             String pace = cu.getPace();
+
+            // Count non-demo runs this user is enrolled in (Requirement 5)
+            int courseRunsCount = (int) courseRunEnrollmentRepository.countNonDemoByUserAndCourseId(user, course.getId());
 
             // --- Unit progress (global across runs) ---
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
@@ -345,22 +352,46 @@ public class ProgressService {
                 }
             }
 
-            // --- Test registrations scoped to this run's test dates ---
-            List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-            List<TestRegistration> runRegistrations = new ArrayList<>();
-            for (TestRegistration tr : allRegistrations) {
-                if (testDateIdsInRun.contains(tr.getTestDate().getId())) {
-                    runRegistrations.add(tr);
-                }
-            }
-
+            // --- Test results aggregated across ALL historical enrollments (Requirement 2) ---
+            // Use ALL test registrations for the user in this course, not just current run enrollments.
+            // This works because test registrations are tied to test dates in specific runs, but we
+            // aggregate by test number regardless of which run they came from. A moved participant's
+            // old results (from a now-removed enrollment) are still accessible through their test
+            // registration records.
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = 0;
             int testCompleted = 0;
             int testFailed = 0;
-            for (TestRegistration tr : runRegistrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                registered++;
+
+            List<TestRegistration> allRegistrations =
+                    testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+            // Aggregate by test: for each test, find the registration with the best result
+            Map<Long, TestRegistration> bestByTestId = new LinkedHashMap<>();
+            for (TestRegistration tr : allRegistrations) {
+                Long testId = tr.getTest().getId();
+                if (!bestByTestId.containsKey(testId)) {
+                    bestByTestId.put(testId, tr);
+                } else {
+                    // Prefer: PASSED > FAILED > no result
+                    TestRegistration existing = bestByTestId.get(testId);
+                    Optional<TestResult> existingResult = testResultRepository.findByTestRegistration(existing);
+                    Optional<TestResult> thisResult = testResultRepository.findByTestRegistration(tr);
+                    if (existingResult.isEmpty() && thisResult.isPresent()) {
+                        bestByTestId.put(testId, tr);
+                    } else if (existingResult.isPresent() && thisResult.isPresent()) {
+                        // If existing is failed and this one is passed, replace
+                        if (Boolean.FALSE.equals(existingResult.get().getPassed()) &&
+                            Boolean.TRUE.equals(thisResult.get().getPassed())) {
+                            bestByTestId.put(testId, tr);
+                        }
+                    }
+                }
+            }
+
+            registrationByTestId = bestByTestId;
+            registered = bestByTestId.size();
+            for (TestRegistration tr : bestByTestId.values()) {
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
                     testCompleted++;
@@ -368,42 +399,22 @@ public class ProgressService {
                 }
             }
 
-            // Next test: first course test that has a test date in this run but the user hasn't completed yet
+            // Next test: first course test (by running number) for which the user hasn't completed yet
             String nextTest = "—";
-            // Build mapping: which test dates exist for each test in this run
-            Map<Long, TestDate> testDateByTestIdInRun = new HashMap<>();
-            for (TestRegistration tr : runRegistrations) {
-                testDateByTestIdInRun.putIfAbsent(tr.getTest().getId(), tr.getTestDate());
-            }
-            // Also check test dates that have no registrations yet but belong to this run
-            for (TestDate td : testDateRepository.findByCourseRunOrderByScheduledAt(run)) {
-                // Find which test this test date corresponds to — test dates don't reference a specific test directly
-                // They're generic dates; tests are matched by the after_unit relationship and running number.
-                // For simplicity, use the registration-based mapping above plus find unmatched tests.
-            }
-
-            // Simpler approach: next test is the first test (by running number) for which either:
-            // a) the user has no registration in this run, or
-            // b) their registration has no result yet
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 if (reg == null) {
-                    // Check if this test has a test date in this run at all
-                    boolean testHasDateInRun = hasTestDateForTestInRun(test, run, allRegistrations);
-                    if (testHasDateInRun) {
-                        nextTest = test.getTitle();
-                        break;
-                    }
-                } else {
-                    Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
-                    if (result.isEmpty()) {
-                        nextTest = test.getTitle();
-                        break;
-                    }
+                    nextTest = test.getTitle();
+                    break;
+                }
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                if (result.isEmpty()) {
+                    nextTest = test.getTitle();
+                    break;
                 }
             }
 
-            // --- Status computation (same logic as course-wide overview) ---
+            // --- Status computation ---
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
             for (Unit unit : units) {
@@ -430,30 +441,9 @@ public class ProgressService {
             }
 
             rows.add(new RunParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    registered, testCompleted, testFailed, nextUnit, nextTest, overall));
+                    registered, testCompleted, testFailed, nextUnit, nextTest, overall, courseRunsCount));
         }
         return rows;
-    }
-
-    /** Check if a test has any registration (by anyone) on a test date in the given run. */
-    private boolean hasTestDateForTestInRun(Test test, de.pacer.domain.CourseRun run, List<TestRegistration> allRegistrations) {
-        Set<Long> testDateIdsInRun = testDateRepository.findByCourseRunOrderByScheduledAt(run)
-                .stream().map(TestDate::getId).collect(java.util.stream.Collectors.toSet());
-        for (TestRegistration tr : allRegistrations) {
-            if (tr.getTest().getId().equals(test.getId()) && testDateIdsInRun.contains(tr.getTestDate().getId())) {
-                return true;
-            }
-        }
-        // If nobody registered, check via the count of registrations per test date
-        // A simple heuristic: test dates exist for the run and the test exists — consider it applicable
-        List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
-        if (!testDates.isEmpty()) {
-            // Tests map to test dates by ordinal position; we can't determine which test date maps
-            // to which test without more info. For the "next test" logic, if there are test dates
-            // in this run and the user hasn't registered for a test yet, that test is potentially next.
-            return true;
-        }
-        return false;
     }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {

@@ -47,6 +47,7 @@
             <thead>
                 <tr>
                     <th>Name</th>
+                    <th>Course runs</th>
                     <th>Email</th>
                     <th>Pace</th>
                     <th>Units Started</th>
@@ -62,6 +63,7 @@
             <tbody>
                 <tr th:each="row : ${rows}">
                     <td th:text="${row.user().displayName}">–</td>
+                    <td th:text="${row.courseRuns()}">1</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.pace()}" style="text-transform: capitalize;">normal</td>
                     <td th:text="${row.unitsStarted()} + ' / ' + ${row.totalUnits()}">0/0</td>
