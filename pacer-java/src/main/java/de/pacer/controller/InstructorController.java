@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -1236,5 +1239,101 @@ public class InstructorController {
         redirectAttributes.addFlashAttribute("successMessage",
                 "Registration moved to " + newTest.getTitle() + ".");
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }
+
+    // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    public record StudentTestSitting(
+            Test test,
+            TestDate testDate,
+            TestRegistration registration,
+            TestResult result
+    ) {}
+
+    public record StudentCourseRunInfo(
+            CourseRun courseRun,
+            int sequence
+    ) {}
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User instructor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructor, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Build overview row for statistics
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElse(null);
+        if (cu == null || !cu.isParticipant()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        List<CourseUser> cuList = List.of(cu);
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, cuList);
+        ProgressService.ParticipantOverviewRow row = rows.get(0);
+
+        // Get enrolled course runs with sequence
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+        List<StudentCourseRunInfo> enrolledRuns = enrollments.stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentCourseRunInfo(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        // Get unit progress (finished and in-progress)
+        List<Unit> allUnits = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        for (UnitProgress up : unitProgresses) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+
+        List<Unit> finishedUnits = new ArrayList<>();
+        List<Unit> inProgressUnits = new ArrayList<>();
+        for (Unit unit : allUnits) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up != null && up.getFinishedAt() != null) {
+                finishedUnits.add(unit);
+            } else if (up != null && up.getStartedAt() != null) {
+                inProgressUnits.add(unit);
+            }
+        }
+
+        // Get test registrations with results, organized by registration
+        List<Test> allTests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<StudentTestSitting> testSittings = new ArrayList<>();
+
+        for (Test test : allTests) {
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndTest(student, test).stream().toList();
+            for (TestRegistration reg : regs) {
+                TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+                StudentTestSitting sitting = new StudentTestSitting(test, reg.getTestDate(), reg, result);
+                testSittings.add(sitting);
+            }
+        }
+
+        // Sort test sittings by test number and then by date
+        testSittings.sort(Comparator
+                .comparingInt((StudentTestSitting s) -> s.test().getRunningNumber())
+                .thenComparing(s -> s.testDate().getScheduledAt()));
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("row", row);
+        model.addAttribute("enrolledRuns", enrolledRuns);
+        model.addAttribute("finishedUnits", finishedUnits);
+        model.addAttribute("inProgressUnits", inProgressUnits);
+        model.addAttribute("testSittings", testSittings);
+        model.addAttribute("currentUser", instructor);
+        return "courses/student_detail";
     }
 }
