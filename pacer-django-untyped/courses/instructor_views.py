@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -533,6 +534,93 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student, over their whole history in
+    the course.
+
+    Gathers the same headline figures the run overview shows for this student,
+    the course runs they are enrolled in, their finished and in-progress units,
+    and their full test history. It shows information only and changes nothing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats = next((p for p in overview if p.user_id == user.id), None)
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    progress_records = (
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    unit_rows = []
+    for progress in progress_records:
+        if progress.finished_at:
+            unit_rows.append(
+                {
+                    "unit": progress.unit,
+                    "finished": True,
+                    "finished_at": progress.finished_at,
+                }
+            )
+        elif progress.started_at:
+            unit_rows.append({"unit": progress.unit, "finished": False})
+
+    registrations = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+    sittings = []
+    for reg in registrations:
+        sittings.append(
+            {
+                "test": reg.test,
+                "test_date": reg.test_date,
+                "result": getattr(reg, "result", None),
+            }
+        )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": user,
+            "course_user": course_user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "unit_rows": unit_rows,
+            "sittings": sittings,
         },
     )
 
