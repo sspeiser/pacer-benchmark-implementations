@@ -204,21 +204,38 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// No registration — unchanged: not yet due / overdue
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+
+	// Has result recorded
 	if result != nil {
+		// Attendance is authoritative: absent means "not taken"
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+
+		// Student attended — check pass/fail result
 		if result.Passed != nil && *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		if result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+		// Attended, no pass/fail recorded — awaiting a grade
 	}
+
+	// Registered but no result, or attended with no pass/fail
 	return StatusRegisteredNotGraded
 }
 
@@ -423,14 +440,22 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		if now.Before(*due) {
 			continue
 		}
-		// Overdue if not registered with a passing result
+		// Overdue if never registered, absent, or failed — not if awaiting a grade
 		if t.Registration == nil {
 			overdueTests++
 			continue
 		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
+		if t.Result != nil && !t.Result.Attended {
+			// Absent = did not take the test; can become overdue
 			overdueTests++
+			continue
 		}
+		if t.Result != nil && t.Result.Passed != nil && !*t.Result.Passed {
+			// Attended and graded as fail
+			overdueTests++
+			continue
+		}
+		// Registered/attended but no pass/fail recorded — awaiting a grade, not overdue
 	}
 
 	if overdueUnits >= 4 || overdueTests >= 2 {
