@@ -650,7 +650,7 @@ def course_run_overview(
     )
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview(course_run=course_run)
+    result = calc.get_instructor_overview(course_run=course_run)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -668,13 +668,17 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
-        for p in participants:
+        for p in result.participants:
+            open_f = str(p.open_failures) if p.next_test_number is not None else ""
+            days_sla = str(p.days_since_last_attended) if p.days_since_last_attended is not None else ""
+            reg_ahead = "yes" if p.has_future_registration else ""
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -685,9 +689,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                open_f,
+                days_sla,
+                reg_ahead,
                 p.status.label,
             ])
 
@@ -701,7 +706,8 @@ def course_run_overview(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
-            "participants": participants,
+            "participants": result.participants,
+            "next_test_summary": result.next_test_summary,
         },
     )
 
@@ -939,7 +945,8 @@ def participant_overview(
     from .services import ProgressCalculator
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview()
+    result = calc.get_instructor_overview()
+    participants = result.participants
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
