@@ -22,17 +22,16 @@
 </div>
 
 {% if participants %}
+  <h2>Participants</h2>
   <table>
     <thead>
       <tr>
         <th>Name</th>
-        <th>Course runs</th>
         <th>Email</th>
+        <th>Course runs</th>
         <th>Units</th>
         <th>Tests</th>
         <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -40,19 +39,17 @@
       {% for p in participants %}
         <tr>
           <td>{{ p.full_name }}</td>
-          <td>{{ p.course_run_count }}</td>
           <td>{{ p.email }}</td>
+          <td>{{ p.course_run_count }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
-            {% if p.failed_tests > 0 %}
-              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% if p.total_failed_sittings > 0 %}
+              <span class="status status-red">{{ p.total_failed_sittings }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit }}</td>
-          <td>{{ p.next_test }}</td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
         </tr>
       {% endfor %}

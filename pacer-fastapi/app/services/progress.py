@@ -134,9 +134,11 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
-    failed_tests: int = 0
-    next_unit: str = "—"
-    next_test: str = "—"
+    total_failed_sittings: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    _next_test_id: int | None = field(default=None, repr=False)
     course_run_count: int = 0
 
 
@@ -465,24 +467,13 @@ class ProgressCalculator:
             for ti in test_infos
             if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
         )
-        failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
-        next_unit = next(
-            (
-                ui.unit.title
-                for ui in unit_infos
-                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            ),
-            "—",
-        )
-        next_test = next(
-            (
-                ti.test.title
-                for ti in test_infos
-                if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-            ),
-            "—",
-        )
+        # Richer per-student metrics
+        next_tid = self._next_test_id(user.id)
+        total_failed = self._total_failed_sittings(user.id)
+        open_fail = self._open_failures(user.id, next_tid)
+        days_attended = self._days_since_last_attended(user.id)
+        has_ahead = self._has_registered_ahead(user.id)
 
         if overdue_units >= 4 or overdue_tests >= 2:
             status = ParticipantStatus.RED
@@ -503,9 +494,11 @@ class ProgressCalculator:
             total_units=len(unit_infos),
             passed_tests=passed_tests,
             total_tests=len(test_infos),
-            failed_tests=failed_tests,
-            next_unit=next_unit,
-            next_test=next_test,
+            total_failed_sittings=total_failed,
+            open_failures=open_fail,
+            days_since_last_attended=days_attended,
+            registered_ahead=has_ahead,
+            _next_test_id=next_tid,
             course_run_count=course_run_count,
         )
 
@@ -555,3 +548,52 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    # ── per-participant metric helpers ────────────────────────────────────
+
+    def get_run_participant_overview_with_summary(
+        self, course_run: CourseRun
+    ) -> tuple[list[ParticipantInfo], list[dict]]:
+        """Return an overview with pre-computed next-test summary."""
+        from app.models import CourseUser
+
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .order_by(CourseRunEnrollment.enrolled_at)
+            .all()
+        )
+
+        participants: list[ParticipantInfo] = []
+        for enrollment in enrollments:
+            user = enrollment.user
+            if user.is_staff:
+                continue
+            cu = (
+                self.db.query(CourseUser)
+                .filter(
+                    CourseUser.user_id == user.id,
+                    CourseUser.course_id == self.course.id,
+                )
+                .first()
+            )
+            pace = cu.pace if cu else "normal"
+            participants.append(self._build_participant_info(user, pace))
+
+        # Compute next-test distribution across this run's participants.
+        summary: list[dict] = []
+        for test in self.course.tests:
+            up_next = 0
+            second_or_later = 0
+            for p in participants:
+                if p._next_test_id == test.id:
+                    up_next += 1
+                    if p.open_failures is not None and p.open_failures > 0:
+                        second_or_later += 1
+            summary.append({
+                "test": test,
+                "up_next": up_next,
+                "second_or_later": second_or_later,
+            })
+
+        return participants, summary
