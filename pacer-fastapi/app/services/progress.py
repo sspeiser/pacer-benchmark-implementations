@@ -125,6 +125,7 @@ class TestInfo:
 class ParticipantInfo:
     user_id: int
     email: str
+    username: str
     full_name: str
     pace: str
     overdue_units: int
@@ -317,6 +318,27 @@ class ProgressCalculator:
         """Number of (non-Demo) runs of this course the user is enrolled in."""
         return len(self._real_enrollments(user_id))
 
+    def get_enrollments_for_user(self, user_id: int) -> list[CourseRunEnrollment]:
+        """The (non-Demo) course run enrollments for this user, oldest first."""
+        return self._real_enrollments(user_id)
+
+    def get_registrations_for_user(self, user_id: int) -> list[TestRegistration]:
+        """Every test registration for this user's whole history of this course, excluding Demo runs."""
+        return self._all_test_registrations_for_user(user_id)
+
+    def get_participant_info_for_user(self, user_id: int) -> ParticipantInfo | None:
+        """Headline stats for a single participant, or None if they aren't one."""
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if not cu or not cu.is_participant:
+            return None
+        return self._build_participant_info(cu.user, cu.pace)
+
     def _all_test_registrations_for_user(self, user_id: int) -> list[TestRegistration]:
         """Every registration for this user's whole history of this course's tests, excluding Demo runs."""
         return (
@@ -508,6 +530,7 @@ class ProgressCalculator:
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
+            username=user.username,
             full_name=user.full_name,
             pace=pace,
             overdue_units=overdue_units,

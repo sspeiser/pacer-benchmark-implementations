@@ -733,6 +733,56 @@ def course_run_overview(
     return _render(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404)
+
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    if not course_user or not course_user.is_participant:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+    info = calc.get_participant_info_for_user(user_id)
+    enrollments = sorted(calc.get_enrollments_for_user(user_id), key=lambda e: e.sequence)
+    units = [
+        u for u in calc.get_unit_progress_for_user(user_id)
+        if u.progress and u.progress.started_at
+    ]
+    registrations = sorted(
+        calc.get_registrations_for_user(user_id),
+        key=lambda r: r.test_date.scheduled_at,
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "info": info,
+            "enrollments": enrollments,
+            "units": units,
+            "registrations": registrations,
+            "status_labels": COURSE_RUN_STATUS_LABELS,
+        }
+    )
+    return _render(request, "courses/student_detail.html", base)
+
+
 # ---- Course run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
