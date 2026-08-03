@@ -701,6 +701,40 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail (read-only, whole history in the course)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Use the student's real course-user (for their pace) when there is one;
+        // otherwise a synthetic one with the default pace, mirroring runParticipants().
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        CourseUser participant = new CourseUser();
+        participant.setUser(student);
+        participant.setCourse(course);
+        participant.setPace(cu != null ? cu.getPace() : "normal");
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, participant);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================
 
