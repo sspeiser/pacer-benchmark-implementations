@@ -10,7 +10,8 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1>Course runs</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
+            <a th:if="${ctx.canInstruct}"
+               th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
                class="btn btn-primary">Create course run</a>
         </div>
 
