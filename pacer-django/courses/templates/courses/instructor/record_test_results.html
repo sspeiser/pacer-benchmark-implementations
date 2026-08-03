@@ -15,6 +15,31 @@
     {% endfor %}
 {% endif %}
 
+<section class="card mb">
+    <h2>Add participant</h2>
+    <form id="add-participant-form" method="post" action="{% url 'courses:add_test_registration' course.slug test_date.id %}">
+        {% csrf_token %}
+        <div class="field">
+            <label for="add-participant-select">Participant</label>
+            <select id="add-participant-select" name="participant">
+                {% for p in participant_options %}
+                <option value="{{ p.user.id }}" data-next-test="{{ p.next_test_id }}">{{ p.user.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="add-test-select">Test</label>
+            <select id="add-test-select" name="test_id">
+                <option value="">Choose a test…</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}" {% if default_add_test_id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</section>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -27,6 +52,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -50,15 +76,24 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="">unset</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>failed</option>
                     </select>
                 </td>
                 <td>
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    <select name="test_id" form="change-test-{{ reg.id }}">
+                        <option value="">Choose a test…</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}" {% if reg.next_test_id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn" data-change-form="change-test-{{ reg.id }}">Change test</button>
                 </td>
             </tr>
             {% endfor %}
@@ -69,9 +104,46 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+{% for reg in registrations %}
+<form id="change-test-{{ reg.id }}" method="post" action="{% url 'courses:change_test_registration' course.slug test_date.id reg.id %}">
+    {% csrf_token %}
+</form>
+{% endfor %}
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function () {
+    const addForm = document.getElementById('add-participant-form');
+    if (addForm) {
+        const participantSelect = addForm.querySelector('select[name="participant"]');
+        const testSelect = addForm.querySelector('select[name="test_id"]');
+        if (participantSelect && testSelect) {
+            function updateTestDefault() {
+                const option = participantSelect.selectedOptions[0];
+                const nextTestId = option ? option.getAttribute('data-next-test') : '';
+                if (nextTestId) {
+                    testSelect.value = nextTestId;
+                } else {
+                    testSelect.value = '';
+                }
+            }
+
+            participantSelect.addEventListener('change', updateTestDefault);
+            updateTestDefault();
+        }
+    }
+
+    document.querySelectorAll('button[data-change-form]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const form = document.getElementById(button.getAttribute('data-change-form'));
+            if (form) form.submit();
+        });
+    });
+})();
+</script>
 
 {% endblock %}

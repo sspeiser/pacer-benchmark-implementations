@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum
@@ -1214,3 +1215,60 @@ class ProgressCalculator:
         }
         statuses = [self._calculate_test_status(r, due_date, now) for r in registrations]
         return max(statuses, key=lambda s: precedence[s])
+
+
+def next_not_yet_passed_tests_for_users(
+    course: Course, users: list[User]
+) -> dict[int, Test | None]:
+    """
+    Map each user to their next not-yet-passed test in the course.
+
+    A test counts as passed only when the participant attended it and a
+    passing result was recorded. A test that was failed, missed, merely
+    registered-for or ungraded is not passed, so it can still be the next
+    not-yet-passed test. The next not-yet-passed test is the lowest-numbered
+    test in the course for which the user has no such passing result.
+
+    Args:
+        course: The course whose tests are considered
+        users: The users to compute the mapping for
+
+    Returns:
+        Dict mapping user_id to their next not-yet-passed Test, or None when
+        the user has a passing result for every test.
+    """
+    from courses.models import Test, TestRegistration
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    user_ids = [u.id for u in users]
+
+    passed_by_user: dict[int, set[int]] = defaultdict(set)
+    passing_rows = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id")
+    for user_id, test_id in passing_rows:
+        passed_by_user[user_id].add(test_id)
+
+    result: dict[int, Test | None] = {}
+    for user_id in user_ids:
+        passed = passed_by_user.get(user_id, set())
+        result[user_id] = next((t for t in tests if t.id not in passed), None)
+    return result
+
+
+def next_not_yet_passed_test(course: Course, user: User) -> Test | None:
+    """
+    Get a single user's next not-yet-passed test in the course.
+
+    Args:
+        course: The course whose tests are considered
+        user: The user to compute the test for
+
+    Returns:
+        The user's next not-yet-passed Test, or None when every test has been
+        passed.
+    """
+    return next_not_yet_passed_tests_for_users(course, [user]).get(user.id)
