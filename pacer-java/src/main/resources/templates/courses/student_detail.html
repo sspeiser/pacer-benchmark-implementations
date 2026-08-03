@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student Detail')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'student-detail')}"></div>>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>>
+
+        <h1 th:text="${detail.user().username}">Student Name</h1>
+        <div class="mb">
+            Email: <span th:text="${detail.user().email}">email@example.com</span> |
+            Pace: <span th:text="${detail.pace}" style="text-transform: capitalize;">normal</span>
+        </div>>
+
+        <section class="mb">
+            <h2>Statistics</h2>
+            <div class="stats-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem;">
+                <div class="card"><strong>Course runs</strong> <span th:text="${detail.stats().courseRunCount}">0</span></div>>
+                <div class="card"><strong>Units progress</strong> <span th:text="${detail.stats().unitsCompleted} + ' / ' + ${detail.stats().totalUnits}">0/0</span></div>>
+                <div class="card"><strong>Tests progress</strong> <span th:text="${detail.stats().testsPassed} + ' / ' + ${detail.stats().testsRegistered}">0/0</span></div>>
+                <div class="card"><strong>Test failures</strong> <span th:text="${detail.stats().totalTestFailures}">0</span></div>>
+                <div class="card"><strong>Open failures</strong> <span th:text="${detail.stats().openFailures != null ? detail.stats().openFailures : '—'}">—</span></div>>
+                <div class="card"><strong>Days since last attended</strong> <span th:text="${detail.stats().daysSinceLastAttended != null ? detail.stats().daysSinceLastAttended : '—'}">—</span></div>>
+                <div class="card"><strong>Registered ahead</strong> <span th:text="${detail.stats().registeredAhead ? 'Yes' : 'No'}">No</span></div>>
+                <div class="card"><strong>Next test</strong> <span th:text="${detail.nextTest != null ? detail.nextTest.title : '—'}">—</span></div>>
+                <div class="card"><strong>Pace</strong> <span th:text="${detail.pace}" style="text-transform: capitalize;">normal</span></div>>
+                <div class="card">
+                    <strong>Overall status</strong>
+                    <span class="status" th:text="${detail.stats().status().label()}"
+                          th:classappend="'status-' + ${detail.stats().status().cssClass()}">On track</span>
+                </div>>
+            </div>>
+        </section>
+
+        <section class="mb">
+            <h2>Course runs</h2>
+            <div class="runs-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                <div th:each="run : ${detail.enrolledRuns}" class="card">
+                    <strong th:text="${run.title}">Run Title</strong> |
+                    <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')} + ' to ' + ${#temporals.format(run.endDate, 'dd.MM.yyyy')}">dates</span> |
+                    Status: <span th:text="${run.status}">active</span> |
+                    Sequence: <span th:text="${run.sequence}">0</span>
+                </div>>
+            </div>>
+        </section>
+
+        <section class="mb">
+            <h2>Unit progress</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="up : ${detail.unitProgress}">
+                        <td th:text="${up.unitNumber + '. ' + up.title}">1. Unit Title</td>
+                        <td>
+                            <span th:if="${up.finished}" class="status status-green">finished</span>
+                            <span th:unless="${up.finished}" class="status status-blue">in progress</span>
+                            <span th:if="${up.finished}" style="margin-left: 0.5rem;" th:text="'Finished on ' + ${#temporals.format(up.finishedAt, 'dd.MM.yyyy')}"></span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="mb">
+            <h2>Test history</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Date</th>
+                        <th>Attended</th>
+                        <th>Score (%)</th>
+                        <th>Result</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="sitting : ${detail.testHistory}">
+                        <td th:text="${sitting.testNumber + '. ' + sitting.testTitle}">1. Test Title</td>
+                        <td th:text="${#temporals.format(sitting.date, 'dd.MM.yyyy HH:mm')}">date</td>
+                        <td>
+                            <span th:if="${sitting.awaitingResult}" class="muted">awaiting</span>
+                            <span th:unless="${sitting.awaitingResult}" th:text="${sitting.attended ? 'yes' : 'no'}">yes</span>
+                        </td>
+                        <td th:text="${sitting.percentage != null ? sitting.percentage + '%' : '—'}">—</td>
+                        <td>
+                            <span th:if="${sitting.awaitingResult}" class="muted">awaiting</span>
+                            <span th:unless="${sitting.awaitingResult}"
+                                  th:text="${sitting.passed ? 'passed' : 'failed'}"
+                                  th:classappend="${sitting.passed ? 'status-passed' : 'status-red'}">passed</span>
+                        </td>
+                        <td th:text="${sitting.note ?: '—'}">—</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+</div>>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

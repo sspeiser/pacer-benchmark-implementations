@@ -5,6 +5,7 @@ import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import de.pacer.service.ProgressService;
 import de.pacer.web.CourseContext;
+import de.pacer.web.dto.StudentDetailDto;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -1192,4 +1193,77 @@ public class InstructorController {
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Statistics
+        List<de.pacer.domain.CourseUser> participants = List.of(cu);
+        ProgressService.ParticipantOverviewRow stats = progressService.getInstructorOverview(course, participants).get(0);
+
+        // Enrolled Runs
+        List<CourseRun> runs = progressService.getUserEnrolledRuns(student, course);
+        List<StudentDetailDto.EnrolledRunView> runViews = new ArrayList<>();
+        for (CourseRun run : runs) {
+            int seq = courseRunEnrollmentRepository.findByUserAndCourseRun(student, run)
+                    .map(CourseRunEnrollment::getSequence).orElse(0);
+            runViews.add(new StudentDetailDto.EnrolledRunView(
+                    run.getTitle(), run.getStartDate().atStartOfDay(), run.getEndDate().atStartOfDay(),
+                    run.getStatus(), seq));
+        }
+
+        // Unit Progress
+        List<UnitProgress> unitProgresses = progressService.getUserUnitProgress(student, course);
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<StudentDetailDto.UnitProgressView> unitViews = new ArrayList<>();
+        for (Unit unit : units) {
+            UnitProgress up = unitProgresses.stream()
+                    .filter(p -> p.getUnit().getId().equals(unit.getId()))
+                    .findFirst().orElse(null);
+            if (up != null && (up.getStartedAt() != null)) {
+                unitViews.add(new StudentDetailDto.UnitProgressView(
+                        unit.getRunningNumber(), unit.getTitle(),
+                        up.getFinishedAt() != null, up.getFinishedAt()));
+            }
+        }
+
+        // Test History
+        List<TestRegistration> registrations = progressService.getUserTestHistory(student, course);
+        List<StudentDetailDto.TestSittingView> testViews = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            testViews.add(new StudentDetailDto.TestSittingView(
+                    reg.getTest().getRunningNumber(), reg.getTest().getTitle(),
+                    reg.getTestDate().getScheduledAt(),
+                    result != null ? result.isAttended() : null,
+                    result != null ? result.getPercentage() : null,
+                    result != null ? result.getPassed() : null,
+                    result != null ? result.getNotes() : null,
+                    result == null));
+        }
+
+        Test nextTest = progressService.getNextNotYetPassedTest(student, course);
+
+        StudentDetailDto detail = new StudentDetailDto(
+                student, cu.getPace(), stats, runViews,
+                unitViews, testViews, nextTest);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
 }
