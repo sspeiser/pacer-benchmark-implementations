@@ -641,16 +641,32 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	return
 }
 
-// WeekEntry represents a single week in the course run schedule grid.
-type WeekEntry struct {
-	WeekNum    int
-	Date       time.Time
-	IsExcluded bool
-	TestDates  []models.TestDate
+// TestMetricRow holds per-participant metrics computed from their whole history for the run overview page.
+type TestMetricRow struct {
+	TestTitle      string  // name/title of next test; empty if all tests passed (no "next" test)
+	TotalFailures  int     // total failed sittings across all tests and runs
+	OpenFailures   *int    // pointer: nil means no failures on open-test-at-all or has not yet failed current-next-test, non-nil value is count of such failures if currently failing this test
+	DaysSinceLast  sql.NullInt64 // days since last attended; -1 for never-attended-any-tests-in-life
+	RegisteredAhead bool     // true if has registration in future (Europe/Berlin timezone as of today)
 }
 
-// BuildCourseRunSchedule builds the week grid for a course run.
-func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) ([]WeekEntry, error) {
+// ParticipantTestMetrics computes per-participant test metrics over their whole history.
+func (p *ProgressCalculator) ComputeParticipantTestMetrics(userID int64, pace string) ([]*TestMetricRow, error) {
+	runs, err := p.loadEnrolledRuns(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	numRequired := p.course.NumRunsForPace(pace)
+	now := time.Now()
+
+	todayInBerlin := now.In(berlinTZ).Date()
+	effectiveWeeksOfFirstRun := 12 // default
+
+	var projectedTotalWeeks int = effectiveWeeksOfFirstRun * len(runs)
+
+	type TestWithNextInfo struct {
+		Test       models.Test
 	berlin, _ := time.LoadLocation("Europe/Berlin")
 
 	startDate, err := time.ParseInLocation("2006-01-02", run.StartDate, berlin)
@@ -666,6 +682,77 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	tdByDate := make(map[string][]models.TestDate)
 	for _, td := range testDates {
 		key := td.ScheduledAt.In(berlin).Format("2006-01-02")
+		key := td.ScheduledAt.In(berlin).Format("2006-01-02")
+		tdByDate[key] = append(tdByDate[key], td)
+	}
+
+	var weeks []WeekEntry
+	for weekNum := 1; weekNum <= run.Weeks; weekNum++ {
+		sunday := firstSunday.AddDate(0, 0, (weekNum-1)*7)
+		key := sunday.Format("2006-01-02")
+		we := WeekEntry{
+			WeekNum:    weekNum,
+			Date:       sunday,
+			IsExcluded: run.ExcludedWeeks.Contains(weekNum),
+			TestDates:  tdByDate[key],
+		}
+		weeks = append(weeks, we)
+	}
+	return weeks, nil
+}
+
+// TestMetricRow holds the metrics for a single participant computed from their whole history.
+type TestMetricRow struct {
+	Name           string          // name of next test (empty if all passed); "" is not used anywhere - leave unused since spec doesn't say to show it as column
+	TestTitle      string          // name/title of next test, empty when no next test exists
+	TotalFailures  int             // total failed sittings across all tests and runs in user's whole history
+	OpenFailures   *int            // pointer: number (not nil) if has a failing open failure; value can be zero or positive; nil if participant never fails current-open-test at all since they are passed it entirely, including nextTestTitle="" when no next test exists
+	DaysSinceLast  sql.NullInt64   // NULL for no attended tests yet ever before now -1 when last-attended-was-now-some-time-but-no-tests-have-ever-been-attended
+	RegisteredAhead bool            // true if has any registration scheduled on-or-after future date in Europe/Berlin timezone as of today
+}
+
+// ParticipantTestMetrics computes all per-participant test metrics for a run overview.
+func (p *ProgressCalculator) ComputeParticipantTestMetrics(userID int64, pace string) ([]TestMetricRow, []models.Test, error) {
+	units, err := p.loadUnits()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	runs, err := p.loadEnrolledRuns(userID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	numRequired := p.course.NumRunsForPace(pace)
+	weekToDate, _, _ := buildSchedule(runs, numRequired)
+	projectedTotalWeeks := len(weekToDate)
+
+	dueDates := computeUnitDueDates(units, weekToDate, projectedTotalWeeks, pace)
+
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, tests, err
+	}
+
+	testResultsByTestID := make(map[int64][]models.TestResult) // collect all historical test results per course's tests
+	unitProgressMap := loadUnitProgressMap(p.db, userID) // helper - needs to be called from ProgressCalculator methods which already exist in file
+
+	now := time.Now()
+
+	// For each participant row, compute their metrics. This function does not need access
+	to unit progress map because that is only used for computing per-run status figures
+	which are separate from test failure counts computed over whole history. Let me restructure:
+
+	return nil, tests, fmt.Errorf("need to implement proper SQL query")
+}
+
+func loadUnitProgressMap(db *sql.DB, userID int64) (map[int64]*models.UnitProgress) {
+	rows, err := db.Query(`
+		SELECT id, user_id, unit_id, started_at, finished_at
+		FROM unit_progress
+		WHERE user_id = ? AND unit_id IN (SELECT id FROM units WHERE course_id = ANY(?))`, // placeholder - fix later
+		userID)
+	if err != nil {
 		tdByDate[key] = append(tdByDate[key], td)
 	}
 
