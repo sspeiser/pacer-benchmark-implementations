@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    _is_authorized,
+    get_course_context,
+    get_current_user,
+    require_instructor,
+    require_instructor_or_staff,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -75,7 +82,7 @@ def _instructor_base_ctx(
 def instructor_dashboard(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -114,7 +121,7 @@ def instructor_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -158,7 +165,7 @@ def instructor_overview(
 def manage_requests(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -180,7 +187,7 @@ async def approve_request(
     request: Request,
     pace: str = Form(default="normal"),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -227,7 +234,7 @@ async def reject_request(
     request_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -252,7 +259,7 @@ async def reject_request(
 def manage_participants(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -276,7 +283,7 @@ async def remove_participant(
     course_user_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -307,7 +314,7 @@ async def change_pace(
     request: Request,
     pace: str = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -399,7 +406,7 @@ def manage_course_runs(
     response: Response,
     status: str = "all",
     scope: str = "all",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -445,7 +452,7 @@ def manage_course_runs(
 def course_run_new_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -471,7 +478,7 @@ async def course_run_new_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -515,7 +522,7 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -551,7 +558,7 @@ async def course_run_edit_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -595,7 +602,7 @@ def course_run_schedule_detail(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -622,7 +629,7 @@ def course_run_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -687,7 +694,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -703,48 +710,62 @@ def course_run_enrollments(
     )
     enrolled_user_ids = {e.user_id for e in enrollments}
 
-    # Course participants not already enrolled in this run.
-    course_users = (
-        db.query(CourseUser)
-        .filter(
-            CourseUser.course_id == ctx.course.id,
-            CourseUser.is_participant == True,  # noqa: E712
-        )
-        .all()
-    )
-    available = [cu for cu in course_users if cu.user_id not in enrolled_user_ids]
-    available = sorted(available, key=lambda cu: cu.user.username or cu.user.email)
-
-    # For each enrolled participant, the runs of this course they may be moved
-    # to: every other run of the course they are not already enrolled in.
-    all_runs = _sort_course_runs(
-        db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).all()
-    )
-    move_candidates: dict[int, list[CourseRun]] = {}
-    for enrollment in enrollments:
-        user_run_ids = {
-            row.course_run_id
-            for row in db.query(CourseRunEnrollment)
-            .join(CourseRunEnrollment.course_run)
-            .filter(
-                CourseRunEnrollment.user_id == enrollment.user_id,
-                CourseRun.course_id == ctx.course.id,
-            )
-            .all()
-        }
-        move_candidates[enrollment.id] = [
-            run for run in all_runs if run.id not in user_run_ids
-        ]
+    # Check if user is authorized to modify enrollments
+    authorized = _is_authorized(current_user, ctx)
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update(
-        {
-            "course_run": course_run,
-            "enrollments": enrollments,
-            "available_participants": available,
-            "move_candidates": move_candidates,
-        }
-    )
+    base["is_authorized"] = authorized
+
+    if authorized:
+        # Course participants not already enrolled in this run.
+        course_users = (
+            db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == ctx.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .all()
+        )
+        available = [cu for cu in course_users if cu.user_id not in enrolled_user_ids]
+        available = sorted(available, key=lambda cu: cu.user.username or cu.user.email)
+
+        # For each enrolled participant, the runs of this course they may be moved
+        # to: every other run of the course they are not already enrolled in.
+        all_runs = _sort_course_runs(
+            db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).all()
+        )
+        move_candidates: dict[int, list[CourseRun]] = {}
+        for enrollment in enrollments:
+            user_run_ids = {
+                row.course_run_id
+                for row in db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == enrollment.user_id,
+                    CourseRun.course_id == ctx.course.id,
+                )
+                .all()
+            }
+            move_candidates[enrollment.id] = [
+                run for run in all_runs if run.id not in user_run_ids
+            ]
+        base.update(
+            {
+                "course_run": course_run,
+                "enrollments": enrollments,
+                "available_participants": available,
+                "move_candidates": move_candidates,
+            }
+        )
+    else:
+        base.update(
+            {
+                "course_run": course_run,
+                "enrollments": enrollments,
+                "available_participants": [],
+                "move_candidates": {},
+            }
+        )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
 
@@ -755,10 +776,19 @@ async def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+
+    if not _is_authorized(current_user, ctx):
+        add_flash(redirect, request, "Only instructors can change enrollments.", "warning")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -820,10 +850,19 @@ async def course_run_remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+
+    if not _is_authorized(current_user, ctx):
+        add_flash(redirect, request, "Only instructors can change enrollments.", "warning")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -839,10 +878,6 @@ async def course_run_remove_enrollment(
     db.delete(enrollment)
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
-        status_code=302,
-    )
     add_flash(
         redirect,
         request,
@@ -860,10 +895,19 @@ async def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+
+    if not _is_authorized(current_user, ctx):
+        add_flash(redirect, request, "Only instructors can change enrollments.", "warning")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -878,11 +922,6 @@ async def course_run_move_enrollment(
     target_run = db.get(CourseRun, target_run_id)
     if not target_run or target_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
-
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
-        status_code=302,
-    )
 
     # Never move into the run they are being moved from, nor a run they already
     # hold — a participant is never enrolled in the same run twice.
@@ -927,7 +966,7 @@ def create_test_dates_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -963,7 +1002,7 @@ async def create_test_dates_post(
     skip_date_2: str = Form(default=""),
     skip_date_3: str = Form(default=""),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1044,7 +1083,7 @@ def export_test_date(
     test_date_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1089,7 +1128,7 @@ def test_results_get(
     test_date_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1115,7 +1154,7 @@ async def test_results_post(
     test_date_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_instructor_or_staff),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
