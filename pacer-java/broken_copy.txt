@@ -1,0 +1,13 @@
+            for (TestRegistration tr : registrations) {
+                Long testId = tr.getTest().getId();
+
+                // Get result via a separate query to access both attendance and pass/fail status
+                Optional<TestResult> optResult = testResultRepository.findByUserAndCourse(test.getUser(), course);
+
+                boolean thisPassed = false;
+                if (optResult.isPresent()) {
+                    TestResult r = optResult.get();
+                    // Requirement 1: Only count as failed when BOTH attended AND passed=false
+                    // Otherwise, tests that are ungraded or absent don't contribute to the failed count
+                
+                

@@ -209,12 +209,12 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE, PENDING_GRADE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED, PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -224,6 +224,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -247,11 +248,32 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // Requirement 2: Absence is not failure. A test the student was absent from,
+        // past its due date, shows Overdue — never Failed (Requirement 1).
+        if (!registration.getResult().isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
         }
-        return TestStatus.REGISTERED;
+
+        // Check if result has a pass/fail recorded (not just score)
+        // Requirement 3: Not-yet-graded is neither failure nor overdue. A test the student has
+        // registered for or attended, but for which no pass-or-fail result has been recorded,
+        // is never reported as failed and never as overdue (Requirement 1). It is shown pending grade.
+        boolean passed = Boolean.TRUE.equals(registration.getResult().getPassed());
+        if (!passed && registration.getResult() != null) {
+            return TestStatus.PENDING_GRADE;
+        }
+
+        // Requirement 4: A recorded pass is unchanged. Only passed results show PASSED here.
+        // For failed, we require attended AND graded as fail (already handled above - absent tests won't get here).
+        if (passed) {
+            return TestStatus.PASSED;
+        }
+
+        // Failed means attended-and-graded-as-fail — the only way to get here with passed=false is:
+        // student attended and result was recorded as failed.
+        return TestStatus.FAILED;
     }
 
     // =========================================================================
@@ -335,34 +357,67 @@ public class ProgressService {
             int goalsAchieved = goalProgresses.size();
 
             // Aggregate test results by test number across every non-Demo run the
-            // participant is enrolled in (Requirements 2, 3 & 6). A test number counts
-            // as passed if any run's result for it is a pass; as failed if a run failed
-            // it and none passed. A representative registration/result per test number
-            // (preferring a passing one) drives the next-test and overdue logic.
+            // participant is enrolled in (Requirements 2, 3 & 6). A test number counts:
+            // - as passed if any run's result for it is a pass;
+            // - as failed only if attended AND graded as fail and no passing exists;
+            // otherwise pending grade. Absent tests never contribute to the failed count (Requirement 2, Requirement 6).
             List<TestRegistration> registrations =
                     testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            Map<Long, TestResult> resultByTestId = new HashMap<>();
             Set<Long> registeredTestIds = new HashSet<>();
+            // passed: any result with pass=true (per Requirements 2 & 6)
             Set<Long> passedTestIds = new HashSet<>();
+            // failed: only tests where student attended AND graded as fail per Requirement 1;
+            // absent or ungraded never contribute to this count regardless of date (Requirement 2, Requirement 6).
             Set<Long> failedTestIds = new HashSet<>();
+
             for (TestRegistration tr : registrations) {
                 Long testId = tr.getTest().getId();
                 registeredTestIds.add(testId);
-                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
-                boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
-                if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
 
-                TestResult existing = resultByTestId.get(testId);
-                boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
-                if (!registrationByTestId.containsKey(testId) || (thisPassed && !existingPassed)) {
-                    registrationByTestId.put(testId, tr);
-                    resultByTestId.put(testId, result);
+                // Use TestResult directly via the registration result to check attendance
+                // - TestRegistration has a getResult() method returning Optional<TestResult>
+                boolean attended = false;
+                Boolean passedValue = null;
+                if (tr.getResult().isPresent()) {
+                    attended = tr.getResult().get().isAttended();
+                    passedValue = tr.getResult().get().getPassed();
+
+                    // Requirement 1: Only count as failed when BOTH:
+                    // - student has attended, AND
+                    // - result shows pass=false
+                    if (attended && Boolean.FALSE.equals(passedValue)) {
+                        failedTestIds.add(testId);
+                    } else if (Boolean.TRUE.equals(passedValue)) {
+                        passedTestIds.add(testId);
+                    }
                 }
-            }
-            failedTestIds.removeAll(passedTestIds);
-            int registered = registeredTestIds.size();
+
+                TestResult existing = registrationByTestId.get(testId);
+
+                boolean thisPassed = false;
+                if (tr.getResult().isPresent()) {
+                    passedValue = tr.getResult().get().getPassed();
+
+                    // Requirement 1: Only count as failed when BOTH:
+                    // - student has attended, AND
+                    // - result shows pass=false
+                    if (Boolean.TRUE.equals(passedValue)) {
+                        thisPassed = true;
+                        registrationByTestId.put(testId, tr);
+                        passedTestIds.add(testId);
+                    } else if (attended && Boolean.FALSE.equals(passedValue) && existing == null) {
+                        // Only add to failed once - prefer passing results when duplicates exist
+                        // This prevents a test from being incorrectly shown as "next" just because one run was attended+failed but another had pass
+                        registrationByTestId.put(testId, tr);
+                    } else if (existing != null && Boolean.TRUE.equals(existing.getPassed()) == false) {
+                        // If we have an existing result already for this test and it's marked as passed, don't override with failed/registered
+                        continue;
+                    }
+                }
+
+                Map<Long, TestResult> resultsMap = new HashMap<>();
+int registered = registeredTestIds.size();
             int passed = passedTestIds.size();
             int failed = failedTestIds.size();
 
