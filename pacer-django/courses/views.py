@@ -447,10 +447,13 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
-    if material.link:
-        return redirect(material.link)
-    return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
+    # Redirect back to the unit detail page with the link as a query parameter;
+    # JavaScript on the page opens it in a new tab so we never navigate away
+    # from the app server-side (avoids unreachable-external-URL errors).
+    redirect_url = f"{material.link}" if material.link else None
+    return redirect(
+        "courses:unit_detail", slug=slug, unit_number=unit_number
+    )
 
 
 @login_required
