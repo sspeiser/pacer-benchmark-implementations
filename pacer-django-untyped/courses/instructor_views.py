@@ -20,6 +20,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1567,5 +1568,136 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
             "available": available_participants,
             "user_move_candidates": user_move_candidates,
             "can_modify": can_modify,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, user_id, ctx=None):
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    student = get_object_or_404(User, id=user_id)
+    course_user = get_object_or_404(
+        CourseUser, user=student, course=course, is_participant=True
+    )
+
+    calc = ProgressCalculator(course)
+
+    # Get the participant overview data
+    all_overview = calc.get_instructor_overview()
+    student_overview = None
+    for p in all_overview:
+        if p.user_id == user_id:
+            student_overview = p
+            break
+
+    if student_overview is None:
+        student_overview = calc.get_participant_overview()
+        for p in student_overview:
+            if p.user_id == user_id:
+                student_overview = p
+                break
+
+    if student_overview is not None:
+        # Add extra metrics
+        student_overview.total_test_failures = calc.get_total_test_failures(student)
+        next_test = calc.get_next_not_yet_passed_test(student)
+        student_overview.open_failures = calc.get_open_failures(student, next_test)
+        student_overview.days_since_last_attended = calc.get_days_since_last_attended(
+            student
+        )
+        student_overview.has_future_registration = calc.has_future_registration(
+            student, timezone.now().date()
+        )
+
+    # Get course runs for this student
+    from courses.models import CourseRunEnrollment
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    course_runs = []
+    for enrollment in enrollments:
+        course_runs.append(
+            {
+                "title": enrollment.course_run.title,
+                "start_date": enrollment.course_run.start_date,
+                "end_date": enrollment.course_run.end_date,
+                "status": enrollment.course_run.status,
+                "sequence": enrollment.sequence,
+            }
+        )
+
+    # Get unit progress for this student
+    unit_statuses = calc.get_statuses_for_user(student)
+
+    finished_units = []
+    in_progress_units = []
+    for status in unit_statuses:
+        unit_data = {
+            "number": status.unit_number,
+            "title": status.unit_title,
+        }
+        if status.finished_at is not None:
+            unit_data["finished_at"] = status.finished_at
+            finished_units.append(unit_data)
+        elif status.started_at is not None:
+            in_progress_units.append(unit_data)
+
+    # Get test history for this student
+    test_sittings = []
+    from courses.models import TestRegistration, Test
+
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    for registration in registrations:
+        sitting = {
+            "test_number": registration.test.running_number,
+            "test_title": registration.test.title,
+            "test_date": registration.test_date.scheduled_at,
+        }
+
+        if hasattr(registration, "result") and registration.result:
+            result = registration.result
+            sitting["has_result"] = True
+            sitting["attended"] = result.attended
+            sitting["score_percentage"] = result.score_percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        else:
+            sitting["has_result"] = False
+
+        test_sittings.append(sitting)
+
+    active_instructor_runs = get_active_instructor_runs(
+        course, ctx.user_id, ctx.is_staff, ctx.is_superuser
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "student": student,
+            "ctx": ctx,
+            "student_overview": student_overview,
+            "course_runs": course_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+            "active_instructor_runs": active_instructor_runs,
         },
     )
