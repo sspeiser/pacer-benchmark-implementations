@@ -13,6 +13,7 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
+    CourseUser,
     LearningGoal,
     LearningGoalProgress,
     Test,
@@ -21,6 +22,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -93,6 +95,14 @@ class ParticipantStatus(Enum):
     YELLOW = "yellow"
     RED = "red"
 
+    @property
+    def label(self) -> str:
+        return {
+            "green": "On track",
+            "yellow": "Behind",
+            "red": "At risk",
+        }[self.value]
+
 
 @dataclass
 class UnitInfo:
@@ -125,6 +135,23 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+
+
+@dataclass
+class ParticipantOverviewRun:
+    """Per-run participant row with next-unit and next-test info."""
+    user_id: int
+    username: str
+    email: str
+    full_name: str
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    failed_tests: int
+    next_unit: str | None
+    next_test: str | None
+    status: ParticipantStatus
 
 
 class ProgressCalculator:
@@ -453,6 +480,170 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                )
+            )
+
+        return participants
+
+    def get_participant_overview_for_run(
+        self, course_run: CourseRun
+    ) -> list[ParticipantOverviewRun]:
+        """Return overview of participants enrolled in a specific course run."""
+        # Get all users enrolled in this run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .all()
+        )
+
+        # Collect user ids for bulk queries
+        user_ids = [e.user_id for e in enrollments]
+        if not user_ids:
+            return []
+
+        users = {u.id: u for u in self.db.query(User).filter(User.id.in_(user_ids)).all()}
+
+        # Pace lookup (from CourseUser record)
+        course_users_map: dict[int, CourseUser] = {}
+        if user_ids:
+            cu_list = (
+                self.db.query(CourseUser)
+                .filter(
+                    CourseUser.user_id.in_(user_ids),
+                    CourseUser.course_id == self.course.id,
+                )
+                .all()
+            )
+            course_users_map = {cu.user_id: cu for cu in cu_list}
+
+        # All test date ids for this run
+        test_date_ids = [td.id for td in course_run.test_dates]
+
+        now = datetime.now(tz=BERLIN_TZ)
+
+        participants = []
+        for enrollment in enrollments:
+            user = users.get(enrollment.user_id)
+            if not user:
+                continue
+
+            cu = course_users_map.get(user.id)
+            pace = cu.pace if cu else "normal"
+
+            # All this user's enrollments in this course (for schedule building)
+            all_enrollments = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                )
+                .order_by(CourseRunEnrollment.sequence)
+                .all()
+            )
+            runs = [e.course_run for e in all_enrollments]
+
+            # Unit progress (global)
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+
+            # Test progress scoped to this run's test dates
+            regs_in_run = (
+                self.db.query(TestRegistration)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    TestRegistration.test_date_id.in_(test_date_ids),
+                )
+                .all()
+            )
+
+            passed_tests = 0
+            failed_tests = 0
+            registered_no_result = 0
+            for reg in regs_in_run:
+                if reg.result:
+                    if reg.result.passed:
+                        passed_tests += 1
+                    elif reg.result.passed is False and reg.result.attended:
+                        failed_tests += 1
+                else:
+                    registered_no_result += 1
+
+            # Next test in this run (earliest future test date with no registration)
+            now_naive = datetime.now()
+            next_test: str | None = None
+            for td in sorted(course_run.test_dates, key=lambda d: d.scheduled_at):
+                already_registered = any(r.test_date_id == td.id for r in regs_in_run)
+                if already_registered:
+                    continue
+                sched = td.scheduled_at
+                if sched.tzinfo is None:
+                    sched_cmp = sched
+                else:
+                    sched_cmp = sched.replace(tzinfo=None)
+                if sched_cmp > now_naive:
+                    test_name = td.test.title if td.test else f"Test on {td.scheduled_at.strftime('%d.%m.%Y')}"
+                    next_test = test_name
+                    break
+
+            # Next unit (first not-yet-completed unit by course order)
+            next_unit: str | None = None
+            for ui in unit_infos:
+                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                    next_unit = f"{ui.unit.running_number}. {ui.unit.title}"
+                    break
+
+            # Overdue calculation
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(
+                1
+                for ui in unit_infos
+                if False  # Placeholder; use test-based calculation
+            )
+            # Calculate overdue tests from this run's test dates
+            schedule = self._build_schedule(pace, runs)
+            for td in course_run.test_dates:
+                already_registered = any(r.test_date_id == td.id for r in regs_in_run)
+                if already_registered:
+                    continue
+                sched = td.scheduled_at
+                if sched.tzinfo is None:
+                    sched_cmp = sched.replace(tzinfo=BERLIN_TZ)
+                else:
+                    sched_cmp = sched
+                if now > sched_cmp:
+                    overdue_tests += 1
+
+            # Determine status
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            participants.append(
+                ParticipantOverviewRun(
+                    user_id=user.id,
+                    username=user.username,
+                    email=user.email,
+                    full_name=user.full_name,
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(course_run.test_dates) if course_run.test_dates else len(self.course.tests),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit,
+                    next_test=next_test,
+                    status=status,
                 )
             )
 
