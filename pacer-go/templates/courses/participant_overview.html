@@ -19,6 +19,7 @@
             <th>Email</th>
             <th>Pace</th>
             <th>Units Done</th>
+            <th>Failed</th>
             <th>Status</th>
             <th>Enrolled</th>
         </tr>
@@ -30,6 +31,7 @@
         <td>{{.User.Email}}</td>
         <td>{{.Pace}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.Failed}}</td>
         <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
         <td>{{formatDate .GrantedAt}}</td>
     </tr>
