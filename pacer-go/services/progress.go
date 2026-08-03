@@ -24,6 +24,7 @@ const (
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -204,22 +205,45 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// Not registered at all: before due date → Not yet due, past due date → Overdue.
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+
+	// Registered but no result recorded: pending grade — never overdue, never failed.
+	if result == nil {
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Result exists but student was marked absent: treat as "not taken".
+	// Attendance is authoritative — a result for a test the student did not sit
+	// is a data-quality signal. Before due date → Not yet due, past → Overdue.
+	if !result.Attended {
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+
+	// Student attended but no pass/fail decision recorded: pending grade.
+	// A recorded score without a pass/fail is still awaiting a grade.
+	if result.Passed == nil {
+		return StatusPendingGrade
+	}
+
+	// Attended and graded as passing.
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+
+	// Attended and graded as failing — and ONLY this case is Failed.
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.

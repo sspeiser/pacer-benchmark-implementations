@@ -1421,7 +1421,7 @@ type runParticipantRow struct {
 	TotalUnits   int
 	TestsDone    int // distinct tests passed across non-Demo runs
 	TotalTests   int
-	Failed       int // distinct tests with only failed results across non-Demo runs
+	Failed       int // distinct tests where student attended and was graded as fail, across non-Demo runs
 	Status       string
 	NextUnit     string
 	NextTest     string
@@ -1504,7 +1504,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				)`,
 				rp.UserID, course.ID).Scan(&rp.TestsDone)
 
-			// Count failed tests: distinct test numbers with results but no pass, across non-Demo runs
+			// Count failed tests: distinct test numbers where student attended and was graded as fail, across non-Demo runs
 			db.QueryRow(`
 				SELECT COUNT(*) FROM (
 					SELECT t.running_number
@@ -1514,8 +1514,8 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					JOIN test_dates td ON td.id = tr.test_date_id
 					JOIN course_runs cr ON cr.id = td.course_run_id
 					WHERE tr.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
+					  AND res.attended = 1 AND res.passed = 0
 					GROUP BY t.running_number
-					HAVING SUM(CASE WHEN res.passed = 1 THEN 1 ELSE 0 END) = 0
 				)`,
 				rp.UserID, course.ID).Scan(&rp.Failed)
 
