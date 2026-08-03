@@ -438,6 +438,27 @@ public class ProgressService {
         return result;
     }
 
+    /**
+     * A participant's next not-yet-passed test: the lowest-numbered test of the
+     * course for which they have no recorded passing result. A passing result is
+     * one where the participant attended and was graded as having passed; a test
+     * that was failed, missed, or is merely registered-for or ungraded does not
+     * count as passed. Returns null when the participant has passed every test.
+     */
+    public Test nextNotYetPassedTest(User user, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, TestAggregate> testAggregates = aggregateTestResults(user, course);
+        for (Test test : tests) {
+            TestAggregate agg = testAggregates.get(test.getId());
+            boolean passed = agg != null && agg.result() != null && agg.result().isAttended()
+                    && Boolean.TRUE.equals(agg.result().getPassed());
+            if (!passed) {
+                return test;
+            }
+        }
+        return null;
+    }
+
     // =========================================================================
     // Course-run overview
     // =========================================================================
