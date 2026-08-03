@@ -35,6 +35,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator, get_next_not_yet_passed_test
 
@@ -711,6 +712,65 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student, over their whole history
+    in the course: headline statistics, course run enrollments, unit
+    progress and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    student = get_object_or_404(User, id=user_id)
+    course_user = get_object_or_404(
+        CourseUser, user=student, course=course, is_participant=True
+    )
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats = next((p for p in overview if p.user_id == student.id), None)
+
+    course_runs = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    unit_progress = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .filter(Q(started_at__isnull=False) | Q(finished_at__isnull=False))
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    test_history = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "course_user": course_user,
+            "stats": stats,
+            "course_runs": course_runs,
+            "unit_progress": unit_progress,
+            "test_history": test_history,
         },
     )
 
