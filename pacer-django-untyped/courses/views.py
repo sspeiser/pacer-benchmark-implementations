@@ -493,9 +493,9 @@ def course_tests(
         existing = best_reg_map.get(tid)
         if existing is None:
             best_reg_map[tid] = reg
-        elif hasattr(reg, "result") and reg.result and reg.result.passed:
+        elif hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is True:
             ex_result = getattr(existing, "result", None)
-            if not ex_result or not ex_result.passed:
+            if not ex_result or not (ex_result.attended and ex_result.passed is True):
                 best_reg_map[tid] = reg
 
     # Get course runs the user is enrolled in
