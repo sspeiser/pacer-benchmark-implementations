@@ -933,9 +933,10 @@ type runOverviewParticipant struct {
 	TotalUnits  int
 	TestsDone   int
 	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
+	TestFailures int
+	OpenFailures string
+	DaysSinceLastAttended string
+	RegisteredAhead bool
 	StatusLabel string
 	StatusClass string
 }
@@ -1001,8 +1002,6 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			for _, u := range units {
 				if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 					p.UnitsDone++
-				} else if p.NextUnit == "" {
-					p.NextUnit = u.Unit.Title
 				}
 			}
 
@@ -1012,13 +1011,20 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
 				if passed {
 					p.TestsDone++
-				} else if p.NextTest == "" {
-					p.NextTest = t.Test.Title
-				}
-				if t.Status == services.StatusFailed {
-					p.Failed++
 				}
 			}
+
+			// New metrics
+			p.TestFailures, _ = pc.TotalFailedSittings(p.User.ID)
+			nextTestID := pc.NextNotYetPassedTestID(p.User.ID)
+			if nextTestID == 0 {
+				p.OpenFailures = "—"
+			} else {
+				failCount, _ := pc.FailedSittingsForTest(p.User.ID, nextTestID)
+				p.OpenFailures = strconv.Itoa(failCount)
+			}
+			p.DaysSinceLastAttended, _ = pc.DaysSinceLastAttendance(p.User.ID)
+			p.RegisteredAhead, _ = pc.HasFutureRegistration(p.User.ID)
 
 			status, _ := pc.ParticipantStatus(p.User.ID, pace)
 			p.StatusLabel, p.StatusClass = participantStatusBadge(status)
@@ -1030,17 +1036,48 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Test Failures", "Open Failures", "Days Since Last Attended", "Registered Ahead", "Status"})
 			for _, p := range participants {
+				regAhead := "No"
+				if p.RegisteredAhead {
+					regAhead = "Yes"
+				}
 				cw.Write([]string{
 					p.User.Username, p.User.Email,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.StatusLabel,
+					strconv.Itoa(p.TestFailures), p.OpenFailures, p.DaysSinceLastAttended, regAhead, p.StatusLabel,
 				})
 			}
 			cw.Flush()
 			return
+		}
+
+		// Summary table data
+		type testSummary struct {
+			Test    models.Test
+			UpNext  int
+			SecondTry int
+		}
+		var summary []testSummary
+		tests, _ := loadCourseTests(db, course.ID)
+		for _, t := range tests {
+			upNextCount := 0
+			secondTryCount := 0
+			for _, p := range participants {
+				if pc.NextNotYetPassedTestID(p.User.ID) == t.ID {
+					upNextCount++
+					failing, _ := pc.FailedSittingsForTest(p.User.ID, t.ID)
+					if failing > 0 {
+						secondTryCount++
+					}
+				}
+			}
+			summary = append(summary, testSummary{
+				Test:      t,
+				UpNext:    upNextCount,
+				SecondTry: secondTryCount,
+			})
 		}
 
 		statusLabel := run.StatusLabel()
@@ -1056,6 +1093,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"StatusLabel":    statusLabel,
 				"StatusClass":    "status-" + run.Status,
 				"Participants":   participants,
+				"Summary":         summary,
 			},
 		})
 	}
