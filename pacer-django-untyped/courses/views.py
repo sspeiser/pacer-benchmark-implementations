@@ -12,7 +12,7 @@ This module contains views for participants to:
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Prefetch, Q
+from django.db.models import BooleanField, Case, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -467,16 +467,24 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations — across ALL runs (cross-run)
+    # Prefer passed results so the first registration is the best one to display
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user, test__course=course
+                ).annotate(
+                    _passed_sort=Case(
+                        When(result__passed=True, then=Value(0)),
+                        default=Value(1),
+                        output_field=BooleanField(),
+                    )
+                ).select_related("result", "test_date")
+                .order_by("_passed_sort", "-registered_at"),
                 to_attr="user_registrations",
             )
         )
