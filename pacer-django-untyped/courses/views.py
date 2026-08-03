@@ -91,7 +91,7 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__passed=True, result__attended=True
     ).count()
 
     # Log activity
@@ -483,7 +483,7 @@ def course_tests(
         .order_by("running_number")
     )
 
-    # Build best-registration map: prefer passed > failed > no-result across all runs
+    # Build best-registration map: prefer attended+passed > other results across runs
     all_regs = TestRegistration.objects.filter(
         user=user, test__course=course
     ).select_related("result", "test_date")
@@ -493,9 +493,9 @@ def course_tests(
         existing = best_reg_map.get(tid)
         if existing is None:
             best_reg_map[tid] = reg
-        elif hasattr(reg, "result") and reg.result and reg.result.passed:
+        elif hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed:
             ex_result = getattr(existing, "result", None)
-            if not ex_result or not ex_result.passed:
+            if not ex_result or not (ex_result.attended and ex_result.passed):
                 best_reg_map[tid] = reg
 
     # Get course runs the user is enrolled in

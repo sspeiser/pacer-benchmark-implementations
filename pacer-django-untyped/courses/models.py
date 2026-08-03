@@ -727,7 +727,12 @@ class TestResult(models.Model):
         ]
 
     def __str__(self):
-        status = "Passed" if self.passed else "Failed"
+        if self.passed is True:
+            status = "Passed"
+        elif self.passed is False:
+            status = "Failed"
+        else:
+            status = "Not graded"
         return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
 
 
