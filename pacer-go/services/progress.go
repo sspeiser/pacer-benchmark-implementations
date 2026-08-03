@@ -217,7 +217,16 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		// Failed means attended AND explicitly failed (passed=false).
+		// Absent records (Attended=false) NEVER show as Failed, regardless of stored passed value.
+		if result.Attended && *result.Passed == false {
+			return StatusFailed
+		}
+		// Attended is false or no explicit grade recorded: return status based on due date
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusRegisteredNotGraded
 	}
 	return StatusRegisteredNotGraded
 }

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -306,7 +307,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil":      func(v interface{}) bool { return v == nil || (v != nil && reflect.ValueOf(v).IsNil()) },
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
