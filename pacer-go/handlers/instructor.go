@@ -16,8 +16,9 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// requireInstructor checks that the current user is an instructor for the course
+// or a staff user. Returns course and courseUser or writes error and returns
+// nil, nil. A staff user may have no course_users row, so cu may be nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -25,11 +26,52 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if (cu == nil || !cu.IsInstructor) && !user.IsStaff {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
 	return course, cu
+}
+
+// canManageCourseRunChanges reports whether the user may create or edit course
+// runs and change enrollments: any instructor of the course, or any staff user.
+func canManageCourseRunChanges(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// requireEnrollmentsViewer gates the run's enrollments page. Any course member
+// (participant or instructor) or staff user may view the page; the mutating
+// controls on it are gated separately by canManageCourseRunChanges.
+func requireEnrollmentsViewer(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if cu == nil && !user.IsStaff {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// requireEnrollmentManager gates the mutating enrollment actions (enroll, move,
+// remove). Anyone who may not change enrollments is sent back to the run's
+// enrollments page with the same message that page shows them on arrival.
+func requireEnrollmentManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, runID int64) *models.Course {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil
+	}
+	if !canManageCourseRunChanges(user, cu) {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, courseRunEnrollmentsURL(slug, runID), http.StatusFound)
+		return nil
+	}
+	return course
 }
 
 // InstructorDashboard shows the instructor dashboard.
@@ -1214,7 +1256,8 @@ func courseRunOverviewURL(slug string, runID int64) string {
 }
 
 // CourseRunEnrollments shows a run's enrollments page: who is enrolled, who can
-// be enrolled, and per-participant removal.
+// be enrolled, and per-participant removal. Any course member may view the page;
+// only an instructor of the course or a staff user sees the mutating controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1223,7 +1266,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireEnrollmentsViewer(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1233,6 +1276,8 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
+
+		canManage := canManageCourseRunChanges(user, cu)
 
 		type EnrolledRow struct {
 			User         models.User
@@ -1340,6 +1385,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":       run,
 				"Enrolled":  enrolled,
 				"Available": available,
+				"CanManage": canManage,
 			},
 		})
 	}
@@ -1352,7 +1398,7 @@ func CourseRunEnrollmentsPost(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course := requireEnrollmentManager(w, r, db, slug, runID)
 		if course == nil {
 			return
 		}
@@ -1422,7 +1468,7 @@ func CourseRunEnrollmentRemove(db *sql.DB) http.HandlerFunc {
 		enrollmentIDStr := r.PathValue("enrollmentID")
 		enrollmentID, _ := strconv.ParseInt(enrollmentIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course := requireEnrollmentManager(w, r, db, slug, runID)
 		if course == nil {
 			return
 		}
@@ -1468,7 +1514,7 @@ func CourseRunEnrollmentMove(db *sql.DB) http.HandlerFunc {
 		enrollmentIDStr := r.PathValue("enrollmentID")
 		enrollmentID, _ := strconv.ParseInt(enrollmentIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course := requireEnrollmentManager(w, r, db, slug, runID)
 		if course == nil {
 			return
 		}
