@@ -245,7 +245,63 @@ async def reject_request(
     return redirect
 
 
-# ---- Participants management ----
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # 1. Statistics (Headline figures)
+    calc = ProgressCalculator(db, ctx.course)
+    student_info = calc.get_student_info(user_id)
+    if not student_info:
+        raise HTTPException(status_code=404, detail="Student not found in this course")
+
+    # 2. Course runs (Enrolled runs)
+    runs_data = (
+        db.query(CourseRun, CourseRunEnrollment)
+        .join(CourseRunEnrollment)
+        .filter(CourseRunEnrollment.user_id == user_id, CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # 3. Unit progress
+
+    unit_progress = calc.get_unit_progress_for_user(user_id)
+
+    # 4. Test history (All registrations + results)
+    test_history = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(TestRegistration.user_id == user_id, Test.course_id == ctx.course.id)
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    # The student's identity for the header
+    student_user = db.get(User, user_id)
+    if not student_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    base.update({
+        "student": student_user,
+        "student_info": student_info,
+        "runs": runs_data,
+        "unit_progress": unit_progress,
+        "test_history": test_history,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
 
 @router.get("/{slug}/instructor/participants", response_class=HTMLResponse)
 def manage_participants(

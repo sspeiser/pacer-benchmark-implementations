@@ -132,6 +132,7 @@ class TestInfo:
 @dataclass
 class ParticipantInfo:
     user_id: int
+    username: str
     email: str
     full_name: str
     pace: str
@@ -545,6 +546,20 @@ class ProgressCalculator:
                 return test
         return None
 
+    def get_student_info(self, user_id: int) -> ParticipantInfo | None:
+        """Return detailed overview info for a single student."""
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if not cu:
+            return None
+
+        return self._calculate_overview_for_users([cu])[0]
+
     def _calculate_overview_for_users(self, course_users: list[CourseUser]) -> list[ParticipantInfo]:
         participants = []
         now = datetime.now(tz=BERLIN_TZ)
@@ -660,6 +675,7 @@ class ProgressCalculator:
             participants.append(
                 ParticipantInfo(
                     user_id=user.id,
+                    username=user.username,
                     email=user.email,
                     full_name=user.full_name,
                     pace=cu.pace,
