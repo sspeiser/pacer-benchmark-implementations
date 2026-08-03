@@ -494,15 +494,13 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
-            "Units Completed",
-            "Units Due",
-            "Units %",
-            "Tests Completed",
-            "Tests Due",
-            "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Course runs",
+            "Units",
+            "Tests",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -511,15 +509,13 @@ def course_run_overview(
                 p.display_name,
                 p.username,
                 p.email,
-                p.units_completed,
-                p.units_due,
-                f"{p.units_percentage}%",
-                p.tests_completed,
-                p.tests_due,
-                f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.course_runs_count,
+                f"{p.units_completed}/{p.units_due}",
+                f"{p.tests_completed}/{p.tests_due}",
+                p.total_failures,
+                p.open_failures if p.open_failures is not None else "none",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "never",
+                "yes" if p.has_registration_ahead else "no",
                 p.status.label,
             ])
 
@@ -529,6 +525,34 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Build next-test summary: per test of the course, how many of this run's
+    # participants have it as their next test, and how many are on a 2nd+ try.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_map = {}          # test_id -> participant count up-next
+    open_fail_map = {}          # test_id -> participant count 2nd+ try
+    for t in tests:
+        next_test_map[t.id] = 0
+        open_fail_map[t.id] = 0
+
+    for p in participants:
+        if p.next_test_number is not None:
+            # Find the test matching this participant's next test number
+            for t in tests:
+                if t.running_number == p.next_test_number:
+                    next_test_map[t.id] += 1
+                    if p.open_failures and p.open_failures > 0:
+                        open_fail_map[t.id] += 1
+                    break
+
+    next_test_summary = [
+        {
+            "test": t,
+            "up_next": next_test_map[t.id],
+            "second_plus_try": open_fail_map[t.id],
+        }
+        for t in tests
+    ]
 
     return render(
         request,
@@ -546,6 +570,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
