@@ -631,6 +631,76 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Find the participant row for this student to get their pace and identity.
+        List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
+        Optional<CourseUser> targetOpt = participants.stream()
+                .filter(p -> p.getUser().getId().equals(userId))
+                .findFirst();
+
+        User participantUser;
+        CourseUser participant;
+        if (targetOpt.isPresent()) {
+            participant = targetOpt.get();
+            participantUser = participant.getUser();
+        } else {
+            // Walk-in or enrollment-only participant — look up by userId directly.
+            Optional<User> userOpt = userRepository.findById(userId);
+            if (userOpt.isEmpty() || userOpt.get().isStaff()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found");
+            }
+            participantUser = userOpt.get();
+            participant = courseUserRepository.findByUserAndCourse(participantUser, course)
+                    .orElseGet(() -> {
+                        CourseUser fallback = new CourseUser();
+                        fallback.setUser(participantUser);
+                        fallback.setCourse(course);
+                        fallback.setPace("normal");
+                        return fallback;
+                    });
+        }
+
+        // Sidebar navigation needs the runs list.
+        List<CourseRun> sidebarRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        model.addAttribute("sidebarRuns", sidebarRuns);
+
+        // Headline stats.
+        ProgressService.StudentDetailData detailData = progressService.getStudentDetailData(course, participant);
+        model.addAttribute("detailData", detailData);
+
+        // Course runs enrolled in.
+        List<ProgressService.RunWithSequence> courseRuns = progressService.getStudentCourseRuns(participant.getUser(), course);
+        model.addAttribute("courseRuns", courseRuns);
+
+        // Unit progress.
+        List<ProgressService.FinishedUnit> finishedUnits = progressService.getStudentFinishedUnits(participant.getUser(), course);
+        List<ProgressService.InProgressUnit> inProgressUnits = progressService.getStudentInProgressUnits(participant.getUser(), course);
+        model.addAttribute("finishedUnits", finishedUnits);
+        model.addAttribute("inProgressUnits", inProgressUnits);
+
+        // Test history.
+        List<ProgressService.TestSitting> testSittings = progressService.getStudentTestSittings(course, participant.getUser());
+        model.addAttribute("testSittings", testSittings);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run overview (participants scoped to one run)
     // =========================================================================
 
@@ -693,6 +763,9 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        List<CourseRun> sidebarRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        model.addAttribute("sidebarRuns", sidebarRuns);
+
         model.addAttribute("testSummary", testSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
