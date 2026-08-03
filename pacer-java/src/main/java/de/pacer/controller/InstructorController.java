@@ -731,6 +731,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("nextTestSummary", progressService.getNextTestSummary(course, rows));
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
