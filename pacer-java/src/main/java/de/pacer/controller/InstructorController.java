@@ -5,6 +5,7 @@ import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import de.pacer.service.ProgressService;
 import de.pacer.web.CourseContext;
+import de.pacer.web.StudentDetailView;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -292,6 +293,32 @@ public class InstructorController {
         courseUserRepository.save(cu);
         redirectAttributes.addFlashAttribute("successMessage", "Pace updated.");
         return "redirect:/courses/" + slug + "/instructor/participants";
+    }
+
+    // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/students/{username}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable String username,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        StudentDetailView view = progressService.getStudentDetailView(student, course);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("view", view);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     // =========================================================================
