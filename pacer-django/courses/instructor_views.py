@@ -510,6 +510,24 @@ def course_run_overview(
 
         return response
 
+    # Next-test summary: for each test of the course, how many of this run's
+    # participants have it up next, and how many of those are on a second-or-later
+    # try (have at least one failed sitting of it).
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in tests:
+        up_next = [
+            p for p in participants if p.next_test_number == test.running_number
+        ]
+        second_or_later = [
+            p for p in up_next if p.open_failures and p.open_failures > 0
+        ]
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(up_next),
+            "second_or_later": len(second_or_later),
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -520,6 +538,7 @@ def course_run_overview(
             "active_course_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
