@@ -218,7 +218,19 @@ class ParticipantOverviewRow:
         return self.username
 
 
-class ProgressCalculator:
+class NextTestSummaryRow:
+    """A row for the per-test summary showing how many participants have each test up next."""
+
+    def __init__(self, number, title, up_next_count, second_or_later_count):
+        self.number = number  # Test's running_number
+        self.title = title     # Test's display title
+        self.up_next_count = up_next_count   # How many participants have this test as their next (not passed)
+        self.second_or_later_count = second_or_later_count  # Of those, how many have failed before
+
+
+class NextTestSummary:
+    """Complete summary object containing all tests with their counts. Used to generate per-test distribution for run overview footer table showing which test each student is heading toward."""
+
     """
     Calculates unit status for participants in a course run.
 
