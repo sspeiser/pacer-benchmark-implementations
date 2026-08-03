@@ -1497,3 +1497,92 @@ def course_run_enrollments(
         "courses/course_run_enrollments.html",
         context_data,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    from accounts.models import User
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    student = get_object_or_404(User, id=user_id)
+
+    # Check that student is a participant in this course
+    course_user = get_object_or_404(
+        CourseUser, user=student, course=course, is_participant=True
+    )
+
+    # Get all course runs student is enrolled in
+    course_runs = CourseRunEnrollment.objects.filter(
+        user=student, course_run__course=course
+    ).select_related("course_run").order_by("course_run__start_date")
+
+    # Get statistics from ProgressCalculator
+    calc = ProgressCalculator(course)
+
+    # Get all test registrations for this student
+    all_registrations = TestRegistration.objects.filter(
+        user=student, test__course=course
+    ).select_related("test", "test_date", "result").order_by(
+        "test_date__scheduled_at"
+    )
+
+    # Group test registrations by test
+    registrations_by_test: dict[int, list[TestRegistration]] = {}
+    for reg in all_registrations:
+        if reg.test_id not in registrations_by_test:
+            registrations_by_test[reg.test_id] = []
+        registrations_by_test[reg.test_id].append(reg)
+
+    # Build test history entries
+    test_history: list[dict[str, Any]] = []
+    for reg in all_registrations:
+        entry: dict[str, Any] = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at if reg.test_date else None,
+            "registration": reg,
+        }
+        if hasattr(reg, "result") and reg.result:
+            entry["result"] = reg.result
+        test_history.append(entry)
+
+    # Get unit progress
+    from .models import UnitProgress
+
+    unit_progress = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    # Split into finished and in-progress
+    finished_units = [up for up in unit_progress if up.is_finished]
+    in_progress_units = [up for up in unit_progress if up.is_started and not up.is_finished]
+
+    # Get participant overview to get statistics
+    all_participants = calc.get_instructor_overview()
+    student_stats = None
+    for p in all_participants:
+        if p.user_id == student.id:
+            student_stats = p
+            break
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "student_stats": student_stats,
+            "course_user": course_user,
+            "course_runs": course_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
