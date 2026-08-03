@@ -37,4 +37,9 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // Demo runs so a Demo-run enrollment never inflates a real run's overview.
     @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.user = :user AND e.courseRun.course.id = :courseId AND e.courseRun.status <> 'demo'")
     long countByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
+
+    // The runs a student's detail page lists: same Demo exclusion as the count above,
+    // so the listed runs match the "Course runs" figure shown alongside them.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.courseRun r WHERE e.user = :user AND r.course.id = :courseId AND r.status <> 'demo' ORDER BY r.startDate")
+    List<CourseRunEnrollment> findByUserAndCourseIdExcludingDemoOrderByStartDate(@Param("user") User user, @Param("courseId") Long courseId);
 }
