@@ -565,7 +565,7 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self, course_run=None):
+    def get_instructor_overview(self, course_run=None, user_id=None):
         """
         Get comprehensive overview data for all participants.
 
@@ -579,6 +579,9 @@ class ProgressCalculator:
         If `course_run` is given, the roster is narrowed to participants
         enrolled in that specific run (progress is still computed from each
         participant's actual enrollments, unaffected by this narrowing).
+
+        If `user_id` is given, the roster is narrowed to that single
+        participant.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -604,6 +607,9 @@ class ProgressCalculator:
                 course_run=course_run
             ).values_list("user_id", flat=True)
             participants = participants.filter(user_id__in=run_participant_ids)
+
+        if user_id is not None:
+            participants = participants.filter(user_id=user_id)
 
         if not participants:
             return []
