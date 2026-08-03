@@ -146,4 +146,29 @@ urlpatterns = [
         instructor_views.course_run_schedule,
         name="course_run_schedule",
     ),
+
+    # Course run overview (per-run participant view)
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/",
+        instructor_views.course_run_overview,
+        name="course_run_overview",
+    ),
+
+    # Course run enrollments
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/",
+        instructor_views.course_run_enrollments,
+        name="course_run_enrollments",
+    ),
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/enroll/",
+        instructor_views.enroll_in_run,
+        name="enroll_in_run",
+    ),
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/"
+        "<int:enrollment_id>/remove/",
+        instructor_views.remove_from_run,
+        name="remove_from_run",
+    ),
 ]
