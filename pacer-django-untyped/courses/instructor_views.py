@@ -35,7 +35,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ProgressCalculator, UnitStatus
 
 
 @login_required
@@ -489,6 +489,65 @@ def course_run_test_dates(
             "course_run": course_run,
             "test_dates": test_dates,
             "form": CreateTestDatesForm(),
+        },
+    )
+
+
+@login_required
+@with_course_context()
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a student across their whole history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    # Get the participant's CourseUser record
+    course_user = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+
+    user = course_user.user
+
+    # Statistics - Use ProgressCalculator to get the same figures as run overview
+    calc = ProgressCalculator(course)
+    all_rows = calc.get_instructor_overview()
+    student_row = next((r for r in all_rows if r.user_id == user.id), None)
+
+    if not student_row:
+        messages.error(request, "Statistics for this student could not be calculated.")
+        student_row = None
+
+    # Course Runs
+    runs = CourseRunEnrollment.objects.filter(
+        user=user, course_run__course=course
+    ).select_related("course_run").order_by("sequence")
+
+    # Unit Progress
+    unit_statuses = calc.get_statuses_for_user(user)
+    finished_units = [s for s in unit_statuses if s.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)]
+    in_progress_units = [s for s in unit_statuses if s.status == UnitStatus.IN_PROGRESS or s.status == UnitStatus.BEHIND]
+
+    # Test History
+    test_history = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": user,
+            "course_user": course_user,
+            "stats": student_row,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
         },
     )
 
