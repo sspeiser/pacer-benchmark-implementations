@@ -61,6 +61,7 @@ class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
     REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -71,6 +72,7 @@ class TestStatus(Enum):
             "not_yet_due": "status-grey",
             "overdue": "status-red",
             "registered_not_graded": "status-registered",
+            "pending_grade": "status-grey",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,6 +84,7 @@ class TestStatus(Enum):
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
             "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -283,18 +286,34 @@ class ProgressCalculator:
         self,
         test: Test,
         due_date: datetime | None,
-        registration: TestRegistration | None,
-        result: TestResult | None,
+        passed_registration: TestRegistration | None,
+        pending_result: TestResult | None,
+        failed_result: TestResult | None,
+        has_any_registration: bool,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
+        # Passed takes top priority — attended and graded as pass
+        if passed_registration is not None:
+            reg_test_date = passed_registration.test_date.scheduled_at
+            if reg_test_date.tzinfo is None:
+                reg_test_date = reg_test_date.replace(tzinfo=BERLIN_TZ)
+            if due_date and reg_test_date > due_date:
+                return TestStatus.PASSED_LATE
+            return TestStatus.PASSED_ON_TIME
+
+        # Attended but no pass/fail recorded — awaiting a grade, never overdue
+        if pending_result is not None:
+            return TestStatus.PENDING_GRADE
+
+        # Attended and graded as fail — the only thing that counts as failed
+        if failed_result is not None:
             return TestStatus.FAILED
-        if registration:
+
+        # Registered but nothing recorded at all — awaiting a grade
+        if has_any_registration:
             return TestStatus.REGISTERED_NOT_GRADED
+
+        # Never registered — depends on due date
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -445,30 +464,54 @@ class ProgressCalculator:
 
             # Determine best outcome across all registrations for this test
             regs_for_test = reg_by_test.get(test.id, [])
+
+            # Aggregate outcomes across all registrations
+            has_pending_attempt = False  # attended but no pass/fail recorded
+            has_failed_attempt = False
+            has_pure_registration = False  # registered with no TestResult at all
             best_registration: TestRegistration | None = None
             best_result: TestResult | None = None
-            has_passed = False
-            has_failed = False
+            passed_registration: TestRegistration | None = None
 
             for reg in regs_for_test:
                 if reg.result:
-                    if reg.result.passed:
-                        has_passed = True
+                    r = reg.result
+                    if r.passed:
+                        # Attended and passed — takes priority over everything
+                        passed_registration = reg
                         best_registration = reg
-                        best_result = reg.result
-                        break  # Pass is the best possible outcome
-                    elif reg.result.passed is False:
-                        has_failed = True
+                        best_result = r
+                    elif r.attended and r.passed is None:
+                        # Attended but no pass/fail decision recorded
+                        has_pending_attempt = True
                         if best_result is None:
                             best_registration = reg
-                            best_result = reg.result
-                elif best_registration is None:
-                    # Ungraded registration — use it as fallback
-                    best_registration = reg
+                            best_result = r
+                    elif r.attended and r.passed is False:
+                        # Attended and graded as fail
+                        has_failed_attempt = True
+                        if best_result is None:
+                            best_registration = reg
+                            best_result = r
+                    elif not r.attended:
+                        # Absent — treated as "not taken" for status purposes;
+                        # falls through to due-date check (Overdue/Not yet due)
+                        if best_registration is None:
+                            best_registration = reg
+                            if best_result is None:
+                                best_result = r
+                else:
+                    # Pure registration with no result at all
+                    has_pure_registration = True
+                    if best_registration is None:
+                        best_registration = reg
 
-            # If no registration at all, status depends on due date
+            # Determine status using aggregated flags
             status = self._calculate_test_status(
-                test, due_date, best_registration, best_result, now
+                test, due_date, passed_registration,
+                best_result if has_pending_attempt else None,
+                best_result if has_failed_attempt else None,
+                has_pure_registration, now
             )
 
             available = all_test_dates.get(test.id, [])
@@ -621,13 +664,14 @@ class ProgressCalculator:
                     next_unit_label = f"Unit {ui.unit.running_number} — {ui.unit.title}"
                     break
 
-            # Next test: first test without a passed/failed result
+            # Next test: first test without a passed/failed/pending result
             next_test_label = "—"
             for ti in test_infos:
                 if ti.status not in (
                     TestStatus.PASSED_ON_TIME,
                     TestStatus.PASSED_LATE,
                     TestStatus.FAILED,
+                    TestStatus.PENDING_GRADE,
                 ):
                     next_test_label = f"Test {ti.test.running_number} — {ti.test.title}"
                     break
