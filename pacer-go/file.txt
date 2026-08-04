@@ -1,0 +1,21 @@
+package handlers
+
+import ( "database/sql" "net/http" )
+
+type StudentMetrics struct{}
+
+func NewProgressCalculator(db *sql.DB, c models.Course) interface{} {return nil}
+const StatusCompleted="COMPLETED"
+
+import (
+"database/sql"
+"net/http"
+}
+
+type StudentMetrics struct {
+\tUser      models.User
+\tRunCount    int
+}
+func loadStudentMetrics(userID int64) (metrics StudentMetrics)
+{
+{ return metrics }
