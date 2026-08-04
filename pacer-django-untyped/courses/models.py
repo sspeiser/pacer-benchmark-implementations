@@ -14,6 +14,7 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import models
+from django.db.models import F
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -417,12 +418,52 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity attributes
+    semester = models.CharField(
+        max_length=9,
+        blank=True,
+        null=True,
+        help_text="Semester in format YYYY-SS or YYYY-WS (e.g., 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=[('BIF', 'BIF'), ('BWI', 'BWI')],
+        help_text="Study program (BIF or BWI)",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=[('PRO-1', 'PRO-1'), ('PRO-2', 'PRO-2')],
+        help_text="Course level (PRO-1 or PRO-2)",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name='taught_course_runs',
+        help_text="Assigned instructor for this course run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=[('active', 'Active'), ('completed', 'Completed'), ('demo', 'Demo')],
+        default='active',
+        help_text="Status of the course run (Active, Completed, or Demo)",
+    )
+
+
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = [F("semester").desc(nulls_last=True), "study_program", "course_level"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["status"]),
+            models.Index(fields=["instructor"]),
         ]
+
 
     def __str__(self):
         return f"{self.course.title} - {self.title}"

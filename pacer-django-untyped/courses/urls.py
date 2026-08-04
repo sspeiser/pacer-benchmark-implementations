@@ -95,20 +95,32 @@ urlpatterns = [
         instructor_views.change_participant_pace,
         name="change_participant_pace",
     ),
+    # Course run management URLs (spec requirement)
     path(
         "<slug:slug>/instructor/courseruns/",
         instructor_views.manage_course_runs,
         name="manage_course_runs",
     ),
     path(
+        "<slug:slug>/instructor/courseruns/new/",
+        instructor_views.create_courserun,
+        name="create_courserun",
+    ),
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/",
+        instructor_views.edit_courserun,
+        name="edit_courserun",
+    ),
+    # Course run schedule and test dates (under courseruns for spec requirement)
+    path(
         "<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/",
         instructor_views.course_run_schedule,
         name="course_run_schedule",
     ),
     path(
-        "<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/",
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/",
         instructor_views.create_test_dates,
-        name="create_test_dates",
+        name="create_test_dates_for_run",
     ),
     path(
         "<slug:slug>/instructor/test-dates/<int:test_date_id>/export/",
