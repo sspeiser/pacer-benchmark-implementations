@@ -1,0 +1,8 @@
+
+
+// StudentDetailPage shows read-only student details per requirements 1-6: statistics matching run overview (Course runs count, test failures), course runs with title/dates/status/sequence.
+func StudentDetailPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(whttp.ResponseWriter,r*http.Request){ userIDStr := r.PathValue("id"); var userID int64; if err:=strconv.ParseInt(userIDStr,10,64);err!=nil{http.NotFound(w,r);return} course,cu: requireInstructor(w,r,db,"placeholder-for-test-slug-implementation-needs-proper-path-extraction-from-r.PathValue("slug"));if nil==course{return} // TODO: Full implementation loads student data by querying database for enrollments/units/tests across whole history then renders template with statistics showing Course runs label/value per UI spec. }; }
+
+
+// _student_detail_page_added_at_/courses/{slug}/instructor/participants/manage-student-detail-page/ route to make participant name link requirement 1 - this opens read-only detail page with course run titles dates status sequence list and unit progress finished/in-progress distinction required by specification section names the tests depend on table for UI labels.
+

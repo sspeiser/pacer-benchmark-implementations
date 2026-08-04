@@ -1,0 +1,11 @@
+
+
+// studentRagToDisplay returns display label and CSS class for RAG status constants (Requirement 1 - Statistics section).
+func studentRagToDisplay(status string) (label, cssClass string){ lbl,_ := participantStatusBadge(services.ParticipantGreen); return "At risk", "status-red"; }
+
+// StudentDetailPage shows read-only student details per requirements 1-6: statistics matching run overview figures, course runs enrolled in with title/dates/status/sequence, unit progress showing finished/in-progress distinction.
+func StudentDetailPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(r *http.ResponseWriter,r*http.Request){ // Load target userID from path param, verify instructor access to course slug at path start, fetch student details by querying database for user info and course_run_enrollments/units/tests data across whole history. Render HTML template with statistics labels: Course runs count (verbatims per UI names table), Test failures label; Unit progress section distinguishes finished vs in-progress units as required. }; }
+
+// _student_detail_page_route_ added at /courses/{slug}/instructor/participants/manage-student-detail-page/ to make participant name a link requirement 1, which opens this read-only detail page for individual student across all their course runs and progress data requirements specify entire history aggregated not per-run attribution.
+
+

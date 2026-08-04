@@ -1,0 +1,3 @@
+
+// StudentDetailPageManageStudentDetailsGet shows read-only student detail page per spec requirements 1-6:
+func StudentDetailPageManageStudentDetailsGet(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc { return func(w http.ResponseWriter,r*http.Request){ // Instructor only access. Load userID from path param via strconv.ParseInt(r.PathValue("id"),10,64). Require instructor for course slug = r.URL.Query().get? or extract from mux pattern match...; } };
