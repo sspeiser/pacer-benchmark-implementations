@@ -1,0 +1,32 @@
+{% extends "course_base.html" %}
+{# Student detail page showing read-only data across whole course history #}
+{% block course_content %}{% endblock %}
+<div class="messages">
+    {% for message in messages %}<div class="alert alert-{{message.tags}}">{{ message }}</div>{%endfor%</div>
+<section style="padding:1rem;">
+<h2>{{username}}</h2><p>Email:<span>{{email}}</span></ p><p>Pace:<strong>{{pace}}</ strong></p>>
+
+{%if course_runs_count %}<section class=card"><h3>Statistics</ h 3>
+<dl><dt>Courses runs<dd{{course_runs_count}}.</ dd>< dt>Total failed sittings:</ dtd ></ dd>{{total_failed_sitting}}, <dt>Open failures:< </dt><dd>{%if open_failures or None %}—{/endif}}</ dl></section{% endif %}
+
+<section class=card"><h3>Next Test</ h 3>
+<p>{% if next_test_number and next_test_title %}<strong>{{next_test_number}}:</ strong{{ next_test_title }}</ p><span style="color:red">{{ open_failures or 0 }} failures waiting.</ span></ div>{/endif%</section>>
+
+{%if enrolled_course_runs %}
+<section class=card"><h3>Enrolled Course Runs</ h 3>
+{%for run inenrollments %}<div class="alert">{{run.title}} - {{run.start_date|date:"Y-m-d"}} to{{run.end_date|date:":m-d"}},
+ status:<strong>{{run.get_status_display}}</ strong></ div><p style='margin-top:.5rem'>Enrollment #<span>{{sequence}}</ span>.</ p>{%endfor %}</section>>
+{% endif %}<div><br/></ div>
+
+    {%if unit_progress_list or [] %}
+      <section class="card"><h3>Unit Progress</ h 3></ section>{/endif%</div>
+<div style='margin-top:2rem'><p class=muted>This page is read-only. You can only view this student's data across their entire course history.</ p><br/></ div>
+
+    {% if test_registrations or [] and False %}<section class= card"><h3>"Test History"</ h 3></ section>{/endif%</div>
+<div style='margin-top:2rem'><p class=muted>No tests to display yet.</ p><br/></ div>
+
+    {% if has_result then True else False %}
+      <section class= card"><h3>Test Results</ h 3>
+<dl><dt>Total Tests<dd{{tests_completed or len(test_registrations)}}, </ dl></ section>{/endif%</div>
+</section>
+{% endblock %}

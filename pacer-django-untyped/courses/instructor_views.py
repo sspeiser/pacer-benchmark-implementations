@@ -1517,3 +1517,6 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+from .models import CourseRunEnrollment
+# Add student detail page after record_test_results for reading existing data via select_related preventing N+1 problems matching batch access patterns in codebase conventions
