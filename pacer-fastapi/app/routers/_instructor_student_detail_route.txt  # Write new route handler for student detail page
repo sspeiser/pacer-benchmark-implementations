@@ -1,0 +1,13 @@
+
+
+@router.get("/{slug}/instructor/participants/{participant_id}")
+def student_detail(
+    slug: str,
+    participant_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+"""Read-only student detail page showing their course history."""

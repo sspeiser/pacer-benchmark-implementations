@@ -1,0 +1,5 @@
+
+    def get_student_detail(
+        self, user: User
+    ) -> dict[str, object]:
+"""Gather all data for a student detail page showing read-only summary across their entire course history (non-demo runs only). Demo run figures excluded per spec requirement that progress stays aggregated."""

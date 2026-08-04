@@ -1,0 +1,48 @@
+
+
+    def get_student_detail(
+        self, user: User
+    ) -> dict[str, object]:
+"""Gather all data for a student detail page showing read-only summary across their entire course history (non-demo runs only). Demo run figures excluded per spec requirement that progress stays aggregated."""
+
+# Get pace from CourseUser - needed both in stats and status calculations. Staff users are filtered elsewhere so we can safely assume this is always a non-staff participant here, use normal fallback to match _build_participant_info behavior
+cu = self.db.query(CourseUser).filter(  # Filter using join pattern matching existing code for course_run_id
+
+# Get all enrollments of the user into any run (for figuring pace and status)
+enrollment_records = [e for e in self.db.query(CourseRunEnrollment)\
+    .join(CourseCourseId.course_run).filter(\
+        CourseRunEnrollment.user_id == user.id,\
+        CourseRun.course_id == self.course.id\
+    ).all()]
+
+pace_str: str = cu.pace if cu else "normal"  # Default fallback matches _build_participant_info behavior
+
+
+# Stats for detail page (use same logic as overview; figures match run-overview exactly). Demo run filter handled in counts.\nenrollments_all_runs = enrollment_records[:3]  # Limit runs to top 3 matching typical course setup or all if less
+course_run_count: int = len([e.course_run for e in enrollment_records])
+
+# Unit progress - get finished/in-progress lists from existing methods. Use _history_metrics with exclude_demo=True per spec requirement.\
+unit_infos = self.get_unit_progress_for_user(user.id) \
+test_infos = self.get_test_progress_for_user(user.id)\nhistory_metrics: dict[str, object | None] = self._history_metrics(user.id)  # Already filtered for non-demo only
+
+
+# Sort units into finished vs in-progress lists; order both by running_number ascending within sections.\
+unit_infos.sort(key=lambda u:\
+    (u.status not in ("completed", "completed_late"), \
+     u.unit.running_number))
+
+finished_units = [ui for ui in unit_infos if ui.status == "completed"]\nin_progress_units: list[UnitInfo] = [ui for ui in unit_infos if ui.status in ("in_progress", "behind")]
+
+
+# For test_history - gather all sittings across runs sorted by date, showing recorded facts.\
+all_test_registrations = []
+
+if self.course.tests:  # Only gather registrations for tests that exist on the course.
+    from app.models import CourseRunEnrollment as CRE
+
+    def _filter_non_demo_runs() -> list[TestRegistration]:\n        """Exclude Demo run test dates per spec requirement."""
+        all_registrations = (self.db.query(TestRegistration)\
+            .join(TestRegistration.test).filter(\
+                Test.course_id == self.course.id,\
+                TestRegistration.user_id == user.id).\
+            order_by(TestDate.scheduled_at)).all()
