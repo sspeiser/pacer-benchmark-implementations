@@ -31,9 +31,10 @@
         <th>Pace</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -46,9 +47,10 @@
           <td>{{ p.pace }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
-          <td>{{ p.failed_tests }}</td>
-          <td>{{ "Unit " ~ p.next_unit.unit.running_number if p.next_unit else "—" }}</td>
-          <td>{{ "Test " ~ p.next_test.test.running_number if p.next_test else "—" }}</td>
+          <td>{{ p.total_failures }}</td>
+          <td>{{ p.open_failures if p.open_failures is not none else "—" }}</td>
+          <td>{{ p.days_since_last_attended if p.days_since_last_attended is not none else "—" }}</td>
+          <td>{% if p.registered_ahead %}✓{% endif %}</td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
         </tr>
       {% endfor %}
@@ -57,4 +59,24 @@
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
+
+<h2>Next-test summary — {{ course_run.title }}</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Test</th>
+      <th>Up next</th>
+      <th>2nd+ try</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in next_test_summary %}
+      <tr>
+        <td>Test {{ row.test.running_number }}: {{ row.test.title }}</td>
+        <td>{{ row.up_next }}</td>
+        <td>{{ row.second_or_later }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
 {% endblock %}
