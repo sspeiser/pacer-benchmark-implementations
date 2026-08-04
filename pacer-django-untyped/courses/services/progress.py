@@ -170,6 +170,11 @@ class ParticipantOverviewRow:
         tests_completed,
         tests_due,
         tests_failed,
+        total_failures,
+        open_failures,
+        days_since_last_attended,
+        registered_ahead,
+        next_test_id,
         next_unit_number,
         next_unit_title,
         next_test_number,
@@ -191,6 +196,11 @@ class ParticipantOverviewRow:
         self.tests_completed = tests_completed
         self.tests_due = tests_due
         self.tests_failed = tests_failed
+        self.total_failures = total_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
+        self.next_test_id = next_test_id
         self.next_unit_number = next_unit_number
         self.next_unit_title = next_unit_title
         self.next_test_number = next_test_number
@@ -654,6 +664,17 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # Every registration per user, and the set of tests the user has ever
+        # recorded a passing result for. These drive the whole-history
+        # figures shown on the run overview.
+        regs_by_user = {}
+        passed_ids_by_user = {}
+        for reg in all_registrations:
+            regs_by_user.setdefault(reg.user_id, []).append(reg)
+            result = getattr(reg, "result", None)
+            if result and result.attended and result.passed is True:
+                passed_ids_by_user.setdefault(reg.user_id, set()).add(reg.test_id)
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
@@ -751,6 +772,56 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # Whole-history figures for the run overview. Each is derived
+            # from every registration the participant has in the course,
+            # across all of their runs.
+            user_regs = regs_by_user.get(user.id, [])
+
+            # Next test is the lowest-numbered test with no recorded passing
+            # result, on the definition used elsewhere in Pacer. A student
+            # who has passed every test has no next test.
+            passed_test_ids = passed_ids_by_user.get(user.id, set())
+            next_test_obj = next(
+                (t for t in tests if t.id not in passed_test_ids), None
+            )
+            next_test_id = next_test_obj.id if next_test_obj is not None else None
+
+            # Total failed sittings: every test the student attended and was
+            # graded failing, counted over every test and every run. Failing
+            # the same test twice counts as two. Open failures are the failed
+            # sittings of the next test; zero when the student has never
+            # failed it, and no figure at all when every test is passed.
+            total_failures = 0
+            open_failures = None if next_test_obj is None else 0
+            last_attended = None
+            for reg in user_regs:
+                result = getattr(reg, "result", None)
+                if not result:
+                    continue
+                if result.attended and result.passed is False:
+                    total_failures += 1
+                    if open_failures is not None and reg.test_id == next_test_obj.id:
+                        open_failures += 1
+                # Whole days since the most recent attended test. A no-show
+                # never counts as attended.
+                if result.attended and (
+                    last_attended is None
+                    or reg.test_date.scheduled_at
+                    > last_attended.test_date.scheduled_at
+                ):
+                    last_attended = reg
+
+            days_since_last_attended = None
+            if last_attended is not None:
+                days_since_last_attended = (
+                    timezone.localdate() - last_attended.test_date.scheduled_at.date()
+                ).days
+
+            # Whether any registration is for a test date still in the future.
+            registered_ahead = any(
+                reg.test_date.scheduled_at > now for reg in user_regs
+            )
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -780,6 +851,11 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    total_failures=total_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    next_test_id=next_test_id,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
@@ -791,6 +867,39 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_next_test_summary(self, participants):
+        """
+        Summarise, for each test of the course in order, how many of the run's
+        participants have that test up next and how many of those are on a
+        second-or-later try.
+
+        Each participant contributes to the up-next count of exactly one test
+        (their next not-yet-passed one), or of none if they have passed every
+        test. A participant is on a second-or-later try when they have at
+        least one failed sitting of that test.
+
+        Args:
+            participants: List of ParticipantOverviewRow for the run.
+
+        Returns:
+            List of (test, up_next, second_or_later) tuples, one per course test.
+        """
+        from courses.models import Test
+
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        summary = []
+        for test in tests:
+            up_next = 0
+            second_or_later = 0
+            for p in participants:
+                if p.next_test_id == test.id:
+                    up_next += 1
+                    if p.open_failures and p.open_failures > 0:
+                        second_or_later += 1
+            summary.append((test, up_next, second_or_later))
+        return summary
 
     def get_next_not_yet_passed_test(self, user):
         """
