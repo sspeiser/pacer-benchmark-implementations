@@ -1,0 +1,11 @@
+
+
+{% extends 'courses/course_base' %}
+
+<main class="card">
+<h1>{% if request.user.id == student|attr('user') and hasattr(student,'username'):student.username else ''%}</h1>
+
+
+PYEOF
+
+

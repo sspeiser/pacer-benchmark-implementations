@@ -48,9 +48,9 @@
         </thead>
         <tbody>
         {% for p in participants %}
-            <tr>
                 <td>
-                    <strong>{{ p.display_name }}</strong>
+                    {% if p.user %}<a href="{% url 'courses:student_detail' course.slug p.user.id %}">{% endif %}
+                    <strong>{{ p.display_name }}</strong>{% if p.user %}</a>{% endif %}
                     <div class="muted small">{{ p.email }}</div>
                 </td>
                 <td>{{ p.course_runs_count }}</td>
