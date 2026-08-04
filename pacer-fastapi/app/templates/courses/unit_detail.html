@@ -40,7 +40,7 @@
             <td><span class="muted small">{{ m.skill_level }}</span></td>
             <td>
               {% if m.link %}
-                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
+                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click" style="display:inline">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="btn btn-primary" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
                 </form>
@@ -67,7 +67,7 @@
             <td><span class="muted small">{{ m.skill_level }}</span></td>
             <td>
               {% if m.link %}
-                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
+                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click" style="display:inline">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="btn" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
                 </form>
