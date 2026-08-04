@@ -19,7 +19,7 @@ func Open(path string) (*sql.DB, error) {
 	// Pragmas are passed via the DSN so that every pooled connection gets
 	// them applied, not just the first one. A pool size of 1 previously
 	// self-deadlocked whenever a handler issued a query while an outer
-	// *sql.Rows from an earlier query was still open.
+	// *sql.Rows from the earlier query was still open.
 	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", path)
 	database, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -35,5 +35,11 @@ func Open(path string) (*sql.DB, error) {
 
 	DB = database
 	log.Printf("Database opened: %s", path)
+
+	// Run migration for test results (points -> percentage)
+	if err := MigrateTestScores(database); err != nil {
+		log.Printf("Migration warning: %v", err)
+	}
+
 	return database, nil
 }
