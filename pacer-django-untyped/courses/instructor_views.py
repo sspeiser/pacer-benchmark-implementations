@@ -17,6 +17,7 @@ import math
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -1206,8 +1207,6 @@ def course_run_schedule(
             "course_run": course_run,
         },
     )
-
-
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
