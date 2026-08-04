@@ -18,6 +18,23 @@ public class CourseRun {
     @Column(nullable = false)
     private String title;
 
+    // Identity attributes
+    @Column(name = "semester")
+    private String semester;  // e.g., "2026-WS" or null for demo/needs review
+
+    @Column(name = "study_program")
+    private String studyProgram;  // e.g., "BIF", "BWI"
+
+    @Column(name = "course_level")
+    private String courseLevel;  // e.g., "PRO-1", "PRO-2"
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    @Column(nullable = false)
+    private String status = "Active";  // Active, Completed, Demo
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
@@ -39,6 +56,11 @@ public class CourseRun {
 
     public CourseRun() {}
 
+    // Status constants
+    public static final String STATUS_ACTIVE = "Active";
+    public static final String STATUS_COMPLETED = "Completed";
+    public static final String STATUS_DEMO = "Demo";
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -47,6 +69,22 @@ public class CourseRun {
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+
+    // Identity attributes getters and setters
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
