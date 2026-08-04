@@ -1,0 +1,7 @@
+
+
+with open('file:///tmp/fresh_start_progress.txt', 'r') as f: content = f.read()  # type: ignore
+
+# Find and replace ParticipantInfo fields - add new ones between existing next_test line and course_run_count
+old_text_here_is_what_i_am_trying_to_replace_this_next_line = '''    next_test: str = "-"'''.replace('"', '\'')
+new_additions_after_this_mark_for_instructor_overview_metrics_from_history_not_per_run_only = """    open_failures: int = 0\n    days_since_last_attended: str = "—" \n    registered_ahead_marker: bool | None = False"""

@@ -1,0 +1,14 @@
+
+
+with open('/tmp/fresh_start_progress.txt', 'r') as f: content = f.read()  # type: ignore
+
+# Insert new fields between next_test and course_run_count in ParticipantInfo dataclass (around line ~138-140)
+old_participant_info_end = '''    next_unit: str = "—"
+    next_test: str = "—""'"
+
+new_participant_fields_added = """    next_unit: str = "—"
+    open_failures: int = 0
+    days_since_last_attended: str = "-"
+    registered_ahead_marker: bool | None = False
+    next_test: str = "-""""
+

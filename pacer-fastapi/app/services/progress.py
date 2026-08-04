@@ -137,6 +137,9 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    open_failures: int = 0
+    days_since_last_attended: str = "—"
+    registered_ahead_marker: bool | None = False
     course_run_count: int = 0
 
 

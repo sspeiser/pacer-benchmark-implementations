@@ -1,0 +1,11 @@
+
+
+import re
+
+with open('/tmp/fresh_start_progress.txt', 'r') as f: content = f.read()  # type: ignore
+
+print(f"Original file has {len(content)} characters")
+
+# Find ParticipantInfo class end - after course_run_count line and before blank lines then ProgressCalculator
+lines = content.split('\n')
+
