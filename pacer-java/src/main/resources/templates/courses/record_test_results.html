@@ -22,7 +22,7 @@
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" id="results-form">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -41,7 +41,34 @@
                     <tr th:each="reg : ${registrations}">
                         <td th:text="${reg.user.displayName}">–</td>
                         <td th:text="${reg.user.email}">–</td>
-                        <td th:text="${reg.test.title}">–</td>
+
+                        <!-- Test column with change-test select -->
+                        <td>
+                            <span th:text="${reg.test.title}">–</span>
+                            <select id="|change-test-${reg.id}|"
+                                    style="width:auto; padding:0.25rem; font-size:0.85rem; display:none; margin-left:0.5rem;"
+                                    onchange="document.getElementById('change-test-hidden-${reg.id}').value=this.value">
+                                <option th:each="test : ${tests}"
+                                        th:value="${test.id}"
+                                        th:text="${test.runningNumber + '. ' + test.title}"
+                                        th:selected="${test.id == reg.test.id}"></option>
+                            </select>
+                            <button type="button"
+                                    style="display:none; margin-left:0.25rem; padding:0.15rem 0.4rem; font-size:0.85rem;"
+                                    id="|change-test-btn-${reg.id}|"
+                                    th:attr="onclick=|document.getElementById('change-test-form-'+${reg.id}).submit()|">Save</button>
+
+                            <!-- Hidden form for change-test POST — sits inside the results form but
+                                 submits independently (type="button" above prevents double-submit) -->
+                            <form id="|change-test-form-${reg.id}|"
+                                  th:action="@{/courses/{slug}/instructor/test-dates/{id}/change-test/(slug=${course.slug},id=${testDate.id})}"
+                                  method="post">
+                                <input type="hidden" name="registration_id" th:value="${reg.id}"/>
+                                <input type="hidden" name="new_test_id" id="|change-test-hidden-${reg.id}|" th:value="${reg.test.id}"/>
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            </form>
+                        </td>
+
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
@@ -77,10 +104,123 @@
                 <button type="submit" class="btn btn-primary">Save Results</button>
             </div>
         </form>
+
+        <!-- Add participant (walk-in) form -->
+        <div th:unless="${availableParticipants.isEmpty()}" class="card mt">
+            <h2>Add Participant</h2>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/walkin/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="flex">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <select name="walkin_user_id" id="walkin-user-select" style="padding:0.5rem;">
+                    <option value="">— Select participant —</option>
+                    <option th:each="participant : ${availableParticipants}"
+                            th:value="${participant.user.id}"
+                            th:text="${participant.user.displayName + ' (' + participant.user.email + ')'}"></option>
+                </select>
+
+                <select name="walkin_test_id" id="walkin-test-select" style="padding:0.5rem;">
+                    <option value="">— Select test —</option>
+                    <option th:each="test : ${tests}"
+                            th:value="${test.id}"
+                            th:data-running-number="${test.runningNumber}"
+                            th:text="${test.runningNumber + '. ' + test.title}"></option>
+                </select>
+
+                <button type="submit" class="btn btn-primary">Add</button>
+            </form>
+        </div>
     </main>
 </div>
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+
+<!-- Auto-select default test for walk-in and per-row change-test -->
+<script th:inline="javascript">
+(function() {
+    // Default test running numbers keyed by user id (next not-yet-passed)
+    var nextUnpassedByUserId = /*[[${nextUnpassedByUserId}]]*/ {};
+
+    // Default test id keyed by registration id
+    var defaultTestIdByRegId = /*[[${defaultTestByRegistration}]*/ {};
+    if (defaultTestIdByRegId) {
+        // Convert Map<regId, Test> to Map<regId, testId> — the inline expression gives us
+        // a JS object whose values are plain objects with .id property.
+        var converted = {};
+        for (var key in defaultTestIdByRegId) {
+            if (defaultTestIdByRegId[key] && typeof defaultTestIdByRegId[key].id !== 'undefined') {
+                converted[key] = defaultTestIdByRegId[key].id;
+            }
+        }
+        defaultTestIdByRegId = converted;
+    } else {
+        defaultTestIdByRegId = {};
+    }
+
+    // Map test running number -> test id (for walk-in auto-select)
+    var rnToId = {};
+    document.querySelectorAll('#walkin-test-select option').forEach(function(opt) {
+        if (opt.value && opt.getAttribute('data-running-number')) {
+            rnToId[opt.getAttribute('data-running-number')] = opt.value;
+        }
+    });
+
+    // Pre-fill change-test selects with the default test for each registration
+    for (var regId in defaultTestIdByRegId) {
+        var sel = document.getElementById('change-test-' + regId);
+        var hidden = document.getElementById('change-test-hidden-' + regId);
+        if (sel && hidden) {
+            // If the current test differs from the default, pre-select it
+            if (hidden.value !== String(defaultTestIdByRegId[regId])) {
+                for (var i = 0; i < sel.options.length; i++) {
+                    if (sel.options[i].value === String(defaultTestIdByRegId[regId])) {
+                        sel.selectedIndex = i;
+                        hidden.value = sel.options[i].value;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Auto-select walk-in test when a participant is chosen
+    var userSelect = document.getElementById('walkin-user-select');
+    var testSelect = document.getElementById('walkin-test-select');
+    if (userSelect && testSelect) {
+        userSelect.addEventListener('change', function() {
+            var userId = this.value;
+            if (userId && nextUnpassedByUserId[userId]) {
+                var targetId = rnToId[String(nextUnpassedByUserId[userId])];
+                if (targetId) testSelect.value = targetId;
+            } else {
+                testSelect.value = '';
+            }
+        });
+    }
+
+    // Show/hide the change-test select and save button per row:
+    // reveal on click of the test title text, so it doesn't clutter the table.
+    document.querySelectorAll('[id^="change-test-"]').forEach(function(sel) {
+        var regId = sel.id.replace('change-test-', '');
+        var btn = document.getElementById('change-test-btn-' + regId);
+        if (!btn) return;
+
+        // Make the <td> clickable to toggle the dropdown visible
+        var td = sel.closest('td');
+        var spanTitle = td.querySelector('span');
+        if (spanTitle) {
+            spanTitle.style.cursor = 'pointer';
+            spanTitle.title = 'Click to change test';
+            spanTitle.addEventListener('click', function(e) {
+                e.stopPropagation();
+                var isVisible = sel.style.display !== 'none';
+                sel.style.display = isVisible ? 'none' : 'inline-block';
+                btn.style.display = isVisible ? 'none' : 'inline-block';
+            });
+        }
+    });
+})();
+</script>
 </body>
 </html>
