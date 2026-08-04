@@ -402,10 +402,46 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=9, blank=True, null=True,
+        help_text="Semester in format YYYY-WS or YYYY-SS (e.g., 2026-WS)"
+    )
+    study_program = models.CharField(
+        max_length=10, blank=True, null=True,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        help_text="Study program code"
+    )
+    course_level = models.CharField(
+        max_length=10, blank=True, null=True,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        help_text="Course level"
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="taught_course_runs",
+        help_text="Assigned instructor for this course run"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of the course run"
+    )
+
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -431,7 +467,7 @@ class CourseRun(models.Model):
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-semester", "study_program", "course_level"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
@@ -511,6 +547,21 @@ class CourseRun(models.Model):
             )
 
         TestDate.objects.bulk_create(test_date_objects)
+
+    @property
+    def needs_review(self) -> bool:
+        """Check if the course run is missing required identity attributes."""
+        return not bool(
+            self.instructor and
+            self.study_program and
+            self.course_level
+        )
+
+    @staticmethod
+    def get_semester_regex():
+        """Return regex pattern for valid semester format."""
+        import re
+        return re.compile(r'^\d{4}-(SS|WS)$')
 
 
 class CourseRunEnrollment(models.Model):
