@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from .activity import log_activity
 from .progress import (
+    NextTestSummaryRow,
     ParticipantOverviewRow,
     ParticipantStatus,
     ProgressCalculator,
@@ -28,6 +29,7 @@ from .progress import (
 )
 
 __all__ = [
+    "NextTestSummaryRow",
     "ParticipantOverviewRow",
     "ParticipantStatus",
     "ProgressCalculator",

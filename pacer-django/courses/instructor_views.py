@@ -1008,6 +1008,7 @@ def course_run_overview(
         .values_list("user_id", flat=True)
     )
     participants = calc.get_instructor_overview(user_ids=enrolled_user_ids)
+    next_test_summary = calc.get_next_test_summary(enrolled_user_ids)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1027,7 +1028,7 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
+            "Test failures",
             "Next Unit",
             "Next Test",
             "Overdue Units",
@@ -1048,7 +1049,7 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
+                p.total_test_failures,
                 f"Unit {p.next_unit_number}" if p.next_unit_number else "",
                 f"Test {p.next_test_number}" if p.next_test_number else "",
                 p.overdue_units,
@@ -1067,6 +1068,7 @@ def course_run_overview(
             "active_tab": "manage_courseruns",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
