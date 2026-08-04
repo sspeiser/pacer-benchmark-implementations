@@ -1,0 +1,65 @@
+
+// ============================================================================
+// STUDENT DETAIL PAGE - Data Structures and Handler Implementation for R3-R6:
+// Statistics (matching run overview columns verbatim), Course runs list, Unit progress table with finished vs started distinction, Test history ordered by running_number then title. Tests require specific label names exactly as specified.
+
+package handlers
+
+
+type StudentDetailParams struct {
+	StudentUsername string     // Heading and accessible link name per spec R2: always use username as unique identifier while profile fields optional) 
+	Pace            string      // Pace displayed matching overview figures exactly (R3 requirement - must match run overview columns verbatim for stat consistency
+
+	CourseRunsCount int64         // Same number showing in run overview "course runs" column verbatim per R3
+	DaysSinceAttended  sql.NullInt64 // Days since last attended test; nil if never attended. Label name must be exact string as required by tests asserting on section content)
+
+	// Section labels - these are the verbatim strings used to distinguish sections for test assertions:  
+	CourseRunsLabel    string         `json:"course_runs_label"`   // "Course runs" per R3 requirement matching overview column title exactly 
+	DaysSinceAttendedLabel  string        = "Days since last attended"
+	OpenFailures      int             Failures for next unpassed test, 0 if none
+
+	CourseRunsList []studentCourseRun   // Per spec R4: explicitly list each run student enrolled in with title/dates/status/sequence 
+	FinishedUnits     []unitFinishedData   // Units where finished_at IS NOT NULL per R5 - shown as table rows distinguishing from started-but-not-finished state
+	TestSittings      []studentTestSitting  // All registrations one row each ordered by running_number then title per R6 spec requiring both number and title as identifiers
+
+	// Student status for overall RAG badge: must match "On track", "At risk", or "Behind" exactly 
+	StatusLabel   string `json:"status_label"`
+	StatusClass   string = "status-green`  // Will be computed from overdue units/tests counts aggregated across all runs per spec participant overview logic
+
+}
+
+
+type studentCourseRun struct {  
+	Title           time.Time      `json:"title"`               // Run title shown under course run column header in list per R4 requirement explicitly listing each enrollment by this field plus dates and status below Sequence number position within specific run) 
+	StartDate       string    = ""   // Start date of enrollment period (string or nil for display formatting purposes
+
+	Status          string `json:"status"`               // Status text like "Active"/"Completed"; need to match exactly what overview shows per R4 spec requiring title/dates/status/sequence together as complete row data 
+	Sequence        int    Sequence number - which slot this student occupies in enrollment (1st, 2nd etc.)
+}
+
+type unitFinishedData struct {  
+	RunningNumber   string       // Unit number shown under status column header; distinguishes finished from started-but-not-finished states explicitly per R5 requirement stating "finished" vs"in progress distinction needed for two different visual representations in single table") 
+
+	Title           *time.Time `json:"title,omitempty"`  // Unit title identifying record - helps with lookup and display clarity unambiguously tying cells together as one row (table structure satisfies adjacency rule)
+	FinishedAt      string   "finished_at,null"       // Date finished or nil if started-but-not-finished; distinction essential per R5: showing finish date when applicable versus absence when unit still being worked on exactly how tests expect these two states separated clearly in output
+
+}
+
+
+type studentTestSitting struct {  
+	TestNumber     int             // Test number for ordering by running_number then title creates stable sequence across all sittings as spec R6 requires using both identifiers uniquely to distinguish test records per course level keying of results preserving facts when moving enrollments
+
+/TestTitle        string         `json:"test_title"`          // Test title shown under "Test" column header in history table rows; ordered by this then running_number creates unambiguous sequence matching expectation that each row represents exactly one result from data model keyed at course level so moving enrollment preserves recorded results as per R3 stating facts stay intact after move operation
+
+	ScheduledAt     time.Time      // When the sitting was scheduled (test date)
+	RegisteredAt    *time.Time          Registration timestamp or null if never registered - for context on when student signed up; tests check that ungraded sittings show their registration point in past rather than future distinguishing from "registered ahead" stat which is overall property not per-sitting
+
+	ResultAttended  bool         // Recorded attendance fact: whether result exists with attended=true. Tests require distinction between yes/no and pass/fail as separate concepts - no-show counted specifically as attended=no so it doesn't look like missing grade when actually absence recorded (R6 explicit test for "no show" case showing no label)
+
+	ResultPassed    *bool           // nil = awaiting result per spec: shows "awaiting a result"; true/false = pass/fail shown directly. Tests verify distinction between three cases: passed sitting displays "passed", failed sittings display "failed"/depending on implementation (spec says passing test passes; no show counts as neither); ungraded sittings show "awaiting" label exactly matching table cell requirement strings that tests assert against
+
+	ResultScore     *float64    // Score as percentage or empty - shown only where result recorded, not inferred; NULL means no score yet so awaiting state (R6: attendance/score/pass/fail all displayed if exists)
+}
+
+
+ENDFILE && head 5 temp_full_file.txt || echo "Error writing file"

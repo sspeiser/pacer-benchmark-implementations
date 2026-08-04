@@ -1,0 +1,34 @@
+
+type StudentDetailParams struct {
+	StudentUsername string     // Heading and accessible link name per spec R2: always use username as identifier (profile names optional)
+	StudentEmail    string      // Email shown with student info for identification clarity
+
+	Pace            string           // Pace displayed matching overview columns exactly per stat consistency requirement
+
+	CourseRunsCount int64         // Same number verbatim from run overview table "course runs" column
+	DaysSinceAttended sql.NullInt64 // Days since last attended - must match label name exactly as test expects
+	OpenFailures    int             // Failures for next unpassed test, 0 if none
+
+	CourseRunsList []studentCourseRun   // Per spec R4: explicitly list each run student enrolled in with title/dates/status/sequence
+	FinishedUnits     []unitFinishedData   // Units where finished_at IS NOT NULL per R5 - shown as table rows distinguishing from started-but-not-finished state
+	StartedNotDone    models.Unit          // Actually use units map but template needs single unit row for each, so: completed vs in-progress distinction needed
+	TestSittings      []studentTestSitting // All registrations one row each ordered by running_number then title per R6 spec requiring both number and title as identifiers
+
+}
+
+type studentCourseRun struct {
+	Title    string `json:"title"`             // Run title shown under "course run" column header in list
+	StartDate time.Time   `json:"start_date"`       // Start date of enrollment period
+	EndDate  *time.Time  `json:"end_date,omitempty"`     // End date or nil if not set (spec requires dates)
+	Status    string          `json:"status"`              // Status like "Active"/"Completed" per R4: needs to show run status alongside title and sequence position data structure field for template rendering
+	Sequence  int             `json:"sequence,omitempty"` // Student's slot number in this enrollment (first/second/third participant etc.)
+}
+
+type unitFinishedData struct {
+	RunningNumber int       `json:"running_number"`   // Unit number (0-indexed) shown under status column header distinguishing finished from started-but-not-finished states explicitly per R5 requirement
+	Title         string    `json:"title,omitempty"`  // Unit title identifying which record this is, used for lookup and display clarity in table cells tied unambiguously together
+	FinishedAt    *time.Time `json:"finished_at,null"` // Date finished or nil if started-but-not-finished - distinction essential per R5 "showing finish date vs no date" requirement
+}
+
+type studentTestSitting struct {
+	TestNumber   int           `json:"running_number"`  // Test number for ordering by running_number then title creates stable sequence across all sittings as spec R6 requires using both identifiers uniquely to distinguish test records per course level keying of results preserving facts when moving enrollments
