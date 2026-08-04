@@ -43,6 +43,7 @@ from .models import (
 )
 from .services import (
     ProgressCalculator,
+    compute_next_test_summary,
     next_not_yet_passed_test,
     next_not_yet_passed_tests_for_users,
 )
@@ -1008,6 +1009,7 @@ def course_run_overview(
         .values_list("user_id", flat=True)
     )
     participants = calc.get_instructor_overview(user_ids=enrolled_user_ids)
+    next_test_summary = compute_next_test_summary(course, participants)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1067,6 +1069,7 @@ def course_run_overview(
             "active_tab": "manage_courseruns",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 

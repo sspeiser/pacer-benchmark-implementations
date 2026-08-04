@@ -192,6 +192,12 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # Richer per-student metrics, computed over the participant's whole history
+    # in the course. Used by the per-run overview page.
+    total_failed_sittings: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -728,6 +734,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
+            next_test_id: int | None = None
 
             user_registrations = registrations_by_test.get(user.id, {})
 
@@ -766,6 +773,42 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
+
+            # Richer per-student metrics, computed over the student's whole
+            # history in the course (every registration on this course's tests).
+            total_failed_sittings = 0
+            last_attended_at: datetime | None = None
+            has_upcoming_registration = False
+            for regs in user_registrations.values():
+                for reg in regs:
+                    result = getattr(reg, "result", None)
+                    if result is not None and result.attended:
+                        if result.passed is False:
+                            total_failed_sittings += 1
+                        if (
+                            last_attended_at is None
+                            or reg.test_date.scheduled_at > last_attended_at
+                        ):
+                            last_attended_at = reg.test_date.scheduled_at
+                    if reg.test_date.scheduled_at > now:
+                        has_upcoming_registration = True
+
+            days_since_last_attended: int | None = None
+            if last_attended_at is not None:
+                days_since_last_attended = (
+                    now.date() - last_attended_at.date()
+                ).days
+
+            # Failed sittings of the test the participant is currently trying to
+            # pass; None when every test has been passed.
+            open_failures: int | None = None
+            if next_test_id is not None:
+                open_failures = 0
+                for reg in user_registrations.get(next_test_id, []):
+                    result = getattr(reg, "result", None)
+                    if result is not None and result.attended and result.passed is False:
+                        open_failures += 1
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -803,6 +846,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_failed_sittings=total_failed_sittings,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=has_upcoming_registration,
                 )
             )
 
@@ -1272,3 +1319,47 @@ def next_not_yet_passed_test(course: Course, user: User) -> Test | None:
         passed.
     """
     return next_not_yet_passed_tests_for_users(course, [user]).get(user.id)
+
+
+def compute_next_test_summary(
+    course: Course, participants: list[ParticipantOverviewRow]
+) -> list[dict[str, Any]]:
+    """
+    Summarise, per course test, how the given participants are distributed
+    across their next tests.
+
+    For each test of the course (in running-number order) the summary reports
+    how many of the participants have that test as their next not-yet-passed
+    test ("up next") and, of those, how many have at least one failed sitting
+    of it ("second_or_later"). A participant who has passed every test
+    contributes to no test's counts; every test is listed, including those
+    with an up-next count of zero.
+
+    Args:
+        course: The course whose tests are summarised
+        participants: The participant rows to summarise (e.g. one run's roster)
+
+    Returns:
+        List of dicts with keys ``test``, ``up_next`` and ``second_or_later``,
+        ordered by test running number.
+    """
+    from courses.models import Test
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    summary: list[dict[str, Any]] = []
+    for test in tests:
+        up_next = 0
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next += 1
+                if (p.open_failures or 0) > 0:
+                    second_or_later += 1
+        summary.append(
+            {
+                "test": test,
+                "up_next": up_next,
+                "second_or_later": second_or_later,
+            }
+        )
+    return summary
