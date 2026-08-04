@@ -192,6 +192,14 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # Richer per-student metrics shown on the per-run management page. Each is
+    # derived at display time from the participant's whole history in the
+    # course (all their runs) — see the run overview spec.
+    test_failures_total: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -767,6 +775,56 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # Richer per-student metrics, computed over the participant's whole
+            # history in the course (every non-Demo run). A "failed sitting" is
+            # a test the participant attended and was graded as failing.
+            #
+            # Next test = lowest-numbered test with no recorded passing result
+            # (attended and passed), matching the definition used elsewhere in
+            # Pacer.
+            next_test_id: int | None = None
+            passed_test_ids: set[int] = set()
+            for test_id, regs in user_registrations.items():
+                for reg in regs:
+                    result = reg.result if hasattr(reg, "result") else None
+                    if result is not None and result.attended and result.passed:
+                        passed_test_ids.add(test_id)
+                        break
+            for test in tests:
+                if test.id not in passed_test_ids:
+                    next_test_id = test.id
+                    break
+
+            total_failed_sittings = 0
+            open_failures: int | None = 0
+            last_attended_at: datetime | None = None
+            registered_ahead = False
+
+            for test_id, regs in user_registrations.items():
+                for reg in regs:
+                    result = reg.result if hasattr(reg, "result") else None
+                    attended = result is not None and result.attended
+                    if result is not None and attended and result.passed is False:
+                        total_failed_sittings += 1
+                        if test_id == next_test_id:
+                            open_failures = (open_failures or 0) + 1
+                    if attended:
+                        sat = reg.test_date.scheduled_at
+                        if last_attended_at is None or sat > last_attended_at:
+                            last_attended_at = sat
+                    if reg.test_date.scheduled_at > now:
+                        registered_ahead = True
+
+            if next_test_id is None:
+                open_failures = None
+            days_since_last_attended: int | None = (
+                None
+                if last_attended_at is None
+                else (
+                    timezone.localdate() - timezone.localdate(last_attended_at)
+                ).days
+            )
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -803,6 +861,11 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    test_failures_total=total_failed_sittings,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    next_test_id=next_test_id,
                 )
             )
 

@@ -1009,6 +1009,24 @@ def course_run_overview(
     )
     participants = calc.get_instructor_overview(user_ids=enrolled_user_ids)
 
+    # Next-test summary: for each test of the course in order, how many of this
+    # run's participants have it up next, and of those how many have already
+    # failed it at least once (a second-or-later try). A participant who has
+    # passed every test has no next test and contributes to no test's count.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = [
+        {
+            "test": test,
+            "up_next": sum(1 for p in participants if p.next_test_id == test.id),
+            "second_or_later": sum(
+                1
+                for p in participants
+                if p.next_test_id == test.id and (p.open_failures or 0) > 0
+            ),
+        }
+        for test in tests
+    ]
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_run_{course_run.id}_overview.csv"
@@ -1027,9 +1045,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1048,9 +1067,12 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.test_failures_total,
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended
+                if p.days_since_last_attended is not None
+                else "",
+                "✓" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1067,6 +1089,7 @@ def course_run_overview(
             "active_tab": "manage_courseruns",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
