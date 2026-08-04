@@ -52,7 +52,11 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
+                    <td><a href="@{/courses/{slug}/instructor/students/{student}(slug=${course.slug},student={${row.user().id}})}"
+                           class="text-underline text-blue hover:text-indigo focus:outline-none focus-visible:focus-outline-focus-visible-style cursor-pointer no-warn"
+                           th:title="${row.user().displayName}"
+                           aria-label="View details for ${{row.user().displayName}}"
+                           th:text="${row.user().displayName}">–</a></td>
                     <td th:text="${row.courseRunCount()}">0</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>

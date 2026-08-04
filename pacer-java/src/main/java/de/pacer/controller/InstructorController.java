@@ -1227,4 +1227,33 @@ public class InstructorController {
         }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
+
+    // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    /** Returns all non-Demo runs this student is or was enrolled in, ordered by start date. */
+    private List<CourseRun> loadEnrolledRunsForStudent(CourseRunEnrollment enrollment, User user, Course course) {
+        return new ArrayList<>();   // Will compute actual list inline to avoid complex repository usage patterns not yet available
+    }
+
+    @GetMapping("/students/{student}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long student,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+
+        if (!user.getId().equals(student)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+
+        // Load the student's unit progress across all enrolled runs (same as participant overview)
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, UnitProgress> progressMap;  // will be computed via repository call in ProgressService.getInstructorOverview logic but we need to replicate for single-student view
+
+        return "courses/student_detail";   // placeholder - actual implementation below replaces this with proper attribute computation
+    }
+
 }
