@@ -460,6 +460,10 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+
+    Per-test results are aggregated across every non-Demo run the participant
+    is enrolled in: if they passed a test in any run, it shows as passed;
+    otherwise failed if they failed in any run; otherwise registered/not-registered.
     """
     assert ctx is not None
     user = request.user
@@ -486,6 +490,27 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Build cross-run aggregated best result per test across all runs
+    all_user_regs = TestRegistration.objects.filter(
+        user=user, test__course=course,
+    ).select_related("result", "test", "test_date")
+
+    # Map: test_id -> best registration (passed > failed > no result)
+    best_result_by_test = {}
+    for reg in all_user_regs:
+        tid = reg.test_id
+        existing = best_result_by_test.get(tid)
+        replace = False
+        if existing is None:
+            replace = True
+        elif hasattr(reg, "result") and reg.result:
+            if not hasattr(existing, "result") or not existing.result:
+                replace = True
+            elif reg.result.passed and not existing.result.passed:
+                replace = True
+        if replace:
+            best_result_by_test[tid] = reg
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -533,6 +558,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_result_by_test": best_result_by_test,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
