@@ -429,6 +429,46 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity attributes (for instructor-facing course run management)
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Semester in format YYYY-SS or YYYY-WS (e.g., 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        help_text="Study program for this course run",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        help_text="Course level for this run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_course_runs",
+        help_text="Instructor assigned to supervise this course run",
+    )
+
+    class CourseRunStatus(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    status = models.CharField(
+        max_length=20,
+        choices=CourseRunStatus.choices,
+        default=CourseRunStatus.ACTIVE,
+        help_text="Current status of this course run",
+    )
+
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
