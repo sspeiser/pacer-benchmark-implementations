@@ -1255,9 +1255,7 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1274,9 +1272,7 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1290,6 +1286,22 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Build next-test summary: for each test, how many have it up next and how many
+    # of those are on a second-or-later try (have failed sittings of it)
+    course_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    test_summary: list[dict[str, Any]] = []
+    for test in course_tests:
+        up_next_count = sum(1 for p in participants if p.next_test_id == test.id)
+        second_plus = sum(
+            1 for p in participants
+            if p.next_test_id == test.id and (p.open_failures or 0) > 0
+        )
+        test_summary.append({
+            "test": test,
+            "up_next": up_next_count,
+            "second_plus": second_plus,
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -1299,6 +1311,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
