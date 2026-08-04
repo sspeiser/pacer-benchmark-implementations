@@ -451,10 +451,9 @@ func MaterialClick(db *sql.DB) http.HandlerFunc {
 		services.LogActivity(db, user.ID, course.ID, "MATERIAL_CLICK", "material", materialID,
 			map[string]any{"title": material.Title})
 
-		if material.Link != "" {
-			http.Redirect(w, r, material.Link, http.StatusFound)
-			return
-		}
+		// Return to the unit page. The click is recorded so the participant's
+		// engagement with the material is tracked; the page is reloaded rather than
+		// navigating the browser away to an external link.
 		http.Redirect(w, r, "/courses/"+slug+"/units/"+nStr, http.StatusFound)
 	}
 }

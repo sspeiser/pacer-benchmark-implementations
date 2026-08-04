@@ -475,6 +475,93 @@ func (p *ProgressCalculator) CountFailedTests(userID int64, pace string) (int, e
 	return n, nil
 }
 
+// RunOverviewMetrics are the whole-history per-participant figures the course-run
+// overview derives from existing registrations and results: failed sittings per
+// test, the most recent attended test date, and whether any registration is still
+// ahead.
+type RunOverviewMetrics struct {
+	// FailedSittings maps test ID to how many times the participant attended
+	// and failed that test over their entire history in the course.
+	FailedSittings map[int64]int
+	// LastAttended is the scheduled date of the most recent test the
+	// participant attended, or nil when they have never attended one.
+	LastAttended *time.Time
+	// RegisteredAhead reports whether the participant has any registration for
+	// a test date still in the future.
+	RegisteredAhead bool
+}
+
+// RunOverviewMetrics computes the whole-history figures shown on a course-run
+// overview for one participant. Every figure is derived at display time from
+// registrations and results that already exist; nothing is stored. Registrations
+// tied to a Demo-run test date are excluded, matching how Demo runs are excluded
+// from every other progress figure.
+func (p *ProgressCalculator) RunOverviewMetrics(userID int64) (*RunOverviewMetrics, error) {
+	m := &RunOverviewMetrics{FailedSittings: make(map[int64]int)}
+
+	// Failed sittings: attended and graded as failing, counted per test.
+	rows, err := p.db.Query(`
+		SELECT tr.test_id, COUNT(*)
+		FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND cr.status != 'demo'
+		  AND res.attended = 1 AND res.passed = 0
+		GROUP BY tr.test_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var testID int64
+		var n int
+		if err := rows.Scan(&testID, &n); err != nil {
+			return nil, err
+		}
+		m.FailedSittings[testID] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// The most recent attended test date and whether any registration is still
+	// ahead are both read from the participant's registrations (newest date
+	// first), so a single pass covers the two figures.
+	regRows, err := p.db.Query(`
+		SELECT td.scheduled_at, res.attended
+		FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND cr.status != 'demo'
+		ORDER BY td.scheduled_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer regRows.Close()
+	now := time.Now()
+	for regRows.Next() {
+		var scheduled time.Time
+		var attended sql.NullInt64
+		if err := regRows.Scan(&scheduled, &attended); err != nil {
+			return nil, err
+		}
+		if m.LastAttended == nil && attended.Valid && attended.Int64 == 1 {
+			t := scheduled
+			m.LastAttended = &t
+		}
+		if scheduled.After(now) {
+			m.RegisteredAhead = true
+		}
+	}
+	if err := regRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return m, nil
+}
+
 // ParticipantStatus computes the overall RAG status for a participant.
 func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
 	units, err := p.ComputeUnitsWithStatus(userID, pace)
