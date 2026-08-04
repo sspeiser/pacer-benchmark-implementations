@@ -403,6 +403,21 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	return result, nil
 }
 
+// countAllTestFailures returns the number of test-result rows for this user whose
+// result is recorded as a fail (attended=true, passed=false).  This counts every
+// individual failure across all registrations — even if the student later passed
+// on a retry — because each failed sitting is a data point.
+func (p *ProgressCalculator) countAllTestFailures(userID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM test_results tr
+		JOIN test_registrations reg ON reg.id = tr.test_registration_id
+		WHERE reg.user_id = ?
+		  AND tr.attended = 1
+		  AND tr.passed = 0`, userID).Scan(&count)
+	return count, err
+}
+
 // ParticipantStatus computes the overall RAG status for a participant.
 func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
 	units, err := p.ComputeUnitsWithStatus(userID, pace)
@@ -424,29 +439,25 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		}
 	}
 
-	overdueTests := 0
+	// Count ALL historical test failures (every failed sitting, even if the student
+	// later passed on a retry).
+	allTestFailures, _ := p.countAllTestFailures(userID)
+
+	// Count open failures: currently unresolved tests.  A no-show (attended=false)
+	// is treated like an unattempted test — it is OVERDUE after its due date but NOT
+	// a failure.  Only explicit FAIL results or overdue-unresolved tests count here.
+	openFailures := 0
 	for _, t := range tests {
-		due := t.DueDate
-		if due == nil {
-			continue
-		}
-		if now.Before(*due) {
-			continue
-		}
-		// Overdue if not registered with a passing result
-		if t.Registration == nil {
-			overdueTests++
-			continue
-		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
-			overdueTests++
+		switch t.Status {
+		case StatusFailed, StatusOverdue:
+			openFailures++
 		}
 	}
 
-	if overdueUnits >= 4 || overdueTests >= 2 {
+	if overdueUnits >= 4 || allTestFailures >= 2 {
 		return ParticipantRed, nil
 	}
-	if overdueUnits >= 2 || overdueTests >= 1 {
+	if overdueUnits >= 2 || openFailures >= 1 {
 		return ParticipantYellow, nil
 	}
 	return ParticipantGreen, nil
