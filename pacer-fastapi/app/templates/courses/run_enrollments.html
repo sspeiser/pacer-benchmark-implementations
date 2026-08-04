@@ -1,0 +1,57 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">Back to course run</a></p>
+
+<h2>Enroll participant</h2>
+{% if available_users %}
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="flex" style="gap:0.5rem; align-items:flex-end; max-width:500px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field" style="margin-bottom:0; flex:1">
+      <label for="course_user_id">Participant</label>
+      <select id="course_user_id" name="course_user_id">
+        {% for cu in available_users %}
+          <option value="{{ cu.id }}">{{ cu.user.username or cu.user.email }} ({{ cu.user.email }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Enroll</button>
+  </form>
+{% else %}
+  <p class="muted">All course participants are already enrolled in this run.</p>
+{% endif %}
+
+<h2>Enrolled participants</h2>
+{% if enrollments %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for enrollment in enrollments %}
+        <tr>
+          <td>{{ (enrollment.user.first_name ~ " " ~ enrollment.user.last_name).strip() or enrollment.user.username }}</td>
+          <td>{{ enrollment.user.email }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove/">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)"
+                onclick="return confirm('Remove {{ enrollment.user.username or enrollment.user.email }} from this run?')">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}
