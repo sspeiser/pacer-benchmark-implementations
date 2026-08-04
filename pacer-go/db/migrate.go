@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"strings"
+	"time"
 )
 
 // testScales maps a test's running number to the point scale it used to be
@@ -125,4 +127,79 @@ func hasColumn(database *sql.DB, table, column string) (bool, error) {
 		}
 	}
 	return false, rows.Err()
+}
+
+// migrateCourseRuns adds identity fields to course_runs and sets status based on dates.
+func migrateCourseRuns(database *sql.DB) error {
+	needsMigration := false
+
+	hasSemester, err := hasColumn(database, "course_runs", "semester")
+	if err != nil {
+		return err
+	}
+	if !hasSemester {
+		needsMigration = true
+	}
+
+	if needsMigration {
+		log.Println("Migrating course_runs: adding identity fields...")
+
+		// Add new columns
+		cols := []string{
+			"semester TEXT",
+			"study_program TEXT",
+			"course_level TEXT",
+			"instructor_id INTEGER REFERENCES users(id)",
+			"status TEXT NOT NULL DEFAULT 'Active'",
+		}
+		for _, col := range cols {
+		spIdx := strings.Index(col, " ")
+		name := col[:spIdx]
+		def := col[spIdx+1:]
+			hasCol, err := hasColumn(database, "course_runs", name)
+			if err != nil {
+				return fmt.Errorf("check column %s: %w", name, err)
+			}
+			if !hasCol {
+				sql := fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", name, def)
+				if _, err := database.Exec(sql); err != nil {
+					return fmt.Errorf("add column %s: %w", name, err)
+				}
+			}
+		}
+
+		// Set status based on end_date for existing runs
+		now := time.Now()
+		rows, err := database.Query(`SELECT id, end_date FROM course_runs`)
+		if err != nil {
+			return fmt.Errorf("query course_runs: %w", err)
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var id int64
+			var endDate string
+			if err := rows.Scan(&id, &endDate); err != nil {
+				return fmt.Errorf("scan course_run: %w", err)
+			}
+
+			endTime, err := time.Parse("2006-01-02", endDate)
+			if err != nil {
+				continue // leave as default if parsing fails
+			}
+
+			status := "Active"
+			if endTime.Before(now) {
+				status = "Completed"
+			}
+
+			if _, err := database.Exec(`UPDATE course_runs SET status = ? WHERE id = ?`, status, id); err != nil {
+				return fmt.Errorf("update course_run %d: %w", id, err)
+			}
+		}
+
+		log.Println("Migrated course_runs successfully")
+	}
+
+	return nil
 }

@@ -1,0 +1,100 @@
+{{define "courses/create_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Create course run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Create course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/new/">
+    <div class="card">
+        <h3>Basic information</h3>
+
+        <div class="field">
+            <label for="title">Title *</label>
+            <input type="text" id="title" name="title" required>
+            <small>Example: 2026-WS_BIF_PRO-1 (semester-first, recommended)</small>
+        </div>
+
+        <div class="field">
+            <label for="status">Status *</label>
+            <select id="status" name="status">
+                <option value="active">Active</option>
+                <option value="completed">Completed</option>
+                <option value="demo">Demo</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="semester">Semester *</label>
+            <input type="text" id="semester" name="semester" placeholder="2026-WS">
+            <small>Must match YYYY-SS or YYYY-WS format (except Demo runs)</small>
+        </div>
+
+        <div class="field">
+            <label for="study_program">Study program *</label>
+            <select id="study_program" name="study_program">
+                <option value="">Select...</option>
+                <option value="BIF">BIF</option>
+                <option value="BWI">BWI</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="course_level">Course level *</label>
+            <select id="course_level" name="course_level">
+                <option value="">Select...</option>
+                <option value="PRO-1">PRO-1</option>
+                <option value="PRO-2">PRO-2</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="instructor">Instructor *</label>
+            <select id="instructor" name="instructor">
+                {{range $inst := index $.Data "Instructors"}}
+                <option value="{{$inst.ID}}">{{$inst.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+    </div>
+
+    <div class="card mt">
+        <h3>Scheduling</h3>
+
+        <div class="field">
+            <label for="start_date">Start date *</label>
+            <input type="date" id="start_date" name="start_date" required>
+        </div>
+
+        <div class="field">
+            <label for="end_date">End date *</label>
+            <input type="date" id="end_date" name="end_date" required>
+        </div>
+
+        <div class="field">
+            <label for="weeks">Weeks</label>
+            <input type="number" id="weeks" name="weeks" min="1" max="52" value="12">
+        </div>
+
+        <div class="field">
+            <label for="excluded_weeks">Excluded weeks (comma-separated)</label>
+            <input type="text" id="excluded_weeks" name="excluded_weeks" placeholder="e.g. 1,2,3">
+        </div>
+
+        <div class="field">
+            <label for="test_count">Test date count</label>
+            <input type="number" id="test_count" name="test_count" min="1" max="52" value="6">
+        </div>
+    </div>
+
+    <div class="mt">
+        <button type="submit" class="btn btn-primary">Create course run</button>
+        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/" class="btn">Cancel</a>
+    </div>
+</form>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}
