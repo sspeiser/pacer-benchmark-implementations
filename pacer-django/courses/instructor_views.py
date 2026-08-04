@@ -29,6 +29,7 @@ from accounts.utils import get_authenticated_user
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
+from django.views.decorators.http import require_POST
 from .models import (
     Course,
     CourseAccessRequest,
@@ -1313,3 +1314,39 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def delete_test_date(
+    request: HttpRequest, slug: str, test_date_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Delete a test date.
+
+    Only permitted when the test date has no registrations.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    course_run_id = test_date.course_run_id
+
+    if test_date.registrations.exists():
+        messages.error(
+            request, "Cannot delete – this test date has registrations."
+        )
+    else:
+        scheduled_at = test_date.scheduled_at
+        test_date.delete()
+        messages.success(
+            request,
+            f"Test date on {scheduled_at.strftime('%B %d, %Y')} deleted.",
+        )
+
+    return redirect("courses:course_run_test_dates", slug=slug, course_run_id=course_run_id)

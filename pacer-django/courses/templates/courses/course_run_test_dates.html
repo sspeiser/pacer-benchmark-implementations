@@ -44,6 +44,9 @@
                 <td>
                     <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
                     <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                    {% if not test_date.registrations.all %}
+                    <form method="post" action="{% url 'courses:delete_test_date' course.slug test_date.id %}" style="display: inline;" onsubmit="return confirm('Delete this test date?');">{% csrf_token %}<button type="submit" class="btn-danger">Delete</button></form>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
