@@ -402,9 +402,8 @@ public class CourseController {
 
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
-        if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
-        }
+        // Record the click and return to the unit page. This endpoint only logs the
+        // click; it never redirects the browser to the material's (external) link.
         return "redirect:/courses/" + slug + "/units/" + n;
     }
 
