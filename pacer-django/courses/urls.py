@@ -36,6 +36,7 @@ urlpatterns = [
     path('<slug:slug>/instructor/requests/<int:request_id>/approve/', instructor_views.approve_access_request, name='approve_access_request'),
     path('<slug:slug>/instructor/requests/<int:request_id>/reject/', instructor_views.reject_access_request, name='reject_access_request'),
     path('<slug:slug>/instructor/participants/', instructor_views.manage_participants, name='manage_participants'),
+    path('<slug:slug>/instructor/participants/<str:username>/detail/', instructor_views.student_detail, name='student_detail'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/remove/', instructor_views.remove_participant, name='remove_participant'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/change-pace/', instructor_views.change_participant_pace, name='change_participant_pace'),
     path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),

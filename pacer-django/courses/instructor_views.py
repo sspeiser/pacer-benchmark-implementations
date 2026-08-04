@@ -1481,3 +1481,145 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, username: str, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Read-only detail page for one participant across the course's whole history."""
+    assert ctx is not None
+    course = ctx.course
+
+    # Find the participant by username.
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user__username=username,
+        is_participant=True,
+    )
+    user = course_user.user
+
+    # --- Gather data across the participant's whole history (all non-Demo runs) ---
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    enrolled_run_ids: set[int] = {e.course_run_id for e in enrollments}
+
+    # Unit progress — all units of this course
+    finished_units_qs = UnitProgress.objects.filter(
+        user=user, unit__course=course, finished_at__isnull=False
+    ).select_related("unit").order_by("unit__running_number")
+
+    in_progress_units_qs = UnitProgress.objects.filter(
+        user=user, unit__course=course, finished_at__isnull=True, started_at__isnull=False
+    ).select_related("unit").order_by("unit__running_number")
+
+    # Test history — every registration across the participant's non-Demo runs
+    all_regs = (
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=course,
+            test_date__course_run_id__in=enrolled_run_ids if enrolled_run_ids else [0],
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    # --- Compute statistics (same definitions as the run overview) ---
+
+    tests_ordered = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Pass tracking
+    passed_test_ids: set[int] = set()
+    for reg in all_regs:
+        result = getattr(reg, "result", None) or (reg.result if hasattr(reg, "result") else None)
+        if result and result.attended and result.passed is True:
+            passed_test_ids.add(reg.test_id)
+
+    # Total failures — every failed sitting across ALL tests and runs
+    total_failures = 0
+    last_attended: date | None = None
+    for reg in all_regs:
+        result = getattr(reg, "result", None) or (reg.result if hasattr(reg, "result") else None)
+        if result and result.attended and result.passed is False:
+            total_failures += 1
+        if result and result.attended:
+            d = reg.test_date.scheduled_at.date()
+            if last_attended is None or d > last_attended:
+                last_attended = d
+
+    # Next test (lowest-numbered unpassed test)
+    next_test_display: dict[str, Any] | None = None
+    open_failures_for_next: int = 0
+    for test in tests_ordered:
+        if test.id not in passed_test_ids:
+            has_failing_result = False
+            of_count = 0
+            for reg in all_regs:
+                result = getattr(reg, "result", None) or (reg.result if hasattr(reg, "result") else None)
+                if reg.test_id == test.id and result and result.attended and result.passed is False:
+                    has_failing_result = True
+                    of_count += 1
+            next_test_display = {
+                "test": test,
+                "has_failing_result": has_failing_result,
+            }
+            open_failures_for_next = of_count
+            break
+
+    # Days since last attended
+    days_since_last_attended: int | None = None
+    if last_attended:
+        days_since_last_attended = (date.today() - last_attended).days
+
+    # Registered ahead
+    now = timezone.now()
+    has_upcoming_registration = any(
+        reg.test_date.scheduled_at > now for reg in all_regs
+    )
+
+    # Overall status (same algorithm as run overview: green/yellow/red)
+    overdue_units = finished_units_qs.count()  # not needed; use the same calc
+    units_completed_count = len(finished_units_qs)
+    total_units = course.units.count()
+    tests_completed_count = sum(1 for test in tests_ordered if test.id in passed_test_ids)
+    total_tests = len(tests_ordered)
+    units_percentage = round(units_completed_count / total_units * 100) if total_units > 0 else 0
+    tests_percentage = round(tests_completed_count / total_tests * 100) if total_tests > 0 else 0
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "participant": course_user,
+            "user": user,
+            "enrollments": enrollments,
+            "finished_units": finished_units_qs,
+            "in_progress_units": in_progress_units_qs,
+            "all_regs": all_regs,
+            "num_runs": len(enrollments),
+            "total_units": total_units,
+            "units_completed": units_completed_count,
+            "units_percentage": units_percentage,
+            "tests_completed": tests_completed_count,
+            "total_tests": total_tests,
+            "tests_percentage": tests_percentage,
+            "total_failures": total_failures,
+            "open_failures": open_failures_for_next if next_test_display else None,
+            "days_since_last_attended": days_since_last_attended,
+            "has_upcoming_registration": has_upcoming_registration,
+            "next_test": next_test_display,
+            "first_enrollment": enrollments[0] if enrollments else None,
+            "status_css": None,
+            "status_label": None,
+        },
+    )
