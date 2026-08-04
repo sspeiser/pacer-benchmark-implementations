@@ -152,6 +152,52 @@ class ParticipantStatus(Enum):
         }[self]
 
 
+def get_next_unpassed_test(course, user):
+    """
+    Return the lowest-numbered test in the course for which the user has no
+    recorded passing result, or None if every test is passed.
+
+    A passing result is one where the user attended and was graded as having
+    passed. A test that was failed, missed, or merely registered-for does not
+    count as passed, so it can still be a next not-yet-passed test.
+    """
+    return get_next_unpassed_test_map(course, [user.id]).get(user.id)
+
+
+def get_next_unpassed_test_map(course, user_ids):
+    """
+    Map each user id to their next not-yet-passed test (a Test) or None.
+
+    Users who have not passed any test map to the course's first test; users
+    who have passed every test map to None.
+    """
+    from courses.models import Test, TestRegistration
+
+    if not user_ids:
+        return {}
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    if not tests:
+        return dict.fromkeys(user_ids)
+
+    passed = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id")
+
+    passed_by_user = {}
+    for uid, test_id in passed:
+        passed_by_user.setdefault(uid, set()).add(test_id)
+
+    result = {}
+    for uid in user_ids:
+        passed_set = passed_by_user.get(uid, set())
+        result[uid] = next((t for t in tests if t.id not in passed_set), None)
+    return result
+
+
 class ParticipantOverviewRow:
     """A row in the instructor overview table."""
 
