@@ -651,3 +651,26 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def student_details_for_view(
+        self, course_user_id: int | None = None, pace_str: str = "normal"
+    ) -> dict[str, any]:
+        """Collect all data for a single instructor's detail page.
+
+        Returns:
+            Dict with keys: participant_info, enrollments_list (for context),
+                           finished_units, in_progress_units, test_sittings
+
+        Args:
+            course_user_id: The CourseUser.id to gather stats for. Optional if pace is provided directly via progress.py's internal calls.
+            pace_str: User's selected pace ("sprint", "normal", or "marathon").
+
+        This method gathers data across the participant's entire history in this course, including all runs they were enrolled in (excluding Demo).
+        """
+        from app.models import CourseUser as CU
+
+
+    def student_details_for_view(
+        self, course_user_id: int | None = None, pace_str: str = "normal"
+    ) -> dict[str, any]:
+        """Collect all data for a single instructor's detail page."""
