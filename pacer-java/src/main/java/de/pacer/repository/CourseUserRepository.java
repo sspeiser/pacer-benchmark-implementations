@@ -33,4 +33,15 @@ public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
             "AND NOT EXISTS (SELECT 1 FROM CourseRunEnrollment cre " +
             "WHERE cre.user = cu.user AND cre.courseRun.id = :runId)")
     List<CourseUser> findParticipantsNotInRun(@Param("course") Course course, @Param("runId") Long runId);
+
+    /** Non-staff participants of the course. */
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user " +
+            "WHERE cu.course = :course AND cu.isParticipant = true AND cu.user.isStaff = false " +
+            "ORDER BY cu.user.lastName, cu.user.firstName")
+    List<CourseUser> findNonStaffParticipantsByCourse(@Param("course") Course course);
+
+    /** Find a participant's CourseUser record, excluding staff. */
+    @Query("SELECT DISTINCT cu FROM CourseUser cu JOIN FETCH cu.user " +
+            "WHERE cu.user = :user AND cu.course = :course AND cu.isParticipant = true AND cu.user.isStaff = false")
+    Optional<CourseUser> findNonStaffParticipantByUserAndCourse(@Param("user") User user, @Param("course") Course course);
 }

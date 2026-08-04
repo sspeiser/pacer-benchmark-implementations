@@ -22,4 +22,9 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    /** Non-demo course runs, eagerly loading course and instructor. */
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
+            "WHERE r.course = :course AND r.status <> 'demo' ORDER BY r.startDate")
+    List<CourseRun> findNonDemoByCourse(@Param("course") Course course);
 }

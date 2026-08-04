@@ -429,11 +429,27 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations across ALL runs
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+        // Build cross-run aggregated results: for each test, find the best result
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Long, TestResult> bestResultByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            // Keep first registration as the "display" one, but track best result separately
+            registrationByTestId.putIfAbsent(testId, tr);
+
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null) {
+                TestResult existing = bestResultByTestId.get(testId);
+                if (existing == null) {
+                    bestResultByTestId.put(testId, result);
+                } else if (Boolean.TRUE.equals(result.getPassed()) && !Boolean.TRUE.equals(existing.getPassed())) {
+                    // New result is a pass, replace
+                    bestResultByTestId.put(testId, result);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,13 +458,23 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            // Use the best aggregated result across runs
+            TestResult result = bestResultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
+        }
+
+        // Aggregate counts for cross-run display
+        int testsCompletedCount = 0;
+        int testsFailedCount = 0;
+        for (Map.Entry<Long, TestResult> entry : bestResultByTestId.entrySet()) {
+            if (entry.getValue() != null) {
+                testsCompletedCount++;
+                if (Boolean.FALSE.equals(entry.getValue().getPassed())) {
+                    testsFailedCount++;
+                }
+            }
         }
 
         // Test dates per course run (for enrollment info)
@@ -463,6 +489,8 @@ public class CourseController {
         model.addAttribute("runs", runs);
         model.addAttribute("userEnrollments", enrollmentByCourseRunId);
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
+        model.addAttribute("testsCompletedCount", testsCompletedCount);
+        model.addAttribute("testsFailedCount", testsFailedCount);
         model.addAttribute("now", now);
         model.addAttribute("currentUser", user);
         return "courses/course_tests";
