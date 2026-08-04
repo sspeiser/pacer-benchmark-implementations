@@ -776,6 +776,7 @@ func HelpPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "help",
+			Data:       map[string]any{},
 		})
 	}
 }
