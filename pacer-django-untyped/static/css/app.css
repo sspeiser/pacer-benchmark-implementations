@@ -160,6 +160,22 @@ button:hover, .btn:hover { background: var(--bg); }
 
 /* Utilities */
 .muted { color: var(--muted); }
+
+/* Definition list for the student detail page's statistics */
+.stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1rem;
+}
+.stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+    margin: 0;
+}
+.stat dt { font-size: 0.8rem; color: var(--muted); }
+.stat dd { margin: 0.25rem 0 0; font-size: 1.05rem; font-weight: 600; }
 .small { font-size: 0.85rem; }
 .inline { display: inline; }
 .card {
