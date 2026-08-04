@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Request Access')}" ></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <aside class="app-sidebar">
+        <h3>Navigation</h3>
+        <nav>
+            <a th:href="@{/courses/}">All Courses</a>
+        </nav>
+    </aside>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1 th:text="${course.title}">Course Title</h1>
+        <p class="muted" th:text="${course.description}">Description</p>
+
+        <div class="card">
+            <div th:if="${hasRequest}" class="alert alert-info">
+                Your access request has been submitted. Please wait for approval.
+            </div>
+
+            <div th:unless="${hasRequest}">
+                <h2>Access Required</h2>
+                <p>You do not have access to this course. Please request access from the instructor.</p>
+                <form th:action="@{/courses/{slug}/request-access(slug=${course.slug})}"
+                      method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="submit" class="btn btn-primary">Request Access</button>
+                </form>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

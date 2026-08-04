@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Units')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'units')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1>Units – <span th:text="${course.title}">Course</span></h1>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Unit</th>
+                    <th>Title</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${unitRows}">
+                    <td th:text="'Unit ' + ${row.unit().runningNumber}">Unit 1</td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/units/{n}(slug=${course.slug},n=${row.unit().runningNumber})}"
+                           th:text="${row.unit().title}">Unit Title</a>
+                    </td>
+                    <td>
+                        <span th:if="${row.dueDate() != null}"
+                              th:text="${#temporals.format(row.dueDate(), 'dd.MM.yyyy')}">–</span>
+                        <span th:unless="${row.dueDate() != null}" class="muted">–</span>
+                    </td>
+                    <td>
+                        <span class="status"
+                              th:text="${row.status().label()}"
+                              th:classappend="'status-' + ${row.status().cssClass()}">
+                        </span>
+                    </td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/units/{n}(slug=${course.slug},n=${row.unit().runningNumber})}"
+                           class="btn" style="font-size:0.8rem; padding: 0.25rem 0.6rem;">Open</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

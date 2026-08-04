@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course run overview')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courserun-' + ${run.id})}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1 th:text="${run.title}">Course run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id},format='csv')}"
+               class="btn">Export CSV</a>
+        </div>
+
+        <div class="mb">
+            <span>Instructor:
+                <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+                <span th:unless="${run.instructor != null}">Needs review</span>
+            </span>
+            <span class="status" style="margin-left:1rem;"
+                  th:classappend="${run.status == 'completed'} ? 'status-completed' : (${run.status == 'demo'} ? 'status-grey' : 'status-green')"
+                  th:text="${run.statusLabel}">Active</span>
+        </div>
+
+        <div class="flex mb" style="gap:1rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule/(slug=${course.slug},id=${run.id})}"
+               class="btn">View schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+               class="btn">Test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/(slug=${course.slug},id=${run.id})}"
+               class="btn">Enrollments</a>
+        </div>
+
+        <div th:if="${rows.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+
+        <table th:unless="${rows.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Course runs</th>
+                    <th>Email</th>
+                    <th>Units Done</th>
+                    <th>Tests Passed</th>
+                    <th>Test failures</th>
+                    <th>Open failures</th>
+                    <th>Days since last attended</th>
+                    <th>Registered ahead</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${rows}">
+                    <td th:text="${row.user().displayName}">–</td>
+                    <td th:text="${row.courseRunCount()}">0</td>
+                    <td th:text="${row.user().email}">–</td>
+                    <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
+                    <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
+                    <td th:text="${row.testFailures()}">0</td>
+                    <td th:text="${row.openFailures() != null ? row.openFailures() : '—'}">–</td>
+                    <td th:text="${row.daysSinceLastAttended() != null ? row.daysSinceLastAttended() : '—'}">–</td>
+                    <td th:text="${row.registeredAhead()} ? '✓' : ''">–</td>
+                    <td>
+                        <span class="status" th:text="${row.status().label()}"
+                              th:classappend="'status-' + ${row.status().cssClass()}"></span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2 th:unless="${rows.isEmpty()}" class="mb">Next-test distribution for this run</h2>
+        <table th:unless="${rows.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Up next</th>
+                    <th>2nd+ try</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="t : ${testSummary}">
+                    <td th:text="${t.number()} + '. ' + ${t.title()}">1. Test</td>
+                    <td th:text="${t.upNext()}">0</td>
+                    <td th:text="${t.secondOrLaterTry()}">0</td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

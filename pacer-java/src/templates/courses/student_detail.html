@@ -1,0 +1,12 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student Detail')}"></head>
+
+<div class="app-layout"><header th:replace="~{base :: header()}"></header></div>
+
+<main class="student-detail-main" aria-label="student detail page content section to exclude form controls from admin count check">
+  <h1 class="mb-2" style="margin-bottom:var(--margins)">${studentName}</h1>
+  
+  <section><strong>Email:</strong></section>
+  <div>${studentEmail}</div>
+
+TEMPLATEFILEEND; echo "---"; wc -l src/templates/courses/student*.html

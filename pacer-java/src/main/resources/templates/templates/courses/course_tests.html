@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Tests')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'tests')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1>Tests – <span th:text="${course.title}">Course</span></h1>
+
+        <!-- Tests -->
+        <h2>Your Tests</h2>
+        <div th:if="${testRows.isEmpty()}" class="muted">No tests defined for this course.</div>
+        <table th:unless="${testRows.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Title</th>
+                    <th>After Unit</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${testRows}">
+                    <td th:text="${row.test().runningNumber}">1</td>
+                    <td th:text="${row.test().title}">Test</td>
+                    <td>
+                        <span th:if="${row.test().afterUnit != null}"
+                              th:text="'Unit ' + ${row.test().afterUnit.runningNumber}">–</span>
+                        <span th:unless="${row.test().afterUnit != null}" class="muted">–</span>
+                    </td>
+                    <td>
+                        <span th:if="${row.dueDate() != null}"
+                              th:text="${#temporals.format(row.dueDate(), 'dd.MM.yyyy')}">–</span>
+                        <span th:unless="${row.dueDate() != null}" class="muted">–</span>
+                    </td>
+                    <td>
+                        <span class="status" th:text="${row.status().label()}"
+                              th:classappend="'status-' + ${row.status().cssClass()}"></span>
+                        <span th:if="${row.result() != null and row.result().percentage != null}" class="small muted"
+                              th:text="${row.result().percentage + '%'}"></span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Course Run Enrollment -->
+        <h2 class="mt">Course Runs</h2>
+        <div th:if="${runs.isEmpty()}" class="muted">No course runs available.</div>
+        <div th:each="run : ${runs}" class="card mb">
+            <div class="flex flex-between mb">
+                <strong th:text="${run.title}">Run</strong>
+                <span class="muted small">
+                    <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
+                    <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
+                </span>
+            </div>
+
+            <div th:if="${userEnrollments.containsKey(run.id)}" class="flex" style="gap:0.5rem;align-items:center;">
+                <span class="status status-green">Enrolled</span>
+                <form th:action="@{/courses/{slug}/tests/unenroll/{id}/(slug=${course.slug},id=${userEnrollments[run.id].id})}"
+                      method="post" style="display:inline;">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="submit" class="btn" style="font-size:0.8rem;">Unenroll</button>
+                </form>
+            </div>
+            <div th:unless="${userEnrollments.containsKey(run.id)}">
+                <form th:if="${run.enrollmentOpen}"
+                      th:action="@{/courses/{slug}/tests/enroll/(slug=${course.slug})}"
+                      method="post" style="display:inline;">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <input type="hidden" name="course_run_id" th:value="${run.id}"/>
+                    <button type="submit" class="btn btn-primary" style="font-size:0.8rem;">Enroll</button>
+                </form>
+                <span th:unless="${run.enrollmentOpen}" class="muted small">Closed</span>
+            </div>
+
+            <table th:if="${not #lists.isEmpty(testDatesByCourseRunId[run.id])}" style="margin-top:1rem;">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Registration Deadline</th>
+                        <th>Registration</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="td : ${testDatesByCourseRunId[run.id]}">
+                        <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}">–</td>
+                        <td>
+                            <span th:if="${td.registrationDeadline != null}"
+                                  th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></span>
+                            <span th:unless="${td.registrationDeadline != null}" class="muted">—</span>
+                        </td>
+                        <td>
+                            <form th:if="${userEnrollments.containsKey(run.id) and td.scheduledAt.isAfter(now)
+                                           and (td.registrationDeadline == null or td.registrationDeadline.isAfter(now))}"
+                                  th:action="@{/courses/{slug}/tests/register(slug=${course.slug})}"
+                                  method="post" class="flex" style="gap:0.25rem;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <input type="hidden" name="test_date_id" th:value="${td.id}"/>
+                                <select name="test_id" style="width:auto;" required>
+                                    <option value="">Select test...</option>
+                                    <option th:each="row : ${testRows}" th:value="${row.test().id}" th:text="${row.test().title}"></option>
+                                </select>
+                                <button type="submit" class="btn btn-primary" style="font-size:0.8rem;">Register</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <p th:if="${#lists.isEmpty(testDatesByCourseRunId[run.id])}" class="muted small" style="margin-top:1rem;">No test dates scheduled for this run.</p>
+        </div>
+
+        <!-- Unregister actions for currently-registered, not-yet-resulted tests -->
+        <div th:each="row : ${testRows}" th:if="${row.registration() != null and row.result() == null and row.registration().testDate.scheduledAt.isAfter(now)}">
+            <form th:action="@{/courses/{slug}/tests/unregister/{id}/(slug=${course.slug},id=${row.registration().id})}"
+                  method="post" style="display:inline;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <span class="small muted" th:text="${row.test().title} + ': ' + ${#temporals.format(row.registration().testDate.scheduledAt, 'dd.MM.yyyy')}"></span>
+                <button type="submit" class="btn" style="font-size:0.8rem;">Unregister</button>
+            </form>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Profile')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <aside class="app-sidebar">
+        <h3>Account</h3>
+        <nav>
+            <a th:href="@{/accounts/profile}" class="active">Profile</a>
+            <a th:href="@{/courses/}">My Courses</a>
+        </nav>
+    </aside>
+    <main class="app-main">
+        <h1>Profile</h1>
+        <div class="card">
+            <div class="grid grid-2">
+                <div>
+                    <label>First Name</label>
+                    <p th:text="${user.firstName ?: '–'}">–</p>
+                </div>
+                <div>
+                    <label>Last Name</label>
+                    <p th:text="${user.lastName ?: '–'}">–</p>
+                </div>
+                <div>
+                    <label>Username</label>
+                    <p th:text="${user.username}">username</p>
+                </div>
+                <div>
+                    <label>Email</label>
+                    <p th:text="${user.email}">email</p>
+                </div>
+                <div>
+                    <label>Member since</label>
+                    <p th:text="${#temporals.format(user.dateJoined, 'dd.MM.yyyy')}">–</p>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
