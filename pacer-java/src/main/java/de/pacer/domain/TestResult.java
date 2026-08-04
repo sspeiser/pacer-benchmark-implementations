@@ -18,8 +18,10 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    // Legacy field for migration compatibility - will be removed after migration runs
+    
+    @Column(name = "score")
+    private Double score;
 
     @Column
     private Boolean passed;
@@ -45,8 +47,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getScore() { return score; }
+    public void setScore(Double score) { this.score = score; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
