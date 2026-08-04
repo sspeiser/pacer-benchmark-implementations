@@ -18,8 +18,18 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    /**
+     * Historical points field — legacy. Kept transient-ish so Hibernate ddl-auto=update
+     * doesn't drop the existing column, but all code now uses {@link #percentScore}.
+     */
     @Column
     private Integer points;
+
+    /**
+     * Score as a percentage (0-100). Replaces {@code points} as the canonical score field.
+     */
+    @Column(name = "percent_score")
+    private Double percentScore;
 
     @Column
     private Boolean passed;
@@ -47,6 +57,9 @@ public class TestResult {
 
     public Integer getPoints() { return points; }
     public void setPoints(Integer points) { this.points = points; }
+
+    public Double getPercentScore() { return percentScore; }
+    public void setPercentScore(Double percentScore) { this.percentScore = percentScore; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
