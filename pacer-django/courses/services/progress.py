@@ -1219,3 +1219,10 @@ class ProgressCalculator:
 
         # Registered late and not graded
         return TestStatus.REGISTERED_NOT_GRADED
+
+
+class StudentDetailViewData:  # type: ignore[no-redef]
+    """Container for all data needed to render a student detail page."""
+
+    def __init__(self, user_id: int):  # type: ignore[no-untyped-def]
+        self.user_id = user_id

@@ -49,10 +49,11 @@
         <tbody>
         {% for p in participants %}
             <tr>
-                <td>
-                    <strong>{{ p.display_name }}</strong>
-                    <div class="muted small">{{ p.email }}</div>
-                </td>
+                {% with user_id=p.user_id %}
+                    <td>
+                        {% if ctx.is_instructor %}
+                            <a href="{% url 'courses:student_detail' course.slug p.user_id|add:'_' %}" style="text-decoration: underline;">{{ p.display_name }}</a>
+                            <div class="muted small">{{ p.email }}</div>                    {% else %}
                 <td>{{ p.course_runs_count }}</td>
                 <td>
                     {{ p.units_completed }}/{{ p.units_due }}
