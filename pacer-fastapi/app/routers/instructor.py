@@ -684,6 +684,14 @@ def course_run_overview(
             },
         )
 
+    # Make the username reachable from the template (the accessible name for
+    # the link that opens each student's detail page).
+    participant_users: dict[int, User] = {}
+    for p in participants:
+        u = db.get(User, p.user_id)
+        if u is not None:
+            participant_users[p.user_id] = u
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({"course_run": course_run, "participants": participants})
 
@@ -691,6 +699,94 @@ def course_run_overview(
     base["next_test_summary"] = calc.next_test_summary(course_run)
 
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/participants/{user_id}/detail/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    course_run_id: int,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a student, showing their whole course history."""
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Participant-level statistics (across whole course history)
+    participant_info = calc._build_participant_info(user, "normal")
+
+    # Correct the pace from the student's own CourseUser record.
+    cu = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user.id,
+            CourseUser.course_id == ctx.course.id,
+        )
+        .first()
+    )
+    pace = cu.pace if cu else "normal"
+    participant_info.pace = pace
+
+    # Units: all UnitInfo for this student
+    unit_infos = calc.get_unit_progress_for_user(user.id)
+
+    # Tests: all TestInfo for this student
+    test_infos = calc.get_test_progress_for_user(user.id)
+
+    # Course runs the student is enrolled in (non-demo runs across the whole course).
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user.id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # All test registrations for this student across the whole course.
+    all_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user.id,
+            Test.course_id == ctx.course.id,
+            TestDate.course_run.status != "demo",
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    # The participant's next not-yet-passed test (as a readable string).
+    next_test = _next_not_yet_passed_test(db, ctx.course, user.id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "user": user,
+        "participant_info": participant_info,
+        "unit_infos": unit_infos,
+        "test_infos": test_infos,
+        "enrollments": enrollments,
+        "all_registrations": all_registrations,
+        "next_test": next_test,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course-run enrollments ----
