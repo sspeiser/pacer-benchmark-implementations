@@ -71,7 +71,7 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 	return &ProgressCalculator{db: db, course: course}
 }
 
-// loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// loadEnrolledRuns returns enrolled non-Demo course runs for a user, ordered by sequence.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
@@ -79,7 +79,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -557,7 +557,9 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the best registration per test, plus results and test dates.
+// "Best" means: if any registration for a test has a passing result (in a non-Demo run),
+// use that; otherwise use the registration with the most recent result; otherwise most recent.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,63 +570,92 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load all registrations for this user's tests in non-Demo runs
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	// Group registrations by test_id; for each test pick the best one
+	type regWithResult struct {
+		reg    models.TestRegistration
+		result *models.TestResult
+	}
+	testRegs := make(map[int64][]regWithResult)
+
 	for rows.Next() {
 		var r models.TestRegistration
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
-		}
+		testRegs[r.TestID] = append(testRegs[r.TestID], regWithResult{reg: r})
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, score, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Score, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
+	// Load results for all registrations
+	for testID, regs := range testRegs {
+		for i := range regs {
+			var res models.TestResult
+			scanErr := p.db.QueryRow(`
+				SELECT id, test_registration_id, attended, score, passed, notes, recorded_at, recorded_by_id
+				FROM test_results WHERE test_registration_id = ?`, regs[i].reg.ID).Scan(
+				&res.ID, &res.TestRegistrationID, &res.Attended, &res.Score, &res.Passed,
+				&res.Notes, &res.RecordedAt, &res.RecordedByID,
+			)
+			if scanErr == nil {
+				resCopy := res
+				regs[i].result = &resCopy
+			}
 		}
-	}
+		// Pick best registration for this test: passed > failed > no result > most recent
+		var bestIdx int
+		hasPassed := false
+		hasFailed := false
+		hasResult := false
+		for i, r := range regs {
+			if r.result != nil && r.result.Passed != nil {
+				if *r.result.Passed {
+					if !hasPassed {
+						bestIdx = i
+						hasPassed = true
+					}
+				} else if !hasFailed {
+					bestIdx = i
+					hasFailed = true
+				}
+			} else if r.result != nil && !hasResult {
+				bestIdx = i
+				hasResult = true
+			}
+			// If none have results, first (most recent by ORDER BY) wins — already default
+		}
 
-	// Load test dates
-	for _, tdID := range testDateIDs {
-		var td models.TestDate
+		chosen := regs[bestIdx]
+		copyReg := chosen.reg
+		regMap[testID] = &copyReg
+		if chosen.result != nil {
+			resCopy := *chosen.result
+			resultMap[copyReg.ID] = &resCopy
+		}
+		tdCopy := models.TestDate{}
 		scanErr := p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
-			FROM test_dates WHERE id = ?`, tdID).Scan(
-			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
+			FROM test_dates WHERE id = ?`, copyReg.TestDateID).Scan(
+			&tdCopy.ID, &tdCopy.CourseRunID, &tdCopy.ScheduledAt, &tdCopy.RegistrationDeadline,
 		)
 		if scanErr == nil {
-			copy := td
-			testDateMap[tdID] = &copy
+			tdFinal := tdCopy
+			testDateMap[copyReg.TestDateID] = &tdFinal
 		}
 	}
 
