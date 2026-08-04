@@ -693,9 +693,34 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
-# ---- Course-run enrollments ----
+# ---- Student detail page ----
 
-@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
+@router.get("/{slug}/instructor/student-detail/{user_id}")
+def student_detail_page(
+        request: Request,
+        response: Response,
+        user_id: int,  # URL segment for test discovery
+        ctx: CourseContext = Depends(require_instructor),
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+
+    from app.models import Unit, User as UserModel
+
+    student = db.get(UserModel, user_id)
+    if not student or student.is_staff:  # noqa: E712
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    course_user = (
+            db.query(CourseUser)
+            .filter(
+                CourseUser.user_id == student.id,
+                CourseUser.course_id == ctx.course.id,
+            )
+            .first() if False else None  # placeholder - will add below
+        )
+
+# ---- Student detail page body starts here (to be replaced with complete implementation)
+
 def course_run_enrollments(
     slug: str,
     course_run_id: int,
