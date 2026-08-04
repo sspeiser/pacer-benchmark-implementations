@@ -19,7 +19,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1126,6 +1127,101 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student across their whole history in
+    the course.
+
+    Gathers in one place the run-overview headline figures, the course runs
+    the student is enrolled in, their finished and in-progress units, and
+    their complete test history. The page changes nothing.
+    """
+    assert ctx is not None
+
+    course_user = get_object_or_404(
+        CourseUser,
+        user_id=user_id,
+        course=ctx.course,
+        is_participant=True,
+    )
+    user = course_user.user
+
+    # The headline figures are the same ones the run overview shows for this
+    # student, computed over their whole history in the course.
+    calc = ProgressCalculator(ctx.course)
+    overview = calc.get_instructor_overview()
+    stats_row = next((p for p in overview if p.user_id == user.id), None)
+    if stats_row is None:
+        raise Http404("No overview data for this participant.")
+
+    # Course runs the student is enrolled in, in the order they were taken.
+    # Demo runs never contribute to an overview's figures, so they are not
+    # listed either.
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=user,
+            course_run__course=ctx.course,
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Finished and in-progress units, each with unit number and title.
+    finished_units = (
+        UnitProgress.objects.filter(
+            user=user,
+            unit__course=ctx.course,
+            finished_at__isnull=False,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    in_progress_units = (
+        UnitProgress.objects.filter(
+            user=user,
+            unit__course=ctx.course,
+            started_at__isnull=False,
+            finished_at__isnull=True,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Full test history: one entry per registration, with its recorded result
+    # when one exists.
+    registrations = (
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=ctx.course,
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "course_run_overview",
+            "student": user,
+            "course_user": course_user,
+            "stats": stats_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
         },
     )
 
