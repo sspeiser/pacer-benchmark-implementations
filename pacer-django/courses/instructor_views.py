@@ -1290,6 +1290,9 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Build next-test summary (Requirement 6)
+    next_test_summary = calc.get_course_run_next_test_summary(course_run)
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -1305,6 +1308,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 

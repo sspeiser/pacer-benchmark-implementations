@@ -447,9 +447,7 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
-    if material.link:
-        return redirect(material.link)
+    # Redirect back to the unit detail page — activity is logged above.
     return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
 
