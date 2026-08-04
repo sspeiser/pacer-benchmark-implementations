@@ -8,7 +8,7 @@ from enum import Enum
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     Course,
@@ -140,6 +140,36 @@ class ParticipantInfo:
     next_unit: UnitInfo | None
     next_test: TestInfo | None
     course_runs_count: int = 0
+    # Run-overview-only figures, computed over the participant's whole history
+    # in the course. Kept at their defaults on the course-wide overview.
+    total_failed_sittings: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+
+
+@dataclass
+class RunMetrics:
+    """Whole-history test figures shown on a run's participant table.
+
+    ``failed_sittings_by_test`` maps test id -> number of attended-and-failed
+    sittings of that test, the per-test detail behind ``total_failed_sittings``
+    and the summary's 2nd+ try column.
+    """
+
+    total_failed_sittings: int
+    failed_sittings_by_test: dict[int, int]
+    days_since_last_attended: int | None
+    registered_ahead: bool
+
+
+@dataclass
+class NextTestSummary:
+    """One row of the run overview's next-test summary table."""
+
+    test: Test
+    up_next: int
+    second_or_later: int
 
 
 class ProgressCalculator:
@@ -617,12 +647,72 @@ class ProgressCalculator:
 
         return participants
 
-    def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
+    def _get_run_metrics(self, user_ids: list[int]) -> dict[int, RunMetrics]:
+        """Whole-history test metrics for a run's participant table.
+
+        Computed over every non-Demo run of the course (Requirement 6): the
+        total number of failed sittings, the failed sittings broken down by
+        test, the whole days since the participant's most recent attended test,
+        and whether any of their registrations is for a still-future date.
+        """
+        if not user_ids:
+            return {}
+        now = datetime.now(tz=BERLIN_TZ)
+        registrations = (
+            self.db.query(TestRegistration)
+            .options(
+                selectinload(TestRegistration.result),
+                selectinload(TestRegistration.test_date),
+            )
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id.in_(user_ids),
+                CourseRun.status != "demo",
+            )
+            .all()
+        )
+        failed_by_test: dict[int, dict[int, int]] = {uid: {} for uid in user_ids}
+        last_attended: dict[int, datetime] = {}
+        registered_ahead: dict[int, bool] = {uid: False for uid in user_ids}
+        for reg in registrations:
+            if reg.test_date.scheduled_at > now:
+                registered_ahead[reg.user_id] = True
+            result = reg.result
+            if result is not None and result.attended:
+                if result.passed is False:
+                    failed_by_test[reg.user_id][reg.test_id] = (
+                        failed_by_test[reg.user_id].get(reg.test_id, 0) + 1
+                    )
+                attended_at = reg.test_date.scheduled_at
+                if reg.user_id not in last_attended or attended_at > last_attended[reg.user_id]:
+                    last_attended[reg.user_id] = attended_at
+
+        metrics: dict[int, RunMetrics] = {}
+        for uid in user_ids:
+            most_recent = last_attended.get(uid)
+            days_since = (now.date() - most_recent.date()).days if most_recent is not None else None
+            metrics[uid] = RunMetrics(
+                total_failed_sittings=sum(failed_by_test[uid].values()),
+                failed_sittings_by_test=failed_by_test[uid],
+                days_since_last_attended=days_since,
+                registered_ahead=registered_ahead.get(uid, False),
+            )
+        return metrics
+
+    def get_run_participant_overview(
+        self, course_run: CourseRun
+    ) -> tuple[list[ParticipantInfo], list[NextTestSummary]]:
         """Overview figures for exactly the participants enrolled in one run.
 
         Progress is still computed the course-wide way — aggregated across every
         run the participant is enrolled in — but the roster is scoped to the
-        run. Staff-role users never appear (Requirement 6).
+        run. Staff-role users never appear (Requirement 6). Returns the
+        participant rows together with the run's next-test summary, where each
+        test lists how many of the run's participants have it next and how many
+        of those are on a second-or-later try.
         """
         from app.models import CourseUser
 
@@ -643,8 +733,11 @@ class ProgressCalculator:
             .order_by(CourseRunEnrollment.enrolled_at, CourseRunEnrollment.id)
             .all()
         )
+        user_ids = [e.user_id for e in enrollments]
 
-        counts = self.get_course_runs_counts([e.user_id for e in enrollments])
+        counts = self.get_course_runs_counts(user_ids)
+        next_tests = self.get_next_not_yet_passed_tests(user_ids)
+        metrics = self._get_run_metrics(user_ids)
 
         participants = []
         for enrollment in enrollments:
@@ -653,11 +746,37 @@ class ProgressCalculator:
             test_infos = self.get_test_progress_for_user(user.id)
             cu = course_users.get(user.id)
             pace = cu.pace if cu else "normal"
-            participants.append(
-                self._build_participant_info(
-                    user, pace, unit_infos, test_infos,
-                    course_runs_count=counts.get(user.id, 0),
+            info = self._build_participant_info(
+                user, pace, unit_infos, test_infos,
+                course_runs_count=counts.get(user.id, 0),
+            )
+            metric = metrics.get(user.id)
+            if metric is not None:
+                info.total_failed_sittings = metric.total_failed_sittings
+                info.days_since_last_attended = metric.days_since_last_attended
+                info.registered_ahead = metric.registered_ahead
+            next_test = next_tests.get(user.id)
+            info.open_failures = (
+                metric.failed_sittings_by_test.get(next_test.id, 0)
+                if next_test is not None and metric is not None
+                else None
+            )
+            participants.append(info)
+
+        summary: list[NextTestSummary] = []
+        for test in self.course.tests:
+            up_next_ids = [uid for uid, t in next_tests.items() if t is not None and t.id == test.id]
+            second_or_later = 0
+            for uid in up_next_ids:
+                metric = metrics.get(uid)
+                if metric is not None and metric.failed_sittings_by_test.get(test.id, 0) >= 1:
+                    second_or_later += 1
+            summary.append(
+                NextTestSummary(
+                    test=test,
+                    up_next=len(up_next_ids),
+                    second_or_later=second_or_later,
                 )
             )
 
-        return participants
+        return participants, summary
