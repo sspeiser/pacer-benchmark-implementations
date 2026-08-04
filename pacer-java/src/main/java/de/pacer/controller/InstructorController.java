@@ -463,14 +463,22 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score (%),Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String attended = result != null ? (result.isAttended() ? "Yes" : "No") : "";
+            String score = result != null && result.getScore() != null
+                    ? java.text.DecimalFormat.getInstance().format(result.getScore()) : "";
+            String passed = result != null && result.getPassed() != null
+                    ? (result.getPassed() ? "Yes" : "No") : "";
+            String notes = result != null && result.getNotes() != null ? result.getNotes() : "";
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    attended, score, passed, notes);
         }
     }
 
@@ -523,6 +531,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> rejectedScores = new ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,10 +544,15 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    double value = Double.parseDouble(scoreStr.trim());
+                    if (value >= 0 && value <= 100) {
+                        result.setScore(value);
+                    } else {
+                        rejectedScores.add(reg.getUser().getDisplayName() + " (" + value + "%)");
+                    }
                 } catch (NumberFormatException ignored) {}
             }
 
@@ -553,7 +567,12 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (!rejectedScores.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Score must be between 0 and 100. Rejected entries: " + String.join(", ", rejectedScores));
+        } else {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
