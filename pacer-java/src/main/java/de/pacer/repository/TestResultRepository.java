@@ -13,6 +13,13 @@ import java.util.Optional;
 public interface TestResultRepository extends JpaRepository<TestResult, Long> {
     Optional<TestResult> findByTestRegistration(TestRegistration testRegistration);
 
+    // Every result for a participant in a course, with the linked registration
+    // eagerly loaded, across every run (including Demo runs). Used by the
+    // student-detail page's whole-history test history.
+    @Query("SELECT res FROM TestResult res JOIN FETCH res.testRegistration tr " +
+           "WHERE tr.user = :user AND tr.test.course.id = :courseId")
+    List<TestResult> findByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
     // All results for a participant in a course, restricted to test dates belonging to a
     // non-Demo course run, so per-student figures stay consistent with the cross-run
     // aggregation (a Demo-run enrollment never contributes to progression).

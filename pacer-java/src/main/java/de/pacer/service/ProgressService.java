@@ -7,6 +7,8 @@ import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
@@ -678,5 +680,183 @@ public class ProgressService {
         }
 
         return new UserTestData(failedSittingsByTestId, totalFailures, nextTest, daysSinceLastAttended, registeredAhead);
+    }
+
+    // =========================================================================
+    // Student detail
+    // =========================================================================
+
+    /** One course run the student is or was enrolled in, with their sequence. */
+    public record StudentCourseRun(CourseRun courseRun, int sequence) {}
+
+    /** A unit the student has worked on. */
+    public record StudentUnit(Unit unit, LocalDateTime startedAt, LocalDateTime finishedAt) {}
+
+    /**
+     * One test sitting: a registration together with its recorded result, if one
+     * exists. The display strings are precomputed here so the template shows the
+     * raw recorded facts — a no-show is "no" for attendance and never a pass or
+     * fail, and a registration with no decision yet reads as "awaiting".
+     */
+    public record TestSitting(
+            Test test,
+            LocalDateTime testDate,
+            String attendedText,
+            String scoreText,
+            String passFailText,
+            String noteText
+    ) {}
+
+    /** Everything the instructor's student-detail page shows about one student. */
+    public record StudentDetail(
+            User user,
+            String pace,
+            int courseRunCount,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int testsRegistered,
+            int testsPassed,
+            int totalFailures,
+            int openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead,
+            Test nextTest,
+            ParticipantStatus status,
+            List<StudentCourseRun> courseRuns,
+            List<StudentUnit> finishedUnits,
+            List<StudentUnit> inProgressUnits,
+            List<TestSitting> testSittings
+    ) {}
+
+    /** The student-detail page's data: headline figures, runs, units and test history. */
+    public StudentDetail getStudentDetail(Course course, User student) {
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        int totalUnits = units.size();
+        LocalDateTime now = LocalDateTime.now();
+
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        String pace = cu != null ? cu.getPace() : "normal";
+
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        int started = 0, completed = 0;
+        List<StudentUnit> finishedUnits = new ArrayList<>();
+        List<StudentUnit> inProgressUnits = new ArrayList<>();
+        for (UnitProgress up : unitProgresses) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+            if (up.getStartedAt() != null) started++;
+            if (up.getFinishedAt() != null) completed++;
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnit(up.getUnit(), up.getStartedAt(), up.getFinishedAt()));
+            } else if (up.getStartedAt() != null) {
+                inProgressUnits.add(new StudentUnit(up.getUnit(), up.getStartedAt(), null));
+            }
+        }
+        finishedUnits.sort(Comparator.comparingInt(u -> u.unit().getRunningNumber()));
+        inProgressUnits.sort(Comparator.comparingInt(u -> u.unit().getRunningNumber()));
+
+        // Test results aggregated by test number across every non-Demo run.
+        Map<Long, TestAggregate> testAggregates = aggregateTestResults(student, course);
+        int registered = 0, passed = 0;
+        for (Test test : tests) {
+            TestAggregate agg = testAggregates.get(test.getId());
+            if (agg == null || agg.registration() == null) continue;
+            registered++;
+            // Only attended-and-graded results count as passed.
+            if (agg.result() != null && agg.result().isAttended() && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
+        }
+
+        // Richer per-student metrics derived from every attended sitting.
+        UserTestData testData = buildUserTestData(student, course, tests, now);
+
+        Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, student);
+        int unitsOverdue = 0;
+        for (Unit unit : units) {
+            UnitStatus status = calculateUnitStatus(progressByUnitId.get(unit.getId()), unitSchedule.get(unit.getId()), now);
+            if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
+        }
+
+        Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, student);
+        int testsOverdue = 0;
+        for (Test test : tests) {
+            TestAggregate agg = testAggregates.get(test.getId());
+            TestRegistration reg = agg == null ? null : agg.registration();
+            TestResult result = agg == null ? null : agg.result();
+            TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+            if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+        }
+
+        ParticipantStatus overall;
+        if (unitsOverdue >= 4 || testsOverdue >= 2) {
+            overall = ParticipantStatus.RED;
+        } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+            overall = ParticipantStatus.YELLOW;
+        } else {
+            overall = ParticipantStatus.GREEN;
+        }
+
+        int openFailures = testData.nextTest() != null
+                ? testData.failedSittingsByTestId().getOrDefault(testData.nextTest().getId(), 0)
+                : 0;
+        int courseRunCount = countRealRunEnrollments(student, course);
+
+        // Course runs the student is enrolled in, in enrolment order.
+        List<StudentCourseRun> courseRuns = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId())
+                .stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentCourseRun(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        // Test history: one sitting per registration across the whole history.
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdWithDetails(student, course.getId());
+        Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+        for (TestResult result : testResultRepository.findByUserAndCourseId(student, course.getId())) {
+            resultByRegistrationId.put(result.getTestRegistration().getId(), result);
+        }
+        List<TestSitting> sittings = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            TestResult result = resultByRegistrationId.get(reg.getId());
+            sittings.add(new TestSitting(reg.getTest(), reg.getTestDate().getScheduledAt(),
+                    attendedText(result), scoreText(result), passFailText(result), noteText(result)));
+        }
+        sittings.sort(Comparator.comparing(TestSitting::testDate));
+
+        return new StudentDetail(student, pace, courseRunCount, started, completed, totalUnits,
+                registered, passed, testData.totalFailures(), openFailures,
+                testData.daysSinceLastAttended(), testData.registeredAhead(),
+                testData.nextTest(), overall, courseRuns, finishedUnits, inProgressUnits, sittings);
+    }
+
+    /** "yes" / "no" for a recorded attendance; null when nothing is recorded. */
+    private static String attendedText(TestResult result) {
+        if (result == null) return null;
+        return result.isAttended() ? "yes" : "no";
+    }
+
+    /** The score as a clean percentage string; null when none is recorded. */
+    private static String scoreText(TestResult result) {
+        if (result == null || result.getPercentage() == null) return null;
+        BigDecimal bd = BigDecimal.valueOf(result.getPercentage()).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros();
+        return bd.toPlainString();
+    }
+
+    /**
+     * "passed" / "failed" for a recorded decision, "awaiting" when nothing has
+     * been decided yet, and null for a recorded no-show — attendance is
+     * authoritative, so an absence is never shown as a pass or fail.
+     */
+    private static String passFailText(TestResult result) {
+        if (result == null) return "awaiting";
+        if (!result.isAttended()) return null;
+        if (result.getPassed() == null) return "awaiting";
+        return Boolean.TRUE.equals(result.getPassed()) ? "passed" : "failed";
+    }
+
+    /** The recorded note, or null when empty. */
+    private static String noteText(TestResult result) {
+        if (result == null || result.getNotes() == null || result.getNotes().isBlank()) return null;
+        return result.getNotes().trim();
     }
 }

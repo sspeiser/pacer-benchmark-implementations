@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-participants')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <h1 th:text="${student.username}">Student</h1>
+        <p class="muted">
+            <span th:text="${student.email}">email</span>
+            <span aria-hidden="true">·</span>
+            <span th:text="${detail.pace()}" style="text-transform: capitalize;">normal</span>
+        </p>
+
+        <h2>Statistics</h2>
+        <dl class="stat-grid">
+            <div class="stat">
+                <dt>Course runs</dt>
+                <dd th:text="${detail.courseRunCount()}">0</dd>
+            </div>
+            <div class="stat">
+                <dt>Units started</dt>
+                <dd th:text="${detail.unitsStarted()} + ' / ' + ${detail.totalUnits()}">0/0</dd>
+            </div>
+            <div class="stat">
+                <dt>Units completed</dt>
+                <dd th:text="${detail.unitsCompleted()} + ' / ' + ${detail.totalUnits()}">0/0</dd>
+            </div>
+            <div class="stat">
+                <dt>Tests registered</dt>
+                <dd th:text="${detail.testsRegistered()}">0</dd>
+            </div>
+            <div class="stat">
+                <dt>Tests passed</dt>
+                <dd th:text="${detail.testsPassed()}">0</dd>
+            </div>
+            <div class="stat">
+                <dt>Test failures</dt>
+                <dd th:text="${detail.totalFailures()}">0</dd>
+            </div>
+            <div class="stat">
+                <dt>Open failures</dt>
+                <dd th:text="${detail.openFailures()}">0</dd>
+            </div>
+            <div class="stat">
+                <dt>Days since last attended</dt>
+                <dd th:text="${detail.daysSinceLastAttended() != null ? detail.daysSinceLastAttended() : '—'}">–</dd>
+            </div>
+            <div class="stat">
+                <dt>Registered ahead</dt>
+                <dd th:text="${detail.registeredAhead()} ? 'yes' : 'no'">no</dd>
+            </div>
+            <div class="stat">
+                <dt>Next test</dt>
+                <dd th:text="${detail.nextTest() != null ? detail.nextTest().title : '—'}">–</dd>
+            </div>
+            <div class="stat">
+                <dt>Pace</dt>
+                <dd th:text="${detail.pace()}" style="text-transform: capitalize;">normal</dd>
+            </div>
+            <div class="stat">
+                <dt>Status</dt>
+                <dd>
+                    <span class="status" th:text="${detail.status().label()}"
+                          th:classappend="'status-' + ${detail.status().cssClass()}"></span>
+                </dd>
+            </div>
+        </dl>
+
+        <h2>Course runs</h2>
+        <div th:if="${detail.courseRuns().isEmpty()}" class="card muted">Not enrolled in any course runs.</div>
+        <table th:unless="${detail.courseRuns().isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Run</th>
+                    <th>Dates</th>
+                    <th>Status</th>
+                    <th>Sequence</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="r : ${detail.courseRuns()}">
+                    <td th:text="${r.courseRun().title}">–</td>
+                    <td th:text="${#temporals.format(r.courseRun().startDate, 'dd.MM.yyyy')} + ' – ' + ${#temporals.format(r.courseRun().endDate, 'dd.MM.yyyy')}">–</td>
+                    <td>
+                        <span class="status" th:text="${r.courseRun().statusLabel}"
+                              th:classappend="${r.courseRun().statusCss}"></span>
+                    </td>
+                    <td th:text="${r.sequence()}">1</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Unit progress</h2>
+        <div th:if="${detail.finishedUnits().isEmpty() and detail.inProgressUnits().isEmpty()}"
+             class="card muted">No units started yet.</div>
+        <table th:unless="${detail.finishedUnits().isEmpty() and detail.inProgressUnits().isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Unit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="u : ${detail.finishedUnits()}">
+                    <td th:text="'Unit ' + ${u.unit().runningNumber} + ': ' + ${u.unit().title}">–</td>
+                    <td>
+                        <span th:text="'Finished'"></span>
+                        <span class="muted" th:if="${u.finishedAt() != null}"
+                              th:text="' · ' + ${#temporals.format(u.finishedAt(), 'dd.MM.yyyy')}"></span>
+                    </td>
+                </tr>
+                <tr th:each="u : ${detail.inProgressUnits()}">
+                    <td th:text="'Unit ' + ${u.unit().runningNumber} + ': ' + ${u.unit().title}">–</td>
+                    <td><span th:text="'In progress'"></span></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Test history</h2>
+        <div th:if="${detail.testSittings().isEmpty()}" class="card muted">No tests registered.</div>
+        <table th:unless="${detail.testSittings().isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Date</th>
+                    <th>Attended</th>
+                    <th>Score (%)</th>
+                    <th>Pass/Fail</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="s : ${detail.testSittings()}">
+                    <td th:text="'Test ' + ${s.test().runningNumber} + ': ' + ${s.test().title}">–</td>
+                    <td th:text="${#temporals.format(s.testDate(), 'dd.MM.yyyy')}">–</td>
+                    <td th:text="${s.attendedText() != null ? s.attendedText() : '—'}">–</td>
+                    <td th:text="${s.scoreText() != null ? s.scoreText() : '—'}">–</td>
+                    <td th:text="${s.passFailText() != null ? s.passFailText() : '—'}">–</td>
+                    <td th:text="${s.noteText() != null ? s.noteText() : '—'}">–</td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
