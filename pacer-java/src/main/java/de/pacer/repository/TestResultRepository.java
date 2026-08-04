@@ -2,10 +2,21 @@ package de.pacer.repository;
 
 import de.pacer.domain.TestRegistration;
 import de.pacer.domain.TestResult;
+import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface TestResultRepository extends JpaRepository<TestResult, Long> {
     Optional<TestResult> findByTestRegistration(TestRegistration testRegistration);
+
+    // All results for a participant in a course, restricted to test dates belonging to a
+    // non-Demo course run, so per-student figures stay consistent with the cross-run
+    // aggregation (a Demo-run enrollment never contributes to progression).
+    @Query("SELECT res FROM TestResult res JOIN FETCH res.testRegistration tr JOIN tr.testDate td JOIN td.courseRun r " +
+           "WHERE tr.user = :user AND tr.test.course.id = :courseId AND (r.status IS NULL OR r.status != 'demo')")
+    List<TestResult> findByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
 }
