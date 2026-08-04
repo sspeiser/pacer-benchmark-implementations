@@ -142,6 +142,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str | None = None
     next_test: str | None = None
+    course_run_count: int = 1
 
 
 class ProgressCalculator:
@@ -416,6 +417,7 @@ class ProgressCalculator:
         user_id: int,
         pace: str,
         runs: list[CourseRun],
+        course_run_count: int = 1,
     ) -> ParticipantInfo:
         """Compute participant progress info given a set of runs to base the schedule on."""
         user = (
@@ -486,6 +488,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_run_count=course_run_count,
         )
 
     def _get_unit_progress_for_user_and_runs(
@@ -586,6 +589,11 @@ class ProgressCalculator:
 
         participants = []
         for cu in course_users:
+            # Filter out staff users (Requirement 6)
+            user = self.db.get(User, cu.user_id)
+            if not user or user.is_staff:
+                continue
+
             enrollments = (
                 self.db.query(CourseRunEnrollment)
                 .join(CourseRunEnrollment.course_run)
@@ -598,11 +606,44 @@ class ProgressCalculator:
             )
             runs = [e.course_run for e in enrollments]
 
+            # Count non-Demo run enrollments for this user
+            course_run_count = self._count_non_demo_runs(cu.user_id)
+
             participants.append(
-                self._compute_participant_info(cu.user_id, cu.pace, runs)
+                self._compute_participant_info(cu.user_id, cu.pace, runs, course_run_count=course_run_count)
             )
 
         return participants
+
+    def _count_non_demo_runs(
+        self,
+        user_id: int,
+    ) -> int:
+        """Count the number of non-Demo runs a user is enrolled in for this course."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
+    def _has_demo_enrollment(self, user_id: int) -> bool:
+        """Check if the user has any enrollment in a Demo run for this course."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status == "demo",
+            )
+            .count()
+            > 0
+        )
 
     def get_participant_overview_for_run(
         self,
@@ -612,6 +653,12 @@ class ProgressCalculator:
 
         Uses each participant's actual enrollments for schedule computation
         (same as course-wide overview), only filtering which participants appear.
+
+        Filters out:
+        - Staff-role users (Requirement 6)
+        - For non-Demo runs, users who have any Demo-run enrollment (Requirement 6)
+
+        Includes course_run_count = number of non-Demo runs the user is enrolled in.
         """
         enrollments = (
             self.db.query(CourseRunEnrollment)
@@ -622,11 +669,22 @@ class ProgressCalculator:
 
         participants = []
         for enrollment in enrollments:
+            user_id = enrollment.user_id
+
+            # Filter out staff users (Requirement 6)
+            user = self.db.get(User, user_id)
+            if not user or user.is_staff:
+                continue
+
+            # For non-Demo runs, filter out users with any Demo-run enrollment
+            if course_run.status != "demo" and self._has_demo_enrollment(user_id):
+                continue
+
             # Find the user's pace
             cu = (
                 self.db.query(CourseUser)
                 .filter(
-                    CourseUser.user_id == enrollment.user_id,
+                    CourseUser.user_id == user_id,
                     CourseUser.course_id == self.course.id,
                 )
                 .first()
@@ -638,7 +696,7 @@ class ProgressCalculator:
                 self.db.query(CourseRunEnrollment)
                 .join(CourseRunEnrollment.course_run)
                 .filter(
-                    CourseRunEnrollment.user_id == enrollment.user_id,
+                    CourseRunEnrollment.user_id == user_id,
                     CourseRun.course_id == self.course.id,
                 )
                 .order_by(CourseRunEnrollment.sequence)
@@ -646,8 +704,11 @@ class ProgressCalculator:
             )
             runs = [e.course_run for e in all_user_enrollments]
 
+            # Count non-Demo run enrollments for this user
+            course_run_count = self._count_non_demo_runs(user_id)
+
             participants.append(
-                self._compute_participant_info(enrollment.user_id, pace, runs)
+                self._compute_participant_info(user_id, pace, runs, course_run_count=course_run_count)
             )
 
         return participants
