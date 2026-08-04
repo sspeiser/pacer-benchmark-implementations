@@ -13,7 +13,7 @@
     <label for="status">Status</label>
     <select id="status" name="status" onchange="this.form.submit()">
       <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
-      <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+      <option value="completed" {% if scope_filter == 'completed' %}selected{% endif %}>Completed</option>
       <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
       <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
     </select>
@@ -45,6 +45,12 @@
     </thead>
     <tbody>
       {% for run in course_runs %}
+        {% set non_demo_enrolled = namespace(count=0) %}
+        {% for enrollment in run.enrollments %}
+          {% if not enrollment.user.is_staff and run.status != 'demo' %}
+            {% set non_demo_enrolled.count = non_demo_enrolled.count + 1 %}
+          {% endif %}
+        {% endfor %}
         <tr>
           <td>{{ run.semester if run.semester else "Needs review" }}</td>
           <td>{{ run.study_program if run.study_program else "Needs review" }}</td>
@@ -53,7 +59,7 @@
           <td>{% if run.instructor %}{{ run.instructor.username or run.instructor.full_name }}{% else %}Needs review{% endif %}</td>
           <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
           <td>{{ run.test_dates | length }}</td>
-          <td>{{ run.enrollments | length }}</td>
+          <td>{{ non_demo_enrolled.count }}</td>
           <td>
             <div class="flex" style="gap:0.5rem">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>

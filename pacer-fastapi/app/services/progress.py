@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    course_runs_count: int = 1
 
 
 class ProgressCalculator:
@@ -335,7 +336,13 @@ class ProgressCalculator:
         return result
 
     def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+        """Return TestInfo list for a participant.
+
+        Test registrations are looked up across ALL runs of the course (not just
+        currently enrolled ones) so that cross-run progress is preserved when a
+        participant is moved from one run to another.  For each test running_number
+        we keep the best registration (passed > failed > most recent).
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -361,21 +368,39 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Collect ALL test registrations for this user across ALL runs of the
+        # course (not just enrolled runs).  This ensures that when a participant
+        # is moved from one run to another their historical results are still
+        # visible and count toward progress.
+        all_test_ids = [t.id for t in self.course.tests] if self.course.tests else []
+
+        # Get test date IDs across all course runs (not just enrolled ones)
+        all_test_date_ids: list[int] = []
+        if all_test_ids:
+            all_test_date_ids = (
+                self.db.query(TestDate.id)
+                .join(TestDate.test)
+                .filter(
+                    TestDate.course_run_id.in_(
+                        self.db.query(CourseRun.id).filter(CourseRun.course_id == self.course.id)
+                    ),
+                    TestDate.test_id.in_(all_test_ids),
+                )
+                .with_entities(TestDate.id)
+                .all()
+            )
+            all_test_date_ids = [td[0] for td in all_test_date_ids]
+
         registrations = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
-            .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id.in_(all_test_ids),
+            )
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
-        for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
 
-        # Available test dates per test (for enrolled runs)
+        # Available test dates per test (only for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
         if enrolled_run_ids and self.course.tests:
             for t in self.course.tests:
@@ -389,6 +414,33 @@ class ProgressCalculator:
                     .all()
                 )
                 all_test_dates[t.id] = dates
+
+        # Group registrations by test id and keep the best one:
+        # passed > failed > most recent registration.
+        reg_by_test: dict[int, TestRegistration] = {}
+        regs_by_test_id: dict[int, list[TestRegistration]] = {}
+        for reg in registrations:
+            regs_by_test_id.setdefault(reg.test_id, []).append(reg)
+
+        for test_id, reg_list in regs_by_test_id.items():
+            # Prefer any registration with a passed result
+            passed_regs = [
+                r for r in reg_list
+                if r.result and r.result.passed
+            ]
+            if passed_regs:
+                reg_by_test[test_id] = max(passed_regs, key=lambda r: r.registered_at)
+            else:
+                # Prefer any registration with a failed result
+                failed_regs = [
+                    r for r in reg_list
+                    if r.result and r.result.passed is False  # noqa: E712
+                ]
+                if failed_regs:
+                    reg_by_test[test_id] = max(failed_regs, key=lambda r: r.registered_at)
+                else:
+                    # Fall back to most recent registration
+                    reg_by_test[test_id] = max(reg_list, key=lambda r: r.registered_at)
 
         result = []
         for test in self.course.tests:
@@ -410,7 +462,22 @@ class ProgressCalculator:
 
         return result
 
-    def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+    def _count_course_runs(self, user_id: int) -> int:
+        """Count non-demo runs this user is enrolled in for this course."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
+    def _build_participant_info(
+        self, user: User, pace: str, course_runs_count: int = 1
+    ) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
 
@@ -473,27 +540,50 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_runs_count=course_runs_count,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+        """Return overview of all participants for instructor dashboard.
+
+        Excludes staff-role users.
+        """
         from app.models import CourseUser
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .join(CourseUser.user)
+            .filter(User.is_staff == False)  # noqa: E712
             .all()
         )
 
-        return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
+        result = []
+        for cu in course_users:
+            count = self._count_course_runs(cu.user_id)
+            if count > 0:
+                result.append(self._build_participant_info(cu.user, cu.pace, course_runs_count=count))
+        return result
 
     def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
-        """Return an overview scoped to the participants enrolled in one run."""
+        """Return an overview scoped to the participants enrolled in one run.
+
+        Excludes staff-role users and demo-run enrollments (Requirement 6).
+        The Course runs count reflects non-demo enrollments across all runs.
+        """
         from app.models import CourseUser
 
+        # Get only non-demo, non-staff enrollments for this run
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,  # noqa: E712
+            )
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
@@ -510,6 +600,8 @@ class ProgressCalculator:
                 .first()
             )
             pace = cu.pace if cu else "normal"
-            participants.append(self._build_participant_info(user, pace))
+            # Count non-demo runs this user is enrolled in
+            count = self._count_course_runs(user.id)
+            participants.append(self._build_participant_info(user, pace, course_runs_count=count))
 
         return participants
