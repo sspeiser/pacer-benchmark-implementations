@@ -250,6 +250,13 @@ public class ProgressService {
         if (result != null) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Absent (attended=false) or ungraded: treat as registered unless past due.
+            // An absent student whose test date has passed is overdue — the result is
+            // recorded but there is no pass/fail to redeem it (Requirement 9).
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
+            }
         }
         return TestStatus.REGISTERED;
     }
