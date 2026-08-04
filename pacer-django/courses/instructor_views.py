@@ -24,6 +24,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from accounts.utils import get_authenticated_user
 
@@ -1336,6 +1337,103 @@ def record_test_results(
     )
     tests = list(Test.objects.filter(course=course).order_by("running_number"))
 
+    # Build helper data for each registration row: test failures, open failures,
+    # days since last attended, registered-ahead flag.
+    reg_extra: list[dict[str, Any]] = []
+    now = timezone.now()
+    now_date = now.date()
+    current_run_id = test_date.course_run.id
+
+    for reg in registrations:
+        user_regs = (
+            TestRegistration.objects.filter(
+                user=reg.user,
+                test_date__course_run_id=current_run_id,
+            ).select_related("result", "test_date")
+        )
+
+        # Count all failed results across all registrations for this user.
+        # A no-show (attended=False) does NOT count as a failure.
+        test_failures = 0
+        failed_test_ids: set[int] = set()
+        passed_test_ids: set[int] = set()
+        last_attended_dt = None
+
+        for r in user_regs:
+            result = getattr(r, 'result', None)
+            if result and result.attended:
+                if result.passed is False:
+                    test_failures += 1
+                    failed_test_ids.add(r.test_id)
+                elif result.passed is True:
+                    passed_test_ids.add(r.test_id)
+                # Track last attended date (by test_date scheduled_at)
+                dt = r.test_date.scheduled_at if r.test_date else None
+                if dt is not None:
+                    if last_attended_dt is None or dt > last_attended_dt:
+                        last_attended_dt = dt
+
+        open_failures = len(failed_test_ids - passed_test_ids)
+
+        days_since_last_attended = (
+            (now_date - last_attended_dt.date()).days
+            if last_attended_dt is not None
+            else None
+        )
+
+        # Registered ahead: does this user have a registration whose
+        # scheduled_at is in the future relative to now?
+        registered_ahead = any(
+            r.test_date.scheduled_at > now
+            for r in user_regs
+        )
+
+        reg_extra.append(
+            {
+                "test_failures": test_failures,
+                "open_failures": open_failures,
+                "days_since_last_attended": days_since_last_attended,
+                "registered_ahead": registered_ahead,
+            }
+        )
+
+    # Per-test summary: up-next count and 2nd+ try count across all participants.
+    test_summaries = []
+    participant_ids = list(
+        CourseUser.objects.filter(
+            course=course, is_participant=True, user__is_staff=False
+        ).values_list("user_id", flat=True)
+    )
+
+    for test in tests:
+        test_regs = TestRegistration.objects.filter(
+            test=test,
+            test_date__course_run_id=current_run_id,
+        )
+
+        # up-next: users whose next not-yet-passed test is this one.
+        up_next_count = 0
+        for uid in participant_ids:
+            user_test_regs = test_regs.filter(user_id=uid).select_related("result")
+            has_passed = any(
+                r.result_id and r.result.attended and r.result.passed is True
+                for r in user_test_regs
+            )
+            if not has_passed:
+                up_next_count += 1
+
+        # 2nd+ try: users who have 2+ registrations for this test (attempts).
+        user_counts = test_regs.values("user_id").annotate(cnt=Count("id")).filter(cnt__gte=2)
+        retry_count = user_counts.count()
+
+        test_summaries.append(
+            {
+                "test": test,
+                "up_next_count": up_next_count,
+                "retry_count": retry_count,
+            }
+        )
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1344,9 +1442,10 @@ def record_test_results(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "test_date": test_date,
-            "registrations": registrations,
+            "registrations": list(zip(registrations, reg_extra)),
             "participants": participants,
             "tests": tests,
+            "test_summaries": test_summaries,
         },
     )
 
