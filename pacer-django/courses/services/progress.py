@@ -210,6 +210,14 @@ class ParticipantOverviewRow:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
 
+@dataclass
+class TestSummaryRow:
+    """Single row for the next-test summary table."""
+    test_number: int = 0
+    test_title: str = ""
+    up_next_count: int = 0
+    second_plus_try_count: int = 0
+
 
 class ProgressCalculator:
     """
