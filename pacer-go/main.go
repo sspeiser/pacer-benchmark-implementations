@@ -102,6 +102,7 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/students/{userID}", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollmentsPost(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentID}/remove/", handlers.CourseRunEnrollmentRemove(database))
@@ -256,6 +257,13 @@ func parseTemplates() (*template.Template, error) {
 		"formatDatePtr": func(t *time.Time) string {
 			if t == nil {
 				return "—"
+			}
+			return t.Format("02.01.2006")
+		},
+		"formatDateStr": func(s string) string {
+			t, err := time.Parse("2006-01-02", s)
+			if err != nil {
+				return s
 			}
 			return t.Format("02.01.2006")
 		},
