@@ -10,8 +10,6 @@ The ctx object provides:
 - ctx.is_staff, ctx.is_superuser: Global permissions
 """
 
-
-import contextlib
 import csv
 import json
 import math
@@ -40,9 +38,7 @@ from .services import ProgressCalculator
 
 @login_required
 @with_course_context(require_instructor=True)
-def instructor_dashboard(
-    request, slug, ctx = None
-):
+def instructor_dashboard(request, slug, ctx=None):
     """
     Instructor dashboard for a course.
 
@@ -79,9 +75,7 @@ def instructor_dashboard(
         .annotate(count=Count("id"))
     )
 
-    pace_breakdown = {
-        item["pace"]: item["count"] for item in participants_by_pace
-    }
+    pace_breakdown = {item["pace"]: item["count"] for item in participants_by_pace}
 
     calc = ProgressCalculator(course)
     overview = calc.get_participant_overview()
@@ -106,9 +100,7 @@ def instructor_dashboard(
 
 @login_required
 @with_course_context(require_instructor=True)
-def manage_access_requests(
-    request, slug, ctx = None
-):
+def manage_access_requests(request, slug, ctx=None):
     """
     View and manage course access requests.
 
@@ -136,9 +128,7 @@ def manage_access_requests(
 
 @login_required
 @with_course_context(require_instructor=True)
-def approve_access_request(
-    request, slug, request_id, ctx = None
-):
+def approve_access_request(request, slug, request_id, ctx=None):
     """
     Approve a course access request and enroll user as participant.
 
@@ -180,9 +170,7 @@ def approve_access_request(
 
 @login_required
 @with_course_context(require_instructor=True)
-def reject_access_request(
-    request, slug, request_id, ctx = None
-):
+def reject_access_request(request, slug, request_id, ctx=None):
     """
     Reject a course access request.
 
@@ -207,9 +195,7 @@ def reject_access_request(
 
 @login_required
 @with_course_context(require_instructor=True)
-def manage_participants(
-    request, slug, ctx = None
-):
+def manage_participants(request, slug, ctx=None):
     """
     View and manage course participants.
 
@@ -239,9 +225,7 @@ def manage_participants(
 
 @login_required
 @with_course_context(require_instructor=True)
-def remove_participant(
-    request, slug, course_user_id, ctx = None
-):
+def remove_participant(request, slug, course_user_id, ctx=None):
     """
     Remove a participant from the course.
 
@@ -277,9 +261,7 @@ def remove_participant(
 
 @login_required
 @with_course_context(require_instructor=True)
-def change_participant_pace(
-    request, slug, course_user_id, ctx = None
-):
+def change_participant_pace(request, slug, course_user_id, ctx=None):
     """
     Change a participant's pace level.
 
@@ -311,9 +293,7 @@ def change_participant_pace(
 
 @login_required
 @with_course_context(require_instructor=True)
-def manage_course_runs(
-    request, slug, ctx = None
-):
+def manage_course_runs(request, slug, ctx=None):
     """
     View and manage course runs.
 
@@ -341,9 +321,7 @@ def manage_course_runs(
 
 @login_required
 @with_course_context(require_instructor=True)
-def create_test_dates(
-    request, slug, course_run_id, ctx = None
-):
+def create_test_dates(request, slug, course_run_id, ctx=None):
     """
     Generate test dates for a course run.
 
@@ -382,9 +360,7 @@ def create_test_dates(
 
 @login_required
 @with_course_context(require_instructor=True)
-def export_test_date_registrations(
-    request, slug, test_date_id, ctx = None
-):
+def export_test_date_registrations(request, slug, test_date_id, ctx=None):
     """
     Export CSV of participants registered for a test date.
 
@@ -398,25 +374,29 @@ def export_test_date_registrations(
     course = ctx.course
     assert course is not None
 
-    test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
-    )
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
 
     # Get all registrations for this test date
-    registrations = TestRegistration.objects.filter(
-        test_date=test_date
-    ).select_related("user", "test", "test_date").order_by("user__username")
+    registrations = (
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "test_date")
+        .order_by("user__username")
+    )
 
     # Get all user IDs to fetch their past registrations
     user_ids = [reg.user_id for reg in registrations]
-    
+
     # Fetch all past registrations for all users in a single query to avoid N+1
-    past_registrations_qs = TestRegistration.objects.filter(
-        user_id__in=user_ids,
-        test__course=course,
-        test_date__scheduled_at__lt=test_date.scheduled_at,
-    ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
-    
+    past_registrations_qs = (
+        TestRegistration.objects.filter(
+            user_id__in=user_ids,
+            test__course=course,
+            test_date__scheduled_at__lt=test_date.scheduled_at,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("user_id", "test_date__scheduled_at")
+    )
+
     # Group past registrations by user_id
     past_registrations_by_user = {}
     for past_reg in past_registrations_qs:
@@ -426,31 +406,35 @@ def export_test_date_registrations(
 
     # Create CSV response
     response = HttpResponse(content_type="text/csv")
-    filename = f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    filename = (
+        f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    )
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
     writer = csv.writer(response)
-    
+
     # Write header
-    writer.writerow([
-        "User ID",
-        "Username",
-        "Email",
-        "First Name",
-        "Last Name",
-        "Test Date",
-        "Test Number",
-        "Test Title",
-        "History (JSON)",
-    ])
+    writer.writerow(
+        [
+            "User ID",
+            "Username",
+            "Email",
+            "First Name",
+            "Last Name",
+            "Test Date",
+            "Test Number",
+            "Test Title",
+            "History (JSON)",
+        ]
+    )
 
     # Write data rows
     for reg in registrations:
         user = reg.user
-        
+
         # Get user's test history from prefetched data
         past_registrations = past_registrations_by_user.get(user.id, [])
-        
+
         history = []
         for past_reg in past_registrations:
             history_entry = {
@@ -461,31 +445,35 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percent"] = (
+                    str(past_reg.result.score_percent)
+                    if past_reg.result.score_percent is not None
+                    else None
+                )
             history.append(history_entry)
-        
+
         history_json = json.dumps(history)
-        
-        writer.writerow([
-            user.id,
-            user.username,
-            user.email,
-            user.first_name,
-            user.last_name,
-            test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
-            reg.test.running_number,
-            reg.test.title,
-            history_json,
-        ])
+
+        writer.writerow(
+            [
+                user.id,
+                user.username,
+                user.email,
+                user.first_name,
+                user.last_name,
+                test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
+                reg.test.running_number,
+                reg.test.title,
+                history_json,
+            ]
+        )
 
     return response
 
 
 @login_required
 @with_course_context(require_instructor=True)
-def participant_overview(
-    request, slug, ctx = None
-):
+def participant_overview(request, slug, ctx=None):
     """
     Instructor overview of all participants.
 
@@ -515,46 +503,50 @@ def participant_overview(
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow([
-            "Name",
-            "Username",
-            "Email",
-            "Pace",
-            "Earliest Course Run",
-            "Units Completed",
-            "Units Due",
-            "Units %",
-            "Tests Completed",
-            "Tests Due",
-            "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
-            "Overdue Units",
-            "Overdue Tests",
-            "Status",
-        ])
+        writer.writerow(
+            [
+                "Name",
+                "Username",
+                "Email",
+                "Pace",
+                "Earliest Course Run",
+                "Units Completed",
+                "Units Due",
+                "Units %",
+                "Tests Completed",
+                "Tests Due",
+                "Tests %",
+                "Tests Failed",
+                "Next Unit",
+                "Next Test",
+                "Overdue Units",
+                "Overdue Tests",
+                "Status",
+            ]
+        )
 
         for p in participants:
-            writer.writerow([
-                p.display_name,
-                p.username,
-                p.email,
-                p.pace,
-                p.earliest_course_run or "",
-                p.units_completed,
-                p.units_due,
-                f"{p.units_percentage}%",
-                p.tests_completed,
-                p.tests_due,
-                f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
-                p.overdue_units,
-                p.overdue_tests,
-                p.status.label,
-            ])
+            writer.writerow(
+                [
+                    p.display_name,
+                    p.username,
+                    p.email,
+                    p.pace,
+                    p.earliest_course_run or "",
+                    p.units_completed,
+                    p.units_due,
+                    f"{p.units_percentage}%",
+                    p.tests_completed,
+                    p.tests_due,
+                    f"{p.tests_percentage}%",
+                    p.tests_failed,
+                    f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                    f"Test {p.next_test_number}" if p.next_test_number else "",
+                    p.overdue_units,
+                    p.overdue_tests,
+                    p.status.label,
+                ]
+            )
 
         return response
 
@@ -601,9 +593,7 @@ class WeekRow:
         self.cells = cells
 
 
-def _build_schedule_grid(
-    course, course_run
-):
+def _build_schedule_grid(course, course_run):
     """
     Build a grid showing what's due each week for each pace/run combination.
 
@@ -630,7 +620,9 @@ def _build_schedule_grid(
     excluded_weeks_set = set(template_run.excluded_weeks or [])
 
     # Build list of non-excluded calendar weeks (1-indexed)
-    non_excluded_weeks = [w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set]
+    non_excluded_weeks = [
+        w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set
+    ]
     actual_weeks_per_run = len(non_excluded_weeks)
 
     # Calculate Sunday of first week
@@ -692,10 +684,14 @@ def _build_schedule_grid(
                 weeks_per_unit = total_actual_weeks / total_units
                 if pace_name == "marathon":
                     # Marathon: use ceiling, unit 1 due week 2, unit 2 due week 3, etc.
-                    logical_week = min(math.ceil((i + 1) * weeks_per_unit), total_actual_weeks)
+                    logical_week = min(
+                        math.ceil((i + 1) * weeks_per_unit), total_actual_weeks
+                    )
                 else:
                     # Sprint/Normal: use floor
-                    logical_week = min(math.floor(i * weeks_per_unit) + 1, total_actual_weeks)
+                    logical_week = min(
+                        math.floor(i * weeks_per_unit) + 1, total_actual_weeks
+                    )
                 logical_week_idx = logical_week - 1  # Convert to 0-indexed
 
                 if logical_week_idx < len(week_mapping):
@@ -722,7 +718,14 @@ def _build_schedule_grid(
                             row.cells[col_key].tests.append(test)
                             break
 
-    columns = ["Sprint", "Normal 1", "Normal 2", "Marathon 1", "Marathon 2", "Marathon 3"]
+    columns = [
+        "Sprint",
+        "Normal 1",
+        "Normal 2",
+        "Marathon 1",
+        "Marathon 2",
+        "Marathon 3",
+    ]
     return weeks, columns
 
 
@@ -732,7 +735,7 @@ def course_run_schedule(
     request,
     slug,
     course_run_id,
-    ctx = None,
+    ctx=None,
 ):
     """
     Display a schedule overview showing what's due each week for each pace level.
@@ -769,19 +772,18 @@ def record_test_results(
     request,
     slug,
     test_date_id,
-    ctx = None,
+    ctx=None,
 ):
     """
     Record or edit test results for all registrations on a test date.
 
+    Accepts score as percentage (0-100). Validates range and rejects invalid values.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
-    test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
-    )
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
 
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
@@ -793,14 +795,26 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score_percent = None
+            validation_error = None
+
+            if score_str:
+                try:
+                    score_val = float(score_str)
+                    # Validate range 0-100
+                    if score_val < 0 or score_val > 100:
+                        validation_error = (
+                            f"Score must be between 0 and 100, got {score_val}"
+                        )
+                    else:
+                        # Round to 2 decimal places for storage
+                        score_percent = round(score_val, 2)
+                except ValueError:
+                    validation_error = f"Invalid score value: {score_str}"
 
             passed = None
             if passed_str == "true":
@@ -808,16 +822,20 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
+            # Only save if no validation error
+            if validation_error:
+                messages.error(request, f"{reg.user.username}: {validation_error}")
+            else:
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults={
+                        "attended": attended,
+                        "score_percent": score_percent,
+                        "passed": passed,
+                        "notes": notes,
+                        "recorded_by": request.user,
+                    },
+                )
 
         messages.success(request, "Test results saved successfully.")
         return redirect(

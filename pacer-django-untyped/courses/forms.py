@@ -5,8 +5,6 @@ This module contains Django forms for handling user input
 in course management views.
 """
 
-
-
 from django import forms
 
 

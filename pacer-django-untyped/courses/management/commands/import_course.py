@@ -22,9 +22,7 @@ class Command(BaseCommand):
     help = "Import a course from a TOML or YAML file"
 
     def add_arguments(self, parser):
-        parser.add_argument(
-            "file", type=str, help="Path to the TOML or YAML file"
-        )
+        parser.add_argument("file", type=str, help="Path to the TOML or YAML file")
         parser.add_argument(
             "--overwrite",
             action="store_true",
@@ -50,8 +48,7 @@ class Command(BaseCommand):
                 data = tomllib.load(f)
         else:
             raise CommandError(
-                f"Unsupported file format: {suffix}. "
-                f"Please use .toml, .yaml, or .yml"
+                f"Unsupported file format: {suffix}. Please use .toml, .yaml, or .yml"
             )
 
         # Normalize data structure to handle both TOML and YAML formats
@@ -97,10 +94,12 @@ class Command(BaseCommand):
             learning_goals = unit.get("learning_goals", unit.get("learningGoals", []))
             normalized_goals = []
             for goal in learning_goals:
-                normalized_goals.append({
-                    "description": goal.get("description", ""),
-                    "display_order": goal.get("display_order", 0),
-                })
+                normalized_goals.append(
+                    {
+                        "description": goal.get("description", ""),
+                        "display_order": goal.get("display_order", 0),
+                    }
+                )
             normalized_unit["learningGoals"] = normalized_goals
 
             # Normalize materials
@@ -109,16 +108,22 @@ class Command(BaseCommand):
             materials = unit.get("materials", [])
             normalized_materials = []
             for mat in materials:
-                normalized_materials.append({
-                    "description": mat.get("title", mat.get("description", "")),
-                    "link": mat.get("link", ""),
-                    # YAML uses 'category', TOML uses 'role'
-                    "category": mat.get("category", mat.get("role", "OPTIONAL")).upper(),
-                    # YAML uses 'material_type', TOML uses 'type'
-                    "material_type": mat.get("material_type", mat.get("type", "OTHER")).upper(),
-                    # skill_level is the same in both formats
-                    "skill_level": mat.get("skill_level", "BASIC").upper(),
-                })
+                normalized_materials.append(
+                    {
+                        "description": mat.get("title", mat.get("description", "")),
+                        "link": mat.get("link", ""),
+                        # YAML uses 'category', TOML uses 'role'
+                        "category": mat.get(
+                            "category", mat.get("role", "OPTIONAL")
+                        ).upper(),
+                        # YAML uses 'material_type', TOML uses 'type'
+                        "material_type": mat.get(
+                            "material_type", mat.get("type", "OTHER")
+                        ).upper(),
+                        # skill_level is the same in both formats
+                        "skill_level": mat.get("skill_level", "BASIC").upper(),
+                    }
+                )
             normalized_unit["materials"] = normalized_materials
 
             normalized_units.append(normalized_unit)
@@ -129,12 +134,14 @@ class Command(BaseCommand):
         tests = data.get("tests", [])
         normalized_tests = []
         for test in tests:
-            normalized_tests.append({
-                "running_number": test.get("running_number"),
-                "title": test.get("title", ""),
-                "description": test.get("description", ""),
-                "after_unit": test.get("after_unit_number", test.get("after_unit")),
-            })
+            normalized_tests.append(
+                {
+                    "running_number": test.get("running_number"),
+                    "title": test.get("title", ""),
+                    "description": test.get("description", ""),
+                    "after_unit": test.get("after_unit_number", test.get("after_unit")),
+                }
+            )
         normalized["tests"] = normalized_tests
 
         return normalized

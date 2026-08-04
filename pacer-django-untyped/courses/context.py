@@ -5,7 +5,6 @@ This module provides the CourseContext class which centralizes
 user permissions and course information for views.
 """
 
-
 from django.shortcuts import get_object_or_404
 
 from .models import Course, CourseUser

@@ -7,7 +7,6 @@ This module provides the @with_course_context decorator which:
 3. Passes the context to the view as 'ctx' kwarg
 """
 
-
 from functools import wraps
 
 from django.core.exceptions import PermissionDenied
@@ -17,8 +16,8 @@ from .context import CourseContext
 
 
 def with_course_context(
-    require_access = True,
-    require_instructor = False,
+    require_access=True,
+    require_instructor=False,
 ):
     """
     Decorator that builds CourseContext and enforces access control.
@@ -64,9 +63,7 @@ def with_course_context(
 
     def decorator(view_func):
         @wraps(view_func)
-        def wrapper(
-            request, slug, *args, **kwargs
-        ):
+        def wrapper(request, slug, *args, **kwargs):
             ctx = CourseContext.from_request(request, course_slug=slug)
 
             if require_instructor and not ctx.is_instructor:

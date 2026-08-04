@@ -246,19 +246,19 @@ class Command(BaseCommand):
                 )
 
                 passed = False
-                points = 0
+                score_percent = 0.0
                 if status == "green":
                     passed = True
-                    points = random.randint(80, 100)
+                    score_percent = random.uniform(80, 100)
                 elif status == "yellow":
                     passed = random.random() > 0.3
-                    points = (
-                        random.randint(50, 80) if passed else random.randint(30, 49)
+                    score_percent = (
+                        random.uniform(50, 80) if passed else random.uniform(30, 49)
                     )
                 else:  # red
                     passed = random.random() > 0.8
-                    points = (
-                        random.randint(50, 70) if passed else random.randint(0, 40)
+                    score_percent = (
+                        random.uniform(50, 70) if passed else random.uniform(0, 40)
                     )
 
                 TestResult.objects.get_or_create(
@@ -266,7 +266,7 @@ class Command(BaseCommand):
                     defaults={
                         "attended": True,
                         "passed": passed,
-                        "points": points,
+                        "score_percent": round(score_percent, 2),
                         "recorded_by": user,
                     },
                 )
