@@ -577,21 +577,32 @@ async def test_results_post(
         .all()
     )
 
+    invalid_registrations: list[int] = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Parse and validate score (must be 0-100 percentage)
+        score: float | None = None
+        user_entered_score = False  # Track if user provided any input
+        is_invalid_score = False
+        if score_str:
             try:
-                points = int(points_str)
+                parsed = float(str(score_str))
+                user_entered_score = True
+                if 0 <= parsed <= 100:
+                    score = parsed
+                else:
+                    is_invalid_score = True
+                    invalid_registrations.append(reg.id)
             except ValueError:
                 pass
 
@@ -601,18 +612,26 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        # Handle result updates/creation based on score validity
         if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
+            # Existing result - update fields
+            if not is_invalid_score and user_entered_score:
+                # Only set score if user entered a valid one (not blank, not invalid)
+                reg.result.attended = attended
+                reg.result.score = score
+            elif is_invalid_score:
+                # Invalid score - don't change anything about this result
+                pass
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
-        else:
+        elif not is_invalid_score:
+            # New result - only create if score wasn't invalid (blank is OK for new)
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -625,5 +644,9 @@ async def test_results_post(
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+
+    if invalid_registrations:
+        add_flash(redirect, request, f"Warning: {len(invalid_registrations)} score(s) outside 0-100 range were not saved. Scores must be between 0 and 100.", "error")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect
