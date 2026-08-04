@@ -815,6 +815,7 @@ def course_run_overview(
         {
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": calc.get_run_next_test_summary(course_run),
             "status_labels": STATUS_LABELS,
             "status_classes": STATUS_CLASSES,
         }

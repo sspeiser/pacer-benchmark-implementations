@@ -140,6 +140,16 @@ class ParticipantInfo:
     next_unit: UnitInfo | None
     next_test: TestInfo | None
     course_runs_count: int = 0
+    # Richer per-student metrics shown on the run overview. `test_failures`
+    # counts failed sittings (a test attended and graded as failing) across the
+    # whole course history; `open_failures` is the subset of those on the
+    # participant's next test (None when every test has been passed);
+    # `days_since_last_attended` is None when the participant never attended a
+    # test; `registered_ahead` marks a future-dated registration.
+    test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
 
 class ProgressCalculator:
@@ -450,6 +460,10 @@ class ProgressCalculator:
         unit_infos: list[UnitInfo],
         test_infos: list[TestInfo],
         course_runs_count: int = 0,
+        test_failures: int = 0,
+        open_failures: int | None = None,
+        days_since_last_attended: int | None = None,
+        registered_ahead: bool = False,
     ) -> ParticipantInfo:
         """Aggregate the per-participant figures shared by the course-wide and
         per-run participant tables."""
@@ -514,6 +528,10 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_runs_count=course_runs_count,
+            test_failures=test_failures,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
         )
 
     def get_next_not_yet_passed_tests(self, user_ids: list[int]) -> dict[int, Test | None]:
@@ -582,6 +600,90 @@ class ProgressCalculator:
         )
         return {user_id: count for user_id, count in rows}
 
+    def _failed_sittings_by_user_test(self, user_ids: list[int]) -> dict[int, dict[int, int]]:
+        """Failed sittings per user and per test, across every non-Demo run.
+
+        A failed sitting is a test the participant attended and was graded as
+        failing (attended is true and passed is false). Failing the same test on
+        two occasions counts twice, and a test failed and later passed still
+        keeps its failures. A non-attendance, or an attended test without a
+        recorded pass/fail, never counts.
+        """
+        if not user_ids:
+            return {}
+        rows = (
+            self.db.query(
+                TestRegistration.user_id,
+                TestRegistration.test_id,
+                func.count(TestResult.id),
+            )
+            .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .join(TestRegistration.test)
+            .filter(
+                TestRegistration.user_id.in_(user_ids),
+                Test.course_id == self.course.id,
+            )
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                CourseRun.status != "demo",
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == False,  # noqa: E712
+            )
+            .group_by(TestRegistration.user_id, TestRegistration.test_id)
+            .all()
+        )
+        result: dict[int, dict[int, int]] = {}
+        for user_id, test_id, count in rows:
+            result.setdefault(user_id, {})[test_id] = count
+        return result
+
+    def get_last_attended_dates(self, user_ids: list[int]) -> dict[int, date]:
+        """The calendar date of the most recent test each user attended.
+
+        The date is the test's scheduled date, not when the result was recorded.
+        A user who has never attended a test is absent from the result.
+        """
+        if not user_ids:
+            return {}
+        rows = (
+            self.db.query(TestRegistration.user_id, func.max(TestDate.scheduled_at))
+            .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id.in_(user_ids),
+                CourseRun.status != "demo",
+                TestResult.attended == True,  # noqa: E712
+            )
+            .group_by(TestRegistration.user_id)
+            .all()
+        )
+        return {user_id: max_scheduled.date() for user_id, max_scheduled in rows if max_scheduled is not None}
+
+    def get_registered_ahead(self, user_ids: list[int]) -> set[int]:
+        """Users with at least one registration for a test date still in the future.
+
+        A registration whose test date has already passed does not count. Only
+        non-Demo runs count, consistent with every other per-student figure.
+        """
+        if not user_ids:
+            return set()
+        now = datetime.now(tz=BERLIN_TZ)
+        rows = (
+            self.db.query(TestRegistration.user_id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id.in_(user_ids),
+                CourseRun.status != "demo",
+                TestDate.scheduled_at > now.replace(tzinfo=None),
+            )
+            .distinct()
+            .all()
+        )
+        return {user_id for (user_id,) in rows}
+
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard.
 
@@ -622,7 +724,10 @@ class ProgressCalculator:
 
         Progress is still computed the course-wide way — aggregated across every
         run the participant is enrolled in — but the roster is scoped to the
-        run. Staff-role users never appear (Requirement 6).
+        run. Staff-role users never appear (Requirement 6). The per-student
+        metrics (failed sittings, open failures, days since last attended,
+        registered ahead) are computed over the participant's whole history in
+        the course, consistent with the Course runs figure.
         """
         from app.models import CourseUser
 
@@ -643,8 +748,14 @@ class ProgressCalculator:
             .order_by(CourseRunEnrollment.enrolled_at, CourseRunEnrollment.id)
             .all()
         )
+        user_ids = [e.user_id for e in enrollments]
 
-        counts = self.get_course_runs_counts([e.user_id for e in enrollments])
+        counts = self.get_course_runs_counts(user_ids)
+        failed_by_user_test = self._failed_sittings_by_user_test(user_ids)
+        next_tests = self.get_next_not_yet_passed_tests(user_ids)
+        last_attended = self.get_last_attended_dates(user_ids)
+        registered_ahead = self.get_registered_ahead(user_ids)
+        today = datetime.now(tz=BERLIN_TZ).date()
 
         participants = []
         for enrollment in enrollments:
@@ -653,11 +764,62 @@ class ProgressCalculator:
             test_infos = self.get_test_progress_for_user(user.id)
             cu = course_users.get(user.id)
             pace = cu.pace if cu else "normal"
+            failed_by_test = failed_by_user_test.get(user.id, {})
+            next_test = next_tests.get(user.id)
+            open_failures = failed_by_test.get(next_test.id, 0) if next_test is not None else None
+            last_date = last_attended.get(user.id)
+            days_since = (today - last_date).days if last_date is not None else None
             participants.append(
                 self._build_participant_info(
                     user, pace, unit_infos, test_infos,
                     course_runs_count=counts.get(user.id, 0),
+                    test_failures=sum(failed_by_test.values()),
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since,
+                    registered_ahead=user.id in registered_ahead,
                 )
             )
 
         return participants
+
+    def get_run_next_test_summary(self, course_run: CourseRun) -> list[dict[str, object]]:
+        """Per-test next-test distribution for one run's participants.
+
+        For each test of the course in order, two counts over exactly the
+        participants enrolled in this run (non-staff): how many have that test
+        as their next test, and — of those — how many have at least one failed
+        sitting of it. A participant who has passed every test contributes to no
+        test. Every test of the course is listed, including with zero counts.
+        """
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,  # noqa: E712
+            )
+            .all()
+        )
+        user_ids = [e.user_id for e in enrollments]
+        next_tests = self.get_next_not_yet_passed_tests(user_ids)
+        failed_by_user_test = self._failed_sittings_by_user_test(user_ids)
+
+        summary: list[dict[str, object]] = []
+        for test in self.course.tests:
+            up_next = 0
+            second_try = 0
+            for user_id in user_ids:
+                next_test = next_tests.get(user_id)
+                if next_test is None or next_test.id != test.id:
+                    continue
+                up_next += 1
+                if failed_by_user_test.get(user_id, {}).get(test.id, 0) > 0:
+                    second_try += 1
+            summary.append(
+                {
+                    "test": test,
+                    "up_next": up_next,
+                    "second_try": second_try,
+                }
+            )
+        return summary

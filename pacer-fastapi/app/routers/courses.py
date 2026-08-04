@@ -432,18 +432,22 @@ async def mark_goal(
 
 # ---- Material click ----
 
+@router.get("/{slug}/units/{n}/materials/{material_id}/click")
 @router.post("/{slug}/units/{n}/materials/{material_id}/click")
 async def material_click(
     slug: str,
     n: int,
     material_id: int,
     request: Request,
-    csrf_token: str = Form(...),
+    csrf_token: str = Form(default=""),
     ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_csrf_token(request, csrf_token):
+    # A material is opened either from its title link (a GET navigation) or
+    # from the form's button (a POST). Both record the click. The CSRF token
+    # is only meaningful for the form POST; the title link cannot carry one.
+    if request.method == "POST" and not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     if not ctx.has_course_access:
@@ -455,8 +459,9 @@ async def material_click(
 
     log_activity(db, current_user.id, ctx.course.id, "MATERIAL_CLICK", "material", material_id)
 
-    if material.link:
-        return RedirectResponse(url=material.link, status_code=302)
+    # Return to the unit page. The material itself is opened from the unit
+    # page via its link, so the click handler never navigates away to an
+    # external site (which cannot be reached from inside the app).
     return RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
 
 

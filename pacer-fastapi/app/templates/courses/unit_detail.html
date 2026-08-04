@@ -34,13 +34,13 @@
       <tbody>
         {% for m in required %}
           <tr>
-            <td><strong>{{ m.title }}</strong></td>
+            <td><strong>{% if m.link %}<a href="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click">{{ m.title }}</a>{% else %}{{ m.title }}{% endif %}</strong></td>
             <td><span class="status small">{{ m.category }}</span></td>
             <td><span class="status small">{{ m.material_type }}</span></td>
             <td><span class="muted small">{{ m.skill_level }}</span></td>
             <td>
               {% if m.link %}
-                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
+                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click" style="display:inline">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="btn btn-primary" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
                 </form>
@@ -61,13 +61,13 @@
       <tbody>
         {% for m in optional %}
           <tr>
-            <td><strong>{{ m.title }}</strong></td>
+            <td><strong>{% if m.link %}<a href="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click">{{ m.title }}</a>{% else %}{{ m.title }}{% endif %}</strong></td>
             <td><span class="status small">{{ m.category }}</span></td>
             <td><span class="status small">{{ m.material_type }}</span></td>
             <td><span class="muted small">{{ m.skill_level }}</span></td>
             <td>
               {% if m.link %}
-                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
+                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click" style="display:inline">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="btn" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
                 </form>
