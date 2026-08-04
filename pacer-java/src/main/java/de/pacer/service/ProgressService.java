@@ -3,6 +3,9 @@ package de.pacer.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.pacer.domain.*;
+import de.pacer.repository.CourseRunEnrollmentRepository;
+import de.pacer.repository.TestDateRepository;
+import de.pacer.repository.TestRegistrationRepository;
 import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
@@ -27,6 +30,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final TestDateRepository testDateRepository;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -37,7 +41,8 @@ public class ProgressService {
                            TestRegistrationRepository testRegistrationRepository,
                            TestResultRepository testResultRepository,
                            CourseRunRepository courseRunRepository,
-                           CourseRunEnrollmentRepository courseRunEnrollmentRepository) {
+                           CourseRunEnrollmentRepository courseRunEnrollmentRepository,
+                           TestDateRepository testDateRepository) {
         this.objectMapper = objectMapper;
         this.unitRepository = unitRepository;
         this.unitProgressRepository = unitProgressRepository;

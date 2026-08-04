@@ -2,6 +2,7 @@ package de.pacer.repository;
 
 import de.pacer.domain.Test;
 import de.pacer.domain.TestDate;
+import de.pacer.domain.TestResult;
 import de.pacer.domain.TestRegistration;
 import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -43,4 +44,5 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
 }
