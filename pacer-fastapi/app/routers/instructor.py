@@ -13,20 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
-    CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -504,14 +500,18 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)"])
     for reg in registrations:
+        score_val: str | float = ""
+        if reg.result and reg.result.score_per_cent is not None:
+            score_val = reg.result.score_per_cent
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score_val,
             ]
         )
 
@@ -577,21 +577,49 @@ async def test_results_post(
         .all()
     )
 
+    # Validate all scores first - reject any out of 0-100 range
+    validation_errors: list[str] = []
+    for reg in registrations:
+        score_key = f"score_{reg.id}"
+        raw_score = form.get(score_key, "")
+        if isinstance(raw_score, str) and raw_score:
+            try:
+                val = float(raw_score)
+                if val < 0 or val > 100:
+                    validation_errors.append(
+                        f"Score for {reg.user.full_name} is {val}, which is outside "
+                        f"the valid range of 0-100."
+                    )
+            except ValueError:
+                validation_errors.append(
+                    f"Score for {reg.user.full_name} is not a valid number."
+                )
+
+    if validation_errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(redirect, request, "; ".join(validation_errors), "error")
+        return redirect
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
-        passed_str = form.get(passed_key, "")
-        notes = str(form.get(notes_key, ""))
+        raw_score = form.get(score_key, "")
+        score_str: str = raw_score if isinstance(raw_score, str) else ""
+        raw_passed = form.get(passed_key, "")
+        passed_str: str = raw_passed if isinstance(raw_passed, str) else ""
+        raw_notes = form.get(notes_key, "")
+        notes: str = raw_notes if isinstance(raw_notes, str) else ""
 
-        points: int | None = None
-        if points_str:
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                score = float(score_str)
             except ValueError:
                 pass
 
@@ -603,7 +631,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score_per_cent = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +640,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score_per_cent=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),

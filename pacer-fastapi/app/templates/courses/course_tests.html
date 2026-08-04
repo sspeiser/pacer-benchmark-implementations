@@ -15,6 +15,7 @@
         <th>Test</th>
         <th>Status</th>
         <th>Due</th>
+        <th>Score</th>
         <th>Registered date</th>
         <th></th>
       </tr>
@@ -26,6 +27,13 @@
           <td>{{ ti.test.title }}</td>
           <td><span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span></td>
           <td class="muted small">{{ ti.due_date | format_date if ti.due_date else "—" }}</td>
+          <td>
+            {% if ti.result and ti.result.score_per_cent is not none %}
+              {{ ti.result.score_per_cent }}%
+            {% else %}
+              —
+            {% endif %}
+          </td>
           <td class="muted small">
             {% if ti.registration %}
               {{ ti.registration.test_date.scheduled_at | format_datetime }}
