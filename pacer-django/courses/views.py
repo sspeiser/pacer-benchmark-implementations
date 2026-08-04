@@ -473,21 +473,44 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (exclude Demo runs)
+    from .models import CourseRun as _CourseRunForViewFilter
+
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(user=user).exclude(
+                    test_date__course_run__status=_CourseRunForViewFilter.Status.DEMO
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+
+    # Build aggregated registration map: for each test, pick the best registration
+    # across all runs. Priority: passed > failed > registered (no result).
+    aggregated_registrations: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        regs: list[TestRegistration] = getattr(test, "user_registrations", [])
+        best: TestRegistration | None = None
+        best_score = -1
+        for reg in regs:
+            has_result = hasattr(reg, "result") and reg.result is not None
+            if has_result and reg.result.passed:
+                best_score = 2
+                best = reg
+                break
+            elif has_result and best_score < 1:
+                best_score = 1
+                best = reg
+            elif best_score < 0:
+                best_score = 0
+                best = reg
+        aggregated_registrations[test.id] = best
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +558,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "aggregated_registrations": aggregated_registrations,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

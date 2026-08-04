@@ -169,4 +169,10 @@ urlpatterns = [
         instructor_views.remove_participant_from_run,
         name="remove_participant_from_run",
     ),
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/"
+        "<int:enrollment_id>/move/",
+        instructor_views.move_participant_to_run,
+        name="move_participant_to_run",
+    ),
 ]
