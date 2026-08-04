@@ -1,0 +1,319 @@
+course:
+  title: Java Programmierung
+  slug: java-programmierung
+  description: Ein umfassender Kurs zu Java mit 24 Lerneinheiten
+
+units:
+  - running_number: 1
+    title: Einführung
+    learning_goals:
+      - description: Java als Sprache und Plattform verstehen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Einführung
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 2
+    title: Variablen und Datentypen
+    learning_goals:
+      - description: Primitive Datentypen in Java kennenlernen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Datentypen
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 3
+    title: Operatoren und Ausdrücke
+    learning_goals:
+      - description: Arithmetische und logische Operatoren verwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Operatoren
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 4
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Verzweigungen und Schleifen beherrschen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Kontrollstrukturen
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 5
+    title: Arrays und Listen
+    learning_goals:
+      - description: Arrays und Collections verwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Arrays
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 6
+    title: Methoden
+    learning_goals:
+      - description: Methoden definieren und aufrufen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Methoden
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 7
+    title: Objektorientierte Grundlagen
+    learning_goals:
+      - description: Klassen und Objekte verstehen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien OOP Grundlagen
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 8
+    title: Kapselung und Datenkapselung
+    learning_goals:
+      - description: Kapselung in der OOP anwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Kapselung
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 9
+    title: Vererbung
+    learning_goals:
+      - description: Vererbung in Java implementieren
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Vererbung
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 10
+    title: Polymorphismus
+    learning_goals:
+      - description: Polymorphie und dynamisches Binding verstehen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Polymorphismus
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 11
+    title: Abstrakte Klassen und Interfaces
+    learning_goals:
+      - description: Abstraktion durch Interfaces gestalten
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Interfaces
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 12
+    title: Generics
+    learning_goals:
+      - description: Generische Programmierung in Java anwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Generics
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 13
+    title: Collections Framework
+    learning_goals:
+      - description: Das Java Collections Framework nutzen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Collections
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 14
+    title: Exception Handling
+    learning_goals:
+      - description: Fehlerbehandlung mit Exceptions implementieren
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Exceptions
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 15
+    title: Streams und Lambda-Ausdrücke
+    learning_goals:
+      - description: Funktionale Programmierung in Java verwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Streams
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 16
+    title: Datei- und Netzwerk-E/A
+    learning_goals:
+      - description: Dateioperationen und Netzwerkkommunikation durchführen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Datei-I/O
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 17
+    title: Multithreading
+    learning_goals:
+      - description: Nebenläufige Programmierung in Java umsetzen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Multithreading
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 18
+    title: GUI-Programmierung mit JavaFX
+    learning_goals:
+      - description: Benutzeroberflächen mit JavaFX erstellen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien JavaFX
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 19
+    title: Datenbanken und JDBC
+    learning_goals:
+      - description: Datenbankzugriffe mit JDBC implementieren
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien JDBC
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 20
+    title: Testing und Qualitätssicherung
+    learning_goals:
+      - description: Unit Tests mit JUnit schreiben
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Testing
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 21
+    title: Entwurfsmuster Grundlagen
+    learning_goals:
+      - description: Gängige Entwurfsmuster erkennen und anwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Entwurfsmuster
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 22
+    title: Erzeugende und strukturelle Muster
+    learning_goals:
+      - description: Erzeugende und strukturelle Entwurfsmuster implementieren
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien strukturelle Muster
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 23
+    title: Verhaltensmuster
+    learning_goals:
+      - description: Verhaltensorientierte Entwurfsmuster verstehen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien verhaltensorientierte Muster
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+  - running_number: 24
+    title: Design Patterns und Best Practices
+    learning_goals:
+      - description: Entwurfsmuster in der Praxis anwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Best Practices
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: ADVANCED
+
+tests:
+  - running_number: 1
+    title: Test 1 - Grundlagen
+    description: Test zu den ersten vier Lerneinheiten
+    after_unit: 4
+  - running_number: 2
+    title: Test 2 - OOP Grundlagen
+    description: Test zu Objektorientierter Programmierung
+    after_unit: 8
+  - running_number: 3
+    title: Test 3 - Fortgeschrittene OOP
+    description: Test zu fortgeschrittenen OOP Konzepten
+    after_unit: 12
+  - running_number: 4
+    title: Test 4 - Collections und Streams
+    description: Test zu Collections und funktionale Programmierung
+    after_unit: 16
+  - running_number: 5
+    title: Test 5 - Systeme und Testing
+    description: Test zu Datei-I/O, Multithreading und Testing
+    after_unit: 20
+  - running_number: 6
+    title: Test 6 - Design Patterns
+    description: Test zu Entwurfsmustern und Best Practices
+    after_unit: 24

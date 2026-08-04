@@ -1,0 +1,88 @@
+course:
+  title: Grundlagen der Programmierung
+  slug: grundlagen-der-programmierung
+  description: Einführungsverwendung in die Programmierung mit Python
+
+units:
+  - running_number: 1
+    title: Einführung und Setup
+    learning_goals:
+      - description: Grundbegriffe der Programmierung verstehen
+        display_order: 0
+      - description: Entwicklungsumgebung einrichten
+        display_order: 1
+      - description: Erste Python-Programme schreiben können
+        display_order: 2
+    materials:
+      - title: Vorlesungsfolien Woche 1
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+      - title: Python Installationsanleitung
+        link: ""
+        category: REQUIRED
+        material_type: TEXT
+        skill_level: BASIC
+      - title: Übungsaufgaben Einführung
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISES
+        skill_level: BASIC
+      - title: Empfohlene Literatur
+        link: ""
+        category: OPTIONAL
+        material_type: BOOK
+        skill_level: ADVANCED
+
+  - running_number: 2
+    title: Variablen und Datentypen
+    learning_goals:
+      - description: Variablen deklarieren und verwenden
+        display_order: 0
+      - description: Python-Datentypen kennenlernen
+        display_order: 1
+    materials:
+      - title: Vorlesungsfolien Woche 2
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 3
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Schleifen und Verzweigungen verwenden
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Woche 3
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+  - running_number: 4
+    title: Funktionen und Module
+    learning_goals:
+      - description: Funktionen definieren und aufrufen
+        display_order: 0
+    materials:
+      - title: Vorlesungsfolien Woche 4
+        link: ""
+        category: REQUIRED
+        material_type: SLIDES
+        skill_level: BASIC
+
+tests:
+  - running_number: 1
+    title: Test 1 - Grundlagen
+    description: Test zu den ersten Grundlagen
+    after_unit: 1
+  - running_number: 2
+    title: Test 2 - Kontrollstrukturen
+    description: Test zu Schleifen und Verzweigungen
+    after_unit: 2
+  - running_number: 3
+    title: Test 3 - Funktionen
+    description: Test zu Funktionen und Modulen
+    after_unit: 4
