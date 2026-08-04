@@ -456,6 +456,8 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated by test number across all runs the user has
+    ever been enrolled in — if they passed a test in any run, it shows as passed.
     """
     assert ctx is not None
     user = request.user
@@ -467,7 +469,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations — across ALL runs (cross-run aggregation)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -482,6 +484,32 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Build cross-run aggregated result map: for each test, pick the best registration.
+    # Passed > failed with result > failed > no result > most recent date.
+    test_best_reg_map = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        if not regs:
+            continue
+        best = None
+        best_score = -1  # Higher is better: passed_with_result=4, failed_with_result=3, result_no_pass_fail=2, no_result_recent=1+date
+        for reg in regs:
+            has_result = hasattr(reg, "result") and reg.result is not None
+            if has_result and getattr(reg.result, "passed", None) is True:
+                score = 4
+            elif has_result and getattr(reg.result, "passed", None) is False:
+                score = 3
+            elif has_result:
+                score = 2
+            else:
+                # No result — use test_date for tiebreaking (more recent first)
+                score = 1
+
+            if best is None or score > best_score or (score == best_score and reg.test_date and best.test_date and reg.test_date.scheduled_at > best.test_date.scheduled_at):
+                best = reg
+                best_score = score
+        test_best_reg_map[test.id] = best
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -529,6 +557,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_best_reg_map": test_best_reg_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

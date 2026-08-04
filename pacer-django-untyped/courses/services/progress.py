@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -563,10 +565,14 @@ class ProgressCalculator:
         roster.  The progress figures themselves are not scoped — a participant's
         unit / test completion is global across runs — only *who appears* changes.
 
+        Staff users and demo-run enrollments are excluded from progression
+        figures (Requirement 6).
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             Test,
             TestRegistration,
@@ -574,16 +580,15 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Only participants enrolled in this run
+        # Only participants enrolled in this run, exclude staff users
         enrollments = (
             CourseRunEnrollment.objects.filter(course_run=course_run)
             .select_related("user")
+            .exclude(user__is_staff=True)
             .order_by("user__last_name", "user__first_name", "user__username")
         )
 
-        participant_users = list(enrollments.select_related("user").values_list(
-            "user_id", flat=True
-        ))
+        participant_users = list(enrollments.values_list("user_id", flat=True))
         if not participant_users:
             return []
 
@@ -593,10 +598,15 @@ class ProgressCalculator:
         ).select_related("course_run").order_by("user_id", "sequence")
 
         user_runs_map = {}
+        # Count non-demo runs per user for the "Course runs" column
+        user_non_demo_run_count = {}
         for enrollment in all_enrollments_for_these_users:
-            if enrollment.user_id not in user_runs_map:
-                user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
+            uid = enrollment.user_id
+            if uid not in user_runs_map:
+                user_runs_map[uid] = []
+            user_runs_map[uid].append(enrollment.course_run)
+            if enrollment.course_run.status != CourseRun.Status.DEMO:
+                user_non_demo_run_count[uid] = user_non_demo_run_count.get(uid, 0) + 1
 
         # Load units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -610,20 +620,59 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load test registrations with results
+        # Batch load test registrations with results — across ALL runs (cross-run aggregation)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_users,
         ).select_related("result", "test", "test_date")
 
+        # Build per-user, per-test result lookups aggregated across runs.
+        # For each (user, test), prefer a registration that has passed=True;
+        # if none passed, pick one with a failed result; otherwise pick the most recent.
         registration_lookup = {}
+        user_passed_test = {}  # {user_id: {test_id: bool}} — did they EVER pass?
+        user_failed_test = {}  # {user_id: {test_id: bool}} — do they have a fail with no matching pass?
+
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            uid = reg.user_id
+            tid = reg.test_id
+            if uid not in registration_lookup:
+                registration_lookup[uid] = {}
+                user_passed_test[uid] = {}
+                user_failed_test[uid] = {}
+
+            has_result = hasattr(reg, "result") and reg.result is not None
+            passed = getattr(reg, "result", None) and reg.result.passed if has_result else None
+
+            if uid not in user_passed_test:
+                user_passed_test[uid] = {}
+            if uid not in user_failed_test:
+                user_failed_test[uid] = {}
+
+            # Track whether any registration for this test passed
+            if passed is True:
+                user_passed_test[uid][tid] = True
+            elif passed is False and not user_passed_test[uid].get(tid):
+                user_failed_test[uid][tid] = True
+
+            existing = registration_lookup[uid].get(tid)
+            if existing is None:
+                registration_lookup[uid][tid] = reg
+            else:
+                # Pick the best registration: passed > failed > latest date
+                existing_has_result = hasattr(existing, "result") and existing.result is not None
+                existing_passed = getattr(existing, "result", None) and existing.result.passed if existing_has_result else None
+
+                should_replace = (
+                    (not existing_has_result and has_result)
+                    or (existing_has_result and passed is True and existing_passed is not True)
+                    or (not existing_has_result and not has_result
+                         and reg.test_date and existing.test_date
+                         and reg.test_date.scheduled_at > existing.test_date.scheduled_at)
+                )
+
+                if should_replace:
+                    registration_lookup[uid][tid] = reg
 
         # Build schedules cache
         schedule_cache = {}
@@ -634,6 +683,10 @@ class ProgressCalculator:
 
         for enrollment in enrollments:
             user = enrollment.user
+
+            # Skip staff users (belt-and-suspenders; already excluded from queryset)
+            if user.is_staff:
+                continue
 
             # Get pace from CourseUser
             try:
@@ -678,7 +731,7 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats — aggregated across all runs
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -687,15 +740,19 @@ class ProgressCalculator:
             next_test_title = None
 
             user_registrations = registration_lookup.get(user.id, {})
+            user_passed = user_passed_test.get(user.id, {})
+            user_failed = user_failed_test.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # Use cross-run aggregated flags: passed if they EVER passed this test
+                is_passed = user_passed.get(test.id, False)
+                # Failed only if they have a fail AND never passed
+                is_failed = user_failed.get(test.id, False)
 
-                if is_failed:
+                if is_failed and not is_passed:
                     tests_failed += 1
 
                 if due_date and due_date <= now:
@@ -726,6 +783,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=course_run.title,
+                    course_runs_count=user_non_demo_run_count.get(user.id, 0),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -751,13 +809,18 @@ class ProgressCalculator:
         - Unit and test completion counts and percentages
         - Failed test count
         - Earliest course run enrolled
+        - Course runs count (non-demo)
         - Next unit and test
         - Overall status (green/yellow/red)
+
+        Staff users are excluded from the overview. Test results are aggregated
+        across all runs a participant has ever been enrolled in.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -766,10 +829,12 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, exclude staff
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        ).select_related("user").exclude(user__is_staff=True).order_by(
+            "user__last_name", "user__first_name", "user__username"
+        )
 
         if not participants:
             return []
@@ -781,12 +846,16 @@ class ProgressCalculator:
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user and count non-demo runs
         user_runs_map = {}
+        user_non_demo_run_count = {}
         for enrollment in enrollments:
-            if enrollment.user_id not in user_runs_map:
-                user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
+            uid = enrollment.user_id
+            if uid not in user_runs_map:
+                user_runs_map[uid] = []
+            user_runs_map[uid].append(enrollment.course_run)
+            if enrollment.course_run.status != CourseRun.Status.DEMO:
+                user_non_demo_run_count[uid] = user_non_demo_run_count.get(uid, 0) + 1
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -800,23 +869,53 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results — across ALL runs
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # Build lookups for test data with cross-run aggregation
         registration_lookup = {}
+        user_passed_test = {}
+        user_failed_test = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            uid = reg.user_id
+            tid = reg.test_id
+            if uid not in registration_lookup:
+                registration_lookup[uid] = {}
+                user_passed_test[uid] = {}
+                user_failed_test[uid] = {}
+            if uid not in user_passed_test:
+                user_passed_test[uid] = {}
+            if uid not in user_failed_test:
+                user_failed_test[uid] = {}
+
+            has_result = hasattr(reg, "result") and reg.result is not None
+            passed = getattr(reg, "result", None) and reg.result.passed if has_result else None
+
+            if passed is True:
+                user_passed_test[uid][tid] = True
+            elif passed is False and not user_passed_test[uid].get(tid):
+                user_failed_test[uid][tid] = True
+
+            existing = registration_lookup[uid].get(tid)
+            if existing is None:
+                registration_lookup[uid][tid] = reg
+            else:
+                existing_has_result = hasattr(existing, "result") and existing.result is not None
+                existing_passed = getattr(existing, "result", None) and existing.result.passed if existing_has_result else None
+
+                should_replace = (
+                    (not existing_has_result and has_result)
+                    or (existing_has_result and passed is True and existing_passed is not True)
+                    or (not existing_has_result and not has_result
+                         and reg.test_date and existing.test_date
+                         and reg.test_date.scheduled_at > existing.test_date.scheduled_at)
+                )
+
+                if should_replace:
+                    registration_lookup[uid][tid] = reg
 
         # Build schedules cache
         schedule_cache = {}
@@ -854,7 +953,6 @@ class ProgressCalculator:
                 progress = progress_lookup.get((user.id, unit.id))
                 is_finished = progress and progress.finished_at
 
-                # Count due units (due date has passed or exists)
                 if due_date and due_date <= now:
                     units_due += 1
                     if is_finished:
@@ -862,12 +960,11 @@ class ProgressCalculator:
                     else:
                         overdue_units += 1
 
-                # Track next unfinished unit
                 if not is_finished and next_unit_number is None:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats — aggregated across all runs
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -876,35 +973,31 @@ class ProgressCalculator:
             next_test_title = None
 
             user_registrations = registration_lookup.get(user.id, {})
+            user_passed = user_passed_test.get(user.id, {})
+            user_failed = user_failed_test.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = user_passed.get(test.id, False)
+                is_failed = user_failed.get(test.id, False) and not is_passed
 
                 if is_failed:
                     tests_failed += 1
 
-                # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
                     elif not reg:
-                        # Not registered and overdue
                         overdue_tests += 1
 
-                # Track next unpassed test
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
             # Determine overall status
-            # Red: 4+ units or 2+ tests overdue
-            # Yellow: 2+ units or 1+ test overdue
-            # Green: otherwise
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
             elif overdue_units >= 2 or overdue_tests >= 1:
@@ -912,7 +1005,6 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
-            # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
             results.append(
@@ -924,6 +1016,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=user_non_demo_run_count.get(user.id, 0),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -1185,7 +1278,28 @@ class ProgressCalculator:
 
         for test in tests:
             registrations = getattr(test, "user_registrations", [])
-            registration = registrations[0] if registrations else None
+
+            # Pick the best registration across runs: passed > failed with result > most recent
+            registration = None
+            if registrations:
+                best = None
+                best_score = -1
+                for reg in registrations:
+                    has_result = hasattr(reg, "result") and reg.result is not None
+                    if has_result and getattr(reg.result, "passed", None) is True:
+                        score = 4
+                    elif has_result and getattr(reg.result, "passed", None) is False:
+                        score = 3
+                    elif has_result:
+                        score = 2
+                    else:
+                        score = 1
+
+                    if best is None or score > best_score or (score == best_score and reg.test_date and best.test_date and reg.test_date.scheduled_at > best.test_date.scheduled_at):
+                        best = reg
+                        best_score = score
+                registration = best
+
             due_date = test_schedule.get(test.id)
 
             status = self._calculate_test_status(

@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Case, Count, Value, When
+from django.db.models import Case, Count, Q, Value, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -329,7 +329,10 @@ def manage_course_runs(
         "instructor"
     ).annotate(
         num_test_dates=Count("test_dates"),
-        num_enrolled=Count("enrollments"),
+        num_enrolled=Count(
+            "enrollments",
+            filter=Q(enrollments__user__is_staff=False, enrollments__user__is_superuser=False),
+        ),
     )
 
     # Status filter
@@ -1041,7 +1044,8 @@ def run_enrollments(
     """
     Manage enrollments for a specific course run.
 
-    Lists participants enrolled in this run and allows adding or removing them.
+    Lists participants enrolled in this run and allows adding, removing,
+    or moving them to another run.
     """
     assert ctx is not None
     course = ctx.course
@@ -1062,6 +1066,16 @@ def run_enrollments(
         .order_by("user__username")
     )
 
+    # All runs of this course for the move dropdown
+    all_runs = list(CourseRun.objects.filter(course=course).order_by("start_date"))
+
+    # Build a set of (user_id, run_id) for existing enrollments to filter move targets
+    all_enrollment_pairs = set(
+        CourseRunEnrollment.objects.filter(
+            course_run__course=course
+        ).values_list("user_id", "course_run_id")
+    )
+
     return render(
         request,
         "courses/run_enrollments.html",
@@ -1072,6 +1086,8 @@ def run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "all_runs": all_runs,
+            "all_enrollment_pairs": all_enrollment_pairs,
         },
     )
 
@@ -1147,6 +1163,57 @@ def run_remove_participant(
     username = enrollment.user.username
     enrollment.delete()
     messages.success(request, f"Removed {username} from {course_run.title}.")
+
+    return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def run_move_participant(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Move a participant from this course run to another.
+
+    POST: removes enrollment from current run, creates enrollment in target run.
+    Test results are preserved (linked to test_date, not to enrollment).
+    """
+    assert ctx is not None
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if request.method != "POST":
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    enrollment_id = request.POST.get("enrollment_id")
+    target_run_id = request.POST.get("target_run_id")
+
+    if not enrollment_id or not target_run_id:
+        messages.error(request, "Missing enrollment or target run.")
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, id=enrollment_id, course_run=course_run
+    )
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=ctx.course)
+
+    # Verify user is not already enrolled in target run
+    if CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).exists():
+        messages.warning(
+            request,
+            f"{enrollment.user.username} is already enrolled in {target_run.title}.",
+        )
+    else:
+        username = enrollment.user.username
+        # Remove from current run and add to target
+        enrollment.delete()
+        CourseRunEnrollment.objects.create(
+            user=enrollment.user, course_run=target_run
+        )
+        messages.success(
+            request, f"Moved {username} to {target_run.title}."
+        )
 
     return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
 
