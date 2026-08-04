@@ -18,8 +18,9 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    // Score as percentage (0-100), migrated from points which used per-test scales
+    @Column(name = "score")
+    private Double score;
 
     @Column
     private Boolean passed;
@@ -45,8 +46,24 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    // Getter for score (percentage 0-100)
+    public Double getScore() { return score; }
+    
+    // Setter for score (for new results, entered directly as percentage)
+    public void setScore(Double score) { this.score = score; }
+
+    // Backward compatible getter - deprecated but kept for migration
+    @Deprecated
+    public Integer getPoints() {
+        if (score == null) return null;
+        return score.intValue();
+    }
+
+    // Backward compatible setter - deprecated but kept for migration
+    @Deprecated  
+    public void setPoints(Integer points) {
+        this.score = points != null ? (double) points : null;
+    }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
