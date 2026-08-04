@@ -217,7 +217,17 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		// Passed is explicitly false → failed (only if actually graded)
+		if result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+		// Result exists but Passed is nil:
+		//  - attended, awaiting grade → registered not graded (even if past due)
+		//  - absent, past due → overdue
+		if !result.Attended && dueDate != nil && !now.Before(*dueDate) {
+			return StatusOverdue
+		}
+		return StatusRegisteredNotGraded
 	}
 	return StatusRegisteredNotGraded
 }
