@@ -1,0 +1,21 @@
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_student_detail(request, user_id):
+    """Read-only detail page for a student."""
+
+    course = ctx.course
+    assert course is not None
+
+    from django.shortcuts import get_object_or_404
+    from courses.models import CourseUser
+
+    # Get the specific participant within this course
+    try:
+        target_user_id = int(user_id)
+    except (ValueError, TypeError):
+        target_user_id = user_id if isinstance(user_id, int) else None
+
+    student_courserow = get_object_or_404(
+        CourseUser.objects.filter(course=course, is_participant=True), id=target_user_id
+    )

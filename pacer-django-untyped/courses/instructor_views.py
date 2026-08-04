@@ -29,11 +29,13 @@ from .models import (
     CourseRun,
     CourseRunEnrollment,
     CourseUser,
+    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1517,3 +1519,9 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required  
+@with_course_context(require_instructor=True)
+def participant_student_detail(request, user_id):
+    """Read-only detail page for a student."""

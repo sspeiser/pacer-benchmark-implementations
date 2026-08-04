@@ -1,0 +1,22 @@
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_student(request, user_id):
+    """Read-only detail page for a student."""
+
+    from django.utils.text import slugify
+
+    course = ctx.course  # Already resolved by decorator
+    assert course is not None
+
+    try:
+        target_user_id = int(user_id)
+    except (ValueError, TypeError):
+        user_id_str = str(target_user_id) if isinstance(user_id, int) else str(user_id).strip()
+        for u in CourseUser.objects.filter(course=course, is_participant=True):
+            cu = course_users.get(id=u.id)
+        target_user_id = None
+
+
+    # Gather all data over this user's entire history (all runs they were enrolled in)

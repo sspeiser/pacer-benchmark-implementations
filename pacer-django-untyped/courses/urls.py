@@ -31,8 +31,8 @@ urlpatterns = [
 
     # Instructor views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
-    path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),
-    path('<slug:slug>/instructor/requests/', instructor_views.manage_access_requests, name='manage_access_requests'),
+    path('<slug:slug>/student/overview/', instructor_views.participant_overview, name='participant_overview'),  # Course-wide overview for all participants
+    path('<slug:slug>/requests/', instructor_views.manage_access_requests, name='manage_access_requests'),
     path('<slug:slug>/instructor/requests/<int:request_id>/approve/', instructor_views.approve_access_request, name='approve_access_request'),
     path('<slug:slug>/instructor/requests/<int:request_id>/reject/', instructor_views.reject_access_request, name='reject_access_request'),
     path('<slug:slug>/instructor/participants/', instructor_views.manage_participants, name='manage_participants'),
@@ -49,9 +49,13 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='course_run_test_dates'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
+    # Individual student detail - use integer id for lookup in CourseUser within the course context
+    path('student/student_detail/<int:user_id>/', instructor_views.participant_student_detail, name='participant_student_detail'),
+
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/add/', instructor_views.add_test_registration, name='add_test_registration'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/<int:registration_id>/change-test/', instructor_views.change_registration_test, name='change_registration_test'),
 
 ]
+

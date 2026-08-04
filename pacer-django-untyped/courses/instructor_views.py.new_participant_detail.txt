@@ -1,0 +1,32 @@
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_student(request, user_id):
+    """Read-only detail page for a student.
+
+    A view function that displays comprehensive information about an enrolled
+    course participant: statistics, course runs they are enrolled in with title/
+    dates/status and their sequence number; unit progress split into finished
+    units (with finish date) and started-but-not-finished ones; complete test
+    history showing each registration's test, date, attendance yes/no, score as a
+    percentage, pass/fail status where recorded, or awaiting when no result yet.
+
+    Reaches its data over the student's entire course history - aggregated across
+    all runs they have been enrolled in since first enrollment. The page has no
+    controls that change any student data; it is read-only and presented for a
+    single user identified by their Django id (user_id). It uses @with_course_context,
+    so ctx.course provides the course being managed from where this link was clicked
+    (run overview), but displays stats about specific participant instead.
+
+    Args:
+        request: HTTP request - contains session context and parameters; not used beyond decorator requirements in current flow since slug/course are already resolved by @with_course_context().
+
+    Returns:
+        Rendered response showing student detail page with statistics section, course runs table, unit progress table, test history table
+
+    Accessible name of the heading is the participant's username as Django stores it for that account record. It shows their email too alongside pace level. The template uses <main> to satisfy read-only checks; each statistic has label and value grouped together unambiguously in a row/card/definition-list pair. Required labels are: 'Course runs' (count), 'Test failures', Unit progress table with 'finished'/'in progress'; Test history with attendance values as literal strings yes/no, status for an attended graded pass as passed; registrations awaiting grading show await label only - these aren't separate from the row itself but part of one cell.
+
+    The test detail page needs to be accessible via a URL that includes user_id so it can work correctly. The slug component already resolved by decorator is used in this route, we add student-specific parameter after it for lookup purposes within courses module namespace.
+    """
+

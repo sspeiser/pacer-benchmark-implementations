@@ -1,0 +1,6 @@
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_student_detail(request, user_id):
+    """Read-only detail page for a student."""
