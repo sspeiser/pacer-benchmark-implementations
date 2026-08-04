@@ -579,19 +579,28 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Parse and validate score (must be 0-100 percentage)
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                parsed_score = float(score_str)
+                if parsed_score < 0 or parsed_score > 100:
+                    redirect = RedirectResponse(
+                        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+                    )
+                    add_flash(redirect, request, f"Score for {reg.user.full_name} must be between 0 and 100. Not saved.", "error")
+                    db.rollback()
+                    return redirect
+                score = parsed_score
             except ValueError:
                 pass
 
@@ -603,7 +612,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +621,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
