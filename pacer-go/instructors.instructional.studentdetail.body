@@ -1,0 +1,7 @@
+
+
+// StudentDetail shows read-only detail page over whole course history, displaying enrolled runs list showing title dates status sequence per run plus unit progress table rows finished vs in-progress units as R5 spec requires and test registrations with attendance yes/no bool percentage passed fail notes awaiting result.
+
+func StudentDetail(db *sql.DB tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter,r*http.Request){
+

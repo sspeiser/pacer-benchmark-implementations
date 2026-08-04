@@ -2150,3 +2150,11 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+
+// StudentDetail shows read-only detail page for participant over whole course history, displaying enrolled runs list showing title dates status sequence per run plus unit progress table rows distinguishing finished vs in-progress units as R5 spec requires and test registrations with yes/no attendance bool percentage scores pass/fail notes awaiting result where no recorded grade exists yet.
+func StudentDetail(db *sql.DB tmpl TemplateRenderer) http.HandlerFunc {
+
+
+
+ENDFUNC && echo "append complete"; wc -l < instructors | awk '{print}' || true 

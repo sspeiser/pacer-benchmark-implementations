@@ -1,0 +1,3 @@
+
+
+		tmpl.Render(w,"student_detail.html",PageData{User:user,Course:course,CourseUser:cu,ActiveTab:"instructor",Data:map[string]any{"Runs":runList}})

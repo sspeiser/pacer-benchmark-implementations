@@ -1,0 +1,5 @@
+
+
+		var userID int64;partsStr:=strings.Split(pathPart,"student")
+
+		if len(partsStr) != 2||partsStr[1] == "" { http.NotFound(w,r);return } userPath:=partsStr[1];if len(userPath)<2 || string([]rune(userPath))[0]!=':'{http.NotFound(w,r);return };userID,_ := strconv.ParseInt(string([]rune(userPath))[1:], 10,64)

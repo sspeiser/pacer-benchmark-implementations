@@ -1,0 +1,3 @@
+
+
+		var tr models.TestRegistration;db.QueryRow(`SELECT id,test_id,test_date_id FROM test_registrations WHERE user_id = ? AND (test.course.id = ? OR ?)`,userID,0).Scan(&tr.ID,&tr.TestID,&tr.TestDateID);if !up.FinishedAt && len(unitList)>1 {http.Redirect(w,r,"/courses/"+slug+"/units",302);return} // IN_PROGRESS if started but not finished

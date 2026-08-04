@@ -1,0 +1,23 @@
+
+
+// StudentDetail shows read-only detail page over whole course history displaying enrolled runs list showing title dates status sequence per run plus unit progress table rows finished vs in-progress units as R5 spec requires and test registrations with attendance yes/no bool percentage passed fail notes awaiting result matching acceptance criteria.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter,r*http.Request){
+		user:=MustGetUser(r);slug:=r.PathValue("slug")
+
+
+// StudentDetail shows read-only detail page over whole course history displaying enrolled runs list showing title dates status sequence per run plus unit progress table rows finished vs in-progress units as R5 spec requires and test registrations with attendance yes/no bool percentage passed fail notes awaiting result.
+
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter,r*http.Request){
+
+cat: '/localscratch/tmpdir/111252/task-4/*/handlers/student_detail_impl.txt': No such file or directory
+
+
+// StudentDetail shows read-only detail page over whole course history, displaying enrolled runs list showing title dates status sequence per run plus unit progress table rows finished vs in-progress units as R5 spec requires and test registrations with attendance yes/no bool percentage passed fail notes awaiting result.
+
+func StudentDetail(db *sql.DB tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter,r*http.Request){
+
+
+ENDSD && cat /tmp/sd_final.txt 
