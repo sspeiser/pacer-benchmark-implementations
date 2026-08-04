@@ -481,6 +481,135 @@ public class ProgressService {
             List<NextTestSummaryRow> summary
     ) {}
 
+    // =========================================================================
+    // Student detail (read-only, whole history in the course)
+    // =========================================================================
+
+    /** A course run the student is enrolled in, with the student's sequence in it. */
+    public record StudentRunRow(
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            String status,
+            String statusLabel,
+            int sequence
+    ) {}
+
+    /** A unit the student has started: finished (with its finish date) or in progress. */
+    public record StudentUnitRow(
+            int unitNumber,
+            String unitTitle,
+            boolean finished,
+            LocalDateTime finishedAt
+    ) {}
+
+    /**
+     * One test registration together with its recorded result if one exists. When no
+     * result has been recorded the sitting is still awaiting a result ({@code hasResult}
+     * is false); {@code passed} is only set for an attended sitting, so a no-show never
+     * reads as a pass or a fail.
+     */
+    public record StudentTestSitting(
+            int testNumber,
+            String testTitle,
+            LocalDateTime testDate,
+            boolean hasResult,
+            boolean attended,
+            String scorePercent,   // e.g. "80" or "71.67"; null when unscored or awaiting
+            Boolean passed,        // null when not attended or not graded
+            String note
+    ) {}
+
+    public record StudentDetail(
+            RunParticipantRow stats,   // the same headline figures the run overview shows
+            String nextTest,           // next not-yet-passed test ("number. title"), or null
+            List<StudentRunRow> runs,
+            List<StudentUnitRow> units,
+            List<StudentTestSitting> sittings
+    ) {}
+
+    private static String formatScore(double s) {
+        if (s == Math.rint(s) && !Double.isInfinite(s)) return String.valueOf((long) s);
+        return String.valueOf(s);
+    }
+
+    /**
+     * Builds the read-only student detail: the run overview's headline figures for this
+     * student (via {@link #getRunOverview}, so they match exactly), plus the runs they are
+     * enrolled in, the units they have started (finished or in progress), and their full
+     * test history — one sitting per registration. Everything is over the student's whole
+     * history in the course. Returns {@code null} when the student is a staff user (who
+     * never has an overview row).
+     */
+    public StudentDetail getStudentDetail(Course course, User student, String pace) {
+        de.pacer.domain.CourseUser probe = new de.pacer.domain.CourseUser();
+        probe.setUser(student);
+        probe.setCourse(course);
+        probe.setPace(pace);
+        RunOverview overview = getRunOverview(course, List.of(probe));
+        if (overview.rows().isEmpty()) return null;
+        RunParticipantRow stats = overview.rows().get(0);
+
+        Long courseId = course.getId();
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, Test> testById = new HashMap<>();
+        for (Test t : tests) testById.put(t.getId(), t);
+
+        // Course runs the student is enrolled in, in enrollment order.
+        List<CourseRunEnrollment> enrollments =
+                new ArrayList<>(courseRunEnrollmentRepository.findByUserAndCourseId(student, courseId));
+        enrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+        List<StudentRunRow> runs = new ArrayList<>();
+        for (CourseRunEnrollment e : enrollments) {
+            CourseRun r = e.getCourseRun();
+            runs.add(new StudentRunRow(r.getTitle(), r.getStartDate(), r.getEndDate(),
+                    r.getStatus(), r.getStatusLabel(), e.getSequence()));
+        }
+
+        // Started units (finished or in progress), in running order; never-started units omitted.
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(student, courseId)) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+        List<StudentUnitRow> unitRows = new ArrayList<>();
+        for (Unit unit : units) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up == null || (up.getStartedAt() == null && up.getFinishedAt() == null)) continue;
+            boolean finished = up.getFinishedAt() != null;
+            unitRows.add(new StudentUnitRow(unit.getRunningNumber(), unit.getTitle(), finished, up.getFinishedAt()));
+        }
+
+        // Full test history — one sitting per registration, ordered by test date.
+        List<TestRegistration> registrations =
+                new ArrayList<>(testRegistrationRepository.findByUserAndCourseId(student, courseId));
+        registrations.sort(Comparator.comparing(r -> r.getTestDate().getScheduledAt()));
+        Set<Long> passedTestIds = new HashSet<>();
+        List<StudentTestSitting> sittings = new ArrayList<>();
+        for (TestRegistration tr : registrations) {
+            Test test = testById.get(tr.getTest().getId());
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            boolean hasResult = result != null;
+            boolean attended = hasResult && result.isAttended();
+            Boolean passed = attended ? result.getPassed() : null;
+            String scorePercent = (hasResult && result.getScore() != null) ? formatScore(result.getScore()) : null;
+            String note = hasResult ? result.getNotes() : null;
+            if (attended && Boolean.TRUE.equals(result.getPassed())) passedTestIds.add(tr.getTest().getId());
+            sittings.add(new StudentTestSitting(test.getRunningNumber(), test.getTitle(),
+                    tr.getTestDate().getScheduledAt(), hasResult, attended, scorePercent, passed, note));
+        }
+
+        String nextTest = null;
+        for (Test t : tests) {
+            if (!passedTestIds.contains(t.getId())) {
+                nextTest = t.getRunningNumber() + ". " + t.getTitle();
+                break;
+            }
+        }
+
+        return new StudentDetail(stats, nextTest, runs, unitRows, sittings);
+    }
+
     // A failed sitting: a test the student attended and was graded as failing.
     private static boolean isFailedSitting(TestResult result) {
         return result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed());

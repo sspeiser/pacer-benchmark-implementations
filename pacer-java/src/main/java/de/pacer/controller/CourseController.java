@@ -402,9 +402,11 @@ public class CourseController {
 
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
-        if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
-        }
+        // Log the click, then stay in the application (POST-Redirect-GET back to the
+        // unit page). We never redirect the request itself to the material's own link:
+        // that link is an arbitrary external URL, and navigating the current request to
+        // it takes the user out of the app (and fails outright when the target is
+        // unreachable). The unit page carries the material's link for opening directly.
         return "redirect:/courses/" + slug + "/units/" + n;
     }
 
