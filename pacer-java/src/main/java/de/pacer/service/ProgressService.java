@@ -291,12 +291,7 @@ public class ProgressService {
             int unitsCompleted,
             int totalUnits,
             int goalsAchieved,
-            int totalGoals,
-            int testsRegistered,
-            int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
+            TestFailureRecord testFailures,  // Req1-4: Replaces old format columns with four new metrics (Test failures / Open failures / Days since last attended / Registered ahead). The Next unit/Next test columns are removed per Requirement 5.
             ParticipantStatus status
     ) {}
 
@@ -425,4 +420,13 @@ public class ProgressService {
         }
         return rows;
     }
-}
+
+
+/** Summary of a participant's test history across their entire course enrollment, used for the four new columns: Test failures / Open failures / Days since last attended / Registered ahead (Requirements 1-4). */
+public record TestFailureRecord(
+        int totalFailedSittings,      // Req 1: Count all attended+failed sittings. "—" displayed if zero.
+        String openFailuresOfNextTest,
+        long daysSinceLastAttendedAt,
+        boolean hasFutureRegistration
+) {}
+
