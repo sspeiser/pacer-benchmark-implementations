@@ -458,19 +458,29 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        Map<Long, TestResult> resultMap = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultMap.put(reg.getId(), r));
+        }
 
         response.setContentType("text/csv");
-        String filename = "testdate_" + id + "_registrations.csv";
+        String filename = "testdate_" + id + "_results.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score,Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
-                    reg.getUser().getDisplayName(),
-                    reg.getUser().getEmail(),
-                    reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+            TestResult result = resultMap.get(reg.getId());
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
+                    csvEscape(reg.getUser().getDisplayName()),
+                    csvEscape(reg.getUser().getEmail()),
+                    csvEscape(reg.getTest().getTitle()),
+                    reg.getRegisteredAt().format(fmt),
+                    result != null ? (result.isAttended() ? "Yes" : "No") : "",
+                    result != null && result.getPercentage() != null ? formatScore(result.getPercentage()) : "",
+                    result == null ? "" : (Boolean.TRUE.equals(result.getPassed()) ? "Passed"
+                            : Boolean.FALSE.equals(result.getPassed()) ? "Failed" : ""),
+                    csvEscape(result != null ? (result.getNotes() != null ? result.getNotes() : "") : ""));
         }
     }
 
@@ -512,6 +522,7 @@ public class InstructorController {
                                     @PathVariable Long id,
                                     @RequestParam Map<String, String> params,
                                     @AuthenticationPrincipal UserDetails principal,
+                                    Model model,
                                     RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
@@ -523,6 +534,50 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        Map<Long, TestResult> resultByRegistrationId = getResults(registrations);
+
+        // -----------------------------------------------------------------
+        // Validate all percentage inputs first (0-100 or blank/null).
+        // If any fail, re-render the form without saving anything.
+        // -----------------------------------------------------------------
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue; // no submission for this row
+
+            String pctStr = params.get(prefix + "percentage");
+            if (pctStr != null && !pctStr.isBlank()) {
+                try {
+                    double val = Double.parseDouble(pctStr.trim());
+                    if (val < 0 || val > 100) {
+                        model.addAttribute("ctx", ctx);
+                        model.addAttribute("course", course);
+                        model.addAttribute("testDate", testDate);
+                        model.addAttribute("registrations", registrations);
+                        model.addAttribute("results", resultByRegistrationId);
+                        model.addAttribute("currentUser", user);
+                        model.addAttribute("validationError",
+                                "Score for " + reg.getUser().getDisplayName() 
+                                        + " must be between 0 and 100.");
+                        return "courses/record_test_results";
+                    }
+                } catch (NumberFormatException e) {
+                    model.addAttribute("ctx", ctx);
+                    model.addAttribute("course", course);
+                    model.addAttribute("testDate", testDate);
+                    model.addAttribute("registrations", registrations);
+                    model.addAttribute("results", resultByRegistrationId);
+                    model.addAttribute("currentUser", user);
+                    model.addAttribute("validationError",
+                            "Invalid score for " + reg.getUser().getDisplayName() + ".");
+                    return "courses/record_test_results";
+                }
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // All inputs valid – persist results.
+        // -----------------------------------------------------------------
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,10 +590,10 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String pctStr = params.get(prefix + "percentage");
+            if (pctStr != null && !pctStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    result.setPercentage(Double.parseDouble(pctStr.trim()));
                 } catch (NumberFormatException ignored) {}
             }
 
@@ -555,5 +610,42 @@ public class InstructorController {
 
         redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }
+
+    private Map<Long, TestResult> getResults(List<TestRegistration> registrations) {
+        Map<Long, TestResult> map = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            testResultRepository.findByTestRegistration(reg).ifPresent(r -> map.put(reg.getId(), r));
+        }
+        return map;
+    }
+
+
+    private String csvEscape(String value) {
+        if (value == null) return "";
+        boolean needsQuote = false;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == ',' || c == '"' || c == '\n') { needsQuote = true; break; }
+        }
+        if (!needsQuote) return value;
+        StringBuilder sb = new StringBuilder();
+        sb.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '"') sb.append('"');
+            sb.append(c);
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    private String formatScore(Double percentage) {
+        if (percentage == null) return "";
+        // Remove trailing zeros: 75.0 → 75.0, 33.333... stays as-is
+        if (percentage == Math.floor(percentage)) {
+            return String.valueOf(percentage.intValue());
+        }
+        return String.valueOf(percentage);
     }
 }
