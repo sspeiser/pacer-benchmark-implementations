@@ -1100,7 +1100,7 @@ def _build_schedule_grid(
         is_excluded = week_num in excluded_weeks_set
 
         cells = {}
-        for col_key, pace_name, run_offset in pace_configs:
+        for col_key, _pace_name, _run_offset in pace_configs:
             cells[col_key] = WeekScheduleCell(units=[], tests=[])
 
         weeks.append(

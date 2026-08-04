@@ -1,0 +1,492 @@
+course:
+  title: Java Programmierung
+  slug: java-programmierung
+  description: "Umfassender Kurs zur objektorientierten Programmierung mit Java"
+
+units:
+  - running_number: 1
+    title: Einführung
+    learning_goals:
+      - description: Java als Sprache und Plattform verstehen
+        display_order: 0
+      - description: Entwicklungsumgebung einrichten
+        display_order: 1
+    materials:
+      - title: Einführungsvorlesung
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Java-Dokumentation
+        link: ""
+        category: OPTIONAL
+        material_type: ARTICLE
+        skill_level: BASIC
+
+  - running_number: 2
+    title: Grundlegende Syntax und Datentypen
+    learning_goals:
+      - description: Primitive Datentypen in Java nutzen
+        display_order: 0
+      - description: Variablen und Konstanten deklarieren
+        display_order: 1
+    materials:
+      - title: Vorlesung – Syntax Grundlagen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Datentypen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 3
+    title: Operatoren und Ausdrücke
+    learning_goals:
+      - description: Arithmetische und logische Operatoren anwenden
+        display_order: 0
+      - description: Type-Casting verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Operatoren
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Operatoren
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 4
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Verzweigungen mit if-else und switch nutzen
+        display_order: 0
+      - description: Schleifen (for, while) anwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Kontrollstrukturen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Schleifen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 5
+    title: Arrays und Datenstrukturen
+    learning_goals:
+      - description: Eindimensionale und mehrdimensionale Arrays verwenden
+        display_order: 0
+      - description: Arrays durchsuchen und sortieren
+        display_order: 1
+    materials:
+      - title: Vorlesung – Arrays
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Arrays
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 6
+    title: Methoden und Funktionen
+    learning_goals:
+      - description: Methoden definieren, Parameter übergaben, Rückgabewerte nutzen
+        display_order: 0
+      - description: Methodensignaturen und Überladung verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Methoden
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Methoden
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 7
+    title: Objektorientierung – Klassen und Objekte
+    learning_goals:
+      - description: Klassen definieren und Objekte instanziieren
+        display_order: 0
+      - description: Instanzvariablen und Konstruktoren nutzen
+        display_order: 1
+    materials:
+      - title: Vorlesung – OOP Grundlagen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Klassen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 8
+    title: Objektorientierung – Vererbung und Polymorphie
+    learning_goals:
+      - description: Vererbungshierarchien aufbauen
+        display_order: 0
+      - description: Polymorphie und dynamisches Binden anwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Vererbung
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Polymorphie
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 9
+    title: Abstrakte Klassen und Interfaces
+    learning_goals:
+      - description: Abstrakte Klassen verwenden
+        display_order: 0
+      - description: Interfaces definieren und implementieren
+        display_order: 1
+    materials:
+      - title: Vorlesung – Interfaces
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Interfaces
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 10
+    title: Exception Handling
+    learning_goals:
+      - description: Exceptions abfangen und werfen
+        display_order: 0
+      - description: Eigene Exception-Klassen definieren
+        display_order: 1
+    materials:
+      - title: Vorlesung – Ausnahmen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Exceptions
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 11
+    title: Collections Framework
+    learning_goals:
+      - description: Listen, Mengen und Maps verwenden
+        display_order: 0
+      - description: Generics nutzen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Collections
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Collections
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 12
+    title: Generics und Typsicherheit
+    learning_goals:
+      - description: Parametrisierte Typen definieren
+        display_order: 0
+      - description: Wildcards und Bounds verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Generics
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Generics
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 13
+    title: Streams und Lambda-Ausdrücke
+    learning_goals:
+      - description: Lambda-Syntax anwenden
+        display_order: 0
+      - description: Stream-API für Datenverarbeitung nutzen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Lambda & Streams
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Streams
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 14
+    title: Dateiein- und Ausgabe
+    learning_goals:
+      - description: Dateien lesen und schreiben
+        display_order: 0
+      - description: Serialisierung und Deserialisierung verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – I/O
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Dateien
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 15
+    title: Multithreading Grundlagen
+    learning_goals:
+      - description: Threads erstellen und verwalten
+        display_order: 0
+      - description: Synchronisationsmechanismen verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Threads
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Multithreading
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 16
+    title: Konzepte der Softwarearchitektur
+    learning_goals:
+      - description: Grundlegende Architekturmuster erkennen
+        display_order: 0
+      - description: Modularisierung und Trennung von Concerns anwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Architektur
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Entwurfsmuster
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 17
+    title: Builder- und Factory-Patterns
+    learning_goals:
+      - description: Builder-Muster implementieren
+        display_order: 0
+      - description: Factory-Pattern anwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Creational Patterns
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Builder
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 18
+    title: Observer und Strategy Patterns
+    learning_goals:
+      - description: Observer-Muster für Event-basierte Architektur nutzen
+        display_order: 0
+      - description: Strategy-Pattern für austauschbare Algorithmen verwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Behavioural Patterns
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Strategy
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 19
+    title: Testing mit JUnit
+    learning_goals:
+      - description: Unit-Tests schreiben und ausführen
+        display_order: 0
+      - description: Mocking und Test-Doubles anwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Testing
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – JUnit Tests
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 20
+    title: Build-Tools und Projektmanagement
+    learning_goals:
+      - description: Maven und Gradle konfigurieren
+        display_order: 0
+      - description: Abhängigkeitsmanagement verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Build-Tools
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Maven Projekt
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 21
+    title: Datenbankzugriff mit JDBC
+    learning_goals:
+      - description: JDBC-Treiber konfigurieren und Verbindungen aufbauen
+        display_order: 0
+      - description: SQL-Abfragen ausführen und Ergebnisse verarbeiten
+        display_order: 1
+    materials:
+      - title: Vorlesung – JDBC
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Datenbankabfragen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 22
+    title: Webentwicklung mit Java
+    learning_goals:
+      - description: HTTP-Protokoll und Servlets verstehen
+        display_order: 0
+      - description: RESTful APIs implementieren
+        display_order: 1
+    materials:
+      - title: Vorlesung – Webentwicklung
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – REST API
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 23
+    title: Dependency Injection und Frameworks
+    learning_goals:
+      - description: Prinzipien der Abhängigkeitsinjektion verstehen
+        display_order: 0
+      - description: Spring-Framework Grundlagen nutzen
+        display_order: 1
+    materials:
+      - title: Vorlesung – DI & Spring
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: INTERMEDIATE
+      - title: Übungsaufgaben – Spring Boot
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 24
+    title: Design Patterns und Best Practices
+    learning_goals:
+      - description: Gängige Entwurfsmuster erkennen und anwenden
+        display_order: 0
+      - description: SOLID-Prinzipien und Best Practices praktisch umsetzen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Entwurfsmuster
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: EXPERT
+      - title: Design Patterns – Head First
+        link: ""
+        category: OPTIONAL
+        material_type: BOOK
+        skill_level: EXPERT
+
+tests:
+  - running_number: 1
+    title: Klausur 1 – Grundlagen
+    description: "Prüfung zu den Java-Grundlagen, Datentypen und Kontrollstrukturen"
+    after_unit_number: 4
+
+  - running_number: 2
+    title: Klausur 2 – Objektorientierung
+    description: "Prüfung zu OOP-Prinzipien, Vererbung und Interfaces"
+    after_unit_number: 8
+
+  - running_number: 3
+    title: Klausur 3 – fortgeschrittene Konzepte
+    description: "Prüfung zu Collections, Generics, Streams und I/O"
+    after_unit_number: 12
+
+  - running_number: 4
+    title: Klausur 4 – Multithreading und Architektur
+    description: "Prüfung zu Threads, Synchronisation und Entwurfsmustern"
+    after_unit_number: 16
+
+  - running_number: 5
+    title: Klausur 5 – Testing und Build-Tools
+    description: "Prüfung zu JUnit, Maven/Gradle, JDBC und Webentwicklung"
+    after_unit_number: 20
+
+  - running_number: 6
+    title: Abschlussklausur
+    description: "Abschlussprüfung zu Dependency Injection, Design Patterns und Best Practices"
+    after_unit_number: 24

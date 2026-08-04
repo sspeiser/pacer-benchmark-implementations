@@ -1,0 +1,109 @@
+course:
+  title: Grundlagen der Programmierung
+  slug: grundlagen-der-programmierung
+  description: "Einführungskurs in die Programmiersprachen"
+
+units:
+  - running_number: 1
+    title: Einführung und Setup
+    learning_goals:
+      - description: Programmiersprachen und deren Unterschiede verstehen
+        display_order: 0
+      - description: Entwicklungsumgebung einrichten
+        display_order: 1
+      - description: Erstes Programm schreiben und ausführen
+        display_order: 2
+    materials:
+      - title: Einführungsvorlesung
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Entwicklungsumgebung einrichten – Anleitungen
+        link: ""
+        category: REQUIRED
+        material_type: TEXT
+        skill_level: BASIC
+      - title: Programmiersprachen – Übersicht
+        link: ""
+        category: OPTIONAL
+        material_type: ARTICLE
+        skill_level: BASIC
+      - title: Grundlagen der Informatik
+        link: ""
+        category: OPTIONAL
+        material_type: BOOK
+        skill_level: INTERMEDIATE
+
+  - running_number: 2
+    title: Daten und Datentypen
+    learning_goals:
+      - description: Unterschiedliche Datentypen kennenlernen
+        display_order: 0
+      - description: Variablen Deklaration und Initialisierung verstehen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Datentypen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Variablen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 3
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Verzweigungen und Schleifen beherrschen
+        display_order: 0
+      - description: Logische Operatoren anwenden
+        display_order: 1
+    materials:
+      - title: Vorlesung – Kontrollstrukturen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Schleifen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 4
+    title: Funktionen und Modularisierung
+    learning_goals:
+      - description: Funktionen definieren und aufrufen
+        display_order: 0
+      - description: Code in wiederverwendbare Module aufteilen
+        display_order: 1
+    materials:
+      - title: Vorlesung – Funktionen
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: Übungsaufgaben – Funktionen
+        link: ""
+        category: OPTIONAL
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+tests:
+  - running_number: 1
+    title: Klausur 1 – Grundlagen
+    description: "Prüfung zu den grundlegenden Programmierkonzepten"
+    after_unit_number: 2
+
+  - running_number: 2
+    title: Klausur 2 – Kontrollstrukturen
+    description: "Prüfung zu Verzweigungen und Schleifen"
+    after_unit_number: 3
+
+  - running_number: 3
+    title: Klausur 3 – Funktionen
+    description: "Prüfung zu Funktionen und Modularisierung"
+    after_unit_number: 4

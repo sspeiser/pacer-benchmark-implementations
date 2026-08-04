@@ -844,7 +844,7 @@ class ScheduleGridTest(TestCase):
         """Test that excluded weeks are skipped in schedule calculation."""
         from courses.instructor_views import _build_schedule_grid
 
-        weeks, columns = _build_schedule_grid(self.course, self.course_run)
+        weeks, _columns = _build_schedule_grid(self.course, self.course_run)
 
         # Should have 12 week rows
         self.assertEqual(len(weeks), 12)
@@ -886,7 +886,7 @@ class ScheduleGridTest(TestCase):
         """Test that marathon pace uses ceiling, giving more time per unit."""
         from courses.instructor_views import _build_schedule_grid
 
-        weeks, columns = _build_schedule_grid(self.course, self.course_run)
+        weeks, _columns = _build_schedule_grid(self.course, self.course_run)
 
         # Marathon with 30 actual weeks (3 runs * 10 weeks) and 24 units
         # Using ceiling: Unit 1 due week ceil(1 * 1.25) = 2, Unit 2 due week ceil(2 * 1.25) = 3
@@ -911,7 +911,7 @@ class ScheduleGridTest(TestCase):
         """Test that tests are due when their after_unit is due."""
         from courses.instructor_views import _build_schedule_grid
 
-        weeks, columns = _build_schedule_grid(self.course, self.course_run)
+        weeks, _columns = _build_schedule_grid(self.course, self.course_run)
 
         # For each pace, verify Test 1 is in the same week as Unit 4
         # (since Test 1 has after_unit = Unit 4)
@@ -947,7 +947,7 @@ class ScheduleGridTest(TestCase):
         """Test that different paces have different schedules."""
         from courses.instructor_views import _build_schedule_grid
 
-        weeks, columns = _build_schedule_grid(self.course, self.course_run)
+        weeks, _columns = _build_schedule_grid(self.course, self.course_run)
 
         # Count total units in each pace column
         def count_units_in_column(col_key):
@@ -978,7 +978,7 @@ class ScheduleGridTest(TestCase):
         """Test that units are correctly distributed for each pace."""
         from courses.instructor_views import _build_schedule_grid
 
-        weeks, columns = _build_schedule_grid(self.course, self.course_run)
+        weeks, _columns = _build_schedule_grid(self.course, self.course_run)
 
         # For Normal pace: Units 1-12 in Run 1, Units 13-24 in Run 2
         normal_1_unit_numbers = []
