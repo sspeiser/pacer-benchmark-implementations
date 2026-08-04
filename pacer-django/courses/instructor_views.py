@@ -804,14 +804,28 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            from decimal import Decimal, InvalidOperation
+            score: Decimal | None = None
+            if score_str:
+                try:
+                    score = Decimal(score_str)
+                    # Validate range 0-100
+                    if score < 0 or score > 100:
+                        messages.error(
+                            request,
+                            f"Score for {reg.user.get_full_name() or reg.user.username} must be between 0 and 100. Got {score}."
+                        )
+                        continue
+                except InvalidOperation:
+                    messages.error(
+                        request,
+                        f"Invalid score format '{score_str}' for {reg.user.get_full_name() or reg.user.username}. Please enter a number."
+                    )
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,7 +837,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "points": score,  # Field is now Decimal for percentage
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
