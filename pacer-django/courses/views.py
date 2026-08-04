@@ -10,7 +10,7 @@ This module contains views for participants to:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -476,7 +476,31 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Build cross-run aggregated results per test, excluding Demo runs
+    from courses.models import CourseRun
+    all_regs = TestRegistration.objects.filter(
+        user=user,
+        test__course=course,
+        test_date__course_run__status__exclude=CourseRun.Status.DEMO,
+    ).select_related("result", "test", "test_date")
+
+    # Per test: keep the best result (prefer passed, then any result)
+    cross_run_best: dict = {}
+    for reg in all_regs:
+        tid = reg.test_id
+        existing = cross_run_best.get(tid)
+        if existing is None:
+            cross_run_best[tid] = reg
+        elif hasattr(reg, "result") and reg.result:
+            if not hasattr(existing, "result") or not existing.result:
+                cross_run_best[tid] = reg
+            elif reg.result.passed is True and existing.result.passed is not True:
+                cross_run_best[tid] = reg
+
+    # Also build string-keyed version for template get_item filter
+    cross_run_best_str: dict[str, Any] = {str(k): v for k, v in cross_run_best.items()}
+
+    # Get all tests with user's registrations (for per-run display below)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -538,6 +562,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "cross_run_best": cross_run_best_str,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
