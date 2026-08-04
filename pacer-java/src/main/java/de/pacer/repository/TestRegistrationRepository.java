@@ -43,4 +43,28 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
+    /** Count total failed sittings for user across all course runs (attended with passed=false). */
+    @Query("""
+        SELECT COUNT(r) FROM TestResult r JOIN FETCH r.testRegistration tr WHERE
+            tr.user = :user AND NOT r.passed IS NULL AND r.attended = true AND r.passed = false
+    """)
+    long countTotalFailedSittings(@Param("user") User user);
+
+    /** Return test IDs where user has at least one failed sitting with no passing result. */
+    @Query("""
+        SELECT tr.test.id FROM TestResult r JOIN FETCH r.testRegistration tr WHERE
+            NOT EXISTS (SELECT 1 FROM TestResult pr JOIN FETCH pr.testRegistration ptr
+                WHERE ptr.user = :user AND pr.test = tr.test AND pr.attended = true AND pr.passed = true)
+    """)
+    List<Long> findTestIdsWithFailuresNoPass(@Param("user") User user);
+
+    /** Find test results for a specific course run. */
+    @Query("""
+        SELECT r FROM TestResult r JOIN FETCH r.test tr WHERE NOT r.passed IS NULL ORDER BY -r.recordedAt DESC
+    """)
 }
+
+// The above queries will be used to compute enhanced metrics per participant in getInstructorOverview() below:
+// 1. Total test failures across all runs (req 1)
+// 2. Open failure count for next test only (req 2) - requires tracking by course run sequence

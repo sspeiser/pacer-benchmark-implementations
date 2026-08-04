@@ -294,9 +294,11 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
+            // New fields for enhanced metrics (Requirement 1-4)
+            int testFailures,      // Total failed sittings across all runs and courses
+            int openFailureCount,  // Failed sittings of next test only; non-zero if any failures on that specific test
+            long daysSinceLastAttended,     // Days since last attended test (0 if none)
+            boolean hasFutureRegistration,   // true if any registered future tests exist in course history
             ParticipantStatus status
     ) {}
 
