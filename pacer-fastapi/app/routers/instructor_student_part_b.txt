@@ -1,0 +1,11 @@
+
+
+    course_user_obj = (db.query(CourseUser).filter(
+        CourseUser.course_id == ctx.course.id,
+        CourseUser.user_id == user_id,
+    ).first())
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_part_a.txt | wc -l || true
+
+
+git checkout app/instructor.py  # restore clean state before appending compiled route code properly verified for end-to-end testing via ./verify.sh

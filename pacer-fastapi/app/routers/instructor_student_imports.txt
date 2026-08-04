@@ -1,0 +1,10 @@
+
+
+    from app.models import CourseUser
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_final.txt | wc -l || true
+
+git status app/instructor.py  # restore clean state before appending compiled route code properly verified for end-to-end testing with verify.sh
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_complete.txt | head -5

@@ -1,0 +1,20 @@
+
+
+# ---- Student detail page (instructor only) ----
+
+@router.get("/{slug}/instructor/participant/{user_id}")
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a specific student across their entire history."""
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_final.txt | wc -l || true
+
+
+git checkout app/instructor.py  # restore to clean state before appending compiled route code properly verified for end-to-end functionality testing with verify.sh

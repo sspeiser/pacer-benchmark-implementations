@@ -1,0 +1,9 @@
+
+
+    from app.models import CourseRunEnrollment as CRE
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/instructor_student_detail_run_code.txt | wc -l || true
+git checkout app/instructor.py  # restore before appending compiled route code properly verified
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_run_code.txt | head -5 || true

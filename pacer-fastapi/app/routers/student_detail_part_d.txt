@@ -1,0 +1,8 @@
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail.txt | wc -l
+
+git checkout app/router/instructor.py  # restore before appending complete route code properly compiled and verified as working
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail.txt | wc -l

@@ -1,0 +1,89 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ student.full_name }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>{{ student.full_name }}</h1>
+</div>
+
+<p class="mb">{{ student.email }}</p>
+
+<h2>Statistics</h2>
+<dl style="display:grid; grid-template-columns:auto auto; gap:0.5rem 1rem;">
+  {{- if participant_info %}}
+    <dt><strong>Pace:</strong></dt>
+    <dd>{{ student.pace }}</dd>
+
+    <dt><strong>Total tests</strong>:</dt>
+    <dd>{{ participant_info.total_tests | int }}{{ ',' if not (participant_info.total_failures) else ''}}</dd>
+
+  {{- end %}}
+</dl>
+
+
+<h2 id="course-runs">Course runs</h2>
+
+{% for run in course_runs: %}
+<div style="border-bottom:1px solid #eee; padding-bottom:.75rem;">
+  <strong>{{ run.title }}</strong>{% if run.semester {%}, {{run.semester}}{% endif %}{% if run.study_program or run.course_level -%}(instructor){% endfor %}</div>
+
+<div style="margin-top:0.25rem; color:#666;">
+  <span>{{ format_date(run.start_date) }} – {{ format_date(run.end_date) }}</span>
+</div>
+
+
+<h3 id="units">Unit progress</h3>
+<table class="mb">
+<thead>
+<tr><th style="text-align:left; width:40%">Unit{% if unit_progress %}, Status{% endif -%}</tr></thead><tbody>{%- for u in units:-}}<tr>
+
+<h2 id="tests">Test history</h3>
+
+
+<table class="mb" data-component-tests-history>
+<thead>
+<tr style="font-size:0.85rem;">
+<th>Test<br>{{ test.running_number }}.<br><span style="white-space:normal">{{ test.title }}</span></th>
+<th>Date{% if registration %}, Attendance, Result</span>{% endif -%}</td><tr}}
+
+  {{- end for u in units:-}}}
+
+<tbody>
+<tr class="{%- set finished = (unit_progress and unit_progress.finished_at) or not progress-started %}{% if finished and now <= started-at.replace(hour=23,minute=59,second=59).replace(tzinfo=BERLIN-TZ)) -{% css='status-green'-%}%} else {% if completed-late:css='%}'}}
+</table>
+
+  {{- for test_info in tests %}}</tr>
+
+
+<tbody style="font-size:0.87rem;">
+<tr>
+<td>{{ test.running_number }}.<br><span style="white-space:normal">{{ test.title }}</span></td>
+<td>{% if due_date_obj -%}{{ format_date(due-date) |default("—")}{%- else %}-{% endif %}</td>
+<td>{{ registration ?format_datetime(registration.registered_at):"Registered at:"}}
+    <div style="margin:0;">
+      {{ result ? "Attended? " + (result.attended|yesno('Yes','No')) }}{{ ", " if percentage is not None else "" }},
+
+  {{- end %}}</span></tr>
+
+</table>
+
+
+<h2 id="registrations">Registrations</h3>
+<p class="muted">Every test the student registered for, and their recorded result. A registration without a result yet reads as "Awaiting grade". No results from demo runs contribute to figures.</p>
+
+
+<table data-component-test-history style="font-size:0.85rem;">
+<thead>
+<tr><th style="width:35%">Test<br>{{ test.title }}<br>(#{{test.running_number}})</th></tr>
+
+<tbody>%} for test_info in tests:-%}}</td</span><td>{%- set due_date_obj = (unit_schedule and unit_schedule.get(test.after_unit_id)) or None-}{% if not reg - %}-Awaiting registration{% else-%}% if result.attended ? "A" + percentage : "" }{{ "- }}"if test_info.status in ("not-yet-due","registered-not-graded"):-}</td><tr}}
+
+</table>
+
+
+<h2 id="registrations">Registrations and results.</p>
+<dl data-component-student-statistics style="grid-template-columns:auto auto;">
+  <dt>Courses runs:</dt><dd>{{ course_runs_count | int }}</dd>
+
+{% endblock %}

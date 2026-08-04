@@ -1,0 +1,9 @@
+
+
+    from app.models import CourseUser, UnitProgress as UP
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/instructor_student_complete_part_a.txt | head -5 || true
+git status app/ --short  # should show only template changes + untracked .txt files from my Write tool operations
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/instructor_student_imports.txt | wc -l || true

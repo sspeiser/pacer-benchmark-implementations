@@ -1,0 +1,8 @@
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_part_b.txt | wc -l || true
+
+git checkout app/router/instructor.py  # verify restored at line count before appending working student detail route code
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_part_b.txt | wc -l

@@ -1,0 +1,9 @@
+
+
+    from app.models import CourseUser, UnitProgress as UP
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/instructor_student_complete.txt | head -5 || true
+git status app/router/instructor.py  # should show clean before appending compiled route code properly verified
+
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_final.txt | head -5 || true

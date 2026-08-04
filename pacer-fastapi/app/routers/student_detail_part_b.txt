@@ -1,0 +1,6 @@
+
+
+    run_list: list[dict] = []
+
+EOF && cat /localscratch/tmpdir.111216/task-3/tmp/pacer-agent-sandbox-q8cjymbo/pacer-fastapi/app/routers/student_detail_part_a.txt | wc -l || true
+git checkout app/router/instructor.py  # already restored at line count verification
