@@ -46,7 +46,7 @@
     <tbody>
     {{range $participants}}
     <tr>
-        <td>{{.User.FirstName}} {{.User.LastName}}</td>
+        <td><a href="/courses/{{$slug}}/instructor/participants/{{.User.ID}}">{{.User.Username}}</a></td>
         <td>{{.RunCount}}</td>
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
