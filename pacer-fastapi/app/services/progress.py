@@ -127,6 +127,7 @@ class TestInfo:
 class ParticipantInfo:
     user_id: int
     email: str
+    username: str
     full_name: str
     pace: str
     overdue_units: int
@@ -170,6 +171,25 @@ class NextTestSummary:
     test: Test
     up_next: int
     second_or_later: int
+
+
+@dataclass
+class StudentRun:
+    """One course run the student is or was enrolled in."""
+
+    course_run: CourseRun
+    sequence: int
+
+
+@dataclass
+class StudentDetail:
+    """Everything the instructor's student detail page shows."""
+
+    info: ParticipantInfo
+    runs: list[StudentRun]
+    finished_units: list[UnitInfo]
+    in_progress_units: list[UnitInfo]
+    sittings: list[TestRegistration]
 
 
 class ProgressCalculator:
@@ -531,6 +551,7 @@ class ProgressCalculator:
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
+            username=user.username,
             full_name=user.full_name,
             pace=pace,
             overdue_units=overdue_units,
@@ -780,3 +801,84 @@ class ProgressCalculator:
             )
 
         return participants, summary
+
+    def get_student_detail(self, user_id: int) -> StudentDetail | None:
+        """All data for the instructor's read-only student detail page.
+
+        Everything is computed over the participant's whole history in the
+        course — every non-Demo run they are or were enrolled in — consistent
+        with the run overview's figures. Returns None for a user who is not a
+        non-staff participant of the course.
+        """
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .options(selectinload(CourseUser.user))
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if not cu or not cu.is_participant or cu.user.is_staff:
+            return None
+        user = cu.user
+
+        unit_infos = self.get_unit_progress_for_user(user.id)
+        test_infos = self.get_test_progress_for_user(user.id)
+        counts = self.get_course_runs_counts([user.id])
+        info = self._build_participant_info(
+            user, cu.pace, unit_infos, test_infos,
+            course_runs_count=counts.get(user.id, 0),
+        )
+        metric = self._get_run_metrics([user.id]).get(user.id)
+        if metric is not None:
+            info.total_failed_sittings = metric.total_failed_sittings
+            info.days_since_last_attended = metric.days_since_last_attended
+            info.registered_ahead = metric.registered_ahead
+        next_test = self.get_next_not_yet_passed_test(user.id)
+        info.open_failures = (
+            metric.failed_sittings_by_test.get(next_test.id, 0)
+            if next_test is not None and metric is not None
+            else None
+        )
+
+        runs = [
+            StudentRun(course_run=e.course_run, sequence=e.sequence)
+            for e in self._get_enrollments(user.id)
+        ]
+        finished_units = [
+            ui
+            for ui in unit_infos
+            if ui.progress is not None and ui.progress.finished_at is not None
+        ]
+        in_progress_units = [
+            ui
+            for ui in unit_infos
+            if ui.progress is not None
+            and ui.progress.started_at is not None
+            and ui.progress.finished_at is None
+        ]
+        sittings = (
+            self.db.query(TestRegistration)
+            .options(
+                selectinload(TestRegistration.test),
+                selectinload(TestRegistration.test_date),
+                selectinload(TestRegistration.result),
+            )
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user.id,
+                CourseRun.status != "demo",
+            )
+            .order_by(Test.running_number, TestDate.scheduled_at)
+            .all()
+        )
+        return StudentDetail(
+            info=info,
+            runs=runs,
+            finished_units=finished_units,
+            in_progress_units=in_progress_units,
+            sittings=sittings,
+        )

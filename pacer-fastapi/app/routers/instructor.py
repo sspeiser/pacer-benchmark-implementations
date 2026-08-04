@@ -825,6 +825,44 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for one student across their whole history.
+
+    Gathers, in one place, the headline figures the run overview shows, the
+    course runs the student is enrolled in, their finished and in-progress
+    units, and their complete test history. It changes nothing.
+    """
+    calc = ProgressCalculator(db, ctx.course)
+    detail = calc.get_student_detail(user_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": detail.info,
+            "runs": detail.runs,
+            "finished_units": detail.finished_units,
+            "in_progress_units": detail.in_progress_units,
+            "sittings": detail.sittings,
+            "status_labels": STATUS_LABELS,
+            "status_classes": STATUS_CLASSES,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
