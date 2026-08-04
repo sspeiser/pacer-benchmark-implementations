@@ -21,6 +21,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1386,6 +1387,11 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Shows per-student metrics:
+    - Test failures: count of failed sittings (attended + graded as fail)
+    - Open failures: test failures for tests not yet passed
+    - Days since last attended: days since most recent attended test
+    - Registered ahead: whether the student has a future test registration
     """
     assert ctx is not None
     course = ctx.course
@@ -1408,14 +1414,113 @@ def record_test_results(
         .order_by("user__username")
     )
 
+    reg_user_ids = [reg.user_id for reg in registrations]
+
     # Pre-select each row's change-test control at the participant's next
     # not-yet-passed test.
     passed_by_user = _passed_test_ids_by_user(
-        course, [reg.user_id for reg in registrations]
+        course, reg_user_ids
     )
     for reg in registrations:
         passed = passed_by_user.get(reg.user_id, set())
         reg.default_test = _next_unpassed_test(tests, passed)
+
+    # Compute per-student test failure metrics across ALL their registrations
+    # for this course. A "failed sitting" is a registration with a result where
+    # the student attended and was graded as not passing (attended=True,
+    # passed=False). A no-show (attended=False) counts for neither metric.
+    failed_sittings = TestRegistration.objects.filter(
+        user_id__in=reg_user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=False,
+    ).select_related("test", "result")
+
+    # test_failures[user_id] = count of all failed sittings (attended + fail)
+    test_failures = {}
+    for fs in failed_sittings:
+        test_failures[fs.user_id] = test_failures.get(fs.user_id, 0) + 1
+
+    # open_failures[user_id] = count of failed sittings for tests NOT yet
+    # passed. If the student eventually passed a test, none of their failures
+    # on that test count toward open failures.
+    open_failures = {}
+    for fs in failed_sittings:
+        user_id = fs.user_id
+        if fs.test_id not in passed_by_user.get(user_id, set()):
+            open_failures[user_id] = open_failures.get(user_id, 0) + 1
+
+    # Days since last attended test: look at all registrations with results
+    # where the student attended, and find the most recent scheduled_at.
+    now = timezone.now()
+    last_attended = {}
+    attended_regs = TestRegistration.objects.filter(
+        user_id__in=reg_user_ids,
+        result__attended=True,
+    ).select_related("test_date")
+    for ar in attended_regs:
+        if ar.test_date and ar.test_date.scheduled_at:
+            user_id = ar.user_id
+            delta = (now - ar.test_date.scheduled_at).days
+            if user_id not in last_attended or delta < last_attended[user_id]:
+                last_attended[user_id] = delta
+
+    # Registered ahead: does the student have a test registration whose
+    # scheduled_at is after this test date?
+    future_regs = TestRegistration.objects.filter(
+        user_id__in=reg_user_ids,
+        test_date__scheduled_at__gt=test_date.scheduled_at,
+    ).values_list("user_id", flat=True)
+    registered_ahead_ids = set(future_regs)
+
+    for reg in registrations:
+        reg._test_failures = test_failures.get(reg.user_id, 0)
+        reg._open_failures = open_failures.get(reg.user_id, 0)
+        reg._days_since_last_attended = last_attended.get(reg.user_id)
+        reg._registered_ahead = reg.user_id in registered_ahead_ids
+
+    # Build per-test summary: for each test offered at this date, count how
+    # many participants have this test "up next" (it's their first attempt)
+    # vs are on a 2nd+ try.
+    course_run = test_date.course_run
+    participant_ids_in_run = list(
+        CourseRunEnrollment.objects.filter(
+            course_run=course_run
+        ).values_list("user_id", flat=True)
+    )
+
+    all_user_ids_for_summary = set(participant_ids_in_run + reg_user_ids)
+    passed_by_user_all = _passed_test_ids_by_user(course, list(all_user_ids_for_summary))
+
+    # Count registrations per (user_id, test_id) across ALL course runs for
+    # this course — to determine if it's a first attempt or retry.
+    reg_counts = TestRegistration.objects.filter(
+        user_id__in=all_user_ids_for_summary,
+        test__course=course,
+    ).exclude(
+        test_date__course_run__status=CourseRun.Status.DEMO
+    ).values("user_id", "test_id").annotate(count=Count("id"))
+
+    reg_count_map = {(rc["user_id"], rc["test_id"]): rc["count"] for rc in reg_counts}
+
+    test_summary = {}
+    for test in tests:
+        up_next = 0
+        retry = 0
+        for uid in all_user_ids_for_summary:
+            # Only count if this user has not yet passed the test
+            if test.id not in passed_by_user_all.get(uid, set()):
+                total_regs = reg_count_map.get((uid, test.id), 0)
+                if total_regs == 0:
+                    up_next += 1
+                elif total_regs >= 2:
+                    retry += 1
+                # If they have exactly 1 registration, they're neither
+                # "up next" nor retry — they're on their current attempt.
+        test_summary[test.id] = {
+            "up_next": up_next,
+            "retry": retry,
+        }
 
     render_context = {
         "course": course,
@@ -1425,6 +1530,7 @@ def record_test_results(
         "registrations": registrations,
         "tests": tests,
         "course_participants": course_participants,
+        "test_summary": test_summary,
     }
 
     if request.method == "POST":
