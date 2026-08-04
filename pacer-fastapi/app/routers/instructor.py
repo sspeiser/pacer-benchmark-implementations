@@ -424,6 +424,35 @@ async def change_pace(
     return redirect
 
 
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/participants/{user_id}/", response_class=HTMLResponse)
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only student detail page, over the student's whole history in the
+    course. Reached by clicking a participant's name on a run overview."""
+    detail = ProgressCalculator(db, ctx.course).get_participant_detail(user_id)
+    if detail is None:
+        raise HTTPException(status_code=404)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "detail": detail,
+            "status_labels": STATUS_LABELS,
+            "status_classes": STATUS_CLASSES,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course runs ----
 
 @router.get("/{slug}/instructor/courseruns", response_class=HTMLResponse)

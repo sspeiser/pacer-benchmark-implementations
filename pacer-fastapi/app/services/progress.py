@@ -128,6 +128,7 @@ class ParticipantInfo:
     user_id: int
     email: str
     full_name: str
+    username: str
     pace: str
     overdue_units: int
     overdue_tests: int
@@ -146,6 +147,25 @@ class ParticipantInfo:
     open_failures: int | None = None
     days_since_last_attended: int | None = None
     registered_ahead: bool = False
+
+
+@dataclass
+class ParticipantDetail:
+    """Everything a single participant's detail page shows.
+
+    Gathered over the participant's whole history in the course: the headline
+    statistics (identical to the run overview's figures), the course runs they
+    are enrolled in, the units they have finished or started, and every test
+    sitting — one entry per registration.
+    """
+
+    user: User
+    pace: str
+    participant: ParticipantInfo
+    enrollments: list[CourseRunEnrollment]
+    finished_units: list[UnitInfo]
+    in_progress_units: list[UnitInfo]
+    sittings: list[TestRegistration]
 
 
 @dataclass
@@ -532,6 +552,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
@@ -780,3 +801,97 @@ class ProgressCalculator:
             )
 
         return participants, summary
+
+    def get_participant_detail(self, user_id: int) -> ParticipantDetail | None:
+        """All data for one participant's detail page, or None when the user is
+        not a participant of the course.
+
+        The statistics are the same whole-history figures the run overview
+        shows; Demo-run enrollments and registrations contribute to nothing
+        (Requirement 6).
+        """
+        from app.models import CourseUser
+
+        course_user = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if course_user is None or not course_user.is_participant:
+            return None
+        user = course_user.user
+
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        test_infos = self.get_test_progress_for_user(user_id)
+        course_runs_count = self.get_course_runs_counts([user_id]).get(user_id, 0)
+        participant = self._build_participant_info(
+            user,
+            course_user.pace,
+            unit_infos,
+            test_infos,
+            course_runs_count=course_runs_count,
+        )
+
+        metrics = self._get_run_metrics([user_id]).get(user_id)
+        if metrics is not None:
+            participant.total_failed_sittings = metrics.total_failed_sittings
+            participant.days_since_last_attended = metrics.days_since_last_attended
+            participant.registered_ahead = metrics.registered_ahead
+        next_test = self.get_next_not_yet_passed_test(user_id)
+        if next_test is not None and metrics is not None:
+            participant.open_failures = metrics.failed_sittings_by_test.get(next_test.id, 0)
+
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .options(selectinload(CourseRunEnrollment.course_run))
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .order_by(CourseRunEnrollment.enrolled_at, CourseRunEnrollment.id)
+            .all()
+        )
+
+        finished_units = [
+            ui
+            for ui in unit_infos
+            if ui.progress is not None and ui.progress.finished_at is not None
+        ]
+        in_progress_units = [
+            ui
+            for ui in unit_infos
+            if ui.progress is not None
+            and ui.progress.started_at is not None
+            and ui.progress.finished_at is None
+        ]
+
+        sittings = (
+            self.db.query(TestRegistration)
+            .options(
+                selectinload(TestRegistration.test),
+                selectinload(TestRegistration.test_date),
+                selectinload(TestRegistration.result),
+            )
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                CourseRun.status != "demo",
+            )
+            .order_by(TestRegistration.registered_at, TestRegistration.id)
+            .all()
+        )
+
+        return ParticipantDetail(
+            user=user,
+            pace=course_user.pace,
+            participant=participant,
+            enrollments=enrollments,
+            finished_units=finished_units,
+            in_progress_units=in_progress_units,
+            sittings=sittings,
+        )
