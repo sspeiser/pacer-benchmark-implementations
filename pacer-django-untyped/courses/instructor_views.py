@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score"] = float(past_reg.result.score) if past_reg.result.score else None
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -793,14 +793,27 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            # Validate and parse score as percentage (0-100)
+            score = None
+            if score_str:
+                try:
+                    score_value = float(score_str)
+                    if 0 <= score_value <= 100:
+                        score = round(score_value, 2)
+                    else:
+                        messages.error(
+                            request,
+                            f"Score for {reg.user.get_full_name() or reg.user.username} must be between 0 and 100. Got {score_str}.",
+                        )
+                except ValueError:
+                    messages.error(
+                        request,
+                        f"Invalid score value '{score_str}' for {reg.user.get_full_name() or reg.user.username}. Must be a number.",
+                    )
 
             passed = None
             if passed_str == "true":
@@ -812,7 +825,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
