@@ -14,6 +14,126 @@ var schemaSQL string
 
 var DB *sql.DB
 
+// getTestDivisor returns the original points scale divisor for a test's running_number.
+// Tests 1, 2, 4, 5 were out of 60; tests 3 and 6 were out of 30.
+func getTestDivisor(runningNumber int) (int, bool) {
+	switch runningNumber {
+	case 1, 2, 4, 5:
+		return 60, true
+	case 3, 6:
+		return 30, true
+	default:
+		return 0, false
+	}
+}
+
+// migrateTestResultsPercentage converts the old points-based test results to percentages.
+// This runs on startup and is idempotent.
+func migrateTestResultsPercentage(database *sql.DB) error {
+	// Check if already migrated: iterate PRAGMA table_info looking for "percentage" column.
+	rows, err := database.Query(`PRAGMA table_info(test_results)`)
+	if err != nil {
+		return fmt.Errorf("query PRAGMA: %w", err)
+	}
+	defer rows.Close()
+
+	foundPercentage := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, colType string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notnull, &dflt, &pk); err != nil {
+			continue
+		}
+		if name == "percentage" {
+			foundPercentage = true
+			break
+		}
+	}
+
+	if foundPercentage {
+		log.Println("Migration: test_results already uses percentage column (idempotent)")
+		return nil // already migrated
+	}
+
+	log.Println("Migrating test_results: converting points → percentage")
+
+	// Get all existing test results with their points and the associated test running_number.
+	resultsRows, err := database.Query(`
+		SELECT tr.id, tr.points, t.running_number
+		FROM test_results tr
+		JOIN test_registrations treg ON treg.id = tr.test_registration_id
+		JOIN tests t ON t.id = treg.test_id
+	`)
+	if err != nil {
+		return fmt.Errorf("query test_results for migration: %w", err)
+	}
+	defer resultsRows.Close()
+
+	type pendingUpdate struct {
+		ResultID    int64
+		Percentage  float64
+		TestNum     int
+		HasDivisor  bool
+		PointsValid bool
+	}
+	var updates []pendingUpdate
+
+	for resultsRows.Next() {
+		var id, runningNumber int
+		var points sql.NullInt64
+		if err := resultsRows.Scan(&id, &points, &runningNumber); err != nil {
+			continue
+		}
+		divisor, ok := getTestDivisor(runningNumber)
+		entry := pendingUpdate{
+			ResultID:    int64(id),
+			TestNum:     runningNumber,
+			HasDivisor:  ok,
+			PointsValid: points.Valid,
+		}
+		if points.Valid {
+			if ok {
+				pct := float64(points.Int64) / float64(divisor) * 100.0
+				entry.Percentage = pct
+				if pct < 0 || pct > 100 {
+					log.Printf("WARNING: test result id=%d on test #%d converts to %.2f%% (out of 0-100 range, not clamped)",
+						id, runningNumber, pct)
+				}
+			} else {
+				// No known divisor — leave unconverted (NULL)
+				log.Printf("WARNING: test result id=%d on test #%d has no known scale leaving unconverted",
+					id, runningNumber)
+			}
+		}
+		updates = append(updates, entry)
+	}
+
+	// Add the new percentage column if it doesn't exist.
+	database.Exec(`ALTER TABLE test_results ADD COLUMN percentage REAL`)
+
+	// Apply updates.
+	for _, u := range updates {
+		var pctFloat sql.NullFloat64
+		if u.PointsValid && u.HasDivisor {
+			pctFloat = sql.NullFloat64{Float64: u.Percentage, Valid: true}
+		}
+		_, err := database.Exec(`UPDATE test_results SET percentage = ? WHERE id = ?`, pctFloat, u.ResultID)
+		if err != nil {
+			return fmt.Errorf("update result %d: %w", u.ResultID, err)
+		}
+	}
+
+	// Drop old points column.
+	_, err = database.Exec(`ALTER TABLE test_results DROP COLUMN points`)
+	if err != nil {
+		return fmt.Errorf("drop points column: %w", err)
+	}
+
+	log.Println("Migration complete: test_results converted to percentage")
+	return nil
+}
+
 // Open initializes the SQLite database connection with pragmas and schema.
 func Open(path string) (*sql.DB, error) {
 	// Pragmas are passed via the DSN so that every pooled connection gets
@@ -29,6 +149,11 @@ func Open(path string) (*sql.DB, error) {
 	// Apply schema
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+
+	// Run migration to convert old points → percentage
+	if err := migrateTestResultsPercentage(database); err != nil {
+		return nil, fmt.Errorf("run migration: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
