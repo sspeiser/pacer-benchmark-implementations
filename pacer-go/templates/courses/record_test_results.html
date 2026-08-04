@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -67,6 +69,43 @@
     </div>
 </form>
 {{end}}
+
+<div class="mt">
+<h2>Add Walk-in</h2>
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+    <table>
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Test</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>
+                    <select name="walkin_user_id" style="width:auto;">
+                        <option value="">— Select participant —</option>
+                        {{range $participants}}
+                        <option value="{{printf "%d" .ID}}">{{.FirstName}} {{.LastName}}</option>
+                        {{end}}
+                    </select>
+                </td>
+                <td>
+                    <select name="walkin_test_number" style="width:auto;">
+                        <option value="">— Select test —</option>
+                        {{range $tests}}
+                        <option value="{{printf "%d" .RunningNumber}}">{{.RunningNumber}}: {{.Title}}</option>
+                        {{end}}
+                    </select>
+                </td>
+                <td>
+                    <button type="submit" class="btn">Add</button>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</form>
+</div>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
