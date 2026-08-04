@@ -30,6 +30,11 @@ func main() {
 	}
 	defer database.Close()
 
+	// Run migrations
+	if err := db.RunMigrations(database); err != nil {
+		log.Printf("Migration warning: %v", err)
+	}
+
 	// Templates
 	tmpl, err := parseTemplates()
 	if err != nil {
