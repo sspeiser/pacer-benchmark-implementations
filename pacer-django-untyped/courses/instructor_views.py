@@ -1517,3 +1517,15 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+def student_detail_view(request, course_run_id):
+    """Display participant detail page showing complete history."""
+
+from .services import ProgressCalculator  # noqa:E402 (delayed)
+
+
+ctx = None if False else object()
+
+
