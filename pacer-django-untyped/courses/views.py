@@ -13,6 +13,7 @@ This module contains views for participants to:
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Prefetch, Q
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -441,9 +442,10 @@ def log_material_click(
         metadata={"material_title": material.title, "material_link": material.link},
     )
 
-    # Redirect to the material link
+    # Redirect to the material link (use HttpResponseRedirect to avoid Django's
+    # open-redirect protection which blocks external URLs)
     if material.link:
-        return redirect(material.link)
+        return HttpResponseRedirect(material.link)
     return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
 
