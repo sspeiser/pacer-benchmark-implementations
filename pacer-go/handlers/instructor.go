@@ -1142,7 +1142,9 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 
 // RunParticipantRow is one row of a course-run overview: a participant enrolled
 // in the run, with their progress figures derived from the same
-// ProgressCalculator the course-wide overview used.
+// ProgressCalculator the course-wide overview used. Every per-student figure is
+// computed over the participant's whole history in the course (every run they
+// are or were enrolled in), matching the course-runs count shown alongside them.
 type RunParticipantRow struct {
 	User        models.User
 	Pace        string
@@ -1150,13 +1152,32 @@ type RunParticipantRow struct {
 	TotalUnits  int
 	TestsPassed int
 	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	Status      string
+	// Failed is the total number of failed sittings across the participant's
+	// whole history: every test they attended and was graded as failing.
+	Failed int
+	// OpenFailures is the number of failed sittings of the participant's next
+	// test — the test they are currently trying to pass. It is nil when the
+	// participant has passed every test and so has no next test.
+	OpenFailures *int
+	// DaysSinceAttended is the number of whole days since the participant last
+	// attended a test; nil when they have never attended one.
+	DaysSinceAttended *int
+	// RegisteredAhead is whether the participant has any test registered for a
+	// date still in the future.
+	RegisteredAhead bool
+	Status          string
 	// CourseRuns is the number of non-Demo runs the participant is enrolled in,
 	// read the same regardless of which run's overview is open.
 	CourseRuns int
+}
+
+// NextTestSummaryRow is one row of the run overview's next-test summary: for a
+// course test, how many of the run's participants have it up next, and how many
+// of those are on a second-or-later try (have at least one failed sitting of it).
+type NextTestSummaryRow struct {
+	Test      models.Test
+	UpNext    int
+	SecondTry int
 }
 
 // CourseRunOverview shows one run's overview: its identity header and the
@@ -1195,6 +1216,21 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		pc := services.NewProgressCalculator(db, *course)
+
+		// The next-test summary lists one row per course test in order.
+		courseTests, err := loadCourseTests(db, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		summary := make([]NextTestSummaryRow, len(courseTests))
+		summaryIndex := make(map[int64]int, len(courseTests))
+		for i, t := range courseTests {
+			summary[i].Test = t
+			summaryIndex[t.ID] = i
+		}
+
+		now := time.Now()
 		var participants []RunParticipantRow
 		for rows.Next() {
 			var p RunParticipantRow
@@ -1219,22 +1255,49 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			for _, u := range units {
 				if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 					p.UnitsDone++
-				} else if p.NextUnit == "" {
-					p.NextUnit = u.Unit.Title
 				}
 			}
 			for _, t := range tests {
 				switch t.Status {
 				case services.StatusPassedOnTime, services.StatusPassedLate:
 					p.TestsPassed++
-				case services.StatusFailed:
-					p.Failed++
-				}
-				if p.NextTest == "" && t.Status != services.StatusPassedOnTime && t.Status != services.StatusPassedLate {
-					p.NextTest = t.Test.Title
 				}
 			}
 			p.Status = status
+
+			// Total failed sittings over the participant's whole history.
+			failed, _ := pc.CountFailedSittings(p.User.ID)
+			p.Failed = failed
+
+			// Next test, the open failed sittings of it, and the summary. Each
+			// participant contributes to exactly one test's "up next" (their next
+			// one), or to none when they have passed every test.
+			next, _ := pc.NextNotPassedTest(p.User.ID)
+			if next != nil {
+				open, _ := pc.CountFailedSittingsForTest(p.User.ID, next.ID)
+				openCopy := open
+				p.OpenFailures = &openCopy
+				if idx, ok := summaryIndex[next.ID]; ok {
+					summary[idx].UpNext++
+					if open > 0 {
+						summary[idx].SecondTry++
+					}
+				}
+			}
+
+			// Whole days since the most recent test the participant attended.
+			lastAttended, _ := pc.LastAttendedDate(p.User.ID)
+			if lastAttended != nil {
+				days := int(now.Sub(*lastAttended).Hours() / 24)
+				if days < 0 {
+					days = 0
+				}
+				p.DaysSinceAttended = &days
+			}
+
+			ahead, _ := pc.HasUpcomingRegistration(p.User.ID, now)
+			p.RegisteredAhead = ahead
+
 			participants = append(participants, p)
 		}
 
@@ -1243,15 +1306,27 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="course_run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Test Failures", "Open Failures", "Days Since Last Attended", "Registered Ahead", "Status"})
 			for _, p := range participants {
+				openFailures := "—"
+				if p.OpenFailures != nil {
+					openFailures = strconv.Itoa(*p.OpenFailures)
+				}
+				days := "—"
+				if p.DaysSinceAttended != nil {
+					days = strconv.Itoa(*p.DaysSinceAttended)
+				}
+				registeredAhead := ""
+				if p.RegisteredAhead {
+					registeredAhead = "Yes"
+				}
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsPassed), strconv.Itoa(p.TotalTests),
 					strconv.Itoa(p.Failed),
-					p.NextUnit, p.NextTest,
+					openFailures, days, registeredAhead,
 					p.Status,
 				})
 			}
@@ -1268,6 +1343,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":          run,
 				"Participants": participants,
+				"Summary":      summary,
 			},
 		})
 	}

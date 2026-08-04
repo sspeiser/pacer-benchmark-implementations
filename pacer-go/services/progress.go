@@ -475,6 +475,90 @@ func (p *ProgressCalculator) CountFailedTests(userID int64, pace string) (int, e
 	return n, nil
 }
 
+// CountFailedSittings returns the total number of failed sittings the user has
+// across their whole history in the course: every result recorded as attended
+// and failing, across every test and every non-Demo run. Failing the same test
+// twice counts twice, and a test that was failed and later passed still counts
+// its earlier failures.
+func (p *ProgressCalculator) CountFailedSittings(userID int64) (int, error) {
+	var n int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*)
+		FROM test_results res
+		JOIN test_registrations tr ON tr.id = res.test_registration_id
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		  AND res.attended = 1 AND res.passed = 0`, userID, p.course.ID).Scan(&n)
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// CountFailedSittingsForTest returns how many failed sittings the user has of a
+// specific test across their whole history: every result for that test recorded
+// as attended and failing, across every non-Demo run.
+func (p *ProgressCalculator) CountFailedSittingsForTest(userID, testID int64) (int, error) {
+	var n int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*)
+		FROM test_results res
+		JOIN test_registrations tr ON tr.id = res.test_registration_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND tr.test_id = ? AND cr.status != 'demo'
+		  AND res.attended = 1 AND res.passed = 0`, userID, testID).Scan(&n)
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// LastAttendedDate returns the scheduled date of the most recent test the user
+// attended in the course, across their whole history in every non-Demo run, or
+// nil when they have never attended a test.
+func (p *ProgressCalculator) LastAttendedDate(userID int64) (*time.Time, error) {
+	var scheduled time.Time
+	err := p.db.QueryRow(`
+		SELECT td.scheduled_at
+		FROM test_results res
+		JOIN test_registrations tr ON tr.id = res.test_registration_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN tests t ON t.id = tr.test_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		  AND res.attended = 1
+		ORDER BY td.scheduled_at DESC
+		LIMIT 1`, userID, p.course.ID).Scan(&scheduled)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &scheduled, nil
+}
+
+// HasUpcomingRegistration reports whether the user has any test registration for
+// a date still in the future, across their whole history in the course.
+func (p *ProgressCalculator) HasUpcomingRegistration(userID int64, now time.Time) (bool, error) {
+	var n int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*)
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		  AND td.scheduled_at > ?`, userID, p.course.ID, now).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // ParticipantStatus computes the overall RAG status for a participant.
 func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
 	units, err := p.ComputeUnitsWithStatus(userID, pace)
