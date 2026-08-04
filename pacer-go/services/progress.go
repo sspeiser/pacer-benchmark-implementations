@@ -475,6 +475,118 @@ func (p *ProgressCalculator) CountFailedTests(userID int64, pace string) (int, e
 	return n, nil
 }
 
+// RunMetrics holds the per-participant figures a course-run overview derives
+// from the participant's whole history in the course.
+type RunMetrics struct {
+	// TotalFailedSittings is the number of times the participant attended a
+	// test of the course and was graded as failing, across every non-Demo run
+	// they were ever enrolled in. Failing the same test twice counts twice, and
+	// a failure stays counted even when the test is later passed.
+	TotalFailedSittings int
+	// NextTestID is the ID of the participant's next not-yet-passed test, or 0
+	// when they have passed every test of the course.
+	NextTestID int64
+	// OpenFailures is the number of failed sittings of the participant's next
+	// test, or nil when they have no next test (they have passed everything).
+	// It is 0 when the next test exists but has never been failed.
+	OpenFailures *int
+	// DaysSinceLastAttended is the number of whole days since the participant
+	// last attended a test of the course, or nil when they have never attended
+	// one. A no-show is not an attendance.
+	DaysSinceLastAttended *int
+	// HasFutureRegistration reports whether any of the participant's test
+	// registrations is for a test date still in the future. A registration for
+	// a date already in the past does not count.
+	HasFutureRegistration bool
+}
+
+// ComputeRunMetrics derives the per-participant figures shown on a course-run
+// overview. Every figure is computed over the participant's entire history in
+// the course — every non-Demo run they are or were enrolled in — matching how
+// the number of course runs and the "next test" are already read.
+func (p *ProgressCalculator) ComputeRunMetrics(userID int64, now time.Time) (*RunMetrics, error) {
+	m := &RunMetrics{}
+
+	// Total failed sittings: attended and graded as failing, whole history.
+	err := p.db.QueryRow(`
+		SELECT COUNT(*)
+		FROM test_results res
+		JOIN test_registrations tr ON tr.id = res.test_registration_id
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND res.attended = 1 AND res.passed = 0
+		  AND cr.status != 'demo'`,
+		userID, p.course.ID).Scan(&m.TotalFailedSittings)
+	if err != nil {
+		return nil, err
+	}
+
+	// Next test, and open failures (failed sittings of exactly that test).
+	next, err := p.NextNotPassedTest(userID)
+	if err != nil {
+		return nil, err
+	}
+	if next != nil {
+		m.NextTestID = next.ID
+		var openFailures int
+		err := p.db.QueryRow(`
+			SELECT COUNT(*)
+			FROM test_results res
+			JOIN test_registrations tr ON tr.id = res.test_registration_id
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN course_runs cr ON cr.id = td.course_run_id
+			WHERE tr.user_id = ? AND tr.test_id = ?
+			  AND res.attended = 1 AND res.passed = 0
+			  AND cr.status != 'demo'`,
+			userID, next.ID).Scan(&openFailures)
+		if err != nil {
+			return nil, err
+		}
+		m.OpenFailures = &openFailures
+	}
+
+	// Days since the most recent attended test.
+	var lastAttended time.Time
+	err = p.db.QueryRow(`
+		SELECT td.scheduled_at
+		FROM test_results res
+		JOIN test_registrations tr ON tr.id = res.test_registration_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN tests t ON t.id = tr.test_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND res.attended = 1
+		  AND cr.status != 'demo'
+		ORDER BY td.scheduled_at DESC
+		LIMIT 1`, userID, p.course.ID).Scan(&lastAttended)
+	if err == nil {
+		days := int(now.Sub(lastAttended) / (24 * time.Hour))
+		m.DaysSinceLastAttended = &days
+	} else if err != sql.ErrNoRows {
+		return nil, err
+	}
+
+	// Registered ahead: any registration for an upcoming test date.
+	var futureRegistrations int
+	err = p.db.QueryRow(`
+		SELECT COUNT(*)
+		FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND cr.course_id = ?
+		  AND td.scheduled_at > ?
+		  AND cr.status != 'demo'`,
+		userID, p.course.ID, now).Scan(&futureRegistrations)
+	if err != nil {
+		return nil, err
+	}
+	m.HasFutureRegistration = futureRegistrations > 0
+
+	return m, nil
+}
+
 // ParticipantStatus computes the overall RAG status for a participant.
 func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
 	units, err := p.ComputeUnitsWithStatus(userID, pace)

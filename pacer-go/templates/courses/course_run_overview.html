@@ -5,6 +5,7 @@
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$participants := index .Data "Participants"}}
+{{$summary := index .Data "NextTestSummary"}}
 
 <h1>{{$run.Title}}</h1>
 
@@ -36,9 +37,10 @@
             <th>Course runs</th>
             <th>Units</th>
             <th>Tests</th>
-            <th>Failed</th>
-            <th>Next Unit</th>
-            <th>Next Test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -52,13 +54,35 @@
         <td>{{.CourseRuns}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsPassed}} / {{.TotalTests}}</td>
-        <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{.TestFailures}}</td>
+        <td>{{if isNil .OpenFailures}}—{{else}}{{.OpenFailures}}{{end}}</td>
+        <td>{{if isNil .DaysSinceLastAttended}}—{{else}}{{.DaysSinceLastAttended}}{{end}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td><span class="status {{statusClass .Status}}">{{participantStatusLabel .Status}}</span></td>
     </tr>
     {{end}}
     </tbody>
 </table>
 {{end}}
+
+<h2>Next-test summary</h2>
+<p class="muted">How many of this run's participants have each test up next, and how many of those are on a second-or-later try.</p>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $summary}}
+    <tr>
+        <td>Test {{.Test.RunningNumber}}: {{.Test.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.SecondOrLater}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
 {{end}}
