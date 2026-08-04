@@ -429,11 +429,36 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        // User's test registrations — aggregate across ALL runs (cross-run progress)
+        List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+        // Build best registration/result per test by looking at all runs
+        Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
+        Map<Long, TestResult> resultByTestId = new LinkedHashMap<>();
+        for (Test test : tests) {
+            List<TestRegistration> regsForTest = testRegistrationRepository.findByUserIdAndTestId(user.getId(), test.getId());
+            TestRegistration bestReg = null;
+            TestResult bestResult = null;
+            boolean foundPass = false;
+            for (TestRegistration reg : regsForTest) {
+                Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
+                if (resultOpt.isPresent()) {
+                    TestResult result = resultOpt.get();
+                    if (Boolean.TRUE.equals(result.getPassed())) {
+                        bestReg = reg;
+                        bestResult = result;
+                        foundPass = true;
+                        break; // prefer pass, stop looking
+                    } else if (bestReg == null) {
+                        bestReg = reg;
+                        bestResult = result;
+                    }
+                } else if (bestReg == null) {
+                    bestReg = reg;
+                }
+            }
+            if (bestReg != null) registrationByTestId.put(test.getId(), bestReg);
+            if (bestResult != null) resultByTestId.put(test.getId(), bestResult);
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,10 +467,7 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestResult result = resultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
