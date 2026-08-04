@@ -747,6 +747,40 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail
+    // =========================================================================
+
+    @GetMapping({"/students/{userId}", "/students/{userId}/"})
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // The student must belong to this course — as a participant, or as an
+        // enrollment in one of its runs — or the page has nothing to show.
+        boolean inCourse = courseUserRepository.findByUserAndCourse(student, course).isPresent()
+                || !courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).isEmpty();
+        if (!inCourse) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not in course");
+        }
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run enrollments
     // =========================================================================
 
