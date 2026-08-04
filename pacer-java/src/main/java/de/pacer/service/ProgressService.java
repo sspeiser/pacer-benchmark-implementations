@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -465,9 +466,9 @@ public class ProgressService {
 
     /**
      * Per-participant row for one course run's overview. Mirrors the course-wide
-     * overview row but is scoped to the run's roster, adds the failed-test count,
-     * carries the participant's next unit and next test, and the number of course
-     * runs they are enrolled in.
+     * overview row but is scoped to the run's roster, adds the failed-sitting
+     * counts and attendance figures, carries the participant's next test and the
+     * number of course runs they are enrolled in.
      */
     public record CourseRunParticipantRow(
             User user,
@@ -479,8 +480,10 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            int testsFailed,
-            Unit nextUnit,
+            int testFailures,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead,
             Test nextTest,
             ParticipantStatus status,
             int courseRunCount
@@ -519,15 +522,14 @@ public class ProgressService {
 
             // Test results aggregated by test number across every non-Demo run.
             Map<Long, TestAggregate> testAggregates = aggregateTestResults(user, course);
-            int registered = 0, passed = 0, failed = 0;
+            int registered = 0, passed = 0;
             for (Test test : tests) {
                 TestAggregate agg = testAggregates.get(test.getId());
                 if (agg == null || agg.registration() == null) continue;
                 registered++;
-                // Only attended-and-graded results count as passed or failed;
+                // Only attended-and-graded results count as passed;
                 // an absent or ungraded test counts towards neither (requirements 1-2).
                 if (agg.result() != null && agg.result().isAttended() && Boolean.TRUE.equals(agg.result().getPassed())) passed++;
-                else if (agg.result() != null && agg.result().isAttended() && Boolean.FALSE.equals(agg.result().getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -556,12 +558,6 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            Unit nextUnit = null;
-            for (Unit unit : units) {
-                UnitProgress up = progressByUnitId.get(unit.getId());
-                if (up == null || up.getFinishedAt() == null) { nextUnit = unit; break; }
-            }
-
             Test nextTest = null;
             for (Test test : tests) {
                 TestAggregate agg = testAggregates.get(test.getId());
@@ -573,11 +569,111 @@ public class ProgressService {
                 }
             }
 
+            TestHistory history = loadTestHistory(user, course, nextTest, now);
             int courseRunCount = countRealRunEnrollments(user, course);
 
             rows.add(new CourseRunParticipantRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRunCount));
+                    goalsAchieved, totalGoals, registered, passed, history.testFailures(),
+                    history.openFailures(), history.daysSinceLastAttended(), history.registeredAhead(),
+                    nextTest, overall, courseRunCount));
         }
         return rows;
+    }
+
+    /**
+     * A participant's whole-history test figures for the run overview: total failed
+     * sittings across every course test, failed sittings of their next test, days
+     * since the most recent test they attended, and whether any registration is for
+     * a test date still in the future.
+     */
+    public record TestHistory(
+            int testFailures,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead
+    ) {}
+
+    /**
+     * Loads a participant's registrations and results across every non-Demo run and
+     * derives the per-student figures that are not already aggregated elsewhere.
+     */
+    private TestHistory loadTestHistory(User user, Course course, Test nextTest, LocalDateTime now) {
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+        Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+        for (TestResult result : testResultRepository.findByUserAndCourseIdExcludingDemo(user, course.getId())) {
+            resultByRegistrationId.put(result.getTestRegistration().getId(), result);
+        }
+
+        int totalFailures = 0;
+        LocalDateTime lastAttendedAt = null;
+        boolean registeredAhead = false;
+        Map<Long, Integer> failuresByTestId = new HashMap<>();
+        for (TestRegistration tr : registrations) {
+            TestResult result = resultByRegistrationId.get(tr.getId());
+            LocalDateTime scheduledAt = tr.getTestDate().getScheduledAt();
+            if (scheduledAt.isAfter(now)) {
+                registeredAhead = true;
+            }
+            // A failed sitting is an attended test graded as failing; an absence or
+            // an ungraded test counts towards neither failure figure.
+            if (result != null && result.isAttended()) {
+                if (lastAttendedAt == null || scheduledAt.isAfter(lastAttendedAt)) {
+                    lastAttendedAt = scheduledAt;
+                }
+                if (Boolean.FALSE.equals(result.getPassed())) {
+                    totalFailures++;
+                    failuresByTestId.merge(tr.getTest().getId(), 1, Integer::sum);
+                }
+            }
+        }
+
+        Integer openFailures = null;
+        if (nextTest != null) {
+            openFailures = failuresByTestId.getOrDefault(nextTest.getId(), 0);
+        }
+
+        Long daysSinceLastAttended = null;
+        if (lastAttendedAt != null) {
+            daysSinceLastAttended = ChronoUnit.DAYS.between(lastAttendedAt.toLocalDate(), now.toLocalDate());
+        }
+
+        return new TestHistory(totalFailures, openFailures, daysSinceLastAttended, registeredAhead);
+    }
+
+    /**
+     * One row of the run overview's next-test summary: how many of the run's
+     * participants have this test up next, and how many of those have failed it at
+     * least once before (a second-or-later try).
+     */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,
+            int secondOrLaterTry
+    ) {}
+
+    public List<NextTestSummaryRow> getNextTestSummary(Course course, List<CourseRunParticipantRow> rows) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, Integer> upNext = new HashMap<>();
+        Map<Long, Integer> secondOrLater = new HashMap<>();
+        for (Test test : tests) {
+            upNext.put(test.getId(), 0);
+            secondOrLater.put(test.getId(), 0);
+        }
+        for (CourseRunParticipantRow row : rows) {
+            Test nextTest = row.nextTest();
+            if (nextTest == null) continue;
+            upNext.merge(nextTest.getId(), 1, Integer::sum);
+            if (row.openFailures() != null && row.openFailures() > 0) {
+                secondOrLater.merge(nextTest.getId(), 1, Integer::sum);
+            }
+        }
+
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+        for (Test test : tests) {
+            summary.add(new NextTestSummaryRow(test,
+                    upNext.getOrDefault(test.getId(), 0),
+                    secondOrLater.getOrDefault(test.getId(), 0)));
+        }
+        return summary;
     }
 }
