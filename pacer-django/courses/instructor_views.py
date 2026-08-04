@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import (
     ProgressCalculator,
@@ -1090,6 +1091,136 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest,
+    slug: str,
+    user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant.
+
+    Gathers the participant's whole history in the course into one page: the
+    headline statistics the run overview shows, the course runs they are
+    enrolled in, the units they have finished and are still working on, and
+    their complete test history. It changes nothing; it only shows.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    from .services import ProgressCalculator
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview(user_ids=[student.id])
+    stats = overview[0] if overview else None
+
+    # The course runs the participant is enrolled in, with their sequence.
+    # Demo-run enrollments contribute to no run's figures, so they are omitted
+    # here too, keeping the listed count consistent with the statistics.
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.RunStatus.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    course_runs = [
+        {
+            "title": e.course_run.title,
+            "start_date": e.course_run.start_date,
+            "end_date": e.course_run.end_date,
+            "status": e.course_run.status,
+            "status_display": e.course_run.get_status_display(),
+            "sequence": e.sequence,
+        }
+        for e in enrollments
+    ]
+
+    # Unit progress: finished units and started-but-not-finished units.
+    progress_records = list(
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [
+        {
+            "number": p.unit.running_number,
+            "title": p.unit.title,
+            "finished_at": p.finished_at,
+        }
+        for p in progress_records
+        if p.finished_at is not None
+    ]
+    in_progress_units = [
+        {
+            "number": p.unit.running_number,
+            "title": p.unit.title,
+            "started_at": p.started_at,
+        }
+        for p in progress_records
+        if p.started_at is not None and p.finished_at is None
+    ]
+
+    # Test history: one row per registration, with its recorded result (if
+    # any). Results are collected in a lookup dict so a registration without a
+    # result maps to None (the reverse one-to-one descriptor would otherwise
+    # raise on a missing result).
+    registrations = list(
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "test_date__course_run")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+    results_by_registration = {
+        r.test_registration_id: r
+        for r in TestResult.objects.filter(
+            test_registration_id__in=[reg.id for reg in registrations]
+        )
+    }
+    test_history = [
+        {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+            "result": results_by_registration.get(reg.id),
+        }
+        for reg in registrations
+    ]
+
+    next_test = None
+    if stats is not None and stats.next_test_id is not None:
+        next_test = Test.objects.filter(id=stats.next_test_id).first()
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_courseruns",
+            "student": student,
+            "pace": course_user.pace,
+            "stats": stats,
+            "course_runs": course_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+            "next_test": next_test,
         },
     )
 
