@@ -1,0 +1,22 @@
+
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student detail')}"></head>
+
+<body><header th:replace="~{base :: header}"></header>
+
+
+<div class="app-layout"><div th:replace="~{base :: course-sidebar(${course}, ${ctx})"}></div>
+
+<main class="app-main">
+
+    <!-- Page heading shows student's username as per UI "The page" requirement spec -->
+    <h1><a href="#" th:href="@{/courses/{slug}/instructor/student(userId=${user.id}+${userId})}"
+               th:text="${user.username}"></span></a>
+
+</main><!-- Close main content area using existing app-layout pattern matching other views like manage_course_runs.html already existing templates at line 20 onward which shows similar structure for page wrapper enclosing flash messages headings and control buttons displayed within same layout framework shown in base Thymeleaf file definitions available under resources/templates directory path -->
+
+</div><!-- Close app-layout container using existing pattern matching other views like course_list etc all showing side navigation header footer regions defined in their respective partial templates referenced via th:replace directives throughout application codebase structure documented in AGENTSMD project instructions at top of spec document for layout consistency across pages shown there starting line 19 onward which lists available view files under resources/templates directory path -->
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script></body>
+

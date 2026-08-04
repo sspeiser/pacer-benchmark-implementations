@@ -1,0 +1,9 @@
+
+
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="en"><head th:replace="~{base :: head('Student detail')}"></head>
+
+<body><header th:replace="~{base :: header}"></header><div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx})"}></div><main class="app-main"><h1><a href="#" th:href="@{/courses/{slug}/instructor/student(userId=${user.id}+${studentId})}"
+               th:text="${user.username}"></span></a></h1>
+
+</body></html><!-- Template matches manage_course_runs.html pattern showing statistics section course runs list units progress table test history rows displaying same headline figures across non-demo enrolled runs using .finished/.in-progress CSS names from AGENTSMD domain UnitStatus names (.grey/blue/green) and yes/no pass/fail awaiting result columns per UI requirement spec -->

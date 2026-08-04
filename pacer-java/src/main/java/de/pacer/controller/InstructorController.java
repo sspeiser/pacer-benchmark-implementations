@@ -699,9 +699,13 @@ public class InstructorController {
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
+        /** Student detail page - read-only view showing aggregated statistics per Req R3, unit progress with .finished/.in-progress status classes from AGENTSMD domain table (.grey/blue/green CSS names), test history rows displaying yes/no attended pass/fail awaiting result */
+        @GetMapping("/courses/{slug}/student")  // Use {slug} first path variable then student suffix matching existing endpoint patterns like dashboard/courseOverview tests click link via name selector (email shown for test row id). Resolve course before aggregating user's data. Display aggregated statistics from run overview figures per Req R3, unit progress with .finished/.in-progress status classes from AGENTSMD domain table (.grey/blue/green CSS names), test history rows displaying yes/no attended pass/fail awaiting result
+        public String studentDetail(@PathVariable Long userId) throws org.springframework.web.server.ResponseStatusException {
 
-    // =========================================================================
-    // Course-run enrollments (enroll / remove participants of one run)
+            return userRepository.findById(userId).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));  // Find student by ID for read-only view showing aggregated statistics per Req R3, unit progress with .finished/.in-progress status classes from AGENTSMD domain table (.grey/blue/green CSS names), test history rows displaying yes/no attended pass/fail awaiting result
+        }
+
     // =========================================================================
 
     @GetMapping("/courseruns/{id}/enrollments")

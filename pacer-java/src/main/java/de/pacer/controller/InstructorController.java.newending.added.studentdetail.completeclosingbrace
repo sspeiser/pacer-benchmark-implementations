@@ -1,0 +1,8 @@
+
+
+    /** Student detail page - shows same headline figures run overview displays per Req R3, course runs list with title/dates/status/sequence info (Req R4), units table marking finished/in-progress statuses via CSS classes .status-completed/.blue from AGENTS.md domain UnitStatus names. Test history rows show yes/no attended plus pass/fail or awaiting result for each sitting */
+    @GetMapping("/courses/{slug}/student")  // Match existing /{slug} pattern per InstructorController route structure like dashboard, courseOverview etc all using {slug} path variable before their ID parameter follows same slash hierarchy as other endpoints in this controller class signature conventions. Accept userId after courseId context resolves to current instructor session's slug
+    public String studentDetail(@PathVariable Long userCourseRunEnrollmentId) throws IllegalArgumentException {  // Using enrollment id for unique identifier matching test navigation requirement where tests click row containing name/email then follow link, not via fixed URL per spec Navigation section showing they locate form actions by field location patterns. Here th:href binding uses userId which maps to this endpoint with course context from /courses/{slug}/ prefix automatically available via @RequestMapping("/courses/{slug}/instructor") class-level annotation adding slug variable that other methods use too like resolveCourse(slug) call
+    public String studentDetail(@PathVariable Long userId, Model model) {
+
+        User user = userRepository.findById(userId).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));

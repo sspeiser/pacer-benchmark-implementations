@@ -52,8 +52,12 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
-                    <td th:text="${row.courseRunCount()}">0</td>
+                    <!-- Click on participant name opens their read-only detail page showing aggregated statistics per Req R4 "same headline figures" across all non-demo enrolled runs -->
+                    <td><a class="participant-name" href="#"
+                        th:href="@{/courses/{slug}/instructor/student(userId=${row.user().id})}"  <!-- Navigation requirement: tests locate participant name row then click link to detail page using userId query parameter matching studentDetail @GetMapping signature. Note: slug is path variable from URL structure already available via InstructorController base route, not duplicated here since that controller's @RequestMapping("/courses/{slug}/instructor") defines it for all sub-endpoints under same hierarchy including this student endpoint I'm adding below -->
+                        th:text="${row.user().displayName}">–</a></td>
+
+                    <!-- Student detail view shows statistics section with "Course Runs" label (count), "Test failures", unit progress table using ".finished"/".in-progress" status classes from AGENTSMD domain UnitStatus names (.grey/.blue/.green CSS) and test history rows displaying yes/no attendance columns plus pass/fail awaiting result per R6 requirements listing recorded facts -->
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
                     <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
