@@ -1,0 +1,15 @@
+
+
+# ---- Student detail pages ---
+
+
+
+@router.get("/{slug}/instructor/students/{student_id}", response_class=HTMLResponse)
+def get_student_details(
+    slug: str, student_id: int, request: Request
+
+): """Get all details for a particular student across their entire history in the course."""
+
+
+from app.models import CourseUser as cu_module
+

@@ -1,0 +1,18 @@
+
+
+# ---- Student detail pages ---
+
+
+
+@router.get("/{slug}/instructor/students/{student_id}", response_class=HTMLResponse)
+def get_student_details(
+    slug, student_id, request
+
+): """Get all details for a particular student across their entire history in the course."""
+
+from app.models import CourseUser
+
+course_user = (db.query(CourseUser).filter(\n        CourseUser.course_id == ctx.course.id if hasattr(ctx,'course') else 1,\n        CourseUser.user_id == student_id\n    ).first())
+
+if not course_user: raise HTTPException(status_code=404)
+
