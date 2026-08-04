@@ -96,6 +96,20 @@ public class CourseController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    /**
+     * Get active runs assigned to the current user as instructor.
+     */
+    private List<CourseRun> getMyActiveRuns(Course course, User user) {
+        return courseRunRepository.findByCourseAndStatusAndInstructorIdSorted(course, "active", user.getId());
+    }
+
+    /**
+     * Add myActiveRuns to model for sidebar rendering.
+     */
+    private void addMyActiveRuns(Model model, Course course, User user) {
+        model.addAttribute("myActiveRuns", getMyActiveRuns(course, user));
+    }
+
     // =========================================================================
     // Course list
     // =========================================================================
@@ -162,6 +176,7 @@ public class CourseController {
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
         model.addAttribute("currentUser", user);
+        addMyActiveRuns(model, course, user);
         return "courses/course_overview";
     }
 
@@ -241,6 +256,7 @@ public class CourseController {
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
         model.addAttribute("currentUser", user);
+        addMyActiveRuns(model, course, user);
         return "courses/course_units";
     }
 
@@ -302,6 +318,7 @@ public class CourseController {
         model.addAttribute("nextUnit", nextUnit);
         model.addAttribute("allGoalsAchieved", allGoalsAchieved);
         model.addAttribute("currentUser", user);
+        addMyActiveRuns(model, course, user);
         return "courses/unit_detail";
     }
 
@@ -465,6 +482,7 @@ public class CourseController {
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
         model.addAttribute("now", now);
         model.addAttribute("currentUser", user);
+        addMyActiveRuns(model, course, user);
         return "courses/course_tests";
     }
 
@@ -637,6 +655,7 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("currentUser", user);
+        addMyActiveRuns(model, course, user);
         return "courses/help";
     }
 

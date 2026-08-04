@@ -19,6 +19,13 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
 
     /**
+     * Eagerly loads both course and instructor so callers can safely access both
+     * without open-in-view (since spring.jpa.open-in-view=false).
+     */
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
+    Optional<CourseRun> findWithCourseAndInstructorById(@Param("id") Long id);
+
+    /**
      * Find all runs of a course, eagerly loading instructor, ordered by
      * semester DESC (NULL last), then studyProgram ASC, then courseLevel ASC.
      */
