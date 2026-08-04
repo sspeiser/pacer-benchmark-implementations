@@ -216,6 +216,9 @@ class CourseRunEnrollment(Base):
     course_run_id: Mapped[int] = mapped_column(ForeignKey("course_runs.id"), nullable=False)
     sequence: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     enrolled_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    is_active: Mapped[bool | None] = mapped_column(
+        Boolean, default=True, nullable=True
+    )  # NULL (legacy rows) and True are active; False means moved away
 
     user: Mapped[User] = relationship("User")
     course_run: Mapped[CourseRun] = relationship("CourseRun", back_populates="enrollments")

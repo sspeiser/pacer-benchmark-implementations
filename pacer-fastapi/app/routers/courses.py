@@ -476,13 +476,14 @@ def course_tests(
     calc = ProgressCalculator(db, ctx.course)
     test_infos = calc.get_test_progress_for_user(current_user.id)
 
-    # Enrollments
+    # Enrollments (active only — moved-away enrollments are inactive)
     enrollments = (
         db.query(CourseRunEnrollment)
         .join(CourseRunEnrollment.course_run)
         .filter(
             CourseRunEnrollment.user_id == current_user.id,
             CourseRun.course_id == ctx.course.id,
+            CourseRunEnrollment.is_active.isnot(False),  # noqa: E712 active only
         )
         .order_by(CourseRunEnrollment.sequence)
         .all()
@@ -592,13 +593,14 @@ async def enroll_in_run(
         add_flash(redirect, request, "You are already enrolled in this course run.", "warning")
         return redirect
 
-    # Sequence = count of existing enrollments + 1
+    # Sequence = count of existing active enrollments + 1
     existing_count = (
         db.query(CourseRunEnrollment)
         .join(CourseRunEnrollment.course_run)
         .filter(
             CourseRunEnrollment.user_id == current_user.id,
             CourseRun.course_id == ctx.course.id,
+            CourseRunEnrollment.is_active.isnot(False),  # noqa: E712 active only
         )
         .count()
     )
@@ -815,6 +817,7 @@ def course_run_schedule(
         .filter(
             CourseRunEnrollment.user_id == current_user.id,
             CourseRun.course_id == ctx.course.id,
+            CourseRunEnrollment.is_active.isnot(False),  # noqa: E712 active only
         )
         .order_by(CourseRunEnrollment.sequence)
         .all()
