@@ -48,7 +48,7 @@
     {{range $participants}}
     <tr>
         <td>
-            {{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}
+            <a href="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}">{{.User.Username}}</a>
             <br><span class="muted small">{{.User.Email}}</span>
         </td>
         <td>{{.CourseRuns}}</td>
