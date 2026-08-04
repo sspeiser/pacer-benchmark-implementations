@@ -49,8 +49,9 @@
         {% for p in participants %}
             <tr>
                 <td>
-                    <strong>{{ p.display_name }}</strong>
-                    <div class="muted small">{{ p.email }}</div>
+                    <a href="{% url 'courses:student_detail' course.slug p.user.id %}" aria-label="{{ p.display_name }}">
+                        {{ p.username }} ({{ p.email }})
+                    </a>
                 </td>
                 <td>{{ p.course_runs_count }}</td>
                 <td>

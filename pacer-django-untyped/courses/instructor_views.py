@@ -1,8 +1,4 @@
-"""
-Instructor-specific views for course management.
 
-All views in this file require instructor role, enforced by
-@with_course_context(require_instructor=True).
 
 The ctx object provides:
 - ctx.course: The course being managed

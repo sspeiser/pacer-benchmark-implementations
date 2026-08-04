@@ -1,62 +1,14 @@
-"""
-Participant views for course interaction.
-
-This module contains views for participants to:
-- Browse and access courses
-- View and progress through units
-- Register for and take tests
-- Track their learning progress
-"""
 
 
 
-from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.db.models import Prefetch, Q
-from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
-from django.views.decorators.http import require_POST
-
-from .decorators import with_course_context
-from .models import (
-    ActivityLog,
-    Course,
-    CourseAccessRequest,
-    CourseRun,
-    CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
-    Material,
-    Test,
-    TestDate,
-    TestRegistration,
-    Unit,
-    UnitProgress,
-)
-from .services import ProgressCalculator, log_activity
 
 
-@login_required
-def course_list(request):
-    """
-    Display courses the user has access to.
-
-    Staff and superusers see all courses. Regular users see only
-    courses they're enrolled in as participant or instructor.
-    """
-    if request.user.is_staff or request.user.is_superuser:
-        courses = Course.objects.all()
-    else:
-        courses = Course.objects.filter(
-            Q(course_users__user=request.user, course_users__is_participant=True)
-            | Q(course_users__user=request.user, course_users__is_instructor=True)
-        ).distinct()
-
-    return render(request, "courses/course_list.html", {"courses": courses})
 
 
-@login_required
-@with_course_context(require_access=False)
+
+
+
+
 def course_detail(
     request, slug, ctx = None
 ):

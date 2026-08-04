@@ -1,0 +1,30 @@
+{% extends "courses/course_base.html" %}
+
+<main>
+    <h1>{{ student_user.username }}</h1>
+    
+    {% if stats_row and crs_list|length > 0 or not (stats_row is None and not crs_list) %}
+        <!-- Statistics Section -->
+        <section class="card">
+            <h2>Statistics</h2>
+
+            <dl>
+                <dt>Course runs</dt><dd>{{ stats_row.course_runs_count }}</dd>
+                
+                <dt>Total failures</dt><dd>{% if stats_row.total_failed_sittings is not None %}{{ stats_row.total_failed_sittings }}{% else %}<span class="muted">0</span>{% endif %}</dd>
+
+                <dt>Pace</dt><dd>{{ stats_row.pace }}</dd>
+            </dl>
+        </section>
+    {% endif %}
+
+    <!-- Course Runs Section -->
+    <section class="card">
+        <h2>Course runs</h2>
+
+{%- for cr in crs_list -%}
+                <div style="margin-bottom: 0.5rem;">{{ cr.title }} ({{ cr.status }}) - {{ cr.start_date|date:"Y-m-d" }}</div>{- endfor %}</main></section><script type='text/template'><!-- unitprogress_table --><h2>Unit progress</h2>
+<p>{{ units_list }}</p><table class="unit_progress">{% for u in all_units %}<tr><td title="{{ u.title }}">U{{ u.number }}: {{u.status_label}}</td></tr>{%- endfor -%}</table>--><!-- testhistory_table --><section class="card"><h2>Test history</h2><p>{{ tests_list }}</p></section>
+    </main>
+
+{% endblock %}

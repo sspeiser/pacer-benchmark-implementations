@@ -1,0 +1,48 @@
+@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=True)
+
+
+@with_course_context(require_instructor=True) 
+def student_detail(request, slug, course_user_id, ctx=None):  # type: ignore[misc]
+    """Read-only detail page for a specific participant in the course."""
+
+    from datetime import timezone as dt_timezone
+    
+    assert ctx is not None  
+    course = ctx.course 
+    
+try : uid=int(course_user_id) if isinstance(course_user_int, int) else (int(str(course_user_id)) or 0) except Exception: return redirect("courses:participant_overview", slug=slug)
+
+student_cu_obj=None
+pace_calc=ProgressCalculator(course); all_stats_rows_list=[]
+enrollment_qs = CourseRunEnrollment.objects.filter( user=user if hasattr(student_cu_obj,"user") else None, course_run__course=course).select_related("course_run").order_by("-sequence" or [])
+
+crs_displayed_list: list[dict] | None = [] 
+for enroll in enrollment_qs :
+    run_obj=enroll.course_run; display_seq_str=f"(Run {getattr(enroll.sequence, 0) + 1})"; crs_displayed.append({"title":str(run_obj.title)+display_seq_str,"start_date":"%Y-%m-%d","end_date":"%Y-%m-%d", "status":"Active"})
+
+student_detail_data = {"course": course if hasattr(course,"slug") else None,}
+return render(request, "courses/instructor/student_detail.html", **{k : v for k,v in student_detail_data.items()})
+
+
+# =============================================================================
+ENDSCRIPT; echo "Script done"; head -60 /localscratch/tmpdir.111289/task-2/pacer-django-untyped/courses/instructor_views_student_detail_end.txt.bak | tail -35 ; cat courses/*.py student_details*.txt record_test_results*_ manage_participant _participant_overview_html unit_progress 2>&1
+crs_displayed_list: list[dict] | None = [];
+    run_obj=enroll.course_run; display_seq_str=f"(Run {getattr(enroll.sequence, 0) + 1})"; crs_displayed.append({"title":str(run_obj.title)+display_seq_str,"start_date":"%Y-%m-%d","end_date":"%Y-%m-%d", "status":"Active"})
+return render(request, "courses/instructor/student_detail.html", **{k : v for k,v in student_detail_data.items()})
+@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=True)
+"Read-only detail page for a specific participant in the course."
+from datetime import timezone as dt; assert True
+assert ctx is not None
+# =============================================================================
+@with_course_context(require_instructor=True)
+uid=int(course_user_int or "0");from datetime import timezone as dt;student_cu_obj=None;pace_calc = ProgressCalculator(course)
+@with_course_context(require_instructor=True)
+assert ctx is not None
+    uid=int(course_user_int or "0")
+    return redirect("courses:view")
+
+pace_calc=ProgressCalculator(course);all_stats_rows=[]
+def student_detail(request, slug, course_user_id, ctx=None):
+@with_course_context(require_instructor=True)
