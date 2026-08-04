@@ -1241,6 +1241,42 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Build next-test summary: for each course test, count how many participants
+    # have it as their next test and how many of those have failed it before.
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Map running_number -> test
+    test_by_number = {t.running_number: t for t in all_tests}
+
+    # Count up_next per test (by running_number)
+    up_next_count = {}
+    for t in all_tests:
+        up_next_count[t.id] = 0
+
+    # We need to know, for each participant with a next_test, whether they have
+    # at least one failed sitting of that test. The service already computed
+    # open_failures (failed sittings of the next test), so open_failures > 0
+    # means second-or-later try.
+    second_or_later = {}
+    for t in all_tests:
+        second_or_later[t.id] = 0
+
+    for p in participants:
+        if p.next_test_number is not None:
+            target_test = test_by_number.get(p.next_test_number)
+            if target_test:
+                up_next_count[target_test.id] = up_next_count.get(target_test.id, 0) + 1
+                if getattr(p, "open_failures", 0) and p.open_failures > 0:
+                    second_or_later[target_test.id] = second_or_later.get(target_test.id, 0) + 1
+
+    next_test_summary = []
+    for t in all_tests:
+        next_test_summary.append({
+            "test": t,
+            "up_next": up_next_count.get(t.id, 0),
+            "second_or_later": second_or_later.get(t.id, 0),
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -1257,6 +1293,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
