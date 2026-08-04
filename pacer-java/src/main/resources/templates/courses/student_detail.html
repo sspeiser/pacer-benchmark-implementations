@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student detail')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <h1 th:text="${detail.user().username}">Student</h1>
+        <p class="muted mb">
+            <span th:text="${detail.user().email}">email</span>
+            &middot;
+            <span style="text-transform: capitalize;" th:text="${detail.pace()}">pace</span>
+        </p>
+
+        <!-- ===== Statistics ===== -->
+        <h2 class="mb">Statistics</h2>
+        <div class="card mb">
+            <dl class="stats-grid">
+                <div>
+                    <dt>Course runs</dt>
+                    <dd th:text="${detail.stats() != null ? detail.stats().courseRunsCount() : 0}">0</dd>
+                </div>
+                <div>
+                    <dt>Units done</dt>
+                    <dd th:text="${detail.stats() != null ? detail.stats().unitsCompleted() + ' / ' + detail.stats().totalUnits() : '0 / 0'}">0 / 0</dd>
+                </div>
+                <div>
+                    <dt>Units started</dt>
+                    <dd th:text="${detail.stats() != null ? detail.stats().unitsStarted() + ' / ' + detail.stats().totalUnits() : '0 / 0'}">0 / 0</dd>
+                </div>
+                <div>
+                    <dt>Tests passed</dt>
+                    <dd th:text="${detail.stats() != null ? detail.stats().testsPassed() + ' / ' + detail.stats().testsRegistered() : '0 / 0'}">0 / 0</dd>
+                </div>
+                <div>
+                    <dt>Test failures</dt>
+                    <dd th:text="${detail.stats() != null ? detail.stats().testFailures() : 0}">0</dd>
+                </div>
+                <div>
+                    <dt>Open failures</dt>
+                    <dd th:if="${detail.stats() != null and detail.stats().openFailures() != null}"
+                        th:text="${detail.stats().openFailures()}">0</dd>
+                    <dd th:unless="${detail.stats() != null and detail.stats().openFailures() != null}" class="muted">—</dd>
+                </div>
+                <div>
+                    <dt>Days since last attended</dt>
+                    <dd th:if="${detail.stats() != null and detail.stats().daysSinceLastAttended() != null}"
+                        th:text="${detail.stats().daysSinceLastAttended()}">0</dd>
+                    <dd th:unless="${detail.stats() != null and detail.stats().daysSinceLastAttended() != null}" class="muted">—</dd>
+                </div>
+                <div>
+                    <dt>Registered ahead</dt>
+                    <dd th:text="${detail.stats() != null and detail.stats().registeredAhead()} ? 'Yes' : 'No'">No</dd>
+                </div>
+                <div>
+                    <dt>Next test</dt>
+                    <dd th:if="${detail.nextTestTitle() != null}"
+                        th:text="${detail.nextTestNumber()} + '. ' + ${detail.nextTestTitle()}">1. Test</dd>
+                    <dd th:unless="${detail.nextTestTitle() != null}" class="muted">None</dd>
+                </div>
+                <div>
+                    <dt>Pace</dt>
+                    <dd style="text-transform: capitalize;" th:text="${detail.pace()}">normal</dd>
+                </div>
+                <div>
+                    <dt>Status</dt>
+                    <dd th:if="${detail.stats() != null}">
+                        <span class="status" th:text="${detail.stats().status().label()}"
+                              th:classappend="'status-' + ${detail.stats().status().cssClass()}">Status</span>
+                    </dd>
+                    <dd th:unless="${detail.stats() != null}" class="muted">—</dd>
+                </div>
+            </dl>
+        </div>
+
+        <!-- ===== Course runs ===== -->
+        <h2 class="mb">Course runs</h2>
+        <div th:if="${detail.courseRuns().isEmpty()}" class="card muted mb">Not enrolled in any course run.</div>
+        <div th:unless="${detail.courseRuns().isEmpty()}" class="mb">
+            <div th:each="run : ${detail.courseRuns()}" class="card mb">
+                <strong th:text="${run.title()}">Run title</strong>
+                <span class="status" th:classappend="'status-' + ${run.status()}" th:text="${run.statusLabel()}">Status</span>
+                <div class="muted">
+                    <span th:text="${#temporals.format(run.startDate(), 'dd.MM.yyyy')}">start</span>
+                    –
+                    <span th:text="${#temporals.format(run.endDate(), 'dd.MM.yyyy')}">end</span>
+                    &middot;
+                    <span>Sequence <span th:text="${run.sequence()}">1</span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Unit progress ===== -->
+        <h2 class="mb">Unit progress</h2>
+        <div th:if="${detail.finishedUnits().isEmpty() and detail.inProgressUnits().isEmpty()}"
+             class="card muted mb">No units started yet.</div>
+        <table th:unless="${detail.finishedUnits().isEmpty() and detail.inProgressUnits().isEmpty()}" class="mb">
+            <thead>
+                <tr>
+                    <th>Unit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="unit : ${detail.finishedUnits()}">
+                    <td th:text="${unit.unitNumber()} + '. ' + ${unit.title()}">1. Unit</td>
+                    <td>
+                        <span class="status status-completed status-green">Finished</span>
+                        <span class="muted" th:text="${#temporals.format(unit.finishedAt(), 'dd.MM.yyyy')}">date</span>
+                    </td>
+                </tr>
+                <tr th:each="unit : ${detail.inProgressUnits()}">
+                    <td th:text="${unit.unitNumber()} + '. ' + ${unit.title()}">2. Unit</td>
+                    <td><span class="status status-blue">In progress</span></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- ===== Test history ===== -->
+        <h2 class="mb">Test history</h2>
+        <div th:if="${detail.sittings().isEmpty()}" class="card muted mb">No test registrations yet.</div>
+        <table th:unless="${detail.sittings().isEmpty()}" class="mb">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Test date</th>
+                    <th>Attended</th>
+                    <th>Score (%)</th>
+                    <th>Pass/fail</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="s : ${detail.sittings()}">
+                    <td th:text="${s.testNumber()} + '. ' + ${s.testTitle()}">1. Test</td>
+                    <td th:text="${#temporals.format(s.testDate(), 'dd.MM.yyyy HH:mm')}">date</td>
+                    <th:block th:if="${s.hasResult()}">
+                        <td th:text="${s.attended()} ? 'Yes' : 'No'">Yes</td>
+                        <td>
+                            <span th:if="${s.score() != null}" th:text="${s.score()} + '%'">0%</span>
+                            <span th:unless="${s.score() != null}" class="muted">—</span>
+                        </td>
+                        <td>
+                            <span th:if="${s.attended() and s.passed() != null}"
+                                  th:text="${s.passed()} ? 'Passed' : 'Failed'">Passed</span>
+                            <span th:unless="${s.attended() and s.passed() != null}" class="muted">—</span>
+                        </td>
+                        <td th:text="${s.note()}">note</td>
+                    </th:block>
+                    <th:block th:unless="${s.hasResult()}">
+                        <td colspan="4" class="muted">Awaiting result</td>
+                    </th:block>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

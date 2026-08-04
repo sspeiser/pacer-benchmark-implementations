@@ -402,9 +402,9 @@ public class CourseController {
 
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
-        if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
-        }
+        // Record the click and return to the unit page. Following the click keeps the
+        // user inside Pacer rather than navigating the whole tab off to the (possibly
+        // unreachable) external resource.
         return "redirect:/courses/" + slug + "/units/" + n;
     }
 

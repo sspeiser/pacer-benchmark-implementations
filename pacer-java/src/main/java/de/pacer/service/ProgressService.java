@@ -6,6 +6,7 @@ import de.pacer.domain.*;
 import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
 import java.time.temporal.ChronoUnit;
@@ -593,6 +594,139 @@ public class ProgressService {
         }
 
         return new RunOverview(rows, summary);
+    }
+
+    // =========================================================================
+    // Student detail (read-only, over the student's whole history in the course)
+    // =========================================================================
+
+    public record StudentCourseRun(
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            String statusLabel,
+            String status,
+            int sequence
+    ) {}
+
+    public record StudentUnit(
+            int unitNumber,
+            String title,
+            LocalDateTime finishedAt,   // set when finished, null while in progress
+            boolean finished
+    ) {}
+
+    // One test registration together with its recorded result, if any. A sitting with
+    // no result yet is awaiting a result (hasResult == false).
+    public record StudentSitting(
+            int testNumber,
+            String testTitle,
+            LocalDateTime testDate,
+            boolean hasResult,
+            boolean attended,
+            Double score,
+            Boolean passed,
+            String note
+    ) {}
+
+    public record StudentDetail(
+            User user,
+            String pace,
+            RunParticipantRow stats,       // the headline figures, computed exactly as the run overview does
+            Integer nextTestNumber,        // next not-yet-passed test; null when every test is passed
+            String nextTestTitle,
+            List<StudentCourseRun> courseRuns,
+            List<StudentUnit> finishedUnits,
+            List<StudentUnit> inProgressUnits,
+            List<StudentSitting> sittings
+    ) {}
+
+    /**
+     * Assembles the read-only student detail: the run-overview headline figures for this
+     * student, the runs they are enrolled in, their finished and in-progress units, and
+     * their full test history. Everything is over the student's whole history in the
+     * course, consistent with {@link #getRunOverview}.
+     */
+    @Transactional(readOnly = true)
+    public StudentDetail getStudentDetail(Course course, de.pacer.domain.CourseUser cu) {
+        User user = cu.getUser();  // fetched by the caller, so its scalar fields are readable in the view
+        String pace = cu.getPace();
+
+        // Headline stats — reuse the run-overview computation so the figures match exactly.
+        List<RunParticipantRow> rows = getRunOverview(course, List.of(cu)).rows();
+        RunParticipantRow stats = rows.isEmpty() ? null : rows.get(0);
+
+        Set<Long> demoRunIds = new HashSet<>();
+        for (CourseRun run : courseRunRepository.findByCourseOrderByStartDate(course)) {
+            if ("demo".equalsIgnoreCase(run.getStatus())) demoRunIds.add(run.getId());
+        }
+
+        // Course runs the student is enrolled in, in enrollment order.
+        List<StudentCourseRun> courseRuns = new ArrayList<>();
+        List<CourseRunEnrollment> enrollments = new ArrayList<>(
+                courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()));
+        enrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+        for (CourseRunEnrollment e : enrollments) {
+            CourseRun run = e.getCourseRun();
+            courseRuns.add(new StudentCourseRun(run.getTitle(), run.getStartDate(), run.getEndDate(),
+                    run.getStatusLabel(), run.getStatus(), e.getSequence()));
+        }
+
+        // Units: finished (with finish date) vs. started-but-not-finished.
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId())) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+        List<StudentUnit> finishedUnits = new ArrayList<>();
+        List<StudentUnit> inProgressUnits = new ArrayList<>();
+        for (Unit unit : units) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up == null || up.getStartedAt() == null) continue;
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnit(unit.getRunningNumber(), unit.getTitle(), up.getFinishedAt(), true));
+            } else {
+                inProgressUnits.add(new StudentUnit(unit.getRunningNumber(), unit.getTitle(), null, false));
+            }
+        }
+
+        // Test history: one sitting per registration, oldest first.
+        List<TestRegistration> registrations = new ArrayList<>(
+                testRegistrationRepository.findByUserAndCourseId(user, course.getId()));
+        registrations.sort(Comparator.comparing(tr -> tr.getTestDate().getScheduledAt()));
+        List<StudentSitting> sittings = new ArrayList<>();
+        Set<Long> passedTestIds = new HashSet<>();
+        for (TestRegistration tr : registrations) {
+            TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+            boolean hasResult = r != null;
+            sittings.add(new StudentSitting(
+                    tr.getTest().getRunningNumber(),
+                    tr.getTest().getTitle(),
+                    tr.getTestDate().getScheduledAt(),
+                    hasResult,
+                    hasResult && r.isAttended(),
+                    r == null ? null : r.getScore(),
+                    r == null ? null : r.getPassed(),
+                    r == null ? null : r.getNotes()));
+            if (!demoRunIds.contains(tr.getTestDate().getCourseRun().getId())
+                    && r != null && r.isAttended() && Boolean.TRUE.equals(r.getPassed())) {
+                passedTestIds.add(tr.getTest().getId());
+            }
+        }
+
+        // Next test: lowest-numbered test with no recorded passing result.
+        Integer nextTestNumber = null;
+        String nextTestTitle = null;
+        for (Test test : testRepository.findByCourseOrderByRunningNumber(course)) {
+            if (!passedTestIds.contains(test.getId())) {
+                nextTestNumber = test.getRunningNumber();
+                nextTestTitle = test.getTitle();
+                break;
+            }
+        }
+
+        return new StudentDetail(user, pace, stats, nextTestNumber, nextTestTitle,
+                courseRuns, finishedUnits, inProgressUnits, sittings);
     }
 
     // Overall participant status (On track / Behind / At risk) — same rule as the
