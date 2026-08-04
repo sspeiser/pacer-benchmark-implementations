@@ -334,14 +334,41 @@ def manage_course_runs(
     Supports filtering by status and scope (my runs / all runs).
     Sorted by semester descending (newest first), then study program,
     then course level ascending. Runs with unset semester sort last.
+
+    The enrolled count excludes staff-role users and demo-run enrollments.
     """
     assert ctx is not None
     course = ctx.course
 
-    # Start with all runs of this course
+    # Count enrolled participants excluding staff and demo-run enrollments
+    from django.db.models import (
+        Case,
+        CharField,
+        IntegerField,
+        OuterRef,
+        Q,
+        Subquery,
+        Value,
+        When,
+    )
+
+    valid_enrollment_count = CourseRunEnrollment.objects.filter(
+        course_run=OuterRef("pk"),
+    ).exclude(
+        Q(user__is_staff=True) | Q(course_run__status=CourseRun.Status.DEMO)
+    ).values("course_run").annotate(cnt=Count("id")).values("cnt")
+
     runs = CourseRun.objects.filter(course=course).annotate(
         num_test_dates=Count("test_dates"),
-        num_enrolled=Count("enrollments"),
+        num_enrolled_valid=Subquery(valid_enrollment_count, output_field=IntegerField()),
+    )
+    # Fill None values with 0 for runs with no valid enrollments
+    runs = runs.annotate(
+        num_enrolled=Case(
+            When(num_enrolled_valid__isnull=True, then=Value(0)),
+            default="num_enrolled_valid",
+            output_field=IntegerField(),
+        )
     )
 
     # Filter by status
@@ -356,8 +383,6 @@ def manage_course_runs(
 
     # Sort: semester descending (NULL last), study program ascending, course level ascending
     # Use CASE for NULL handling in semester sort
-    from django.db.models import Case, When, Value, CharField
-
     runs = runs.annotate(
         _semester_sort=Case(
             When(semester__isnull=True, then=Value("")),
@@ -1157,7 +1182,7 @@ def run_enrollments(
     Manage enrollments for a specific course run.
 
     Lists enrolled participants with their emails and provides controls to
-    enroll new participants and remove existing ones from this run.
+    enroll new participants, remove existing ones, and move them to another run.
     """
     assert ctx is not None
     course = ctx.course
@@ -1180,6 +1205,19 @@ def run_enrollments(
         ).exclude(user_id__in=enrolled_user_ids).select_related("user").order_by("user__username")
     )
 
+    # Build per-user candidate run lists for the move control:
+    # runs they're not already enrolled in (and not the current run)
+    enrollment_candidates = {}
+    for enrollment in enrolled_enrollments:
+        user_run_ids = set(CourseRunEnrollment.objects.filter(
+            user=enrollment.user, course_run__course=course
+        ).values_list("course_run_id", flat=True))
+        candidates = CourseRun.objects.filter(
+            course=course
+        ).exclude(id__in=user_run_ids).order_by("start_date")
+        if candidates.exists():
+            enrollment_candidates[enrollment.id] = list(candidates)
+
     return render(
         request,
         "courses/run_enrollments.html",
@@ -1191,6 +1229,7 @@ def run_enrollments(
             "course_run": course_run,
             "enrolled_enrollments": enrolled_enrollments,
             "available_participants": available_participants,
+            "enrollment_candidates": enrollment_candidates,
         },
     )
 
@@ -1278,6 +1317,69 @@ def remove_from_run(
     messages.success(
         request,
         f"Removed {username} from {course_run.title}.",
+    )
+
+    return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_to_run(
+    request, slug, course_run_id, enrollment_id, ctx = None
+):
+    """
+    Move a participant from one course run to another.
+
+    The participant's test results are preserved (aggregated by test number
+    across runs). The move reports "Moved <username> to <title>."
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, id=enrollment_id, course_run=course_run
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "Please select a target run.")
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+
+    # Ensure user is not already enrolled in the target run
+    if CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).exists():
+        messages.error(
+            request,
+            f"{enrollment.user.username} is already enrolled in {target_run.title}.",
+        )
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    username = enrollment.user.username
+
+    # Determine sequence for the target run
+    existing_sequences = list(
+        CourseRunEnrollment.objects.filter(user=enrollment.user).values_list("sequence", flat=True)
+    )
+    next_seq = max(existing_sequences, default=0) + 1
+
+    # Remove from source run and add to target run
+    enrollment.delete()
+    CourseRunEnrollment.objects.create(
+        user=enrollment.user, course_run=target_run, sequence=next_seq
+    )
+
+    messages.success(
+        request,
+        f"Moved {username} to {target_run.title}.",
     )
 
     return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)

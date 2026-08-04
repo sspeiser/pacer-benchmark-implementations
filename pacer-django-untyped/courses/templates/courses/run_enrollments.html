@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
 
@@ -57,10 +58,26 @@
             <td>{{ enrollment.user.username }}</td>
             <td>{{ enrollment.user.email }}</td>
             <td>
-                <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id enrollment.id %}" class="inline">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-danger">Remove from run</button>
-                </form>
+                <div class="flex" style="gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id enrollment.id %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-danger">Remove from run</button>
+                    </form>
+                    {% with candidates=enrollment_candidates|get_item:enrollment.id %}
+                    {% if candidates %}
+                    <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id enrollment.id %}" class="inline">
+                        {% csrf_token %}
+                        <select name="target_run_id">
+                            <option value="">Move to another run</option>
+                            {% for candidate_run in candidates %}
+                            <option value="{{ candidate_run.id }}">{{ candidate_run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
+                    {% endwith %}
+                </div>
             </td>
         </tr>
     {% endfor %}

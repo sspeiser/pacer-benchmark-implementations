@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=1,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -306,6 +308,8 @@ class ProgressCalculator:
         Get status matrix for all participants in the course run.
 
         Optimized for instructor dashboard - loads all data in batch.
+        Excludes staff users and demo-run-only enrollments from progression
+        figures.
 
         Returns:
             Dict mapping user_id to list of UnitStatusResult
@@ -319,7 +323,7 @@ class ProgressCalculator:
         )
 
         # Get all enrollments for this course, ordered by user and sequence
-        all_enrollments = (
+        all_enrollments = list(
             CourseRunEnrollment.objects.filter(course_run__course=self.course)
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
@@ -328,16 +332,25 @@ class ProgressCalculator:
         if not all_enrollments:
             return {}
 
-        # Group runs by user
+        # Group runs by user, filtering to valid participants only
         user_runs_map = {}
         participant_ids_set = set()
 
         for enrollment in all_enrollments:
             user_id = enrollment.user_id
+            if enrollment.user.is_staff:
+                continue
+            # Check if user has at least one valid (non-demo) enrollment
+            valid = self._get_valid_enrollments_for_user(user_id, course=self.course)
+            if not valid:
+                continue
             participant_ids_set.add(user_id)
             if user_id not in user_runs_map:
                 user_runs_map[user_id] = []
             user_runs_map[user_id].append(enrollment.course_run)
+
+        if not participant_ids_set:
+            return {}
 
         participant_ids = list(participant_ids_set)
 
@@ -359,18 +372,19 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results — across ALL runs
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-            test_date__course_run__course=self.course,
         ).select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup = {}
         for reg in all_registrations:
             key = (reg.user_id, reg.test.after_unit_id)
             if hasattr(reg, "result") and reg.result:
-                test_results_lookup[key] = reg.result.passed
+                # Prefer pass over fail when aggregating
+                if reg.result.passed or key not in test_results_lookup:
+                    test_results_lookup[key] = reg.result.passed
 
         # Build schedules cache: key is (pace, tuple(run_ids))
         schedule_cache = {}
@@ -555,12 +569,45 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
+    def _is_valid_enrollment(self, enrollment):
+        """Check if an enrollment is valid for progression figures.
+
+        Excludes staff users and demo-run enrollments.
+        """
+        from courses.models import CourseRun
+
+        user = enrollment.user
+        course_run = enrollment.course_run
+        # Exclude staff users
+        if user.is_staff:
+            return False
+        # Exclude demo-run enrollments
+        if course_run.status == CourseRun.Status.DEMO:
+            return False
+        return True
+
+    def _get_valid_enrollments_for_user(self, user_id, course=None):
+        """Get valid (non-staff, non-demo) enrollments for a user.
+
+        Returns list of CourseRunEnrollment objects.
+        """
+        from courses.models import CourseRunEnrollment
+
+        qs = CourseRunEnrollment.objects.filter(
+            user_id=user_id
+        ).select_related("user", "course_run")
+        if course:
+            qs = qs.filter(course_run__course=course)
+        return [e for e in qs if self._is_valid_enrollment(e)]
+
     def get_instructor_overview_for_run(self, course_run):
         """
         Get comprehensive overview data for participants enrolled in a specific run.
 
-        Returns data scoped to one course run: only participants enrolled in that
-        run appear. Per-participant figures mirror the course-wide overview.
+        Returns data scoped to one course run: only participants with a valid
+        enrollment in that run appear (excludes staff and demo-run-only users).
+        Per-participant test figures aggregate across every run they have ever
+        been validly enrolled in.
 
         Args:
             course_run: The CourseRun instance to scope by.
@@ -579,15 +626,31 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants enrolled in this specific run
-        enrollments = CourseRunEnrollment.objects.filter(
+        # Get all enrollments for this specific run, with user data to filter staff
+        run_enrollments = list(CourseRunEnrollment.objects.filter(
             course_run=course_run
-        ).select_related("user")
+        ).select_related("user"))
 
-        if not enrollments:
+        # Filter to valid participants only: enrolled in this run AND have at least
+        # one valid (non-staff, non-demo) enrollment somewhere in the course
+        participant_ids = []
+        for e in run_enrollments:
+            if e.user.is_staff:
+                continue
+            valid = self._get_valid_enrollments_for_user(e.user_id, course=self.course)
+            if not valid:
+                # User only has demo-run enrollments; exclude from all figures
+                continue
+            participant_ids.append(e.user_id)
+
+        if not participant_ids:
             return []
 
-        participant_ids = [e.user_id for e in enrollments]
+        # Count valid (non-demo) runs per user across the whole course
+        course_runs_counts = {}
+        for uid in participant_ids:
+            valid_list = self._get_valid_enrollments_for_user(uid, course=self.course)
+            course_runs_counts[uid] = len(valid_list)
 
         # Load user details from their CourseUser records
         course_users = CourseUser.objects.filter(
@@ -617,13 +680,15 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load ALL test registrations with results across every run
+        # (cross-run aggregation)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
+        # Build lookups for test data — aggregate by test_id per user,
+        # keeping the most recent registration for each test
         registration_lookup = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
@@ -633,7 +698,7 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
-        # Build schedules cache — all participants share the same run
+        # Build schedules cache — use the current run for schedule calculation
         schedule_cache = {}
         test_schedule_cache = {}
         now = timezone.now()
@@ -675,7 +740,7 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats — aggregated across all runs
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -735,6 +800,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_counts.get(user.id, 1),
                 )
             )
 
@@ -744,12 +810,9 @@ class ProgressCalculator:
         """
         Get comprehensive overview data for all participants.
 
-        Returns data for the instructor overview table including:
-        - Unit and test completion counts and percentages
-        - Failed test count
-        - Earliest course run enrolled
-        - Next unit and test
-        - Overall status (green/yellow/red)
+        Excludes staff-role users and demo-run-only enrollments from progression
+        figures. Test results are aggregated by test number across every valid
+        run the participant has been enrolled in.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -763,7 +826,7 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, filtering out staff users
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
@@ -771,19 +834,38 @@ class ProgressCalculator:
         if not participants:
             return []
 
-        participant_ids = [p.user_id for p in participants]
+        # Filter to non-staff users with at least one valid enrollment
+        filtered_participants = []
+        for p in participants:
+            if p.user.is_staff:
+                continue
+            valid = self._get_valid_enrollments_for_user(p.user_id, course=self.course)
+            if not valid:
+                continue
+            filtered_participants.append(p)
+
+        if not filtered_participants:
+            return []
+
+        participant_ids = [p.user_id for p in filtered_participants]
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (all enrollments, not just valid ones - schedule needs them)
         user_runs_map = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        # Count valid (non-demo) runs per user
+        course_runs_counts = {}
+        for uid in participant_ids:
+            valid_list = self._get_valid_enrollments_for_user(uid, course=self.course)
+            course_runs_counts[uid] = len(valid_list)
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -822,7 +904,7 @@ class ProgressCalculator:
 
         results = []
 
-        for participant in participants:
+        for participant in filtered_participants:
             user = participant.user
             pace = participant.pace or "normal"
 
@@ -933,6 +1015,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_counts.get(user.id, 1),
                 )
             )
 

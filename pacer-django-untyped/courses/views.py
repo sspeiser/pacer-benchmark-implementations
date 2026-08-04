@@ -459,7 +459,8 @@ def course_tests(
     """
     Display tests, course runs, and test registration.
 
-    Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated by test number across every run the user has
+    ever been enrolled in. The best result (pass > fail > registered) is shown.
     """
     assert ctx is not None
     user = request.user
@@ -471,7 +472,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations across ALL runs
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -486,6 +487,40 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Compute cross-run aggregation: for each test, find the best result
+    for test in tests:
+        registrations = getattr(test, "user_registrations", [])
+        results_with_pass = []
+        results_with_fail = []
+        registered_no_result = []
+
+        for reg in registrations:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.passed:
+                    results_with_pass.append(reg.result)
+                elif not reg.result.passed:
+                    results_with_fail.append(reg.result)
+            elif reg:
+                registered_no_result.append(reg)
+
+        # Best result priority: pass > fail > registered
+        if results_with_pass:
+            test.best_result = results_with_pass[0]
+        elif results_with_fail:
+            test.best_result = results_with_fail[0]
+        else:
+            test.best_result = None
+
+        # Check if any registration exists without a result (registered, pending)
+        test.any_registered = bool(registered_no_result)
+
+        # Latest registration date for display
+        if registered_no_result:
+            dates = [r.test_date.scheduled_at for r in registered_no_result if hasattr(r, "test_date") and r.test_date]
+            test.latest_registration_date = max(dates) if dates else None
+        else:
+            test.latest_registration_date = None
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
