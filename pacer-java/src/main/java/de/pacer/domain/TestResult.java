@@ -18,8 +18,16 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    /**
+     * Score as a percentage (0-100). Null means not yet graded.
+     */
+    @Column(name = "score")
+    private Double score;
+
+    // Legacy field for backward compatibility - maps to 'points' column during migration transition
+    // This is transient so Hibernate doesn't manage it after migration
+    @Transient
+    private Integer pointsLegacy;
 
     @Column
     private Boolean passed;
@@ -45,8 +53,15 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    /**
+     * Gets the score as a percentage (0-100). 
+     */
+    public Double getScore() { return score; }
+    
+    /**
+     * Sets the score as a percentage (0-100).
+     */
+    public void setScore(Double score) { this.score = score; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
@@ -59,4 +74,11 @@ public class TestResult {
 
     public User getRecordedBy() { return recordedBy; }
     public void setRecordedBy(User recordedBy) { this.recordedBy = recordedBy; }
+
+    // Legacy methods for backward compatibility during migration
+    @Deprecated(forRemoval = true)
+    public Integer getPointsLegacy() { return pointsLegacy; }
+    
+    @Deprecated(forRemoval = true)
+    public void setPointsLegacy(Integer pointsLegacy) { this.pointsLegacy = pointsLegacy; }
 }

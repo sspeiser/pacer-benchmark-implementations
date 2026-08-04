@@ -88,6 +88,15 @@ public class InstructorController {
         }
     }
 
+    // Helper methods for score handling
+    private Double parseScore(String value) throws NumberFormatException {
+        double score = Double.parseDouble(value);
+        if (score < 0 || score > 100) {
+            throw new NumberFormatException("Score must be between 0 and 100");
+        }
+        return score;
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -535,11 +544,15 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    Double score = parseScore(scoreStr.trim());
+                    result.setScore(score);
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("error", 
+                        "Invalid score for " + reg.getUser().getDisplayName() + ": must be between 0 and 100.");
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
