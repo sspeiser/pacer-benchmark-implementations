@@ -177,6 +177,35 @@ button:hover, .btn:hover { background: var(--bg); }
 .mb-2 { margin-bottom: 2rem; }
 .mt { margin-top: 1rem; }
 
+/* Definition-list statistics (student detail) */
+.stat-list {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 0 2rem;
+}
+.stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--border);
+}
+.stat dt { color: var(--muted); }
+.stat dd { margin: 0; font-weight: 600; text-align: right; }
+
+/* Course run history list */
+.run-list { list-style: none; margin: 0; padding: 0; }
+.run-list li {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
 /* Centered container (login, etc) */
 .container-sm { max-width: 400px; margin: 2rem auto; }
 .container-md { max-width: 600px; margin: 0 auto; }
