@@ -13,20 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
-    CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -504,13 +500,25 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Score (%)", "Passed", "Attended", "Registered At"])
     for reg in registrations:
+        score_val: str = ""
+        passed_val: str = ""
+        attended_val: str = ""
+        if reg.result:
+            if reg.result.score is not None:
+                score_val = str(reg.result.score)
+            if reg.result.passed is not None:
+                passed_val = "Yes" if reg.result.passed else "No"
+            attended_val = "Yes" if reg.result.attended else "No"
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
+                score_val,
+                passed_val,
+                attended_val,
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
             ]
         )
@@ -579,21 +587,35 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str_raw = form.get(score_key, "")
+        score_str = str(score_str_raw) if score_str_raw else ""
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                score_val = float(score_str)
             except ValueError:
                 pass
+            else:
+                if 0 <= score_val <= 100:
+                    score = score_val
+                else:
+                    redirect = RedirectResponse(
+                        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+                    )
+                    error_msg = (
+                        f"Score must be between 0 and 100. "
+                        f"Value '{score_str}' for {reg.user.full_name} was rejected."
+                    )
+                    add_flash(redirect, request, error_msg, "error")
+                    return redirect
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +625,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +634,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
