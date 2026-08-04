@@ -4,7 +4,7 @@
     <nav>
         <a href="{% url 'courses:detail' course.slug %}"
            class="{% if active_tab == 'overview' %}active{% endif %}">Overview</a>
-        <a href=" {% url 'courses:units' course.slug %}"
+        <a href="{% url 'courses:units' course.slug %}"
            class="{% if active_tab == 'units' %}active{% endif %}">Units</a>
         <a href="{% url 'courses:tests' course.slug %}"
            class="{% if active_tab == 'tests' %}active{% endif %}">Tests</a>

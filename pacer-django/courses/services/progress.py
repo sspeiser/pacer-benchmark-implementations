@@ -725,8 +725,8 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = bool(reg and reg.result and reg.result.passed)
+                is_failed = bool(reg and reg.result and not reg.result.passed)
 
                 if is_failed:
                     tests_failed += 1
@@ -1021,13 +1021,13 @@ class ProgressCalculator:
         # Build test schedule for this pace
         test_schedule = self._build_test_schedule(pace, user=user)
 
-        # Load tests with user's registrations and results
+        # Load tests with user's registrations and results (scoped to this course)
         tests = Test.objects.filter(course=self.course).prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user, test_date__course_run__course=self.course
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         ).order_by("running_number")
@@ -1051,10 +1051,14 @@ class ProgressCalculator:
                     test_title=test.title,
                     status=status,
                     due_date=due_date,
-                    test_date=registration.test_date.scheduled_at if registration else None,
+                    test_date=(
+                        registration.test_date.scheduled_at
+                        if registration and registration.test_date
+                        else None
+                    ),
                     graded_at=(
                         registration.result.recorded_at
-                        if registration and hasattr(registration, "result")
+                        if registration and registration.result
                         else None
                     ),
                 )
@@ -1135,12 +1139,17 @@ class ProgressCalculator:
             return TestStatus.OVERDUE
 
         # Check if result exists
-        if hasattr(registration, "result") and registration.result:
+        if registration.result:
             result = registration.result
             # Test was graded
             if result.passed:
                 # Check if it was on time
-                if due_date and registration.test_date.scheduled_at <= due_date:
+                test_date_dt = (
+                    registration.test_date.scheduled_at
+                    if registration.test_date
+                    else None
+                )
+                if due_date and test_date_dt and test_date_dt <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
             # Failed
@@ -1148,7 +1157,12 @@ class ProgressCalculator:
 
         # Registered but not graded yet
         # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+        test_date_dt = (
+            registration.test_date.scheduled_at
+            if registration.test_date
+            else None
+        )
+        if due_date and test_date_dt and test_date_dt <= due_date:
             return TestStatus.REGISTERED_NOT_GRADED
 
         # Registered late and not graded

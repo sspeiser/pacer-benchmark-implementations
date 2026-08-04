@@ -1,0 +1,93 @@
+course:
+  title: Grundlagen der Programmierung
+  description: "Ein einführender Kurs in die Grundlagen der Programmierung"
+
+units:
+  - running_number: 1
+    title: Einführung und Setup
+    learning_goals:
+      - description: Die Programmiersprache kennenlernen
+        display_order: 0
+      - description: Die Entwicklungsumgebung einrichten
+        display_order: 1
+      - description: Das erste Programm schreiben
+        display_order: 2
+    materials:
+      - title: Kursübersicht
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+      - title: Installationanleitung
+        link: ""
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: IDE-Konfiguration
+        link: ""
+        category: OPTIONAL
+        material_type: LINK
+        skill_level: BASIC
+      - title: Weitere Ressourcen
+        link: ""
+        category: OPTIONAL
+        material_type: OTHER
+        skill_level: ADVANCED
+
+  - running_number: 2
+    title: Variablen und Datentypen
+    learning_goals:
+      - description: Variablen verstehen und verwenden
+        display_order: 0
+      - description: Primitive Datentypen kennenlernen
+        display_order: 1
+      - description: Typkonvertierung durchführen
+        display_order: 2
+    materials:
+      - title: Variablendefinition
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 3
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Bedingungen mit if-Statements nutzen
+        display_order: 0
+      - description: Schleifen implementieren
+        display_order: 1
+    materials:
+      - title: Kontrollfluss
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 4
+    title: Funktionen und Module
+    learning_goals:
+      - description: Funktionen definieren und aufrufen
+        display_order: 0
+      - description: Parameter und Rückgabewerte verwenden
+        display_order: 1
+    materials:
+      - title: Funktionskonzepte
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+tests:
+  - running_number: 1
+    title: Programmiergrundlagen
+    description: "Test zu den ersten Programmierroutinen"
+    after_unit_number: 1
+  - running_number: 2
+    title: Datenstrukturen
+    description: "Test zu Variablen und Kontrollstrukturen"
+    after_unit_number: 2
+  - running_number: 3
+    title: Funktionen und Module
+    description: "Test zu Funktionen und Modularisierung"
+    after_unit_number: 4

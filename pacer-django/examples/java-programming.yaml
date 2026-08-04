@@ -1,0 +1,318 @@
+course:
+  title: Java Programmierung
+  description: "Ein umfassender Kurs in Java-Programmierung von Grundlagen bis zu Design Patterns"
+
+units:
+  - running_number: 1
+    title: Einführung
+    learning_goals:
+      - description: Java und die JVM verstehen
+        display_order: 0
+    materials:
+      - title: Kursübersicht
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 2
+    title: Syntax und Grundlegende Struktur
+    learning_goals:
+      - description: Java-Syntax verstehen
+        display_order: 0
+    materials:
+      - title: Syntax Grundlagen
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 3
+    title: Datentypen und Variablen
+    learning_goals:
+      - description: Primitive Datentypen verwenden
+        display_order: 0
+    materials:
+      - title: Datentyp Referenz
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 4
+    title: Operatoren und Ausdrücke
+    learning_goals:
+      - description: Arithmetische Operatoren nutzen
+        display_order: 0
+    materials:
+      - title: Operatoren Übersicht
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 5
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Verzweigungen und Schleifen implementieren
+        display_order: 0
+    materials:
+      - title: Kontrollfluss Tutorial
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 6
+    title: Methoden
+    learning_goals:
+      - description: Methoden definieren und aufrufen
+        display_order: 0
+    materials:
+      - title: Methoden Grundlagen
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 7
+    title: Objektorientierung Grundkonzepte
+    learning_goals:
+      - description: Klassen und Objekte verstehen
+        display_order: 0
+    materials:
+      - title: OOP Einführung
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 8
+    title: Kapselung
+    learning_goals:
+      - description: Zugriffskontroller verwenden
+        display_order: 0
+    materials:
+      - title: Kapselung Referenz
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 9
+    title: Vererbung
+    learning_goals:
+      - description: Vererbung und Polymorphismus nutzen
+        display_order: 0
+    materials:
+      - title: Vererbung Tutorial
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 10
+    title: Arrays
+    learning_goals:
+      - description: Arrays erstellen und bearbeiten
+        display_order: 0
+    materials:
+      - title: Arrays Handbuch
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 11
+    title: Strings und String-Manipulation
+    learning_goals:
+      - description: String-Klasse nutzen
+        display_order: 0
+    materials:
+      - title: String Methoden
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: BASIC
+
+  - running_number: 12
+    title: Generics
+    learning_goals:
+      - description: Generische Klassen verstehen
+        display_order: 0
+    materials:
+      - title: Generics Überblick
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: INTERMEDIATE
+
+  - running_number: 13
+    title: Collections Framework
+    learning_goals:
+      - description: Listen, Sets und Maps verwenden
+        display_order: 0
+    materials:
+      - title: Collections Referenz
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: INTERMEDIATE
+
+  - running_number: 14
+    title: Streams und Lambdas
+    learning_goals:
+      - description: Funktionale Programmierung in Java
+        display_order: 0
+    materials:
+      - title: Lambda Expressions
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: INTERMEDIATE
+
+  - running_number: 15
+    title: Exception Handling
+    learning_goals:
+      - description: Fehlerbehandlung implementieren
+        display_order: 0
+    materials:
+      - title: Exceptions Tutorial
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: INTERMEDIATE
+
+  - running_number: 16
+    title: Dateieingabe und Ausgabe
+    learning_goals:
+      - description: Dateioperationen durchführen
+        display_order: 0
+    materials:
+      - title: IO Streams Referenz
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: INTERMEDIATE
+
+  - running_number: 17
+    title: Mehrthreading Grundlagen
+    learning_goals:
+      - description: Threads erstellen und verwalten
+        display_order: 0
+    materials:
+      - title: Threading Einführung
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 18
+    title: Interfaces und Abstrakte Klassen
+    learning_goals:
+      - description: Verträge durch Interfaces definieren
+        display_order: 0
+    materials:
+      - title: Interfaces Handbuch
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 19
+    title: Annotations und Reflection
+    learning_goals:
+      - description: Metadaten mit Annotations nutzen
+        display_order: 0
+    materials:
+      - title: Annotations Referenz
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 20
+    title: JDBC und Datenbanken
+    learning_goals:
+      - description: Datenbankzugriffe implementieren
+        display_order: 0
+    materials:
+      - title: JDBC Tutorial
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 21
+    title: Testing mit JUnit
+    learning_goals:
+      - description: Unit Tests schreiben
+        display_order: 0
+    materials:
+      - title: JUnit Referenz
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 22
+    title: Builder und Factory Patterns
+    learning_goals:
+      - description: Erzeugungsmuster anwenden
+        display_order: 0
+    materials:
+      - title: Creational Patterns
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 23
+    title: Observer und Strategy Patterns
+    learning_goals:
+      - description: Verhaltenmuster implementieren
+        display_order: 0
+    materials:
+      - title: Behavioral Patterns
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+  - running_number: 24
+    title: Design Patterns und Best Practices
+    learning_goals:
+      - description: Wichtige Entwurfsmuster verstehen
+        display_order: 0
+    materials:
+      - title: GoF Patterns Übersicht
+        link: ""
+        category: REQUIRED
+        material_type: PDF
+        skill_level: ADVANCED
+
+tests:
+  - running_number: 1
+    title: Java Grundlagen
+    description: "Test zu den grundlegenden Java-Konzepten"
+    after_unit_number: 4
+  - running_number: 2
+    title: Objektorientierung
+    description: "Test zu OOP-Prinzipien in Java"
+    after_unit_number: 8
+  - running_number: 3
+    title: Datenstrukturen und Generics
+    description: "Test zu Collections und Generics"
+    after_unit_number: 12
+  - running_number: 4
+    title: Fortgeschrittene Konzepte
+    description: "Test zu Streams, Exceptions und IO"
+    after_unit_number: 16
+  - running_number: 5
+    title: Threads und Datenbank
+    description: "Test zu Mehrthreading und JDBC"
+    after_unit_number: 20
+  - running_number: 6
+    title: Design Patterns Abschluss
+    description: "Abschlusstest zu Design Patterns"
+    after_unit_number: 24

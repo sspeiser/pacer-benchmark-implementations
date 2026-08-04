@@ -370,14 +370,23 @@ class Test(models.Model):
         if hasattr(self, "user_registrations"):
             registrations: list[TestRegistration] = self.user_registrations
             for reg in registrations:
-                if hasattr(reg, "result"):
+                try:
                     return reg.result
+                except TestRegistration.result.RelatedDoesNotExist:
+                    continue
             return None
         # Fallback to query
-        registration = self.registrations.filter(user=user).select_related("result").first()
+        registration = (
+            self.registrations.filter(user=user)
+            .select_related("result")
+            .first()
+        )
         if registration is None:
             return None
-        return getattr(registration, "result", None)
+        try:
+            return registration.result
+        except TestRegistration.result.RelatedDoesNotExist:
+            return None
 
     def get_registration_for_user(self, user: User) -> TestRegistration | None:
         """

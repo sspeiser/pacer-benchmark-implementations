@@ -708,9 +708,12 @@ def unregister_from_test(
     )
 
     # Check if there's already a result
-    if hasattr(registration, "result"):
+    try:
+        _ = registration.result
         messages.error(request, "Cannot unregister - test result already recorded.")
         return redirect("courses:tests", slug=slug)
+    except TestRegistration.result.RelatedDoesNotExist:
+        pass
 
     # Check if test has started
     now = timezone.now()
