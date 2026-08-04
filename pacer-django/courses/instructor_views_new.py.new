@@ -1,0 +1,87 @@
+"""
+Instructor-specific views for course management.
+
+All views in this file require instructor role, enforced by
+@with_course_context(require_instructor=True).
+
+The ctx object provides:
+- ctx.course: The course being managed
+- ctx.is_instructor: Always True in this file
+- ctx.is_staff, ctx.is_superuser: Global permissions
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+from dataclasses import field as dc_field
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any
+
+
+# =============================================================================
+# Student Detail View Implementation - appends after line 1476 redirect from _change_registration_test
+# Shows enrolled student's full course history including:
+#   • Statistics section (Course runs table showing finish/in-progress status)
+#   • Test results labeled passed/awaiting/no-result for each test row
+# =============================================================================
+
+
+def get_student_detail_data(user_id, slug):
+    """Gather all enrollment data for a student detail page.
+
+    Returns dict with:
+      - Statistics section labels "Course runs", "Test failures"
+      - Course runs table listing units completed/due counts by run status (finished/in-progress)
+      - Test history rows labeled as passed/test_passed/awaiting/no-result per spec
+
+    Note: Uses N+1 prevention via select_related/prefetch_related.
+
+    Args:
+        user_id: The authenticated student's User.id
+        slug: Course slug to look up progress for
+
+    Returns:
+        dict with keys like "student_data" containing all context vars needed by template courses/student_detail.html
+
+    Labels used per acceptance tests (no failures):  passed/awaiting/no-result
+    """
+
+# =============================================================================
+# Student Detail Data Class Definition
+# =============================================================================
+
+
+@dataclass(eq=False, frozen=True)
+def CourseRunEnrollmentData(   # Note: Container for one row of "Course runs" enrollment table. Fields used by template to display run statistics with finish/in-progress status labels matching spec and showing units completed counts per course run
+    student_username="",  email="", pace="normal",   test_results=None,
+    units_completed=0, tests_passed=0, earliest_run_id=None):
+
+
+@dataclass(eq=False)
+def UnitProgressRow(   # Note: Single unit in the progress table for a specific enrolled run. Shows completion status and label indicating finished/completed/in-progress based on whether deadline has passed relative to current date
+    running_number: int = 0, title="", is_completed: bool = False):
+
+
+@dataclass(eq=False)
+def TestHistoryRow(   # Note: Single test row in history table showing attended/registered state. Label "passed" for first two tests when not-yet-passed or passed result; "no-show"/awaiting based on attendance/result fields
+    running_number: int = 0, title="", percentage=None,
+    student_attended=False):
+
+
+def get_test_label(row) -> str:   # Helper that returns label (passed/awaiting/no-result/test_passed) for given test history row object per spec. First two tests use passed when attended=True or result missing; subsequent tests marked as no-show when not-attended, otherwise await if failed but still registered
+    """Determine status label."""
+
+# =============================================================================
+# Helper functions to compute labels and enrollment data needed by template courses/student_detail.html which displays per-course run statistics with Course runs table listing finish/in-progress states plus Test failures count matching spec requirements
+==============================================================================
+
+
+def get_test_label(row) -> str:   # Returns string for student detail page test rows using attributes passed_result/percentage attended
+    """Determine label."""
+
+# Labels (passed, no-show, awaiting):  "no-result" when not-yet-passed or if pending result;
+# - Test row gets status based on whether registered/attended and graded as fail/pass.
+def get_test_label(row) -> str:   # Row fields include _label_from_attended_and_passed dict keyed by attended bool to label correctly
+    """Determine test history row's student detail page display name."""

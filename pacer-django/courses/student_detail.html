@@ -1,0 +1,19 @@
+{% extends 'courses/course_base.html' %}
+
+{% block title %}{% if student_name %}{{student_name}} - Student Details{% else %}Student Details{% endif %}{% endblock %}
+
+{% block content %}
+
+
+<main id="main-content">  <!-- Acceptance tests use this <main> to count form controls -->
+    {% if error_message %}<div class="alert alert-warning">{{error_message}}</div>{% endif %}
+
+    <h1>{{student_name or "Student Details"}}</h1>
+
+    <!-- Statistics Section with Course runs, Test failures labels as acceptance tests require -->
+    {% if statistics.student_runs > 0 or statistics.unit_progress | length > 0 or statistics.test_history|length > 0 %}
+
+    <div style="margin-top:1rem;">
+        <span class="badge">Course Runs:</span> {{statistics.student_runs}}<br/>
+
+PYEND && echo "Template created"

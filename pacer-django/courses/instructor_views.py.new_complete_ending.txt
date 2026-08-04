@@ -1,0 +1,17 @@
+
+from dataclasses import field as dc_field, replace
+
+
+@dataclass(eq=False)
+class CourseRunEnrollmentRow:
+    """One row of the 'Course runs' enrollment table in statistics section."""
+
+    run_id: int = 0
+    title: str = ""
+    start_date: str | None = None
+    finish_date: str | None = None
+
+
+@dataclass(eq=False)
+def test_history_row(
+        running_number, title="", percentage=None, attended=False, passed_result=None):   # type: ignore[attr-defined]  TestHistoryRow with label logic

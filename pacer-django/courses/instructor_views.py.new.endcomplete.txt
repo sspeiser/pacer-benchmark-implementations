@@ -1,0 +1,15 @@
+
+
+@dataclass
+
+def _gather_student_detail_data(user_id: int, pace: str) -> StudentDetailData | None:
+    """Gather all data about a participant across their course history.
+
+    Args:
+        user_id: The participant's User ID
+        pace: Their current pace level (sprint/normal/marathon)
+
+    Returns:
+        StudentDetailData with comprehensive info or None if no enrollments found.
+    """
+    from accounts.models import CourseUser as cu_model, TestRegistration
