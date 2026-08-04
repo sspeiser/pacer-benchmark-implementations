@@ -429,20 +429,16 @@ async def mark_goal(
 
 # ---- Material click ----
 
-@router.post("/{slug}/units/{n}/materials/{material_id}/click")
-async def material_click(
+@router.get("/{slug}/units/{n}/materials/{material_id}/click/")
+def material_click(
     slug: str,
     n: int,
     material_id: int,
     request: Request,
-    csrf_token: str = Form(...),
     ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_csrf_token(request, csrf_token):
-        raise HTTPException(status_code=403, detail="Invalid CSRF token")
-
     if not ctx.has_course_access:
         raise HTTPException(status_code=403)
 
@@ -452,8 +448,9 @@ async def material_click(
 
     log_activity(db, current_user.id, ctx.course.id, "MATERIAL_CLICK", "material", material_id)
 
-    if material.link:
-        return RedirectResponse(url=material.link, status_code=302)
+    # Record the click, then stay within the application. The material's own
+    # link opens directly from the unit page (in a new tab), so this endpoint
+    # only needs to log the visit and return the reader to the unit.
     return RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
 
 
