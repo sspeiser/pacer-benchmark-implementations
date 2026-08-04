@@ -55,7 +55,10 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/instructor/participants/{id}(slug=${course.slug},id=${row.user().id})}"
+                           th:text="${row.user().displayName}">–</a>
+                    </td>
                     <td th:text="${row.courseRunCount()}">0</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.pace()}" style="text-transform: capitalize;">normal</td>

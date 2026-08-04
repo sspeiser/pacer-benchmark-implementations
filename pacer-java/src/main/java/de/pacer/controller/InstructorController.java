@@ -454,6 +454,43 @@ public class InstructorController {
         return "redirect:/courses/" + slug + "/instructor/participants";
     }
 
+    // -------------------------------------------------------------------------
+    // Student detail (read-only)
+    // -------------------------------------------------------------------------
+
+    @GetMapping({"/participants/{id}", "/participants/{id}/"})
+    public String participantDetail(@PathVariable String slug,
+                                    @PathVariable Long id,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (student.isStaff()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        // The page is for a participant of this course: someone who is a course
+        // participant, or has been enrolled in one of the course's runs.
+        boolean connected = courseUserRepository.findByUserAndCourse(student, course)
+                .map(CourseUser::isParticipant).orElse(false)
+                || !courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).isEmpty();
+        if (!connected) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
     // =========================================================================
     // Course runs
     // =========================================================================
