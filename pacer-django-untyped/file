@@ -1,0 +1,28 @@
+def get_student_detail_data(user_id, course):
+def get_student_detail_data(user_id, course):
+
+    """Gather all data for a participant detail page.""" 1>>/localscratch/tmpdir.111215/task-2/tmp/pacer-agent-sandbox-6m99w5_a/pacer-django-untyped/courses/instructor_views.py; tail -7 /tmp/inv_restored.txt | cat || echo "---" ; printf %sn 
+
+from
+
+courses.models
+
+import
+
+CourseRunEnrollment
+    from courses.models import CourseRunEnrollment
+\t\ttry: user_id = int(user_id) except ValueError: return {}
+\tuser_id = int(user_id)
+\tuser_id = int(user_id)
+\t\ttry:
+\tuser_id = int(user_id)
+        return {}
+        cr = enr.course_run
+        for enr in CourseRunEnrollment.objects.filter(course_run__course=course).filter(user_id=user_id)\.select_related('user').order_by('-sequence'):
+def get_student_detail_data(user_id, course):
+    from courses.models import CourseRunEnrollment
+    if isinstance(user_id, str):
+\t\ttry:
+\t\treturn {}
+        all_enrolled_runs = []  # list of dicts for display sorted ascending by date
+    """Gather all data for a participant detail page."""from courses.models import CourseRunEnrollment

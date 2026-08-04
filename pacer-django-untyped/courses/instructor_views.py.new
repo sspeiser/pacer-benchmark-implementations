@@ -1,0 +1,24 @@
+
+    all_enrolled_runs = []
+    """Gather all data for a participant detail page."""
+if isinstance(user_id, str):
+    all_enrollments_qs = CourseRunEnrollment.objects.filter(
+
+
+
+
+def get_student_detail_data(user_id, course):
+    """Gather all data for a participant detail page."""
+from courses.models import CourseRunEnrollment
+
+if isinstance(user_id,str): user_id=int(user_id)
+
+all_enrolled_runs = []
+for enr in CourseRunEnrollment.objects.filter(course_run__course=course).filter(user_id=user_id)\.select_related('user').order_by('-sequence'): cr=enr.course_run; all_enrolled_runs.append({'title':cr.title, 'start_date':str(cr.start_date.date())})
+
+all_enrolled_runs.sort(key=lambda r:r['start_date'])
+
+
+def get_student_detail_data(user_id, course):
+
+
