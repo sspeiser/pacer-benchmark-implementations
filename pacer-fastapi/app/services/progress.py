@@ -274,17 +274,32 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        if result and result.attended:
+            # Student attended — check grading status
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            elif result.passed is False:
+                # Attended AND explicitly graded as fail
+                return TestStatus.FAILED
+            else:
+                # Attended but no pass/fail recorded — awaiting grade
+                # Never overdue, even past due date
+                return TestStatus.REGISTERED_NOT_GRADED
+        elif result and not result.attended:
+            # Absent — treat as "not taken"
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+        elif registration:
+            # Registered but no result recorded — awaiting grade
             return TestStatus.REGISTERED_NOT_GRADED
-        if due_date is None or now < due_date:
-            return TestStatus.NOT_YET_DUE
-        return TestStatus.OVERDUE
+        else:
+            # Never registered
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
 
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
