@@ -1,0 +1,7 @@
+
+
+# New columns for run overview (whole history metrics)
+    total_failures: int  # Total failed sittings across all tests in entire course history
+    open_failures: int | None = None  # Failed count on next test only; None if no next test exists
+    days_since_last_attended: int | None = None  # Whole days since most recent attended result (not just registered)
+    has_registered_ahead: bool = False  # True if any registration scheduled for future date

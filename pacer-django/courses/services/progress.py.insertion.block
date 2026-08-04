@@ -1,0 +1,5 @@
+
+
+# New columns for run overview (whole history metrics)
+    total_failures: int  # Total failed sittings across all tests in entire course history
+    open_failures: int | None = None  # Failed count on next test only; None if no next test exists

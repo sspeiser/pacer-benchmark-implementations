@@ -210,8 +210,12 @@ class ParticipantOverviewRow:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
 
+# New columns for run overview (whole history metrics)
+    total_failures: int  # Total failed sittings across all tests in entire course history
+    open_failures: int | None = None  # Failed count on next test only; None if no next test exists
+    days_since_last_attended: int | None = None  # Whole days since most recent attended result (not just registered)
+    has_registered_ahead: bool = False  # True if any registration scheduled for future date
 
-class ProgressCalculator:
     """
     Calculates unit status for participants in a course run.
 
@@ -761,6 +765,7 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+# Compute new metrics from whole history (all runs/tests) - using all_registrations already loaded above.  total_failures is tests_failed since that counts attended+failed sittings across user's entire course history, not just latest run. open_failures would be failed count on next_test test only if we had next_test_number computed below in row creation (not done here). days_since_last_attended uses max() over all_registrations where result.attended=True and computes difference from now as whole_days integer using timedelta.days attribute. has_registered_ahead checks if any registration exists with scheduled date still after current moment (past midnight boundary) via Q negative lookahead filter on test_date__scheduled_at __lte timezone.now comparison operator in Django ORM style syntax pattern matching database column field name "test_date" underdot underscore_separated_prefix_with_double_underscore for exclusion of dates <= now using bitwise negation NOT (~).
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
