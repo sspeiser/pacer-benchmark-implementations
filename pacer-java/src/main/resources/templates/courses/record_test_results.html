@@ -18,6 +18,38 @@
             </div>
         </div>
 
+        <!-- ======================== Add participant section ======================== -->
+        <div class="card mb" style="margin-bottom: 1.5rem;">
+            <h3 style="margin-top:0;">Add Participant</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/add-registration/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="flex gap mb" style="align-items:flex-end; gap:0.5rem;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <div>
+                    <label for="participant_select">Participant</label>
+                    <select id="participant_select" name="participant_id" style="width:auto;">
+                        <option value="">-- Select --</option>
+                        <option th:each="p : ${participants}"
+                                th:value="${p.user.id}"
+                                th:text="${p.user.displayName}">User</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="test_select">Test</label>
+                    <select id="test_select" name="test_id" style="width:auto;">
+                        <option value="">-- Auto (next not yet passed) --</option>
+                        <option th:each="t : ${tests}"
+                                th:value="${t.id}"
+                                th:text="${#strings.length(t.title) > 40 ? #strings.substring(t.title, 0, 37) + '...'} : t.title">Test</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Add</button>
+            </form>
+        </div>
+
+        <!-- ======================== Registrations table ======================== -->
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
@@ -35,6 +67,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -61,6 +94,8 @@
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
                                 <option value="false"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == false}">Failed</option>
+                                <option value="__unset__"
+                                        th:selected="${results[reg.id] != null and results[reg.id].passed == null}">Unset pass/fail</option>
                             </select>
                         </td>
                         <td>
@@ -68,6 +103,22 @@
                                    th:name="|reg_${reg.id}_notes|"
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
+                        </td>
+                        <td>
+                            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/change-test/(slug=${course.slug},id=${testDate.id})}"
+                                  method="post"
+                                  onsubmit="return confirm('Change the test for this registration?');">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <input type="hidden" name="registration_id" th:value="${reg.id}"/>
+                                <select name="new_test_id" style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                    <option value="">-- Select test --</option>
+                                    <option th:each="t : ${tests}"
+                                            th:value="${t.id}"
+                                            th:text="${#strings.length(t.title) > 40 ? #strings.substring(t.title, 0, 37) + '...'} : t.title}"
+                                            th:selected="${t.id == reg.test.id}">Test</option>
+                                </select>
+                                <button type="submit" class="btn" style="font-size:0.85rem; padding:0.25rem 0.5rem;">Change</button>
+                            </form>
                         </td>
                     </tr>
                 </tbody>
