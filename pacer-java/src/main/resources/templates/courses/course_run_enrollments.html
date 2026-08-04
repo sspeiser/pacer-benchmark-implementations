@@ -48,9 +48,22 @@
                     <td th:text="${e.user.email}">–</td>
                     <td>
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                              method="post">
+                              method="post" style="display:inline;">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                        </form>
+                        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/move/(slug=${course.slug},id=${run.id})}"
+                              method="post" style="display:inline;margin-left:0.5rem;"
+                              th:if="${not #lists.isEmpty(moveCandidatesByEnrollmentId[e.id])}">
+                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <input type="hidden" name="enrollment_id" th:value="${e.id}"/>
+                            <select name="target_run_id" required style="width:auto;font-size:0.8rem;">
+                                <option value="" disabled selected>Move to another run</option>
+                                <option th:each="cr : ${moveCandidatesByEnrollmentId[e.id]}"
+                                        th:value="${cr.id}"
+                                        th:text="${cr.title}">Run title</option>
+                            </select>
+                            <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
                         </form>
                     </td>
                 </tr>

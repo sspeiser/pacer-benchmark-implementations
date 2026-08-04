@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,4 +25,16 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // without open-in-view.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("run") CourseRun run);
+
+    // Find all enrollments for a user in a given course, with the course run loaded.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.courseRun WHERE e.user.id = :userId AND e.courseRun.course.id = :courseId")
+    List<CourseRunEnrollment> findByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
+
+    // Count non-demo enrollments for a user in a course (used for "Course runs" column).
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.user.id = :userId AND e.courseRun.course.id = :courseId AND COALESCE(e.courseRun.status, 'active') <> 'demo'")
+    long countNonDemoByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
+
+    // Find distinct course run ids that a user is enrolled in for a given course.
+    @Query("SELECT DISTINCT e.courseRun.id FROM CourseRunEnrollment e WHERE e.user.id = :userId AND e.courseRun.course.id = :courseId")
+    List<Long> findDistinctCourseRunIdsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
 }

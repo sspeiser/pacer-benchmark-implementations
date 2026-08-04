@@ -429,11 +429,27 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations — aggregated by test (across runs).
+        // Cross-run: a result in any run counts toward the same test progress.
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+
+        // Per-test: track if any registration passed, and collect all results.
+        Map<Long, Boolean> hasPassByTestId = new HashMap<>();
+        Map<Long, TestResult> bestResultByTestId = new HashMap<>();
+        Map<Long, TestRegistration> firstRegByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            firstRegByTestId.putIfAbsent(testId, tr);
+            Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(tr);
+            if (resultOpt.isPresent()) {
+                TestResult result = resultOpt.get();
+                if (Boolean.TRUE.equals(result.getPassed())) {
+                    hasPassByTestId.merge(testId, true, Boolean::logicalOr);
+                    bestResultByTestId.put(testId, result);
+                } else if (!bestResultByTestId.containsKey(testId)) {
+                    bestResultByTestId.put(testId, result);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,11 +457,8 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestRegistration reg = firstRegByTestId.get(test.getId());
+            TestResult result = bestResultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
