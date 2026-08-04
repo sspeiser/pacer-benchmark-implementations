@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, F
+from django.db.models import Case, CharField, Count, F, IntegerField, Value, When
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -339,9 +339,15 @@ def course_run_list(
     assert course is not None
 
     # Base queryset: annotate with test dates count and enrollment count
+    # Exclude staff users from enrollment count per requirement R12
     course_runs_qs = CourseRun.objects.filter(course=course).annotate(
         num_test_dates=Count("test_dates"),
-        num_enrolled=Count("enrollments"),
+        num_enrolled=Count(
+            Case(
+                When(enrollments__user__is_staff=False, then=1),
+                output_field=IntegerField(),
+            )
+        ),
     ).prefetch_related("instructor")
 
     # Apply status filter
@@ -356,8 +362,6 @@ def course_run_list(
 
     # Sort: semester descending, then study program asc, then course level asc
     # Runs with empty semester sort last
-    from django.db.models import Case, CharField, Value, When
-
     course_runs_qs = course_runs_qs.annotate(
         _sort_semester=Case(
             When(semester="", then=Value("\xff")),
@@ -701,6 +705,7 @@ def participant_overview(
                 "Name",
                 "Username",
                 "Email",
+                "Course runs",
                 "Pace",
                 "Earliest Course Run",
                 "Units Completed",
@@ -724,6 +729,7 @@ def participant_overview(
                     p.display_name,
                     p.username,
                     p.email,
+                    p.course_runs_count,
                     p.pace,
                     p.earliest_course_run or "",
                     p.units_completed,
@@ -1107,6 +1113,7 @@ def course_run_overview(
             [
                 "Name",
                 "Email",
+                "Course runs",
                 "Pace",
                 "Units Completed",
                 "Units Due",
@@ -1128,6 +1135,7 @@ def course_run_overview(
                 [
                     p.display_name,
                     p.email,
+                    p.course_runs_count,
                     p.pace,
                     p.units_completed,
                     p.units_due,
@@ -1188,6 +1196,7 @@ def course_run_enrollments(
     Manage enrollments for a specific course run.
 
     Lists enrolled participants and allows enrolling/removing participants.
+    Also provides move-to-another-run controls.
     """
     assert ctx is not None
     course = ctx.course
@@ -1211,6 +1220,28 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Get all course runs for move destination
+    all_runs = list(CourseRun.objects.filter(course=course).order_by("start_date"))
+
+    # Build per-user map of run IDs they're enrolled in (for move option filtering)
+    all_enrollments = CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids, course_run__course=course
+    ).values_list("user_id", "course_run_id")
+    user_enrolled_runs: dict[int, set[int]] = {}
+    for uid, rid in all_enrollments:
+        if uid not in user_enrolled_runs:
+            user_enrolled_runs[uid] = set()
+        user_enrolled_runs[uid].add(rid)
+
+    # Build move options: {user_id: [candidate CourseRuns]}
+    move_options: dict[int, list[CourseRun]] = {}
+    for e in enrolled:
+        uid = e.user_id
+        excluded = user_enrolled_runs.get(uid, set())
+        candidates = [r for r in all_runs if r.id not in excluded]
+        if candidates:
+            move_options[uid] = candidates
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1221,6 +1252,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available_participants": available_participants,
+            "move_options": move_options,
         },
     )
 
@@ -1311,4 +1343,61 @@ def remove_participant_from_run(
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_to_run(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Move a participant from one run to another.
+
+    Deletes the enrollment from the source run and creates one in the target run.
+    Test results are preserved (they're keyed by user + test, not by enrollment).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, id=enrollment_id, course_run=source_run
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "No target run selected.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+
+    # Ensure participant is not already in the target run
+    if CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).exists():
+        messages.error(request, "Participant is already enrolled in that run.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    username = enrollment.user.username
+    # Delete from source and create in target
+    enrollment.delete()
+    CourseRunEnrollment.objects.create(user=enrollment.user, course_run=target_run)
+    messages.success(request, f"Moved {username} to {target_run.title}.")
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=target_run.id
     )

@@ -489,6 +489,23 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # Build cross-run aggregated best registration map for display
+    # If user passed a test in any run, show that pass
+    best_reg_map: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        if not regs:
+            best_reg_map[test.id] = None
+            continue
+        # Prefer a passing result
+        for reg in regs:
+            if hasattr(reg, "result") and reg.result and reg.result.passed:
+                best_reg_map[test.id] = reg
+                break
+        else:
+            # No pass found - use most recent registration
+            best_reg_map[test.id] = regs[0]
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
@@ -535,6 +552,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_reg_map": best_reg_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

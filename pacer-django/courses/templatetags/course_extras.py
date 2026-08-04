@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from django import template
 
 if TYPE_CHECKING:
-    from courses.models import CourseRun
+    from courses.models import CourseRun, TestRegistration
 
 register = template.Library()
 
@@ -18,6 +18,24 @@ def get_item(dictionary: dict[str, Any] | None, key: str) -> Any:
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def best_registration(registrations: list[TestRegistration]) -> TestRegistration | None:
+    """
+    Return the registration with a passing result, or the most recent one.
+
+    Used for cross-run test aggregation: if a user passed a test in any run,
+    that pass shows on the Tests page regardless of which run it came from.
+    """
+    if not registrations:
+        return None
+    # Prefer a registration with a passing result
+    for reg in registrations:
+        if hasattr(reg, "result") and reg.result and reg.result.passed:
+            return reg
+    # Otherwise return the most recent (first in ordering by -registered_at)
+    return registrations[0]
 
 
 @register.simple_tag(takes_context=True)
