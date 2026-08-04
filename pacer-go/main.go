@@ -90,6 +90,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/participants/{id}/detail", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
 	// The create form's path is courseruns/new/. Go's ServeMux rejects a literal
 	// "new" segment alongside a {id} wildcard under the same prefix, so the route
