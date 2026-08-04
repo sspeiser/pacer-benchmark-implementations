@@ -35,5 +35,13 @@ func Open(path string) (*sql.DB, error) {
 
 	DB = database
 	log.Printf("Database opened: %s", path)
+
+	// Run migrations on startup (requirement 8)
+	if err := MigrateTestResultsScores(database); err != nil {
+		log.Printf("Migration warning: %v", err)
+	} else {
+		log.Println("Migrations completed successfully.")
+	}
+
 	return database, nil
 }

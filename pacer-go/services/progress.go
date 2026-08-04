@@ -605,7 +605,7 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		scanErr := p.db.QueryRow(`
 			SELECT id, test_registration_id, attended, points, passed, notes, recorded_at, recorded_by_id
 			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Points, &res.Passed,
+			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Score, &res.Passed,
 			&res.Notes, &res.RecordedAt, &res.RecordedByID,
 		)
 		if scanErr == nil {

@@ -743,23 +743,23 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Score (%)", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
 			var testNum int
 			var registeredAt time.Time
 			var attended sql.NullInt64
-			var points sql.NullInt64
+			var score sql.NullFloat64
 			var passed sql.NullInt64
 			var notes sql.NullString
 			rows.Scan(&email, &firstName, &lastName, &testTitle, &testNum,
-				&registeredAt, &attended, &points, &passed, &notes)
+				&registeredAt, &attended, &score, &passed, &notes)
 
 			cw.Write([]string{
 				email, firstName, lastName, testTitle, strconv.Itoa(testNum),
 				registeredAt.Format("2006-01-02 15:04"),
-				nullIntToStr(attended), nullIntToStr(points),
+				nullFloatToString(score),
 				nullIntToBool(passed), notes.String,
 			})
 		}
@@ -841,8 +841,8 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					Notes:              resNotes.String,
 				}
 				if resPoints.Valid {
-					pts := int(resPoints.Int64)
-					res.Points = &pts
+					score := float64(resPoints.Int64)
+					res.Score = &score
 				}
 				if resPassed.Valid {
 					passed := resPassed.Int64 == 1
@@ -912,15 +912,20 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		for _, regID := range regIDs {
 			key := strconv.FormatInt(regID, 10)
 			attended := r.FormValue("attended_"+key) == "1"
-			pointsStr := r.FormValue("points_"+key)
+			scoreStr := r.FormValue("points_"+key)
 			passedStr := r.FormValue("passed_"+key)
 			notes := r.FormValue("notes_"+key)
 
-			var points *int
-			if pointsStr != "" {
-				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
-					points = &p
+			var score *float64
+			if scoreStr != "" {
+				s, err := strconv.ParseFloat(scoreStr, 64)
+				if err == nil && s >= 0 && s <= 100 {
+					score = &s
+				} else if err == nil && (s < 0 || s > 100) {
+					// Invalid range - track for error message
+					SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Invalid score %.2f%% for %s: must be between 0 and 100.", s, user.Email)})
+				} else if err != nil {
+					SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Could not parse score '%s' for %s.", scoreStr, user.Email)})
 				}
 			}
 			var passed *bool
@@ -942,7 +947,7 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 					notes = excluded.notes,
 					recorded_at = CURRENT_TIMESTAMP,
 					recorded_by_id = excluded.recorded_by_id`,
-				regID, boolToInt(attended), points, passed, notes, user.ID)
+				regID, boolToInt(attended), score, passed, notes, user.ID)
 			if err != nil {
 				// Log but continue
 				_ = err
@@ -969,6 +974,13 @@ func nullIntToBool(n sql.NullInt64) string {
 		return "Yes"
 	}
 	return "No"
+}
+
+func nullFloatToString(n sql.NullFloat64) string {
+	if !n.Valid {
+		return ""
+	}
+	return strconv.FormatFloat(n.Float64, 'f', -1, 64)
 }
 
 func boolToInt(b bool) int {

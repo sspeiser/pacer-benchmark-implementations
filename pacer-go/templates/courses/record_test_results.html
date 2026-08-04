@@ -45,7 +45,7 @@
             </td>
             <td>
                 <input type="number" name="points_{{$regID}}" min="0" max="100" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Points}}{{derefIntPtr .Result.Points}}{{end}}{{end}}">
+                    value="{{if .Result}}{{if .Result.Score}}{{derefFloat64Ptr .Result.Score}}{{end}}{{end}}">
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
