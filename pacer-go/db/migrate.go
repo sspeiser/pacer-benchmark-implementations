@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"time"
 )
 
 // testScales maps a test's running number to the point scale it used to be
@@ -15,6 +16,57 @@ var testScales = map[int]float64{
 	4: 60,
 	5: 60,
 	6: 30,
+}
+
+// migrateCourseRuns adds identity-bearing fields to course_runs.
+// It sets status based on end_date for existing runs.
+func migrateCourseRuns(database *sql.DB) error {
+	// Check if semester column exists (new schema)
+	hasSemester, err := hasColumn(database, "course_runs", "semester")
+	if err != nil {
+		return fmt.Errorf("check semester column: %w", err)
+	}
+
+	// If semester column doesn't exist, we need to add all new columns
+	if !hasSemester {
+		log.Printf("Migrating course_runs table for identity-bearing runs...")
+
+		// Add new columns with full ALTER TABLE statements
+		columns := []struct {
+			name string
+			sql  string
+		}{
+			{"semester", "ALTER TABLE course_runs ADD COLUMN semester TEXT"},
+			{"study_program", "ALTER TABLE course_runs ADD COLUMN study_program TEXT"},
+			{"course_level", "ALTER TABLE course_runs ADD COLUMN course_level TEXT"},
+			{"instructor_id", "ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)"},
+			{"status", "ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'Active'"},
+		}
+
+		for _, col := range columns {
+			if hasCol, _ := hasColumn(database, "course_runs", col.name); !hasCol {
+				if _, err := database.Exec(col.sql); err != nil {
+					return fmt.Errorf("add column %s: %w", col.name, err)
+				}
+				log.Printf("Added column %s to course_runs", col.name)
+			}
+		}
+
+		// Set status based on end_date for existing runs
+		now := time.Now().Format("2006-01-02")
+		result, err := database.Exec(`
+			UPDATE course_runs 
+			SET status = CASE WHEN end_date < ? THEN 'Completed' ELSE 'Active' END
+			WHERE status = 'Active'`, now)
+		if err != nil {
+			return fmt.Errorf("set status for existing runs: %w", err)
+		}
+
+		rowsAffected, _ := result.RowsAffected()
+		log.Printf("Migrated course_runs: set status based on end_date (%d rows)", rowsAffected)
+	}
+
+	return nil
 }
 
 // migrateTestResultPointsToPercentage converts the legacy `points` column of

@@ -8,59 +8,50 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"pacer/db"
 	"pacer/handlers"
-	"pacer/models"
 
 	_ "modernc.org/sqlite"
 )
 
 func main() {
-	// Config
 	dbPath := getenv("DATABASE_PATH", "pacer.db")
 	port := getenv("PORT", "8080")
 
-	// Database
 	database, err := db.Open(dbPath)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
 	defer database.Close()
 
-	// Templates
 	tmpl, err := parseTemplates()
 	if err != nil {
 		log.Fatalf("templates: %v", err)
 	}
 	renderer := handlers.NewRenderer(tmpl)
 
-	// Router
 	mux := http.NewServeMux()
 
-	// Static files
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
-
-	// Root redirect
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/courses/", http.StatusFound)
 	})
 
-	// Auth routes (no auth middleware)
+	// Auth routes
 	mux.HandleFunc("GET /accounts/login", handlers.LoginPage(database, renderer))
 	mux.HandleFunc("POST /accounts/login", handlers.LoginPost(database, renderer))
 	mux.HandleFunc("GET /logout", handlers.LogoutGet(database))
 	mux.HandleFunc("POST /logout", handlers.LogoutPost(database))
 
-	// Legal routes (no auth required for viewing)
+	// Legal routes
 	mux.HandleFunc("GET /legal/privacy", handlers.PrivacyPage(database, renderer))
 	mux.HandleFunc("GET /legal/impressum", handlers.ImpressumPage(database, renderer))
 	mux.HandleFunc("POST /legal/consent", handlers.ConsentPost(database))
 
-	// Protected routes (auth + privacy consent required)
+	// Protected routes
 	mux.HandleFunc("GET /accounts/profile", handlers.ProfilePage(database, renderer))
 	mux.HandleFunc("GET /courses/", handlers.CourseList(database, renderer))
 
@@ -89,15 +80,32 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Course run routes - using the spec URLs but handling conflicts via path matching in handlers
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database))
+
+	// For edit/schedule routes, we need to use a single handler that dispatches based on path
+	// This is because Go's ServeMux can't distinguish between {id} and literal "new" or "edit"
+	http.HandleFunc("/courses/", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		
+		// Parse the remaining path to determine what action to take
+		path := strings.TrimPrefix(r.URL.Path, "/courses/"+slug+"/instructor/")
+		
+		if path == "courseruns" || strings.HasPrefix(path, "courseruns/") {
+			courseRunHandler(database, renderer, slug, w, r)
+			return
+		}
+		
+		http.NotFound(w, r)
+	})
+
+	// Test date routes for individual test dates (no conflicts with "new")
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
 
-	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
 
 	log.Printf("Starting Pacer on :%s", port)
@@ -106,15 +114,26 @@ func main() {
 	}
 }
 
-// authMiddleware checks for a valid session and redirects to login if not found.
-// Exempt paths: /accounts/, /logout, /legal/, /static/
-func authMiddleware(database *sql.DB, next http.Handler) http.Handler {
-	exemptPrefixes := []string{
-		"/accounts/",
-		"/logout",
-		"/legal/",
-		"/static/",
+// courseRunHandler dispatches to appropriate handlers based on URL path
+func courseRunHandler(database *sql.DB, renderer handlers.TemplateRenderer, slug string, w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/courses/"+slug+"/instructor/courseruns")
+	
+	switch {
+	case path == "" || path == "/":
+		handlers.ManageCourseRuns(database, renderer)(w, r)
+	case path == "/new" || path == "/new/":
+		if r.Method == "POST" {
+			handlers.CourseRunCreatePost(database)(w, r)
+		} else {
+			handlers.CourseRunCreate(database, renderer)(w, r)
+		}
+	default:
+		http.NotFound(w, r)
 	}
+}
+
+func authMiddleware(database *sql.DB, next http.Handler) http.Handler {
+	exemptPrefixes := []string{"/accounts/", "/logout", "/legal/", "/static/"}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		for _, prefix := range exemptPrefixes {
@@ -130,21 +149,13 @@ func authMiddleware(database *sql.DB, next http.Handler) http.Handler {
 			return
 		}
 
-		// Store user in context
 		r = handlers.WithUser(r, user)
 		next.ServeHTTP(w, r)
 	})
 }
 
-// privacyConsentMiddleware checks that the user has accepted the privacy policy.
-// Exempt paths: /accounts/, /logout, /legal/
 func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler {
-	exemptPrefixes := []string{
-		"/accounts/",
-		"/logout",
-		"/legal/",
-		"/static/",
-	}
+	exemptPrefixes := []string{"/accounts/", "/logout", "/legal/", "/static/"}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		for _, prefix := range exemptPrefixes {
@@ -154,7 +165,6 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 			}
 		}
 
-		// Get user from context (set by authMiddleware)
 		user, ok := handlers.GetSessionUser(r, database)
 		if !ok {
 			next.ServeHTTP(w, r)
@@ -172,12 +182,6 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 	})
 }
 
-// slashTerminatedRoutes lists the routes that are intentionally registered
-// with a literal trailing slash (matching Django's URLs), keyed by method.
-// stripTrailingSlash must leave these untouched. We can't detect this via
-// mux.Handler: "/courses/" is registered as a subtree pattern that matches
-// (and thus shadows) every nested path ending in "/", so it always reports
-// a match even for paths that have no specific slash-terminated route.
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
@@ -186,14 +190,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
 
-// stripTrailingSlash redirects URLs with a trailing slash to the canonical
-// no-slash form, except for the routes above, which are registered with a
-// trailing slash on purpose (redirecting a POST would drop its method/body).
 func stripTrailingSlash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -216,126 +214,13 @@ func stripTrailingSlash(next http.Handler) http.Handler {
 	})
 }
 
-// parseTemplates parses the base template for use by DefaultRenderer.
-// Page templates are cloned from the base and parsed individually per request
-// to prevent {{define "content"}} blocks from colliding across pages.
 func parseTemplates() (*template.Template, error) {
 	funcMap := template.FuncMap{
-		"formatDate": func(t time.Time) string {
-			return t.Format("02.01.2006")
-		},
-		"formatDateTime": func(t time.Time) string {
-			return t.Format("02.01.2006 15:04")
-		},
-		"formatDatePtr": func(t *time.Time) string {
-			if t == nil {
-				return "—"
-			}
-			return t.Format("02.01.2006")
-		},
-		"formatDateTimePtr": func(t *time.Time) string {
-			if t == nil {
-				return "—"
-			}
-			return t.Format("02.01.2006 15:04")
-		},
-		"statusClass": func(status string) string {
-			switch status {
-			case "COMPLETED", "COMPLETED_LATE", "GREEN":
-				return "status-green"
-			case "PASSED_ON_TIME", "PASSED_LATE":
-				return "status-passed"
-			case "IN_PROGRESS":
-				return "status-progress"
-			case "BEHIND", "YELLOW":
-				return "status-yellow"
-			case "NOT_STARTED", "OVERDUE", "FAILED":
-				return "status-failed"
-			case "RED":
-				return "status-red"
-			case "REGISTERED_NOT_GRADED":
-				return "status-registered"
-			default:
-				return "status-grey"
-			}
-		},
-		"statusLabel": func(status string) string {
-			labels := map[string]string{
-				"COMPLETED":              "Completed",
-				"COMPLETED_LATE":        "Completed (Late)",
-				"IN_PROGRESS":           "In Progress",
-				"BEHIND":                "Behind",
-				"NOT_YET_DUE":           "Not Yet Due",
-				"NOT_STARTED":           "Not Started",
-				"PASSED_ON_TIME":        "Passed",
-				"PASSED_LATE":           "Passed (Late)",
-				"FAILED":                "Failed",
-				"REGISTERED_NOT_GRADED": "Registered",
-				"OVERDUE":               "Overdue",
-				"GREEN":                 "On Track",
-				"YELLOW":                "At Risk",
-				"RED":                   "Behind",
-			}
-			if l, ok := labels[status]; ok {
-				return l
-			}
-			return status
-		},
-		"add": func(a, b int) int { return a + b },
-		"sub": func(a, b int) int { return a - b },
-		"mul": func(a, b int) int { return a * b },
-		"pct": func(a, b int) int {
-			if b == 0 {
-				return 0
-			}
-			return (a * 100) / b
-		},
-		"now":        func() time.Time { return time.Now() },
-		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
-		"derefBoolPtr": func(b *bool) bool {
-			if b == nil {
-				return false
-			}
-			return *b
-		},
-		"derefIntPtr": func(i *int) int {
-			if i == nil {
-				return 0
-			}
-			return *i
-		},
-		// formatPercent renders a 0-100 score without trailing zeros.
-		"formatPercent": func(f *float64) string {
-			if f == nil {
-				return ""
-			}
-			s := strconv.FormatFloat(*f, 'f', 2, 64)
-			s = strings.TrimRight(s, "0")
-			s = strings.TrimSuffix(s, ".")
-			return s
-		},
-		"safeURL": func(s string) template.URL {
-			return template.URL(s)
-		},
-		"modelUser": func(u *models.User) *models.User { return u },
-		"deref": func(t *time.Time) time.Time {
-			if t == nil {
-				return time.Time{}
-			}
-			return *t
-		},
-		"dict": func(values ...any) map[string]any {
-			m := make(map[string]any)
-			for i := 0; i+1 < len(values); i += 2 {
-				key, _ := values[i].(string)
-				m[key] = values[i+1]
-			}
-			return m
-		},
+		"formatDate": func(t time.Time) string { return t.Format("02.01.2006") },
+		"formatDateTime": func(t time.Time) string { return t.Format("02.01.2006 15:04") },
+		"isNil": func(v interface{}) bool { return v == nil },
 	}
 
-	// Parse only the base layout; page templates are parsed per-request in DefaultRenderer.Render.
 	base := template.New("").Funcs(funcMap)
 	if _, err := base.ParseFiles("templates/base.html"); err != nil {
 		return nil, fmt.Errorf("parse base.html: %w", err)

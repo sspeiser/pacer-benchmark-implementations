@@ -1,0 +1,94 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}[[{{if index .Data "Run"}}Edit{{else}}Create{{end}}] Course Run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>[[{{if index .Data "Run"}}Edit{{else}}Create{{end}}] course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="card" style="max-width:600px;">
+    <form method="post">
+        <div class="mb">
+            <label for="title">Title</label>
+            <input type="text" id="title" name="title" value="{{index .Data "Run".Title}}" required style="width:100%;">
+        </div>
+
+        {{if not index .Data "Run"}}<div class="mb">
+            <label for="semester">Semester</label>
+            <input type="text" id="semester" name="semester" placeholder="2026-WS" pattern="\d{4}-(SS|WS)" style="width:100%;">
+            <small class="muted">Format: YYYY-SS or YYYY-WS (e.g. 2026-WS)</small>
+        </div>{{end}}
+
+        <div class="mb">
+            <label for="study_program">Study program</label>
+            <select id="study_program" name="study_program" required>
+                <option value="">— Select —</option>
+                <option value="BIF" {{if eq index .Data "Run".StudyProgram "BIF"}}selected{{end}}>BIF</option>
+                <option value="BWI" {{if eq index .Data "Run".StudyProgram "BWI"}}selected{{end}}>BWI</option>
+            </select>
+        </div>
+
+        <div class="mb">
+            <label for="course_level">Course level</label>
+            <select id="course_level" name="course_level" required>
+                <option value="">— Select —</option>
+                <option value="PRO-1" {{if eq index .Data "Run".CourseLevel "PRO-1"}}selected{{end}}>PRO-1</option>
+                <option value="PRO-2" {{if eq index .Data "Run".CourseLevel "PRO-2"}}selected{{end}}>PRO-2</option>
+            </select>
+        </div>
+
+        <div class="mb">
+            <label for="instructor">Instructor</label>
+            <select id="instructor" name="instructor" required>
+                <option value="">— Select —</option>
+                {{range $inst := index .Data "Instructors"}}
+                <option value="{{$inst.ID}}" {{if eq $.Data.Run.InstructorID $inst.ID}}selected{{end}}>{{$inst.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+
+        <div class="mb">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="active" {{if eq index .Data "Run".Status "Active"}}selected{{end}}>Active</option>
+                <option value="completed" {{if eq index .Data "Run".Status "Completed"}}selected{{end}}>Completed</option>
+                <option value="demo" {{if eq index .Data "Run".Status "Demo"}}selected{{end}}>Demo</option>
+            </select>
+        </div>
+
+        <div class="mb">
+            <label for="start_date">Start date</label>
+            <input type="date" id="start_date" name="start_date" value="{{index .Data "Run".StartDate}}" required style="width:100%;">
+        </div>
+
+        <div class="mb">
+            <label for="end_date">End date</label>
+            <input type="date" id="end_date" name="end_date" value="{{index .Data "Run".EndDate}}" required style="width:100%;">
+        </div>
+
+        <div class="mb">
+            <label for="weeks">Weeks</label>
+            <input type="number" id="weeks" name="weeks" min="1" value="{{index .Data "Run".Weeks}}" style="width:100%;">
+        </div>
+
+        <div class="mb">
+            <label for="test_date_count">Test date count</label>
+            <input type="number" id="test_date_count" name="test_date_count" min="1" value="{{index .Data "Run".TestDateCount}}" style="width:100%;">
+        </div>
+
+        <div class="mb">
+            <label for="enrollment_open">Enrollment open</label>
+            <input type="checkbox" id="enrollment_open" name="enrollment_open" value="1" {{if index .Data "Run".EnrollmentOpen}}checked{{end}}>
+        </div>
+
+        <div class="mt">
+            <button type="submit" class="btn btn-primary">[[{{if index .Data "Run"}}Update{{else}}Create{{end}}] course run]</button>
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}

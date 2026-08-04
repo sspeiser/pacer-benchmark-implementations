@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Run migrations
+	if err := migrateCourseRuns(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
+
 	// Convert any legacy points-based test results to percentages.
 	if err := migrateTestResultPointsToPercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate test results: %w", err)

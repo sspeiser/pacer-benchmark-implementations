@@ -142,20 +142,47 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 
 // CourseRun represents a course run (a scheduled occurrence of a course).
 type CourseRun struct {
-	ID             int64
-	CourseID       int64
-	Title          string
-	StartDate      string // stored as TEXT (YYYY-MM-DD)
-	EndDate        string
-	Weeks          int
-	ExcludedWeeks  ExcludedWeeks
-	TestDateCount  int
-	EnrollmentOpen bool
+	ID              int64
+	CourseID        int64
+	Title           string
+	Semester        string    // e.g. "2026-WS" or empty for Demo runs
+	StudyProgram    string    // BIF, BWI
+	CourseLevel     string    // PRO-1, PRO-2
+	InstructorID    *int64    // nullable
+	Status          string    // Active, Completed, Demo
+	StartDate       string    // stored as TEXT (YYYY-MM-DD)
+	EndDate         string
+	Weeks           int
+	ExcludedWeeks   ExcludedWeeks
+	TestDateCount   int
+	EnrollmentOpen  bool
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
+}
+
+// EndDateParsed parses the EndDate string into time.Time.
+func (cr *CourseRun) EndDateParsed() (time.Time, error) {
+	return time.Parse("2006-01-02", cr.EndDate)
+}
+
+// IsDemo returns true if this is a Demo run.
+func (cr *CourseRun) IsDemo() bool {
+	return cr.Status == "Demo"
+}
+
+// NeedsReview returns true if the run needs review due to missing identity attributes.
+func (cr *CourseRun) NeedsReview(attr string) bool {
+	switch attr {
+	case "instructor":
+		return cr.InstructorID == nil || *cr.InstructorID == 0
+	case "study_program", "course_level":
+		return cr.StudyProgram == "" || cr.CourseLevel == ""
+	default:
+		return false
+	}
 }
 
 // CourseRunEnrollment links a user to a course run.
@@ -234,4 +261,14 @@ type PrivacyConsent struct {
 	ConsentGivenAt time.Time
 	PolicyVersion  string
 	IPAddress      *string
+}
+
+// StudyProgramValid returns true if the study program is a valid value.
+func (cr *CourseRun) StudyProgramValid() bool {
+	return cr.StudyProgram == "BIF" || cr.StudyProgram == "BWI"
+}
+
+// CourseLevelValid returns true if the course level is a valid value.
+func (cr *CourseRun) CourseLevelValid() bool {
+	return cr.CourseLevel == "PRO-1" || cr.CourseLevel == "PRO-2"
 }
