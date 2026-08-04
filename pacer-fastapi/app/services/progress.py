@@ -135,9 +135,13 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int = 0
+    open_failures: int = 0
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    retry_registrations: int = 0
 
 
 class ProgressCalculator:
@@ -465,7 +469,56 @@ class ProgressCalculator:
             for ti in test_infos
             if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
         )
-        failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+
+        # Count total failures: every attended sitting where passed=False,
+        # excluding demo runs. A no-show (attended=False) never counts.
+        all_registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .join(TestRegistration.test)
+            .filter(
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .all()
+        )
+        failed_tests = sum(
+            1
+            for reg in all_registrations
+            if reg.result is not None
+            and reg.result.attended
+            and reg.result.passed is False
+        )
+
+        # Which tests has this user ultimately passed?
+        passed_test_ids = {
+            ti.test.id
+            for ti in test_infos
+            if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        }
+
+        # Open failures: attended sittings where passed=False, but only for tests
+        # the user has NOT since passed. Two failed sittings of the same still-
+        # -failed test both count; a failure of a since-passed test does not.
+        open_failures = sum(
+            1
+            for reg in all_registrations
+            if reg.test_id not in passed_test_ids
+            and reg.result is not None
+            and reg.result.attended
+            and reg.result.passed is False
+        )
+
+        # Retry registrations: count of registrations that are a 2nd+ attempt
+        # on the same test (i.e. duplicate test_id among this user's registrations).
+        from collections import Counter as _Counter
+
+        reg_test_counts = _Counter(reg.test_id for reg in all_registrations)
+        retry_registrations = sum(
+            count - 1 for count in reg_test_counts.values() if count > 1
+        )
 
         next_unit = next(
             (
@@ -483,6 +536,29 @@ class ProgressCalculator:
             ),
             "—",
         )
+
+        # Days since last attended: find the most recent attended test sitting.
+        now_berlin = datetime.now(tz=BERLIN_TZ)
+        last_attended_dt: datetime | None = None
+        has_future_registration = False
+        for reg in all_registrations:
+            if reg.result and reg.result.attended:
+                scheduled = reg.test_date.scheduled_at
+                if scheduled.tzinfo is None:
+                    scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+                if last_attended_dt is None or scheduled > last_attended_dt:
+                    last_attended_dt = scheduled
+            # Check for future registration (for "registered ahead" flag).
+            scheduled = reg.test_date.scheduled_at
+            if scheduled.tzinfo is None:
+                scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+            if scheduled > now_berlin and not reg.result:
+                has_future_registration = True
+
+        days_since_last_attended: int | None = None
+        if last_attended_dt is not None:
+            delta = now_berlin - last_attended_dt
+            days_since_last_attended = delta.days
 
         if overdue_units >= 4 or overdue_tests >= 2:
             status = ParticipantStatus.RED
@@ -504,9 +580,13 @@ class ProgressCalculator:
             passed_tests=passed_tests,
             total_tests=len(test_infos),
             failed_tests=failed_tests,
+            open_failures=open_failures,
             next_unit=next_unit,
             next_test=next_test,
             course_run_count=course_run_count,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=has_future_registration,
+            retry_registrations=retry_registrations,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:

@@ -31,8 +31,9 @@
         <th>Units</th>
         <th>Tests</th>
         <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -51,13 +52,27 @@
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit }}</td>
-          <td>{{ p.next_test }}</td>
+          <td>
+            {% if p.open_failures > 0 %}
+              <span class="status status-red">{{ p.open_failures }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>{{ p.days_since_last_attended if p.days_since_last_attended is not none else "—" }}</td>
+          <td>{% if p.registered_ahead %}<span class="status status-blue">Yes</span>{% else %}<span class="muted">No</span>{% endif %}</td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
+
+  <div class="mt flex" style="gap:1rem">
+    {% set total_up_next = participants | sum(attribute='registered_ahead', start=0) if false else 0 %}
+    {% set total_registrations_ahead = participants | length %}
+    <span>Total participants: <strong>{{ participants | length }}</strong></span>
+    <span>Up-next registrations: <strong>{{ participants | sum(attribute='registered_ahead', start=0) }}</strong></span>
+  </div>
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
