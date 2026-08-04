@@ -12,12 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -801,6 +801,10 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # First pass: collect all inputs and validate
+        all_inputs_valid = True
+        registration_updates = []  # List of (reg, attended, points, passed, notes) tuples
+        
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -808,10 +812,26 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
+            # Parse and validate percentage score (0-100 range)
+            points: float | None = None
             if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                try:
+                    parsed_points = Decimal(points_str)
+                    # Validate range 0-100
+                    if parsed_points < 0 or parsed_points > 100:
+                        messages.error(
+                            request,
+                            f"Score for {reg.user.get_full_name() or reg.user.username} must be between 0 and 100. Got {parsed_points}.",
+                        )
+                        all_inputs_valid = False
+                    else:
+                        points = parsed_points  # Keep as Decimal for DecimalField
+                except Exception:
+                    messages.error(
+                        request,
+                        f"Invalid score format for {reg.user.get_full_name() or reg.user.username}: '{points_str}' is not a valid number.",
+                    )
+                    all_inputs_valid = False
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,18 +839,25 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
+            # Store the inputs - we'll apply them after validation
+            registration_updates.append((reg, attended, points, passed, notes))
 
-        messages.success(request, "Test results saved successfully.")
+        # Apply all updates only if no validation errors occurred
+        if all_inputs_valid:
+            for reg, attended, points, passed, notes in registration_updates:
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults={
+                        "attended": attended,
+                        "points": points,
+                        "passed": passed,
+                        "notes": notes,
+                        "recorded_by": request.user,
+                    },
+                )
+
+            messages.success(request, "Test results saved successfully.")
+
         return redirect(
             "courses:record_test_results",
             slug=slug,

@@ -15,6 +15,8 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -198,9 +200,7 @@ class Unit(models.Model):
     by all participants regardless of pace level.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="units"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="units")
     running_number = models.IntegerField(
         help_text="Sequential number of this unit within the course"
     )
@@ -294,9 +294,7 @@ class Material(models.Model):
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
         EXPERT = "EXPERT", "Expert"
 
-    unit = models.ForeignKey(
-        "Unit", on_delete=models.CASCADE, related_name="materials"
-    )
+    unit = models.ForeignKey("Unit", on_delete=models.CASCADE, related_name="materials")
     title = models.CharField(max_length=255)
     link = models.URLField(blank=True, help_text="URL to the material")
     category = models.CharField(max_length=20, choices=Category.choices)
@@ -325,9 +323,7 @@ class Test(models.Model):
     They must be completed after a certain unit.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="tests"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="tests")
     running_number = models.IntegerField(
         help_text="Sequential number of this test within the course"
     )
@@ -373,7 +369,9 @@ class Test(models.Model):
                     return reg.result
             return None
         # Fallback to query
-        registration = self.registrations.filter(user=user).select_related("result").first()
+        registration = (
+            self.registrations.filter(user=user).select_related("result").first()
+        )
         if registration is None:
             return None
         return getattr(registration, "result", None)
@@ -405,7 +403,9 @@ class CourseRun(models.Model):
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(
+        max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"'
+    )
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -687,7 +687,7 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    points = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
@@ -740,7 +740,9 @@ class ActivityLog(models.Model):
         "Course", on_delete=models.CASCADE, related_name="activity_logs"
     )
     activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
-    entity_type = models.CharField(max_length=20, choices=EntityType.choices, blank=True)
+    entity_type = models.CharField(
+        max_length=20, choices=EntityType.choices, blank=True
+    )
     entity_id = models.IntegerField(null=True, blank=True)
     metadata = models.JSONField(
         null=True, blank=True, help_text="Additional data in JSON format"
