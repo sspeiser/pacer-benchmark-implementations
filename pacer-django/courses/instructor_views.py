@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -804,14 +804,29 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score: float | None = None
+            if score_str:
+                try:
+                    score_val = float(score_str)
+                    # Validate score is in range 0-100
+                    if 0 <= score_val <= 100:
+                        score = round(score_val, 2)
+                    else:
+                        messages.error(
+                            request, 
+                            f"Invalid score for {reg.user.get_full_name() or reg.user.username}: "
+                            f"{score_str} is not in range 0-100. Score must be a percentage."
+                        )
+                except ValueError:
+                    messages.error(
+                        request,
+                        f"Invalid score format for {reg.user.get_full_name() or reg.user.username}: "
+                        f"'{score_str}' is not a valid number."
+                    )
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,7 +838,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
