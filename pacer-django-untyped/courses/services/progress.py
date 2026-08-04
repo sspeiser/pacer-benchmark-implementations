@@ -177,6 +177,11 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        total_test_failures=0,
+        open_failures=None,
+        days_since_last_attended=None,
+        registered_ahead=False,
+        next_test_id=None,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +203,11 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
+        self.next_test_id = next_test_id
 
     @property
     def units_percentage(self):
@@ -645,6 +655,14 @@ class ProgressCalculator:
         # Build lookups for test data
         # {user_id: {test_id: registration}}
         registration_lookup = {}
+        # Whole-history lookups used for the run overview's failure, attendance
+        # and upcoming-registration figures. They cover every registration the
+        # participant holds in the course, not just the most recent per test.
+        failed_sittings_by_user = {}   # user_id -> [registration] attended and failed
+        last_attended_by_user = {}     # user_id -> most recent attended test datetime
+        passed_test_ids_by_user = {}   # user_id -> set of test ids ever passed
+        registered_ahead_by_user = {}  # user_id -> has a registration on a future date
+        now = timezone.now()
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
@@ -654,10 +672,22 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+            user_id = reg.user_id
+            result = reg.result if hasattr(reg, "result") else None
+            if result is not None and result.attended:
+                if result.passed is False:
+                    failed_sittings_by_user.setdefault(user_id, []).append(reg)
+                if result.passed is True:
+                    passed_test_ids_by_user.setdefault(user_id, set()).add(reg.test_id)
+                scheduled = reg.test_date.scheduled_at
+                if last_attended_by_user.get(user_id) is None or scheduled > last_attended_by_user[user_id]:
+                    last_attended_by_user[user_id] = scheduled
+            if reg.test_date.scheduled_at > now:
+                registered_ahead_by_user[user_id] = True
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
-        now = timezone.now()
 
         results = []
 
@@ -765,6 +795,30 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Whole-history test metrics. These are derived from every
+            # registration the participant holds in the course, across all of
+            # their runs, and are displayed on the run overview page.
+            failed_sittings = failed_sittings_by_user.get(user.id, [])
+            total_test_failures = len(failed_sittings)
+            passed_test_ids = passed_test_ids_by_user.get(user.id, set())
+            next_test_obj = next(
+                (test for test in tests if test.id not in passed_test_ids), None
+            )
+            next_test_id = next_test_obj.id if next_test_obj is not None else None
+
+            open_failures = None
+            if next_test_obj is not None:
+                open_failures = sum(
+                    1 for reg in failed_sittings if reg.test_id == next_test_obj.id
+                )
+
+            days_since_last_attended = None
+            last_attended = last_attended_by_user.get(user.id)
+            if last_attended is not None:
+                days_since_last_attended = (now - last_attended).days
+
+            registered_ahead = bool(registered_ahead_by_user.get(user.id, False))
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -787,6 +841,11 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    next_test_id=next_test_id,
                 )
             )
 

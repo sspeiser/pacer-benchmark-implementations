@@ -540,6 +540,27 @@ def course_run_overview(
     calc = ProgressCalculator(ctx.course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Build the next-test summary over this run's roster: for each test of the
+    # course, how many participants have it up next and, of those, how many are
+    # on a second-or-later try (have failed it before).
+    tests = Test.objects.filter(course=ctx.course).order_by("running_number")
+    next_test_summary = []
+    for test in tests:
+        up_next = 0
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_id == test.id:
+                up_next += 1
+                if p.open_failures and p.open_failures > 0:
+                    second_or_later += 1
+        next_test_summary.append(
+            {
+                "test": test,
+                "up_next": up_next,
+                "second_or_later": second_or_later,
+            }
+        )
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{ctx.course.slug}_courserun_{course_run.id}_overview.csv"
@@ -559,9 +580,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -581,9 +603,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -605,6 +628,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
