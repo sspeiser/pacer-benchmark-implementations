@@ -429,7 +429,7 @@ async def mark_goal(
 
 # ---- Material click ----
 
-@router.post("/{slug}/units/{n}/materials/{material_id}/click")
+@router.post("/{slug}/units/{n}/materials/{material_id}/click/")
 async def material_click(
     slug: str,
     n: int,
@@ -452,9 +452,23 @@ async def material_click(
 
     log_activity(db, current_user.id, ctx.course.id, "MATERIAL_CLICK", "material", material_id)
 
+    unit_url = f"/courses/{slug}/units/{n}"
+
     if material.link:
-        return RedirectResponse(url=material.link, status_code=302)
-    return RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
+        # Return a page that opens the link in a new tab and navigates back.
+        # HTTP redirects to external URLs fail when external hosts are unreachable.
+        html = (
+            "<!doctype html><html><head>"
+            "<meta http-equiv='refresh' content='0;url="
+            f"{unit_url}'>"
+            "</head><body>"
+            "<a href='"
+            f"{material.link}' target='_blank'>Opening material…</a>"
+            "</body></html>"
+        )
+        return HTMLResponse(content=html, status_code=200)
+
+    return RedirectResponse(url=unit_url, status_code=302)
 
 
 # ---- Tests page ----
