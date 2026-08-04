@@ -15,14 +15,19 @@ import json
 import math
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import (
+    CourseRunForm,
+    CourseRunTestDatesForm,
+    CreateTestDatesForm,
+)
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -853,5 +858,281 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_list(request, slug, ctx=None):
+    """
+    List all course runs with filtering and sorting.
+
+    Shows a table of course runs sorted by:
+    - Semester descending (newest first), None values last
+    - Study program ascending
+    - Course level ascending
+
+    Supports status filter and scope (my runs / all runs).
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    # Get filter parameters from query string
+    status_filter = request.GET.get("status", "all")  # active, completed, demo, all
+    scope_filter = request.GET.get("scope", "all")  # my_runs, all
+
+    # Build queryset with annotations for sorting and counts
+    course_runs = CourseRun.objects.filter(course=course).annotate(
+        num_test_dates=Count("test_dates"),
+        num_enrolled=Count("enrollments", distinct=True),
+    )
+
+    # Apply status filter
+    if status_filter != "all":
+        course_runs = course_runs.filter(status=status_filter)
+
+    # Apply scope filter - show runs where instructor is assigned to current user
+    if scope_filter == "my_runs":
+        course_runs = course_runs.filter(instructor=request.user)
+
+    # Sort by semester descending, then study program ascending, then course level ascending
+    # Sort by semester descending (nulls last), then study program ascending, then course level ascending
+    from django.db.models import F, Value, Case, When
+    course_runs = course_runs.annotate(
+        _semester_sort=Case(
+            When(semester=None, then=Value('9999')),
+            default=F("semester"),
+        )
+    ).order_by("-_semester_sort", "study_program", "course_level")
+
+    return render(
+        request,
+        "courses/instructor/courserun_list.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_runs": course_runs,
+            "status_filter": status_filter,
+            "scope_filter": scope_filter,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_create(request, slug, ctx=None):
+    """
+    Create a new course run.
+
+    Shows form with available instructors (staff users + course instructors).
+    Validates semester format unless status is Demo.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    # Get available instructors: all staff users + course instructors (for both GET and POST errors)
+    from django.contrib.auth import get_user_model
+    
+    User = get_user_model()
+    course_instructor_ids = CourseUser.objects.filter(
+        course=course, is_instructor=True
+    ).values_list("user_id", flat=True)
+
+    staff_users = list(
+        User.objects.filter(
+            Q(is_staff=True) | Q(id__in=list(course_instructor_ids))
+        )
+        .distinct()
+        .order_by("username")
+    )
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+
+        if form.is_valid():
+            # Create the course run
+            instructor_id = form.cleaned_data.get("instructor_id")
+            instructor = None
+            if instructor_id:
+                from django.contrib.auth import get_user_model
+
+                User = get_user_model()
+                try:
+                    instructor = User.objects.get(id=instructor_id)
+                except User.DoesNotExist:
+                    pass
+
+            course_run = CourseRun.objects.create(
+                course=course,
+                title=form.cleaned_data["title"],
+                semester=form.cleaned_data.get("semester") or None,
+                study_program=form.cleaned_data.get("study_program") or None,
+                course_level=form.cleaned_data.get("course_level") or None,
+                instructor=instructor,
+                status=form.cleaned_data["status"],
+                start_date=form.cleaned_data["start_date"],
+                end_date=form.cleaned_data["end_date"],
+                weeks=form.cleaned_data["weeks"],
+                excluded_weeks=form.cleaned_data.get("excluded_weeks") or [],
+                test_date_count=form.cleaned_data["test_date_count"],
+            )
+
+            messages.success(request, "Course run created.")
+            return redirect("courses:courserun_list", slug=slug)
+    else:
+        form = CourseRunForm()
+
+    return render(
+        request,
+        "courses/instructor/courserun_form.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "staff_users": staff_users,
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_edit(request, slug, course_run_id, ctx=None):
+    """
+    Edit an existing course run.
+
+    Shows form pre-populated with current values.
+    Validates semester format unless status is Demo.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+
+        if form.is_valid():
+            # Update the course run
+            instructor_id = form.cleaned_data.get("instructor_id")
+            instructor = None
+            if instructor_id:
+                try:
+                    from django.contrib.auth import get_user_model
+
+                    User = get_user_model()
+                    instructor = User.objects.get(id=instructor_id)
+                except User.DoesNotExist:
+                    pass
+
+            course_run.title = form.cleaned_data["title"]
+            course_run.semester = form.cleaned_data.get("semester") or None
+            course_run.study_program = form.cleaned_data.get("study_program") or None
+            course_run.course_level = form.cleaned_data.get("course_level") or None
+            course_run.instructor = instructor
+            course_run.status = form.cleaned_data["status"]
+            course_run.start_date = form.cleaned_data["start_date"]
+            course_run.end_date = form.cleaned_data["end_date"]
+            course_run.weeks = form.cleaned_data["weeks"]
+            course_run.excluded_weeks = form.cleaned_data.get("excluded_weeks") or []
+            course_run.test_date_count = form.cleaned_data["test_date_count"]
+            course_run.save()
+
+            messages.success(request, "Course run updated.")
+            return redirect("courses:courserun_list", slug=slug)
+    else:
+        # Pre-populate form with current values
+        initial = {
+            "title": course_run.title,
+            "semester": course_run.semester or "",
+            "study_program": course_run.study_program or "",
+            "course_level": course_run.course_level or "",
+            "instructor_id": str(course_run.instructor.id) if course_run.instructor else "",
+            "status": course_run.status,
+            "start_date": course_run.start_date,
+            "end_date": course_run.end_date,
+            "weeks": course_run.weeks,
+            "excluded_weeks": json.dumps(course_run.excluded_weeks)
+            if isinstance(course_run.excluded_weeks, list)
+            else "",
+            "test_date_count": course_run.test_date_count,
+        }
+        form = CourseRunForm(initial=initial)
+
+    # Get available instructors: all staff users + course instructors (for GET and POST errors)
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    course_instructor_ids = list(CourseUser.objects.filter(
+        course=course, is_instructor=True
+    ).values_list("user_id", flat=True))
+
+    staff_users = list(
+        User.objects.filter(
+            Q(is_staff=True) | Q(id__in=course_instructor_ids)
+        )
+        .distinct()
+        .order_by("username")
+    )
+
+    return render(
+        request,
+        "courses/instructor/courserun_form.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "staff_users": staff_users,
+            "is_create": False,
+            "course_run": course_run,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_test_dates(request, slug, course_run_id, ctx=None):
+    """
+    Generate test dates for a course run.
+
+    Shows form to set first date, time, interval and count.
+    Uses CourseRunTestDatesForm with field names matching spec.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunTestDatesForm(request.POST)
+        if form.is_valid():
+            # Parse excluded_weeks from JSON string if needed
+            skip_dates = set()
+
+            course_run.generate_test_dates(
+                first_date=form.cleaned_data["first_date"],
+                first_time=form.cleaned_data["first_time"],
+                interval_weeks=form.cleaned_data["interval"],
+                number_of_tests=form.cleaned_data["number_of_tests"],
+                skip_dates=skip_dates,
+            )
+
+            messages.success(request, "Test dates created.")
+            return redirect("courses:courserun_list", slug=slug)
+    else:
+        form = CourseRunTestDatesForm()
+
+    return render(
+        request,
+        "courses/instructor/courserun_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "course_run": course_run,
         },
     )

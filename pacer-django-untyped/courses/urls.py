@@ -95,10 +95,21 @@ urlpatterns = [
         instructor_views.change_participant_pace,
         name="change_participant_pace",
     ),
+    # Course run management (list, create, edit)
     path(
         "<slug:slug>/instructor/courseruns/",
-        instructor_views.manage_course_runs,
-        name="manage_course_runs",
+        instructor_views.courserun_list,
+        name="courserun_list",
+    ),
+    path(
+        "<slug:slug>/instructor/courseruns/new/",
+        instructor_views.courserun_create,
+        name="courserun_create",
+    ),
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/",
+        instructor_views.courserun_edit,
+        name="courserun_edit",
     ),
     path(
         "<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/",

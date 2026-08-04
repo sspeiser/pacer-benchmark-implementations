@@ -1,0 +1,45 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    <h2>Create test dates for {{ course_run.title }}</h2>
+    
+    {% if form.errors %}
+        <div class="alert alert-danger">
+            Please fix the errors below.
+        </div>
+    {% endif %}
+    
+    <form method="post" novalidate>
+        {% csrf_token %}
+        
+        <!-- First date -->
+        <div class="field">
+            <label for="{{ form.first_date.id_for_label }}">First date</label>
+            {{ form.first_date }}
+        </div>
+        
+        <!-- First time -->
+        <div class="field">
+            <label for="{{ form.first_time.id_for_label }}">First time</label>
+            {{ form.first_time }}
+        </div>
+        
+        <!-- Interval -->
+        <div class="field">
+            <label for="{{ form.interval.id_for_label }}">Interval (weeks between tests)</label>
+            {{ form.interval }}
+        </div>
+        
+        <!-- Number of tests -->
+        <div class="field">
+            <label for="{{ form.number_of_tests.id_for_label }}">Number of test dates to generate</label>
+            {{ form.number_of_tests }}
+        </div>
+        
+        <button type="submit">Generate test dates</button>
+    </form>
+</div>
+
+{% endblock %}

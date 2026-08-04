@@ -1,0 +1,98 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    <h2>{% if is_create %}Create course run{% else %}Edit course run{% endif %}</h2>
+    
+    {% if form.non_field_errors %}
+        <div class="alert alert-danger">
+            {{ form.non_field_errors }}
+        </div>
+    {% endif %}
+    
+    <form method="post" novalidate>
+        {% csrf_token %}
+        
+        <!-- Title -->
+        <div class="field">
+            <label for="{{ form.title.id_for_label }}">Title</label>
+            {{ form.title }}
+            {% if form.errors.title %}
+                <span class="error">{{ form.errors.title }}</span>
+            {% endif %}
+        </div>
+        
+        <!-- Semester -->
+        <div class="field">
+            <label for="{{ form.semester.id_for_label }}">Semester</label>
+            {{ form.semester }}
+            {% if form.errors.semester %}
+                <span class="error">{{ form.errors.semester }}</span>
+            {% endif %}
+        </div>
+        
+        <!-- Study program -->
+        <div class="field">
+            <label for="{{ form.study_program.id_for_label }}">Study program</label>
+            {{ form.study_program }}
+        </div>
+        
+        <!-- Course level -->
+        <div class="field">
+            <label for="{{ form.course_level.id_for_label }}">Course level</label>
+            {{ form.course_level }}
+        </div>
+        
+        <!-- Instructor -->
+        <div class="field">
+            <label for="id_instructor_id">Instructor</label>
+            <select name="instructor_id" id="id_instructor_id" required>
+                <option value="">---------</option>
+                {% for user in staff_users %}
+                    <option value="{{ user.id }}" {% if is_create and form.initial.instructor_id == user.id|stringformat:'s' %}selected{% endif %}{% if not is_create and course_run.instructor and course_run.instructor.id == user.id %}selected{% endif %}>{{ user.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <!-- Status -->
+        <div class="field">
+            <label for="{{ form.status.id_for_label }}">Status</label>
+            {{ form.status }}
+        </div>
+        
+        <!-- Start date -->
+        <div class="field">
+            <label for="{{ form.start_date.id_for_label }}">Start date</label>
+            {{ form.start_date }}
+        </div>
+        
+        <!-- End date -->
+        <div class="field">
+            <label for="{{ form.end_date.id_for_label }}">End date</label>
+            {{ form.end_date }}
+        </div>
+        
+        <!-- Weeks -->
+        <div class="field">
+            <label for="{{ form.weeks.id_for_label }}">Weeks</label>
+            {{ form.weeks }}
+        </div>
+        
+        <!-- Excluded weeks -->
+        <div class="field">
+            <label for="{{ form.excluded_weeks.id_for_label }}">Excluded weeks (comma-separated numbers, e.g. 1,5,10)</label>
+            {{ form.excluded_weeks }}
+        </div>
+        
+        <!-- Test date count -->
+        <div class="field">
+            <label for="{{ form.test_date_count.id_for_label }}">Test date count</label>
+            {{ form.test_date_count }}
+        </div>
+        
+        <button type="submit">{% if is_create %}Create{% else %}Update{% endif %}</button>
+    </form>
+</div>
+
+{% endblock %}
