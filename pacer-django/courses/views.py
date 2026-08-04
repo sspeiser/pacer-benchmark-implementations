@@ -465,6 +465,8 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated by test number across all non-Demo-run
+    registrations (cross-run progress).
     """
     assert ctx is not None
     user = request.user
@@ -476,7 +478,8 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations — aggregated across ALL non-Demo
+    # runs by test number. We keep the best result per test number.
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -484,7 +487,7 @@ def course_tests(
             Prefetch(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
+                    "result", "test_date__course_run"
                 ),
                 to_attr="user_registrations",
             )
@@ -492,7 +495,34 @@ def course_tests(
         .order_by("running_number")
     )
 
-    # Get course runs the user is enrolled in
+    # Build cross-run aggregated registration map keyed by test number.
+    # For each test running_number, keep the best registration (passed > failed > any).
+    from collections import defaultdict
+    cross_run_map: dict[int, TestRegistration] = {}
+    for test in tests:
+        for reg in getattr(test, "user_registrations", []):
+            td = getattr(reg, "test_date", None)
+            cr = getattr(td, "course_run", None) if td else None
+            # Skip Demo-run registrations (Requirement 6)
+            if cr is not None and getattr(cr, "status", "") == CourseRun.Status.DEMO:
+                continue
+            test_num = test.running_number
+            existing = cross_run_map.get(test_num)
+            if existing is None:
+                cross_run_map[test_num] = reg
+            else:
+                # Prefer passed over non-passed
+                new_passed = getattr(reg, "result", None) and getattr(reg.result, "passed", None)
+                old_passed = getattr(existing, "result", None) and getattr(existing.result, "passed", None)
+                if new_passed is True and old_passed is not True:
+                    cross_run_map[test_num] = reg
+
+    # Build per-test aggregated registration for template
+    test_agg_reg: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        test_agg_reg[test.id] = cross_run_map.get(test.running_number)
+
+    # Get course runs the user is enrolled in (non-Demo only)
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
     ).select_related("course_run")
@@ -538,6 +568,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_agg_reg": test_agg_reg,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
