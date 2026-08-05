@@ -482,6 +482,9 @@ def course_tests(
         )
         .order_by("running_number")
     )
+    tests = list(tests)
+    for test in tests:
+        test.aggregate_registration = calc._aggregated_registration(user, test.id, test.running_number)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(

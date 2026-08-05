@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -325,8 +325,10 @@ def manage_course_runs(
     status = request.GET.get("status", "all")
     scope = request.GET.get("scope", "all")
     course_runs = CourseRun.objects.filter(course=ctx.course).select_related("instructor").annotate(
-        num_test_dates=Count("test_dates", distinct=True), num_enrolled=Count("enrollments", distinct=True)
+        num_test_dates=Count("test_dates", distinct=True),
+        num_enrolled=Count("enrollments", filter=Q(status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED]) & Q(enrollments__user__is_staff=False), distinct=True),
     )
+    # Demo enrollments are deliberately not progression enrollments (nor counted).
     if status in {"active", "completed", "demo"}:
         course_runs = course_runs.filter(status=status)
     if scope == "mine":
@@ -834,6 +836,19 @@ def course_run_schedule(
 def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if request.method == "POST" and request.POST.get("target_run_id"):
+        enrollment = get_object_or_404(
+            CourseRunEnrollment, id=request.POST.get("enrollment_id"), course_run=course_run
+        )
+        target = get_object_or_404(
+            CourseRun, id=request.POST.get("target_run_id"), course=ctx.course
+        )
+        if not CourseRunEnrollment.objects.filter(user=enrollment.user, course_run=target).exists():
+            username = enrollment.user.username
+            enrollment.delete()
+            CourseRunEnrollment.objects.create(user_id=enrollment.user_id, course_run=target)
+            messages.success(request, f"Moved {username} to {target.title}.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
     if request.method == "POST" and request.POST.get("course_user_id"):
         course_user = get_object_or_404(CourseUser, id=request.POST["course_user_id"], course=ctx.course, is_participant=True)
         CourseRunEnrollment.objects.get_or_create(user=course_user.user, course_run=course_run)
@@ -842,6 +857,12 @@ def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
     enrollments = list(course_run.enrollments.select_related("user").order_by("user__username"))
     enrolled_ids = [enrollment.user_id for enrollment in enrollments]
     available = CourseUser.objects.filter(course=ctx.course, is_participant=True).exclude(user_id__in=enrolled_ids).select_related("user").order_by("user__username")
+    all_runs = CourseRun.objects.filter(course=ctx.course).order_by("start_date")
+    enrolled_by_user = {}
+    for enrollment in CourseRunEnrollment.objects.filter(user_id__in=enrolled_ids, course_run__course=ctx.course):
+        enrolled_by_user.setdefault(enrollment.user_id, set()).add(enrollment.course_run_id)
+    for enrollment in enrollments:
+        enrollment.move_targets = [run for run in all_runs if run.id not in enrolled_by_user.get(enrollment.user_id, set())]
     return render(request, "courses/course_run_enrollments.html", {"course": ctx.course, "ctx": ctx, "course_run": course_run, "enrollments": enrollments, "available_participants": available, "active_tab": "manage_course_runs"})
 
 
