@@ -1,0 +1,137 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$student := index .Data "Student"}}{{if $student.FirstName}}{{$student.FirstName}} {{$student.LastName}}{{else if $student.Username}}{{$student.Username}}{{else}}Student{{end}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$slug := .Course.Slug}}
+{{$student := index .Data "Student"}}
+{{$cu := index .Data "CourseUser"}}
+{{$runCount := index .Data "RunCount"}}
+{{$totalRuns := index .Data "TotalRuns"}}
+{{$unitsCompleted := index .Data "UnitsCompleted"}}
+{{$totalUnits := index .Data "TotalUnits"}}
+{{$testsDone := index .Data "TestsDone"}}
+{{$testSittings := index .Data "TestSittings"}}
+{{$enrolledRuns := index .Data "EnrolledRuns"}}
+{{$unitProgress := index .Data "UnitProgress"}}
+{{$statusLabel := index .Data "StatusLabel"}}
+{{$statusClass := index .Data "StatusClass"}}
+
+<div class="flex flex-between mb">
+    <h1>Student Detail</h1>
+    <a href="/courses/{{$slug}}/instructor" class="btn">&larr; Dashboard</a>
+</div>
+
+<!-- Identity card -->
+<p>
+    {{if $student.FirstName}}<strong>{{$student.FirstName}} {{$student.LastName}}</strong>{{else if $student.Username}}<strong>{{$student.Username}}</strong>{{end}}
+    &nbsp;&middot;&nbsp;
+    <span class="status {{$statusClass}}">{{$statusLabel}}</span>
+</p>
+<p class="muted">Email: {{$student.Email}}</p>
+
+<!-- Headline stats -->
+<div class="stats-row" style="display:flex;gap:2rem;margin:1.5rem 0;">
+    <div><strong>{{$runCount}} / {{$totalRuns}}</strong><br><span class="muted">Course runs enrolled</span></div>
+    <div><strong>{{$unitsCompleted}} / {{$totalUnits}}</strong><br><span class="muted">Units completed</span></div>
+    <div><strong>{{$testsDone}}</strong><br><span class="muted">Tests (passed)</span></div>
+    <div><strong>{{len $testSittings}}</strong><br><span class="muted">Test sittings</span></div>
+</div>
+
+<!-- Enrolled course runs -->
+<h2>Enrolled Course Runs</h2>
+{{if not $enrolledRuns}}
+<p class="muted">No run enrollments.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Run</th>
+            <th>Status</th>
+            <th>Sequence</th>
+            <th>Enrolled At</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolledRuns}}
+    <tr>
+        <td><a href="/courses/{{$slug}}/instructor/courseruns/{{.RunID}}/overview">{{.Title}}</a></td>
+        <td>{{.Status}}</td>
+        <td>{{.Sequence}}</td>
+        <td>{{formatDate .EnrolledAt}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<!-- Unit progress -->
+<h2>Unit Progress</h2>
+{{if not $unitProgress}}
+<p class="muted">No units in this course.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>Unit</th>
+            <th>Status</th>
+            <th>Goals</th>
+            <th>Completed</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $unitProgress}}
+    <tr>
+        <td>{{.Number}}</td>
+        <td>{{.Title}}</td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+        <td>
+            {{if .Goals}}
+                {{range .Goals}}
+                    <span title="{{.Description}}">{{if .AchievedAt}}✓{{else}}✗{{end}}</span>
+                {{end}}
+            {{end}}
+        </td>
+        <td>{{if .Finished}}{{formatDatePtr .Finished}}{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<!-- Test sittings with results -->
+<h2>Test Sittings</h2>
+{{if not $testSittings}}
+<p class="muted">No test sittings recorded.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Date</th>
+            <th>Attended</th>
+            <th>Score</th>
+            <th>Passed</th>
+            <th>Notes</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testSittings}}
+    <tr>
+        <td>#{{.TestNumber}} {{.TestTitle}}</td>
+        <td>{{if .ScheduledAt}}{{formatDatePtr .ScheduledAt}}{{else}}—{{end}}</td>
+        <td>{{if .Attended}}{{if eq (boolToString .Attended) "true"}}Yes{{else}}No{{end}}{{else}}—{{end}}</td>
+        <td>{{if .Percentage}}{{printf "%.0f%%" .Percentage}}{{else}}—{{end}}</td>
+        <td>{{if .Passed}}{{if eq (boolToString .Passed) "true"}}<span class="status status-green">Passed</span>{{else}}<span class="status status-failed">Failed</span>{{end}}{{else}}—{{end}}</td>
+        <td class="muted">{{.Notes}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor" class="btn">&larr; Dashboard</a>
+</div>
+{{end}}
