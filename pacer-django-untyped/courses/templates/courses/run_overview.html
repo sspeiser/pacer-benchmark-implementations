@@ -12,7 +12,9 @@
 
 <div class="flex" style="gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
     <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn">View schedule</a>
+    {% if ctx.is_instructor %}
     <a href="{% url 'courses:run_test_dates' course.slug course_run.id %}" class="btn">Test dates</a>
+    {% endif %}
     <a href="{% url 'courses:run_enrollments' course.slug course_run.id %}" class="btn">Enrollments</a>
     <a href="?format=csv" class="btn">Export CSV</a>
 </div>
