@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -29,12 +30,11 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 # --- Jinja2 custom filters ---
 
-from datetime import datetime
-
-
-def format_date(dt: datetime | None) -> str:
+def format_date(dt: date | datetime | None) -> str:
     if dt is None:
         return ""
+    if isinstance(dt, datetime):
+        return dt.strftime("%d.%m.%Y")
     return dt.strftime("%d.%m.%Y")
 
 
