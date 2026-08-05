@@ -1,0 +1,80 @@
+course:
+  title: "Grundlagen der Programmierung"
+  slug: "grundlagen-der-programmierung"
+  description: "An introduction to programming fundamentals."
+
+units:
+  - running_number: 1
+    title: "Einführung und Setup"
+    learning_goals:
+      - description: "Understand the course structure"
+      - description: "Set up the development environment"
+      - description: "Write your first program"
+    materials:
+      - title: "Course Syllabus"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+      - title: "IDE Installation Guide"
+        link: ""
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+      - title: "Hello World Tutorial"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "EXERCISE"
+        skill_level: "BASIC"
+      - title: "Additional Resources"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "ARTICLE"
+        skill_level: "BASIC"
+
+  - running_number: 2
+    title: "Variablen und Datentypen"
+    learning_goals:
+      - description: "Understand variables and data types"
+    materials:
+      - title: "Variables Lecture"
+        link: ""
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+
+  - running_number: 3
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "Learn control flow statements"
+    materials:
+      - title: "Control Flow Lecture"
+        link: ""
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+
+  - running_number: 4
+    title: "Funktionen und Modularisierung"
+    learning_goals:
+      - description: "Understand functions and modularity"
+    materials:
+      - title: "Functions Lecture"
+        link: ""
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+
+tests:
+  - running_number: 1
+    title: "Test 1"
+    description: "First test covering basics"
+    after_unit_number: 1
+  - running_number: 2
+    title: "Test 2"
+    description: "Second test"
+    after_unit_number: 2
+  - running_number: 3
+    title: "Test 3"
+    description: "Third test"
+    after_unit_number: 4
