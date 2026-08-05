@@ -1,0 +1,1 @@
+[["name","text"],["id","bigint"],["course_id","bigint"],["running_number","int4"],["title","text"],["created_at","timestamp"],["updated_at","timestamp"]]
