@@ -13,6 +13,21 @@ This module defines the core domain models:
 
 from datetime import datetime, time, timedelta
 
+# Identity field choices for course runs (added by migration)
+SEMESTER_CHOICES = [
+    (f"{year}-SS", f"{year} Summer")
+    for year in range(1970, 2100)
+] + [(f"{year}-WS", f"{year} Winter")
+      for year in range(1970, 2100)]
+
+STUDY_PROGRAM_CHOICES = [
+    ("BIF", "Bachelor of Informatics and Finance"),
+    ("BWV", "Bachelor of Web Engineering"),
+]
+COURSE_LEVEL_CHOICES = [("PRO-1", "Prospective Professional 1"), 
+                        ("PRO-2", "Professional Development")]
+STATUS_CHOICES = ["Active", "Completed", "Demo"]
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -391,6 +406,8 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    Runs also carry identity attributes: semester, study program, course level,
+    instructor assignment, and status.
     """
 
     course = models.ForeignKey(
