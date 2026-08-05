@@ -88,10 +88,9 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+	
+	// Course runs: use unified router to avoid "new/" vs "{id}/edit/" conflict
+	handlers.RegisterCourseRunRouter(mux, database, renderer)	
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -185,9 +184,12 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	// Course-run CRUD routes with trailing slashes (avoid Go mux conflict between new/ and {id}/edit/)
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical

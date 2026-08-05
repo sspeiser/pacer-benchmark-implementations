@@ -1,0 +1,57 @@
+
+TO_ADD_TO_SLASHTERMINATED_ROUTES:
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+
+TO_ADD_BEFORE_chain:
+	// Fallback handler for conflicting course-run CRUD routes (new/ vs {id}/edit/)
+	mux.HandleFunc("/", courseRunConflictHandler(database, renderer))
+
+NEW_FUNCTION_AT_BOTTOM:
+func courseRunConflictHandler(database *sql.DB, renderer handlers.TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		parts := strings.Split(strings.TrimPrefix(path, "/courses/"), "/")
+		if len(parts) < 5 || parts[0] == "" {
+			http.NotFound(w, r)
+			return
+		}
+		slug := parts[0]
+		restParts := parts[1:]
+		if !isCourseRunPathSegments(restParts) {
+			http.NotFound(w, r)
+			return
+		}
+		runSegs := restParts[2:] // after ["instructor", "courseruns"]
+		hasSlash := len(path) > 0 && path[len(path)-1] == '/'
+
+		switch {
+		case len(runSegs) >= 1 && runSegs[0] == "new" && hasSlash:
+			handlers.HandleCourseRunConflict(w, r, database, renderer, slug, "", "create")
+
+		case len(restParts) >= 4 && restParts[3] == "edit" && hasSlash:
+			runID := restParts[2]
+			handlers.HandleCourseRunConflict(w, r, database, renderer, slug, runID, "edit")
+
+		default:
+			http.NotFound(w, r)
+		}
+	}
+}
+
+func isCourseRunPathSegments(parts []string) bool {
+	if len(parts) < 3 {
+		return false
+	}
+	return parts[0] == "instructor" && parts[1] == "courseruns"
+}
+
+NEW_IN_INSTRUCTOR.GO:
+The existing CreateCourseRunGet/CreateCourseRunPost/EditCourseRunGet/EditCourseRunPost/ 
+CreateTestDatesForm/CreateTestDatesPost already extract slug and runID from r.PathValue("slug") and r.PathValue("id").
+
+Since our fallback handler doesn't go through Go's mux pattern matching, those calls return empty.
+We need wrapper functions that pass explicit params OR modify the existing handlers to accept them.
+
+BEST APPROACH: Add new "WithSlug" variants of each function in instructor.go that bypass PathValue 
+and use the explicitly-provided slug instead. Like CourseRunConflictHandle -> calls CreateCourseRunPostWithParams.

@@ -27,6 +27,72 @@ func getTestDivisor(runningNumber int) (int, bool) {
 	}
 }
 
+// migrateCourseRunIdentity adds identity columns to course_runs (semester, study_program,
+// course_level, instructor_id, status) that were not part of the original schema.
+func migrateCourseRunIdentity(database *sql.DB) error {
+    // Check if already migrated by looking for "semester" column.
+    rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+    if err != nil {
+        return fmt.Errorf("query PRAGMA: %w", err)
+    }
+    defer rows.Close()
+
+    foundSemester := false
+    for rows.Next() {
+        var cid, notnull, pk int
+        var name, colType string
+        var dflt sql.NullString
+        if err := rows.Scan(&cid, &name, &colType, &notnull, &dflt, &pk); err != nil {
+            continue
+        }
+        if name == "semester" {
+            foundSemester = true
+            break
+        }
+    }
+
+    if foundSemester {
+        log.Println("Migration: course_runs identity columns already present (idempotent)")
+        return nil
+    }
+
+    log.Println("Migrating course_runs: adding identity columns")
+
+    // Add new columns (ignore sqlite errors for columns that somehow exist)
+    database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT DEFAULT NULL`)
+    database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT DEFAULT NULL`)
+    database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT DEFAULT NULL`)
+    database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL`)
+
+    // Set status based on end_date: if end_date < now, set 'completed', else 'active'.
+    _, err = database.Exec(`
+        UPDATE course_runs
+        SET status = CASE 
+            WHEN end_date < date('now') THEN 'completed'
+            ELSE 'active'
+        END
+        WHERE status IS NULL OR status = ''
+    `)
+    if err != nil {
+        // If status column doesn't exist yet, add it.
+        database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+        _, err = database.Exec(`
+            UPDATE course_runs
+            SET status = CASE 
+                WHEN end_date < date('now') THEN 'completed'
+                ELSE 'active'
+            END
+            WHERE status IS NULL OR status = ''
+        `)
+        if err != nil {
+            return fmt.Errorf("update course_runs status: %w", err)
+        }
+    }
+
+    log.Println("Migration complete: course_runs identity columns added")
+    return nil
+}
+
 // migrateTestResultsPercentage converts the old points-based test results to percentages.
 // This runs on startup and is idempotent.
 func migrateTestResultsPercentage(database *sql.DB) error {
@@ -153,6 +219,11 @@ func Open(path string) (*sql.DB, error) {
 
 	// Run migration to convert old points → percentage
 	if err := migrateTestResultsPercentage(database); err != nil {
+		return nil, fmt.Errorf("run migration: %w", err)
+	}
+
+	// Run migration for course run identity columns
+	if err := migrateCourseRunIdentity(database); err != nil {
 		return nil, fmt.Errorf("run migration: %w", err)
 	}
 

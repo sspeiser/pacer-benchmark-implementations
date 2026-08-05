@@ -90,7 +90,12 @@ CREATE TABLE IF NOT EXISTS course_runs (
   weeks INTEGER NOT NULL DEFAULT 12,
   excluded_weeks TEXT NOT NULL DEFAULT '[]',
   test_date_count INTEGER NOT NULL DEFAULT 6,
-  enrollment_open INTEGER NOT NULL DEFAULT 1
+  enrollment_open INTEGER NOT NULL DEFAULT 1,
+  semester TEXT DEFAULT NULL,
+  study_program TEXT DEFAULT NULL,
+  course_level TEXT DEFAULT NULL,
+  instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'active'
 );
 
 CREATE TABLE IF NOT EXISTS course_run_enrollments (
