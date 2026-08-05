@@ -39,6 +39,7 @@
             <tr>
                 <th>Username</th>
                 <th>Email</th>
+                <th>Course runs</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -47,6 +48,7 @@
         <tr>
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
+            <td>{{len .CourseRuns}}</td>
             <td>
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
