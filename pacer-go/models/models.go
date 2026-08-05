@@ -203,16 +203,21 @@ type TestRegistration struct {
 	RegisteredAt time.Time
 }
 
-// TestResult records the outcome of a test registration.
+// Division stores the divisor for converting old "points" values to percentages.
+const (
+	DivisionDivisor1  = 60 // Tests with running_number 2,5 and others have this known scale (historical)
+	DivisionDivisor3  = 30
+}
+// TestResult records the outcome of a test registration in percentage form (0-100).
 type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Score              *float64 // Percentage value, 0.0 to 100.0 inclusive; nil means ungraded yet
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
-	RecordedByID       int64
+	RecordedById       int64
 }
 
 // ActivityLog records user actions within a course.
