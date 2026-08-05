@@ -11,3 +11,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_unit_progress_user_unit ON unit_progress (u
 CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (user_id, learning_goal_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
+
+-- Migration 002: Course run identity attributes status update
+-- Update existing runs with appropriate status based on end date.
+-- Status is Completed if the run's period has ended, otherwise Active.
+-- The current date for comparison is 2026-08-05 (per spec context).
+UPDATE course_runs SET status = 'completed' WHERE end_date < '2026-08-05';
+
+-- Note: semester, study_program, course_level and instructor columns are created automatically
+-- by Hibernate's ddl-auto=update when it sees the entity changes.

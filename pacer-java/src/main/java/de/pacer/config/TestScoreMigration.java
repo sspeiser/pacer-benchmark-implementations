@@ -49,66 +49,77 @@ public class TestScoreMigration {
                 "SELECT COUNT(*) FROM pragma_table_info('test_results') WHERE name='score'", 
                 Integer.class);
             
-            boolean needsColumnAdd = (scoreExists == null || scoreExists == 0);
-            if (needsColumnAdd) {
+            boolean needsScoreColumnAdd = (scoreExists == null || scoreExists == 0);
+            if (needsScoreColumnAdd) {
                 log.info("Adding 'score' column to test_results table...");
                 jdbcTemplate.execute("ALTER TABLE test_results ADD COLUMN score REAL");
             }
             
-            // Find all results that need migration using direct SQL join
-            // This gives us access to the old points column for conversion
-            List<Map<String, Object>> rawResults = jdbcTemplate.queryForList(
-                "SELECT tr.id, tr.points, t.running_number " +
-                "FROM test_results tr " +
-                "JOIN test_registrations trg ON tr.test_registration_id = trg.id " +
-                "JOIN tests t ON trg.test_id = t.id"
-            );
+            // Check if points column exists (for migration compatibility with old schema)
+            Integer pointsExists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pragma_table_info('test_results') WHERE name='points'", 
+                Integer.class);
             
-            int migrated = 0;
-            int skippedNull = 0;
-            int warnings = 0;
+            boolean hasPointsColumn = (pointsExists != null && pointsExists > 0);
             
-            for (Map<String, Object> row : rawResults) {
-                Long resultId = ((Number) row.get("id")).longValue();
-                Integer points = (Integer) row.get("points");
-                Integer runningNumber = (Integer) row.get("running_number");
+            // If we have the old 'points' column, migrate from it to score
+            if (hasPointsColumn) {
+                // Find all results that need migration using direct SQL join
+                List<Map<String, Object>> rawResults = jdbcTemplate.queryForList(
+                    "SELECT tr.id, tr.points, t.running_number " +
+                    "FROM test_results tr " +
+                    "JOIN test_registrations trg ON tr.test_registration_id = trg.id " +
+                    "JOIN tests t ON trg.test_id = t.id"
+                );
                 
-                // Skip if already has score (migrated or entered as percentage)
-                Double existingScore = jdbcTemplate.queryForObject(
-                    "SELECT score FROM test_results WHERE id = ?", 
-                    Double.class, resultId);
+                int migrated = 0;
+                int skippedNull = 0;
+                int warnings = 0;
                 
-                if (existingScore != null) {
-                    skippedNull++;
-                    continue;
+                for (Map<String, Object> row : rawResults) {
+                    Long resultId = ((Number) row.get("id")).longValue();
+                    Integer points = (Integer) row.get("points");
+                    Integer runningNumber = (Integer) row.get("running_number");
+                    
+                    // Skip if already has score (migrated or entered as percentage)
+                    Double existingScore = jdbcTemplate.queryForObject(
+                        "SELECT score FROM test_results WHERE id = ?", 
+                        Double.class, resultId);
+                    
+                    if (existingScore != null) {
+                        skippedNull++;
+                        continue;
+                    }
+                    
+                    // Skip if points is null (not graded yet)
+                    if (points == null) {
+                        skippedNull++;
+                        continue;
+                    }
+                    
+                    Integer divisor = getDivisorForTest(runningNumber);
+                    if (divisor == null || divisor == 0) {
+                        warnings++;
+                        log.warn("TestResult {} has test with running_number {}, no divisor defined", 
+                                resultId, runningNumber);
+                        continue;
+                    }
+                    
+                    double percentage = points.doubleValue() / divisor * 100.0;
+                    
+                    // Update the score column directly via JDBC
+                    jdbcTemplate.update(
+                        "UPDATE test_results SET score = ? WHERE id = ?", 
+                        percentage, resultId);
+                    
+                    migrated++;
                 }
                 
-                // Skip if points is null (not graded yet)
-                if (points == null) {
-                    skippedNull++;
-                    continue;
-                }
-                
-                Integer divisor = getDivisorForTest(runningNumber);
-                if (divisor == null || divisor == 0) {
-                    warnings++;
-                    log.warn("TestResult {} has test with running_number {}, no divisor defined", 
-                            resultId, runningNumber);
-                    continue;
-                }
-                
-                double percentage = points.doubleValue() / divisor * 100.0;
-                
-                // Update the score column directly via JDBC
-                jdbcTemplate.update(
-                    "UPDATE test_results SET score = ? WHERE id = ?", 
-                    percentage, resultId);
-                
-                migrated++;
+                log.info("Test score migration completed. Migrated: {}, Skipped (null/already done): {}, Warnings: {}", 
+                        migrated, skippedNull, warnings);
+            } else {
+                log.info("No 'points' column found - skipping points-to-score migration.");
             }
-            
-            log.info("Test score migration completed. Migrated: {}, Skipped (null/already done): {}, Warnings: {}", 
-                    migrated, skippedNull, warnings);
         };
     }
 
