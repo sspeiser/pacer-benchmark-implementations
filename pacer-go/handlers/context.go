@@ -25,12 +25,13 @@ const userContextKey contextKey = "user"
 
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User          *models.User
+	CourseUser    *models.CourseUser
+	Course        *models.Course
+	Flash         []FlashMessage
+	ActiveTab     string
+	Data          map[string]any
+	InstructorRuns []*models.CourseRun // Active runs where current user is instructor (for sidebar nav)
 }
 
 // FlashMessage is a single-use UI notification.
@@ -264,4 +265,40 @@ func LoadCourseAndCourseUser(db *sql.DB, slug string, userID int64) (*models.Cou
 		return &c, nil, err
 	}
 	return &c, &cu, nil
+}
+
+
+// LoadInstructorRuns loads active course runs where the given user is instructor.
+func LoadInstructorRuns(db *sql.DB, courseID int64, userID int64) ([]*models.CourseRun, error) {
+	rows, err := db.Query(`
+		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+		       cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status
+		FROM course_runs cr
+		WHERE cr.course_id = ? AND cr.instructor_id = ? AND cr.status = 'active'
+		ORDER BY cr.semester DESC`, courseID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var runs []*models.CourseRun
+	for rows.Next() {
+		var run models.CourseRun
+		var excludedJSON string
+		var instructorID sql.NullInt64
+		if err := rows.Scan(
+			&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
+			&run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen,
+			&run.Semester, &run.StudyProgram, &run.CourseLevel, &instructorID, &run.Status,
+		); err != nil {
+			continue
+		}
+		json.Unmarshal([]byte(excludedJSON), &run.ExcludedWeeks)
+		if instructorID.Valid {
+			run.InstructorID = &instructorID.Int64
+		}
+		runs = append(runs, &run)
+	}
+	return runs, rows.Err()
 }

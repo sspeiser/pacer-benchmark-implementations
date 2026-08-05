@@ -1,0 +1,60 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course Run Overview – {{.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="card mb">
+    <div class="flex flex-between">
+        <div>
+            <strong>Instructor:</strong> {{if $instructorName}}<a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" style="text-decoration:none;">{{$instructorName}}</a>{{else}}Needs review{{end}}
+        </div>
+        <div>
+            <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span>
+        </div>
+    </div>
+</div>
+
+<div class="mb">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn btn-secondary" style="font-size:0.8rem;">View schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn btn-secondary" style="font-size:0.8rem;">Test dates</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn btn-secondary" style="font-size:0.8rem;">Enrollments</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this course run yet.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name & Email</th>
+            <th>Units Done</th>
+            <th>Tests Passed / Total</th>
+            <th>Failed</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsPassed}} / {{.TestsTotal}}</td>
+        <td>{{.Failed}}</td>
+        <td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}
