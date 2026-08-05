@@ -286,6 +286,9 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
+            String nextUnit,
+            String nextTest,
             ParticipantStatus status
     ) {}
 
@@ -324,10 +327,14 @@ public class ProgressService {
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
+            int failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                    if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                }
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -346,6 +353,33 @@ public class ProgressService {
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
 
+            // Next unit: first unit (by running order) that is not completed yet
+            String nextUnitTitle = null;
+            for (Unit unit : units) {
+                UnitProgress up = progressByUnitId.get(unit.getId());
+                if (up == null || up.getFinishedAt() == null) {
+                    nextUnitTitle = unit.getTitle();
+                    break;
+                }
+            }
+            if (nextUnitTitle == null) nextUnitTitle = "—";
+
+            // Next test: first test (by running order) that is not yet registered or has no result
+            String nextTestTitle = null;
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                if (reg == null) {
+                    nextTestTitle = test.getTitle();
+                    break;
+                }
+                Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
+                if (resultOpt.isEmpty()) {
+                    nextTestTitle = test.getTitle();
+                    break;
+                }
+            }
+            if (nextTestTitle == null) nextTestTitle = "—";
+
             ParticipantStatus overall;
             if (unitsOverdue >= 4 || testsOverdue >= 2) {
                 overall = ParticipantStatus.RED;
@@ -356,7 +390,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnitTitle, nextTestTitle, overall));
         }
         return rows;
     }
