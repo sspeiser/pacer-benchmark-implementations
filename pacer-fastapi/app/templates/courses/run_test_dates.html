@@ -5,8 +5,7 @@
 {% block content %}
 <div class="flex flex-between mb">
   <div>
-    <h1>Test Dates</h1>
-    <p class="muted">{{ course_run.title }}</p>
+    <h1>Test Dates — {{ course_run.title }}</h1>
   </div>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/create-test-dates/" class="btn" name="Create test dates">Create test dates</a>
 </div>
@@ -43,5 +42,5 @@
   <p class="muted">No test dates for this course run.</p>
 {% endif %}
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 {% endblock %}
