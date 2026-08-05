@@ -1,0 +1,1 @@
+ALTER TABLE IF NOT EXISTS course_runs ADD COLUMN semester TEXT;
