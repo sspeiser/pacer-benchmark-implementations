@@ -429,6 +429,55 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity attributes (per spec)
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Semester in format YYYY-SS or YYYY-WS (e.g., 2026-WS)",
+    )
+    STUDY_PROGRAM_CHOICES = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+    COURSE_LEVEL_CHOICES = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=STUDY_PROGRAM_CHOICES,
+        help_text="Study program (BIF or BWI)",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=COURSE_LEVEL_CHOICES,
+        help_text="Course level (PRO-1 or PRO-2)",
+    )
+    COURSE_RUN_STATUS_CHOICES = [
+        ("active", "Active"),
+        ("completed", "Completed"),
+        ("demo", "Demo"),
+    ]
+    status = models.CharField(
+        max_length=20,
+        choices=COURSE_RUN_STATUS_CHOICES,
+        default="active",
+        help_text="Status of this course run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="taught_course_runs",
+        help_text="Instructor assigned to supervise this run",
+    )
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
@@ -511,6 +560,42 @@ class CourseRun(models.Model):
             )
 
         TestDate.objects.bulk_create(test_date_objects)
+
+    def needs_review(self) -> bool:
+        """Check if this run has all identity attributes set."""
+        return (
+            self.semester is None
+            or self.instructor_id is None
+            or not self.study_program
+            or not self.course_level
+        )
+
+    @property
+    def status_badge_class(self) -> str:
+        """Return CSS class for the status badge."""
+        if self.status == "completed":
+            return "status-green"
+        elif self.status == "demo":
+            return "status-grey"
+        else:  # active
+            return "status-blue"
+
+    def get_status_display(self) -> str:
+        """Return human-readable status."""
+        if self.status == "completed":
+            return "Completed"
+        elif self.status == "demo":
+            return "Demo"
+        else:  # active
+            return "Active"
+
+    @property
+    def num_enrolled(self) -> int:
+        """Return the number of enrolled participants (excluding staff)."""
+        return self.enrollments.filter(
+            user__is_staff=False
+        ).count()
+
 
 
 class CourseRunEnrollment(models.Model):
