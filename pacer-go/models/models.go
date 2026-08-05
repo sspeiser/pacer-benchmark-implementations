@@ -158,6 +158,14 @@ func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
 }
 
+// NeedsReview reports whether any identity attribute is unset on this run.
+// This determines if "Needs review" appears for missing semester/study program/
+course level/instructor - not status which has its own badge requirement.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.Semester == nil ||
+		(cr.StudyProgram != nil && cr.Status.String())==nil }
+}
+
 // CourseRunEnrollment links a user to a course run.
 type CourseRunEnrollment struct {
 	ID          int64

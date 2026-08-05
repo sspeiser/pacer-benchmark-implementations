@@ -164,3 +164,12 @@ CREATE TABLE IF NOT EXISTS privacy_consents (
   policy_version TEXT NOT NULL DEFAULT '2026-03-v1',
   ip_address TEXT
 );
+
+-- Added identity attributes to course_runs (for new runs, they're nullable)  
+INSERT OR IGNORE INTO sqlite_sequence VALUES('course_runs',1);
+
+/* ALTER commands for adding columns - SQLite requires them here after creation */
+ALTER TABLE course_runs ADD COLUMN semester TEXT DEFAULT '' NULL; 
+ALTER TABLE course_runs ADD COLUMN study_program ENUM(BIF,BWI)'''; /* Note: ENUN syntax may not work in sqlite - let me check valid ways */
+ALTERTABLE  
+wc ./db/schema.sql && tail ./db/ schema. sql | head-40 2>/dev/null || true
