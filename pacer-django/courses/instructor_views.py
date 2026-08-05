@@ -668,9 +668,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -686,12 +687,27 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "✓" if p.registered_ahead else "",
                 p.status.label,
             ])
 
         return response
+
+    tests = Test.objects.filter(course=course).order_by("running_number")
+    next_test_summary = []
+    for test in tests:
+        next_participants = [p for p in participants if p.next_test_number == test.running_number]
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(next_participants),
+            "second_plus": sum(
+                1 for p in next_participants
+                if p.open_failures is not None and p.open_failures > 0
+                and p.next_test_number == test.running_number
+            ),
+        })
 
     return render(
         request,
@@ -702,6 +718,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 

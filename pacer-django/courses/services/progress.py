@@ -191,6 +191,9 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -650,13 +653,14 @@ class ProgressCalculator:
             .select_related("result", "test", "test_date")
         )
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # Build both the existing latest-result lookup and a complete history
+        # lookup.  The latter is used by the per-run overview metrics.
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        registration_history: dict[int, dict[int, list[TestRegistration]]] = {}
         for reg in all_registrations:
+            registration_history.setdefault(reg.user_id, {}).setdefault(reg.test_id, []).append(reg)
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
             existing = registration_lookup[reg.user_id].get(reg.test_id)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
@@ -718,22 +722,54 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
+            open_failures: int | None = None
+            days_since_last_attended: int | None = None
+            registered_ahead = False
 
             user_registrations = registration_lookup.get(user.id, {})
+            user_history = registration_history.get(user.id, {})
+            last_attended: datetime | None = None
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
+                current_reg = user_registrations.get(test.id)
+                history = user_history.get(test.id, [])
 
-                result = (
-                    reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+                result: Any = (
+                    current_reg.result
+                    if (current_reg and hasattr(current_reg, "result") and current_reg.result)
+                    else None
                 )
                 # Attendance is authoritative: an outcome only counts when the
                 # student is recorded as having attended the test.
                 is_passed = result is not None and result.attended and result.passed is True
                 is_failed = result is not None and result.attended and result.passed is False
 
-                if is_failed:
+                if course_run is not None:
+                    passed_any = any(
+                        hasattr(r, "result") and r.result and r.result.attended and r.result.passed is True
+                        for r in history
+                    )
+                    failed_sittings = 0
+                    for history_reg in history:
+                        history_result = getattr(history_reg, "result", None)
+                        if (
+                            history_result is not None
+                            and history_result.attended
+                            and history_result.passed is False
+                        ):
+                            failed_sittings += 1
+                    is_passed = passed_any
+                    tests_failed += failed_sittings
+                    for attended_reg in history:
+                        attended_result = getattr(attended_reg, "result", None)
+                        if attended_result and attended_result.attended:
+                            attended_at = attended_reg.test_date.scheduled_at
+                            if last_attended is None or attended_at > last_attended:
+                                last_attended = attended_at
+                    if any(r.test_date.scheduled_at > now for r in history):
+                        registered_ahead = True
+                elif is_failed:
                     tests_failed += 1
 
                 # Count due tests
@@ -741,7 +777,7 @@ class ProgressCalculator:
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
-                    elif not reg:
+                    elif not current_reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -749,6 +785,20 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    if course_run is not None:
+                        open_failures = 0
+                        for history_reg in history:
+                            history_result = getattr(history_reg, "result", None)
+                            if (
+                                history_result is not None
+                                and history_result.attended
+                                and history_result.passed is False
+                            ):
+                                open_failures += 1
+
+            if course_run is not None and last_attended is not None:
+                last_date = timezone.localtime(last_attended).date()
+                days_since_last_attended = (timezone.localdate() - last_date).days
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -786,6 +836,9 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             )
 
