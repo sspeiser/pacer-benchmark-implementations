@@ -6,10 +6,6 @@ This module defines the core domain models:
 - CourseUser, CourseAccessRequest - User enrollment and access
 - CourseRun, TestDate, Test - Scheduling
 - UnitProgress, LearningGoalProgress - Progress tracking
-- TestRegistration, TestResult - Test management
-- ActivityLog - Activity tracking
-"""
-
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -409,6 +405,39 @@ class CourseRun(models.Model):
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes (see specification for detailed meaning)
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+      help_text='e.g., "2026-WS" or "2026-SS"'
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="course_runs_instructed",
+      help_text='Assigned supervising instructor (not course-level instructor)'
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        default='',
+      choices=[("BIF", "Business Informatics"), ("BWI", "Business Web & Infrastructure")]
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        default='',
+         choices=[("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")]
+    )
+    status = models.CharField(
+        max_length=20,
+      help_text='Status of the course run',
+      default="active",  # per spec: new runs get "Active" as default
+      choices=[("active", "ACTIVE"), ("completed", "COMPLETED"), ("demo", "DEMO")],
+      choices=[("Active", "Active"), ("Completed", "Completed"), ("Demo", "Demo")],
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(

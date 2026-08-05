@@ -1,0 +1,5 @@
+BEGIN{count=0} 
+/"active", "ACTIVE"/ {if(!seen[$0]++)count++} 
+END{print count,": total duplicate choice lines matching active/ completed pattern"}
+
+AWKSCRIPT && awk -f /dev/stdin ./courses/models.py || true; cat .tmp_check.txt 2>/dev/null

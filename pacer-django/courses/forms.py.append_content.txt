@@ -1,0 +1,22 @@
+
+
+class CourseRunCreateForm(forms.Form):
+    """
+    Form for creating a new course run.
+    
+    Fields match the spec's control contract exactly:
+        - title (text)
+        - semester (text with format validation, skipped if status='demo')   
+        - study_program (select BIF/BWI)  
+        - course_level (select PRO-1/PRO-2) 
+        - instructor (select of all staff + instructors for this course)
+        - status (lowercase values active/completed/demo, badge shows uppercase)
+        - start_date/end_date/date fields as needed per spec
+    """
+
+    title = forms.CharField(max_length=255)
+
+    semester_text_field_class = forms.TextField(  # Custom class to apply regex validate for non-demonsterm  
+        label=None help_text='Format: YYYY-WS or YYYY-SS', required=False if 'demo' in status_choices else True
+      validators=[ModelValidator(pattern=r'^\d{4}-(SS|WS)$')] 
+    )
