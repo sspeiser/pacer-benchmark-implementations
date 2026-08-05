@@ -34,6 +34,36 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// canMutate checks if the current user can perform mutations on this course
+// (instructor of the course or staff user). Returns true and the course/cu,
+// or false and whatever course/cu were loaded (may be nil).
+func canMutate(db *sql.DB, slug string, userID int64, isStaff bool) (bool, *models.Course, *models.CourseUser) {
+	if isStaff {
+		course, cu, _ := LoadCourseAndCourseUser(db, slug, userID)
+		return true, course, cu
+	}
+	course, cu, err := LoadCourseAndCourseUser(db, slug, userID)
+	if err != nil || course == nil {
+		return false, nil, nil
+	}
+	if cu == nil || !cu.IsInstructor {
+		return false, course, cu
+	}
+	return true, course, cu
+}
+
+// requireMutationAuth checks instructor/staff access for mutating operations.
+// On failure, sets a flash message and redirects back to referrerURL.
+func requireMutationAuth(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, user *models.User, referrerURL string) (*models.Course, *models.CourseUser) {
+	ok, course, cu := canMutate(db, slug, user.ID, user.IsStaff)
+	if !ok {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, referrerURL, http.StatusSeeOther)
+		return nil, nil
+	}
+	return course, cu
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1653,19 +1683,21 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		course, _ := requireInstructorForMethod(w, r, db, slug, r.Method == "GET")
-		if course == nil {
-			return
-		}
+		user := MustGetUser(r)
 
-		run, instructorName, err := loadCourseRunWithInstructor(db, runID, course.ID)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-
-		// POST: enroll a participant in this run
+		// POST: require instructor/staff auth
 		if r.Method == http.MethodPost {
+			course, _ := requireMutationAuth(w, r, db, slug, user, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
+			if course == nil {
+				return
+			}
+
+			run, _, err := loadCourseRunWithInstructor(db, runID, course.ID)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+
 			if err := r.ParseForm(); err != nil {
 				http.Error(w, "bad request", http.StatusBadRequest)
 				return
@@ -1713,11 +1745,22 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		// GET: show enrollments page
-		user := MustGetUser(r)
+		// GET: allow anyone to view, but track mutation permission
+		ok, course, _ := canMutate(db, slug, user.ID, user.IsStaff)
+		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		run, instructorName, err := loadCourseRunWithInstructor(db, runID, course.ID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
 		flash := ConsumeFlash(w, r)
 
-		cu, _ := loadCourseUserForCourse(db, course.ID, user.ID)
+		cuForPage, _ := loadCourseUserForCourse(db, course.ID, user.ID)
 
 		// Load all course runs for this course (for candidate run lists)
 		type CandidateRun struct {
@@ -1828,7 +1871,7 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		tmpl.Render(w, "courses/run_enrollments.html", PageData{
 			User:       user,
 			Course:     course,
-			CourseUser: cu,
+			CourseUser: cuForPage,
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
@@ -1836,6 +1879,7 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"InstructorName":  instructorName,
 				"Enrolled":        enrolled,
 				"Available":       available,
+				"CanMutate":       ok,
 				"ActiveRuns":      loadActiveRunsForInstructorQuiet(db, course.ID, user.ID),
 			},
 		})
@@ -1854,7 +1898,9 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		}
 		cuIDStr := r.PathValue("cuID")
 
-		course, _ := requireInstructorForMethod(w, r, db, slug, false)
+		user := MustGetUser(r)
+		referrerURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments/"
+		course, _ := requireMutationAuth(w, r, db, slug, user, referrerURL)
 		if course == nil {
 			return
 		}
@@ -1882,7 +1928,7 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 				runID, cuIDStr, cuIDStr).Scan(&targetUserID)
 			if err != nil {
 				SetFlash(w, FlashMessage{Type: "error", Message: "Enrollment not found."})
-				http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusFound)
+				http.Redirect(w, r, referrerURL, http.StatusFound)
 				return
 			}
 		}
@@ -1895,7 +1941,7 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		db.QueryRow(`SELECT username FROM users WHERE id = ?`, targetUserID).Scan(&username)
 
 		SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Removed %s from %s.", username, runTitle)})
-		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusFound)
+		http.Redirect(w, r, referrerURL, http.StatusFound)
 	}
 }
 
@@ -1911,7 +1957,9 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 		}
 		cuIDStr := r.PathValue("cuID")
 
-		course, _ := requireInstructorForMethod(w, r, db, slug, false)
+		user := MustGetUser(r)
+		referrerURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments/"
+		course, _ := requireMutationAuth(w, r, db, slug, user, referrerURL)
 		if course == nil {
 			return
 		}
@@ -1924,7 +1972,7 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 		targetRunID, err := strconv.ParseInt(targetRunIDStr, 10, 64)
 		if err != nil || targetRunID <= 0 {
 			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid target run selected."})
-			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+			http.Redirect(w, r, referrerURL, http.StatusSeeOther)
 			return
 		}
 
@@ -1933,7 +1981,7 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 		err = db.QueryRow(`SELECT title FROM course_runs WHERE id = ? AND course_id = ?`, targetRunID, course.ID).Scan(&targetRunTitle)
 		if err != nil {
 			SetFlash(w, FlashMessage{Type: "error", Message: "Target run not found."})
-			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+			http.Redirect(w, r, referrerURL, http.StatusSeeOther)
 			return
 		}
 
@@ -1951,7 +1999,7 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 				runID, cuIDStr, cuIDStr).Scan(&targetUserID)
 			if err != nil {
 				SetFlash(w, FlashMessage{Type: "error", Message: "Enrollment not found."})
-				http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+				http.Redirect(w, r, referrerURL, http.StatusSeeOther)
 				return
 			}
 		}
@@ -1962,7 +2010,7 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 			targetUserID, runID).Scan(&currentEnrollmentCount)
 		if currentEnrollmentCount == 0 {
 			SetFlash(w, FlashMessage{Type: "error", Message: "Participant is not enrolled in this run."})
-			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+			http.Redirect(w, r, referrerURL, http.StatusSeeOther)
 			return
 		}
 
@@ -1972,7 +2020,7 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 			targetUserID, targetRunID).Scan(&alreadyEnrolled)
 		if alreadyEnrolled > 0 {
 			SetFlash(w, FlashMessage{Type: "error", Message: "Participant is already enrolled in the target run."})
-			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+			http.Redirect(w, r, referrerURL, http.StatusSeeOther)
 			return
 		}
 
@@ -1990,7 +2038,7 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 		db.QueryRow(`SELECT username FROM users WHERE id = ?`, targetUserID).Scan(&username)
 
 		SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Moved %s to %s.", username, targetRunTitle)})
-		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+		http.Redirect(w, r, referrerURL, http.StatusSeeOther)
 	}
 }
 
