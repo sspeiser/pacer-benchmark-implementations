@@ -340,6 +340,112 @@ async def change_pace(
     return redirect
 
 
+# ---- Participant detail (read-only) ----
+
+@router.get("/{slug}/instructor/participant/{user_id}", response_class=HTMLResponse)
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course = ctx.course
+
+    # Verify the user is a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    participant = db.get(User, user_id)
+    if not participant:
+        raise HTTPException(status_code=404)
+
+    # Headline stats from ProgressCalculator
+    calc = ProgressCalculator(db, course)
+    pinfo = calc._build_participant_info(participant, course_user.pace)
+
+    # Course runs this student is enrolled in (excluding demo)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+
+    # Test sittings: every registration with its result across all runs
+    from app.services.progress import TestStatus
+
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            Test.course_id == course.id,
+            TestRegistration.user_id == user_id,
+        )
+        .all()
+    )
+
+    # Deduplicate by test: keep latest registration per test
+    reg_by_test: dict[int, TestRegistration] = {}
+    for reg in test_registrations:
+        if reg.test_date.course_run.status == "demo":
+            continue
+        if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            reg_by_test[reg.test_id] = reg
+
+    test_sittings = []
+    for test in course.tests:
+        registration = reg_by_test.get(test.id)
+        result = registration.result if registration else None
+        # Calculate due date from schedule
+        unit_schedule = calc._build_schedule(course_user.pace, [e.course_run for e in enrollments])
+        due_date = unit_schedule.get(test.after_unit_id) if test and test.after_unit_id else None
+
+        from datetime import datetime as _dt
+        now = _dt.now(tz=BERLIN_TZ)
+        status = calc._calculate_test_status(test, due_date, registration, result, now)
+        test_sittings.append(
+            {
+                "test": test,
+                "registration": registration,
+                "result": result,
+                "status": status,
+            }
+        )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "participant": participant,
+            "pinfo": pinfo,
+            "enrollments": enrollments,
+            "unit_infos": unit_infos,
+            "test_sittings": test_sittings,
+            "course_user": course_user,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
+
+
 # ---- Course runs ----
 
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
