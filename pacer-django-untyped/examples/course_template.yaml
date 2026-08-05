@@ -1,0 +1,109 @@
+course:
+  title: "Grundlagen der Programmierung"
+  slug: "grundlagen-der-programmierung"
+  description: "Einführung in die Programmierung mit Python für Studierende der Informatik."
+
+units:
+  - running_number: 1
+    title: "Einführung und Setup"
+    learning_goals:
+      - description: "Die Grundlagen der Informatik verstehen"
+        display_order: 0
+      - description: "Eine funktionierende Python-Entwicklungsumgebung einrichten"
+        display_order: 1
+      - description: "Das erste Programm schreiben und ausführen"
+        display_order: 2
+    materials:
+      - title: "Willkommen zur Vorlesung"
+        link: "https://example.com/welcome"
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: "Installation von Python und VS Code"
+        link: "https://example.com/install"
+        category: REQUIRED
+        material_type: TEXT
+        skill_level: BASIC
+      - title: "Python Crash Course - Kapitel 1"
+        link: "https://example.com/book"
+        category: OPTIONAL
+        material_type: BOOK
+        skill_level: BASIC
+      - title: "Einstiegsquiz: Was ist Programmierung?"
+        link: "https://example.com/quiz1"
+        category: OPTIONAL
+        material_type: QUIZ
+        skill_level: BASIC
+
+  - running_number: 2
+    title: "Variablen und Datentypen"
+    learning_goals:
+      - description: "Variablen deklarieren und verwenden"
+        display_order: 0
+      - description: "Datentypen wie Integer, Float, String verstehen"
+        display_order: 1
+    materials:
+      - title: "Variablen in Python"
+        link: "https://example.com/variables"
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: "Übungsblätter zu Variablen"
+        link: "https://example.com/exercises1"
+        category: REQUIRED
+        material_type: EXERCISE
+        skill_level: BASIC
+
+  - running_number: 3
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "If-Else-Bedingungen anwenden"
+        display_order: 0
+      - description: "Schleifen (for, while) verwenden"
+        display_order: 1
+      - description: "Entscheidungsbaum erstellen"
+        display_order: 2
+    materials:
+      - title: "Kontrollstrukturen erklärt"
+        link: "https://example.com/control"
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: "Programmieraufgaben: Schleifen und Bedingungen"
+        link: "https://example.com/exercises2"
+        category: REQUIRED
+        material_type: EXERCISE
+        skill_level: INTERMEDIATE
+
+  - running_number: 4
+    title: "Funktionen und Module"
+    learning_goals:
+      - description: "Eigene Funktionen schreiben"
+        display_order: 0
+      - description: "Module importieren und verwenden"
+        display_order: 1
+    materials:
+      - title: "Funktionen in Python"
+        link: "https://example.com/functions"
+        category: REQUIRED
+        material_type: VIDEO
+        skill_level: BASIC
+      - title: "Modulare Programmierung"
+        link: "https://example.com/modules"
+        category: OPTIONAL
+        material_type: TEXT
+        skill_level: INTERMEDIATE
+
+tests:
+  - running_number: 1
+    title: "Test 1: Grundlagen"
+    description: "Grundlegende Konzepte der Programmierung"
+    after_unit_number: 1
+  - running_number: 2
+    title: "Test 2: Kontrollstrukturen"
+    description: "Bedingungen und Schleifen"
+    after_unit_number: 3
+  - running_number: 3
+    title: "Test 3: Funktionen"
+    description: "Funktionen und Module beherrschen"
+    after_unit_number: 4
