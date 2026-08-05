@@ -480,14 +480,27 @@ def course_tests(
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+
+    # Use one course-wide outcome per test number. Passing a retake supersedes
+    # an earlier failure, while a failure remains visible when no pass exists.
+    for test in tests:
+        registrations = test.user_registrations
+        test.aggregate_registration = next(
+            (reg for reg in registrations if getattr(reg, "result", None) and reg.result.passed),
+            None,
+        ) or next(
+            (reg for reg in registrations if getattr(reg, "result", None) and not reg.result.passed),
+            None,
+        ) or (registrations[0] if registrations else None)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(

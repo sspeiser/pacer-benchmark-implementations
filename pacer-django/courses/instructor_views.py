@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -350,7 +350,14 @@ def manage_course_runs(
         course_runs.select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                filter=Q(
+                    enrollments__user__is_staff=False,
+                    status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+                ),
+                distinct=True,
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -452,7 +459,11 @@ def course_run_overview(
         CourseRun.objects.select_related("instructor"), id=course_run_id, course=course
     )
     enrolled_user_ids = list(
-        CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
+        CourseRunEnrollment.objects.filter(
+            course_run=course_run,
+            user__is_staff=False,
+            course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+        ).values_list("user_id", flat=True)
     )
     participants = [
         participant
@@ -506,10 +517,21 @@ def course_run_enrollments(
     assert course is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
     enrollments = CourseRunEnrollment.objects.filter(course_run=course_run).select_related("user").order_by("user__username")
-    enrolled_user_ids = enrollments.values_list("user_id", flat=True)
+    enrolled_user_ids = list(enrollments.values_list("user_id", flat=True))
     available_participants = CourseUser.objects.filter(
         course=course, is_participant=True
     ).exclude(user_id__in=enrolled_user_ids).select_related("user").order_by("user__username")
+    all_runs = list(CourseRun.objects.filter(course=course).exclude(id=course_run.id).order_by("start_date"))
+    enrollment_run_ids: dict[int, set[int]] = {}
+    for user_id, run_id in CourseRunEnrollment.objects.filter(
+        course_run__course=course
+    ).values_list("user_id", "course_run_id"):
+        enrollment_run_ids.setdefault(user_id, set()).add(run_id)
+    for enrollment in enrollments:
+        enrollment.target_runs = [
+            run for run in all_runs
+            if run.id not in enrollment_run_ids.get(enrollment.user_id, set())
+        ]
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -538,6 +560,39 @@ def enroll_participant_in_course_run(
         CourseRunEnrollment.objects.get_or_create(user=course_user.user, course_run=course_run)
         messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
     return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_to_course_run(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """Transfer an enrollment without touching its test registrations/results."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+    enrollment = get_object_or_404(
+        CourseRunEnrollment.objects.select_related("user", "course_run"),
+        id=enrollment_id, course_run_id=course_run_id, course_run__course=course,
+    )
+    if request.method == "POST":
+        target_run = get_object_or_404(
+            CourseRun,
+            id=request.POST.get("target_run_id"),
+            course=course,
+        )
+        if target_run.id != enrollment.course_run_id and not CourseRunEnrollment.objects.filter(
+            user=enrollment.user, course_run=target_run
+        ).exists():
+            username = enrollment.user.username
+            enrollment.course_run = target_run
+            enrollment.save(update_fields=["course_run"])
+            messages.success(request, f"Moved {username} to {target_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
 
 @login_required
@@ -920,7 +975,7 @@ def _build_schedule_grid(
         is_excluded = week_num in excluded_weeks_set
 
         cells: dict[str, WeekScheduleCell] = {}
-        for col_key, pace_name, run_offset in pace_configs:
+        for col_key, _pace_name, _run_offset in pace_configs:
             cells[col_key] = WeekScheduleCell(units=[], tests=[])
 
         weeks.append(
