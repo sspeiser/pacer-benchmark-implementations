@@ -21,6 +21,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1251,6 +1252,111 @@ def _resolve_target_test(test_id, course, user_id, tests):
     return _next_unpassed_test(tests, passed)
 
 
+def _compute_participant_stats(course, user_ids):
+    """Compute per-participant test failure and attendance statistics.
+
+    Returns a dict keyed by user_id with:
+        - test_failures: count of all failed sittings (attended=True, passed=False)
+        - open_failures: count of distinct tests with at least one fail but no pass
+        - days_since_last_attended: days since most recent attended registration
+          (None if never attended)
+    """
+    # All registrations with results for these users in this course
+    regs = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+    ).select_related("result", "test_date")
+
+    stats_by_user = {uid: {"test_failures": 0, "open_failures": 0,
+                           "days_since_last_attended": None}
+                     for uid in user_ids}
+
+    # Track per (user, test): has_fail / has_pass
+    fail_tests_by_user = {}  # user_id -> set of test_ids with at least one fail
+    pass_tests_by_user = {}  # user_id -> set of test_ids with at least one pass
+    last_attended_by_user = {}  # user_id -> max scheduled_at where attended
+
+    for reg in regs:
+        if reg.result is None:
+            continue
+
+        uid = reg.user_id
+        tid = reg.test_id
+
+        if reg.result.attended and reg.result.passed is False:
+            fail_tests_by_user.setdefault(uid, set()).add(tid)
+            stats_by_user[uid]["test_failures"] += 1
+
+        if reg.result.attended and reg.result.passed is True:
+            pass_tests_by_user.setdefault(uid, set()).add(tid)
+
+        if reg.result.attended:
+            scheduled = getattr(reg, "test_date", None)
+            if scheduled and hasattr(scheduled, "scheduled_at"):
+                sa = scheduled.scheduled_at
+                current_max = last_attended_by_user.get(uid)
+                if current_max is None or sa > current_max:
+                    last_attended_by_user[uid] = sa
+
+    for uid in user_ids:
+        fail_set = fail_tests_by_user.get(uid, set())
+        pass_set = pass_tests_by_user.get(uid, set())
+        stats_by_user[uid]["open_failures"] = len(fail_set - pass_set)
+
+        last_sa = last_attended_by_user.get(uid)
+        if last_sa is not None:
+            delta = timezone.now().date() - last_sa.date()
+            stats_by_user[uid]["days_since_last_attended"] = delta.days
+
+    return stats_by_user
+
+
+def _check_registered_ahead(course, user_ids):
+    """Return a set of user_ids who have registrations on future test dates."""
+    now = timezone.now()
+    ahead_user_ids = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        test_date__scheduled_at__gt=now,
+    ).values_list("user_id", flat=True).distinct()
+    return set(ahead_user_ids)
+
+
+def _compute_test_summary(course, user_ids, tests):
+    """Compute per-test summary statistics across participants.
+
+    Returns a dict keyed by test_id with:
+        - up_next_count: number of participants for whom this is the next test
+        - retry_count: number of participants registered more than once (2nd+ try)
+    """
+    passed = _passed_test_ids_by_user(course, user_ids)
+
+    summary = {t.id: {"up_next_count": 0, "retry_count": 0} for t in tests}
+
+    # up-next: count how many participants have each test as their next unpassed
+    for uid in user_ids:
+        passed_set = passed.get(uid, set())
+        next_test = _next_unpassed_test(tests, passed_set)
+        if next_test and next_test.id in summary:
+            summary[next_test.id]["up_next_count"] += 1
+
+    # retry count: participants with >1 registration for a given test
+    reg_counts = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+    ).values("test_id", "user_id").annotate(cnt=Count("id")).filter(cnt__gt=1)
+
+    retry_users_per_test = {}
+    for row in reg_counts:
+        retry_users_per_test.setdefault(row["test_id"], set()).add(row["user_id"])
+
+    for tid, user_set in retry_users_per_test.items():
+        if tid in summary:
+            summary[tid]["retry_count"] = len(user_set)
+
+    return summary
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def add_test_registration(
@@ -1417,6 +1523,31 @@ def record_test_results(
         passed = passed_by_user.get(reg.user_id, set())
         reg.default_test = _next_unpassed_test(tests, passed)
 
+    # Compute participant-level stats
+    reg_user_ids = [reg.user_id for reg in registrations]
+    user_stats = _compute_participant_stats(course, reg_user_ids)
+    ahead_set = _check_registered_ahead(course, reg_user_ids)
+    test_summary = _compute_test_summary(course, reg_user_ids, tests)
+
+    # Attach stats to each registration for template use
+    for reg in registrations:
+        uid = reg.user_id
+        stat = user_stats.get(uid, {})
+        reg.test_failures = stat.get("test_failures", 0)
+        reg.open_failures = stat.get("open_failures", 0)
+        reg.days_since_last_attended = stat.get("days_since_last_attended")
+        reg.registered_ahead = uid in ahead_set
+
+    # Build summary rows: list of (test, up_next_count, retry_count)
+    test_summary_rows = []
+    for t in tests:
+        ts = test_summary.get(t.id, {})
+        test_summary_rows.append({
+            "test": t,
+            "up_next_count": ts.get("up_next_count", 0),
+            "retry_count": ts.get("retry_count", 0),
+        })
+
     render_context = {
         "course": course,
         "ctx": ctx,
@@ -1425,6 +1556,7 @@ def record_test_results(
         "registrations": registrations,
         "tests": tests,
         "course_participants": course_participants,
+        "test_summary_rows": test_summary_rows,
     }
 
     if request.method == "POST":
