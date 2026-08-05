@@ -57,13 +57,28 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
-                        <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
-                        <span class="status status-failed">Failed</span>
-                    {% elif reg %}
+                    {# Use pre-computed status from the service layer which handles attendance correctly #}
+                    {% if reg.result and reg.result.attended %}
+                        {% if reg.result.passed == True %}
+                            <span class="status status-passed">Passed</span>
+                        {% elif reg.result.passed == False %}
+                            <span class="status status-failed">Failed</span>
+                        {% else %}
+                            {# Attended but no pass/fail recorded #}
+                            <span class="status status-pending">Pending grade</span>
+                        {% endif %}
+                    {% elif reg.result and not reg.result.attended %}
+                        {# Absent — use pre-computed status (OVERDUE or NOT YET DUE) #}
+                        {% if test_s %}
+                            <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                        {% else %}
+                            <span class="status status-red">Overdue</span>
+                        {% endif %}
+                    {% elif reg and not reg.result %}
+                        {# Registered but no result at all — awaiting grade, never overdue #}
                         <span class="status status-registered">Registered</span>
                     {% elif test_s %}
+                        {# No registration — use pre-computed status #}
                         <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% else %}
                         <span class="status status-pending">—</span>
