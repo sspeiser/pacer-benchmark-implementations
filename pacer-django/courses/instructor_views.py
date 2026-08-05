@@ -41,7 +41,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ParticipantStatus, ProgressCalculator, UnitStatus
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -1473,4 +1473,95 @@ def _change_registration_test(
     )
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
+    )
+
+
+@login_required
+@with_course_context()
+def run_participant_detail(
+    request: HttpRequest, slug: str, course_run_id: int, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Detail page for a single participant within a course run.
+
+    Shows headline statistics, enrolled runs, unit progress, and all test
+    sittings — read-only (no mutation controls).
+    """
+    from accounts.models import User as UserModel
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course
+    )
+    participant_user = get_object_or_404(
+        UserModel, id=user_id
+    )
+
+    # Verify the participant is actually enrolled in this run (non-demo)
+    if not CourseRunEnrollment.objects.filter(
+        user=participant_user, course_run=course_run
+    ).exists():
+        return redirect(
+            "courses:course_run_overview", slug=slug, course_run_id=course_run_id
+        )
+
+    # Get pace
+    try:
+        pace = CourseUser.objects.get(
+            user=participant_user, course=course, is_participant=True
+        ).pace
+    except CourseUser.DoesNotExist:
+        pace = "normal"
+
+    # Headline stats from the progress calculator (scoped to this run)
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview(course_run=course_run)
+    participant_row = None
+    for row in overview_rows:
+        if row.user_id == user_id:
+            participant_row = row
+            break
+
+    # Unit statuses for this user
+    unit_statuses = calc.get_statuses_for_user(participant_user, pace=pace)
+
+    # Enrolled course runs (non-demo)
+    enrolled_runs = (
+        CourseRunEnrollment.objects.filter(
+            user=participant_user,
+            course_run__course=course,
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # All test registrations with results (non-demo runs)
+    all_registrations = (
+        TestRegistration.objects.filter(
+            user=participant_user,
+            test__course=course,
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/run_participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "participant_user": participant_user,
+            "participant_row": participant_row,
+            "unit_statuses": unit_statuses,
+            "enrolled_runs": enrolled_runs,
+            "all_registrations": all_registrations,
+        },
     )
