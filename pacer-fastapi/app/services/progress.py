@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -126,13 +127,14 @@ class ParticipantInfo:
     email: str
     full_name: str
     pace: str
-    overdue_units: int
-    overdue_tests: int
-    status: ParticipantStatus
-    completed_units: int
-    total_units: int
-    passed_tests: int
-    total_tests: int
+    course_runs_count: int = 0
+    overdue_units: int = 0
+    overdue_tests: int = 0
+    status: ParticipantStatus = ParticipantStatus.GREEN
+    completed_units: int = 0
+    total_units: int = 0
+    passed_tests: int = 0
+    total_tests: int = 0
     failed_tests: int = 0
     next_unit_title: str | None = None
     next_test_title: str | None = None
@@ -411,17 +413,36 @@ class ProgressCalculator:
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
-        from app.models import CourseUser
+        from app.models import CourseUser, CourseRun
 
+        # Get participants who are NOT staff users (requirement 6: exclude staff from progression figures)
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .join(User)
+            .filter(User.is_staff == False)  # noqa: E712 - exclude staff from overview
             .all()
         )
 
         participants = []
         for cu in course_users:
             user = cu.user
+
+            # Calculate course_runs_count - count enrollments in non-demo runs (requirement 5 & 6)
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRun)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",  # exclude demo runs from count
+                )
+                .count()
+            )
+
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -475,6 +496,7 @@ class ProgressCalculator:
                     email=user.email,
                     full_name=user.full_name,
                     pace=cu.pace,
+                    course_runs_count=course_runs_count,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
@@ -502,7 +524,7 @@ class ProgressCalculator:
         )
         user_ids_in_run = {e.user_id for e in enrollments}
 
-        # Get participants who are enrolled in this run
+        # Get participants who are enrolled in this run AND are not staff (requirement 6: exclude staff from overview)
         course_users = (
             self.db.query(CourseUser)
             .filter(
@@ -510,12 +532,27 @@ class ProgressCalculator:
                 CourseUser.is_participant == True,  # noqa: E712
                 CourseUser.user_id.in_(user_ids_in_run),
             )
+            .join(User)
+            .filter(User.is_staff == False)  # noqa: E712 - exclude staff from overview
             .all()
         )
 
         participants = []
         for cu in course_users:
             user = cu.user
+
+            # Calculate course_runs_count - count enrollments in non-demo runs (requirement 5 & 6)
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRun)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",  # exclude demo runs from count
+                )
+                .count()
+            )
+
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -569,6 +606,7 @@ class ProgressCalculator:
                     email=user.email,
                     full_name=user.full_name,
                     pace=cu.pace,
+                    course_runs_count=course_runs_count,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
