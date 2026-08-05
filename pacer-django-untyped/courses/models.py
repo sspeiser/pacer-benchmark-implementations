@@ -415,6 +415,32 @@ class CourseRun(models.Model):
         help_text="Number of test dates in this course run (default: 6)",
     )
 
+    # Identity attributes (for supervision and identification)
+    status = models.CharField(  
+        max_length=20,
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        default="active",
+        help_text="Run status: Active, Completed, or Demo"
+    )
+    semester = models.CharField(
+        max_length=45,
+        blank=True,
+        help_text='e.g., "2026-WS" (YYYY-(SS|WS))'
+    )
+    study_program = models.CharField(
+        max_length=10, choices=[("BIF", "Fachbereich Informatik"), ("BWI", "BW für Wirtschaftsinformatik")],
+        blank=True
+    )
+    course_level = models.CharField(
+        max_length=25,
+        choices=[("PRO-1", "Programming Level 1"), ("PRO-2", "Programming Level 2")],
+        blank=True
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="course_run_assignments"
+    )
+
     # Enrollment settings
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
