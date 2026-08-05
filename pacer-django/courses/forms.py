@@ -7,9 +7,69 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import Course, CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    """Create and edit the identity and scheduling details of a course run."""
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args: object, course: Course, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        user_model = get_user_model()
+        instructor_ids = course.course_users.filter(is_instructor=True).values("user_id")
+        candidates = user_model.objects.filter(
+            Q(is_staff=True) | Q(id__in=instructor_ids)
+        ).order_by("username")
+        if self.instance.pk and self.instance.instructor_id:
+            candidates = candidates | user_model.objects.filter(id=self.instance.instructor_id)
+        self.fields["instructor"].queryset = candidates.distinct().order_by("username")
+        self.fields["weeks"].required = False
+        self.fields["test_date_count"].required = False
+        self.fields["study_program"].widget = forms.Select(
+            choices=[("", "---------"), ("BIF", "BIF"), ("BWI", "BWI")]
+        )
+        self.fields["course_level"].widget = forms.Select(
+            choices=[("", "---------"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")]
+        )
+
+    def clean(self) -> dict[str, object]:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester") or ""
+        cleaned_data["weeks"] = cleaned_data.get("weeks") or 12
+        cleaned_data["test_date_count"] = cleaned_data.get("test_date_count") or 6
+        if (
+            cleaned_data.get("status") != CourseRun.Status.DEMO
+            and not re.fullmatch(r"\d{4}-(SS|WS)", semester)
+        ):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
