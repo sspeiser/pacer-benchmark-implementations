@@ -33,12 +33,51 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrateTestResultPercentages(database); err != nil {
 		return nil, fmt.Errorf("migrate test result percentages: %w", err)
 	}
+	if err := migrateCourseRuns(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRuns adds identity columns to databases created before course runs
+// became addressable entities.  The status update is deliberately based only on
+// the existing offering dates and leaves all identity information unknown.
+func migrateCourseRuns(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	has := map[string]bool{}
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &pk); err != nil {
+			return err
+		}
+		has[name] = true
+	}
+	columns := []struct{ name, definition string }{
+		{"semester", "TEXT"}, {"study_program", "TEXT"}, {"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"}, {"status", "TEXT"},
+	}
+	for _, column := range columns {
+		if !has[column.name] {
+			if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN ` + column.name + ` ` + column.definition); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = database.Exec(`UPDATE course_runs
+		SET status = CASE WHEN date(end_date) < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL OR status = ''`)
+	return err
 }
 
 // migrateTestResultPercentages converts the legacy points column exactly once.

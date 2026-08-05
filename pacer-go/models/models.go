@@ -145,6 +145,11 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       *string
+	StudyProgram   *string
+	CourseLevel    *string
+	InstructorID   *int64
+	Status         string
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
