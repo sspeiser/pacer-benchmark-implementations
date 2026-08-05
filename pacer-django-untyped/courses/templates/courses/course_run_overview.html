@@ -35,6 +35,7 @@
         <tr>
             <th data-sort="string">Name</th>
             <th data-sort="string">Email</th>
+            <th data-sort="number">Course Runs</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
             <th data-sort="number">Failed</th>
@@ -50,6 +51,7 @@
                 <strong>{{ p.username }}</strong>
             </td>
             <td class="muted">{{ p.email }}</td>
+            <td data-sort-value="{{ p.course_runs_count }}">{{ p.course_runs_count }}</td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}
                 <span class="muted small">({{ p.units_percentage }}%)</span>
