@@ -1,0 +1,86 @@
+course:
+  title: Grundlagen der Programmierung
+  slug: grundlagen-der-programmierung
+  description: Introduction to programming fundamentals
+
+units:
+  - running_number: 1
+    title: Einführung und Setup
+    learning_goals:
+      - description: Understand the course structure and requirements
+        display_order: 0
+      - description: Set up the development environment
+        display_order: 1
+      - description: Write a simple Hello World program
+        display_order: 2
+    materials:
+      - title: Course syllabus
+        link: ""
+        category: required
+        material_type: document
+        skill_level: basic
+      - title: Development setup guide
+        link: ""
+        category: required
+        material_type: tutorial
+        skill_level: basic
+      - title: IDE installation video
+        link: ""
+        category: optional
+        material_type: video
+        skill_level: basic
+      - title: Additional resources
+        link: ""
+        category: optional
+        material_type: document
+        skill_level: intermediate
+
+  - running_number: 2
+    title: Variablen und Datentypen
+    learning_goals:
+      - description: Understand variables and data types
+        display_order: 0
+    materials:
+      - title: Variables tutorial
+        link: ""
+        category: required
+        material_type: document
+        skill_level: basic
+
+  - running_number: 3
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Learn control flow statements
+        display_order: 0
+    materials:
+      - title: Control flow guide
+        link: ""
+        category: required
+        material_type: document
+        skill_level: basic
+
+  - running_number: 4
+    title: Funktionen und Module
+    learning_goals:
+      - description: Understand functions and modular programming
+        display_order: 0
+    materials:
+      - title: Functions tutorial
+        link: ""
+        category: required
+        material_type: document
+        skill_level: basic
+
+tests:
+  - running_number: 1
+    title: First Test
+    description: Basics test
+    after_unit_number: 1
+  - running_number: 2
+    title: Second Test
+    description: Control flow test
+    after_unit_number: 2
+  - running_number: 3
+    title: Third Test
+    description: Functions test
+    after_unit_number: 4

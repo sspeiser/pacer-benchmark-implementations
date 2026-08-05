@@ -1,0 +1,181 @@
+course:
+  title: Java Programmierung
+  slug: java-programmierung
+  description: Comprehensive Java programming course
+
+units:
+  - running_number: 1
+    title: Einführung
+    learning_goals:
+      - description: Introduction to Java
+        display_order: 0
+    materials:
+      - title: Java overview
+        link: ""
+        category: required
+        material_type: document
+        skill_level: basic
+  - running_number: 2
+    title: Variablen und Datentypen
+    learning_goals:
+      - description: Variables in Java
+        display_order: 0
+    materials: []
+  - running_number: 3
+    title: Operatoren
+    learning_goals:
+      - description: Operators
+        display_order: 0
+    materials: []
+  - running_number: 4
+    title: Kontrollstrukturen
+    learning_goals:
+      - description: Control flow
+        display_order: 0
+    materials: []
+  - running_number: 5
+    title: Arrays
+    learning_goals:
+      - description: Arrays
+        display_order: 0
+    materials: []
+  - running_number: 6
+    title: Methoden
+    learning_goals:
+      - description: Methods
+        display_order: 0
+    materials: []
+  - running_number: 7
+    title: Klassen und Objekte
+    learning_goals:
+      - description: OOP basics
+        display_order: 0
+    materials: []
+  - running_number: 8
+    title: Kapselung
+    learning_goals:
+      - description: Encapsulation
+        display_order: 0
+    materials: []
+  - running_number: 9
+    title: Vererbung
+    learning_goals:
+      - description: Inheritance
+        display_order: 0
+    materials: []
+  - running_number: 10
+    title: Polymorphie
+    learning_goals:
+      - description: Polymorphism
+        display_order: 0
+    materials: []
+  - running_number: 11
+    title: Abstrakte Klassen
+    learning_goals:
+      - description: Abstract classes
+        display_order: 0
+    materials: []
+  - running_number: 12
+    title: Interfaces
+    learning_goals:
+      - description: Interfaces
+        display_order: 0
+    materials: []
+  - running_number: 13
+    title: Exception Handling
+    learning_goals:
+      - description: Exceptions
+        display_order: 0
+    materials: []
+  - running_number: 14
+    title: Collections Framework
+    learning_goals:
+      - description: Collections
+        display_order: 0
+    materials: []
+  - running_number: 15
+    title: Generics
+    learning_goals:
+      - description: Generics
+        display_order: 0
+    materials: []
+  - running_number: 16
+    title: Streams und Lambdas
+    learning_goals:
+      - description: Functional programming
+        display_order: 0
+    materials: []
+  - running_number: 17
+    title: Datei-IO
+    learning_goals:
+      - description: File I/O
+        display_order: 0
+    materials: []
+  - running_number: 18
+    title: Multithreading
+    learning_goals:
+      - description: Threads
+        display_order: 0
+    materials: []
+  - running_number: 19
+    title: Reflection
+    learning_goals:
+      - description: Reflection API
+        display_order: 0
+    materials: []
+  - running_number: 20
+    title: Annotations
+    learning_goals:
+      - description: Annotations
+        display_order: 0
+    materials: []
+  - running_number: 21
+    title: Unit Testing
+    learning_goals:
+      - description: Testing with JUnit
+        display_order: 0
+    materials: []
+  - running_number: 22
+    title: Build Tools
+    learning_goals:
+      - description: Maven and Gradle
+        display_order: 0
+    materials: []
+  - running_number: 23
+    title: Software Design
+    learning_goals:
+      - description: Design principles
+        display_order: 0
+    materials: []
+  - running_number: 24
+    title: Design Patterns und Best Practices
+    learning_goals:
+      - description: Common design patterns
+        display_order: 0
+    materials: []
+
+tests:
+  - running_number: 1
+    title: Test 1
+    description: Basics
+    after_unit_number: 4
+  - running_number: 2
+    title: Test 2
+    description: OOP Part 1
+    after_unit_number: 8
+  - running_number: 3
+    title: Test 3
+    description: OOP Part 2
+    after_unit_number: 12
+  - running_number: 4
+    title: Test 4
+    description: Intermediate
+    after_unit_number: 16
+  - running_number: 5
+    title: Test 5
+    description: Advanced
+    after_unit_number: 20
+  - running_number: 6
+    title: Test 6
+    description: Final
+    after_unit_number: 24
