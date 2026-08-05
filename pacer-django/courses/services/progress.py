@@ -184,6 +184,8 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    open_failures: int
+    days_since_last_attended: int | None
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
@@ -651,16 +653,38 @@ class ProgressCalculator:
         )
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}} — keeps the most recent registration per test
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # {user_id: {test_id: [all registrations]}} — needed for open_failures calculation
+        all_regs_lookup: dict[int, dict[int, list[TestRegistration]]] = {}
+        # {user_id: latest attended test_date datetime}
+        last_attended_by_user: dict[int, datetime | None] = {}
+
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
+            uid = reg.user_id
+            tid = reg.test_id
+
+            if uid not in registration_lookup:
+                registration_lookup[uid] = {}
             # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            existing = registration_lookup[uid].get(tid)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+                registration_lookup[uid][tid] = reg
+
+            if uid not in all_regs_lookup:
+                all_regs_lookup[uid] = {}
+            if tid not in all_regs_lookup[uid]:
+                all_regs_lookup[uid][tid] = []
+            all_regs_lookup[uid][tid].append(reg)
+
+            # Track the latest attended test date
+            result = getattr(reg, "result", None)
+            if result and result.attended and reg.test_date:
+                sched = reg.test_date.scheduled_at
+                current = last_attended_by_user.get(uid)
+                if current is None or sched > current:
+                    last_attended_by_user[uid] = sched
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -750,6 +774,30 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # Calculate open failures: tests the participant failed with no pending
+            # registration (i.e., no TestRegistration for that test without a result)
+            open_failures = 0
+            user_all_regs = all_regs_lookup.get(user.id, {})
+            for test in tests:
+                regs_for_test = user_all_regs.get(test.id, [])
+                has_failed = False
+                has_pending = False
+                for r in regs_for_test:
+                    r_result = getattr(r, "result", None)
+                    if r_result and r_result.attended and r_result.passed is False:
+                        has_failed = True
+                    if r_result is None or (not hasattr(r, "result") or not r.result):
+                        has_pending = True
+                if has_failed and not has_pending:
+                    open_failures += 1
+
+            # Calculate days since last attended test
+            last_attended_dt = last_attended_by_user.get(user.id)
+            days_since_last_attended: int | None = None
+            if last_attended_dt is not None:
+                delta = now.date() - last_attended_dt.date()
+                days_since_last_attended = delta.days
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -779,6 +827,8 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
