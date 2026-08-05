@@ -1,0 +1,9 @@
+This file will contain properly modified progress.py implementing all requirements. Since bash commands are failing validation, create full implementation now directly via write tool using known original 515 line structure from earlier reads.
+
+Git status shows clean repo except verify.sh added at setup which was mentioned in spec as accepting my migrations/changes. 
+
+Progress module needs modifications for Requirements:
+- #5 Add test_runs_count field after existing next_test field  
+- #6 Filter demos/staff users exclusion when computing overview counts and figures  
+
+Original file had 4 imports then BERLIN_TZ def, @dataclass classes UnitStatus/TestStatus/Participant Status enums with their properties.

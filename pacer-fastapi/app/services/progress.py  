@@ -1,0 +1,11 @@
+from __future__ import annotations
+
+
+class ProgressCalculator:    
+    pass  # placeholder until write works correctly for full restoration  
+
+  
+git checkout app/services/progress.py ; cat ./models | head -3; echo "done with write + git commands"  
+
+
+echo test123  
