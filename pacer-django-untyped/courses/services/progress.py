@@ -695,8 +695,9 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed == True
+                # Failed only when attended AND explicitly graded as fail (passed=False)
+                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed == False
 
                 if is_failed:
                     tests_failed += 1
@@ -829,7 +830,8 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Aggregate test results by running_number across non-Demo runs
-        # {user_id: {running_number: True if any passed, False if only failed/none}}
+        # Only attended tests with explicit pass/fail decisions are recorded.
+        # {user_id: {running_number: True if any passed, False if only failed}}
         test_results_by_runnum = {}
         for reg in all_registrations:
             # Skip registrations from Demo runs (they shouldn't contribute to figures)
@@ -841,13 +843,13 @@ class ProgressCalculator:
             if user_id not in test_results_by_runnum:
                 test_results_by_runnum[user_id] = {}
             # If already passed this test number, keep True
-            # Otherwise, check if passed
+            # Otherwise, only record results for attended tests with explicit pass/fail
             existing = test_results_by_runnum[user_id].get(running_num)
             if existing is True:
                 pass  # Already passed, no need to update
-            elif hasattr(reg, "result") and reg.result:
+            elif hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is not None:
                 test_results_by_runnum[user_id][running_num] = reg.result.passed
-            # If no result yet for this running_number and user, the key was set above but stays unset
+            # If not attended or no explicit pass/fail, don't record anything
 
         # Build schedules cache
         schedule_cache = {}
@@ -1304,19 +1306,31 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+
+            # Absent: never shows as failed regardless of pass/fail value.
+            # Before the due date it's "Not yet due", after it's "Overdue".
+            if not result.attended:
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Attended, but no pass/fail recorded → awaiting a grade (never failed/overdue)
+            # Note: passed can be True, False, or None.
+            # None means "no pass-or-fail decision has been recorded yet".
+            if result.passed is None:
+                return TestStatus.REGISTERED_NOT_GRADED
+
+            # Attended and pass/fail is explicitly recorded
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
+
+            # Attended and explicitly failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered but no result recorded yet → awaiting a grade
         return TestStatus.REGISTERED_NOT_GRADED
