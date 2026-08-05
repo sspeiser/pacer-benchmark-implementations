@@ -1016,6 +1016,90 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        action = request.POST.get("action", "save_results")
+
+        # These two operations deliberately have their own POST actions.  In
+        # particular, changing the structure of the registrations must not
+        # submit (or recreate) the grade grid.
+        if action == "add_participant":
+            participant_id = request.POST.get("participant_id", "")
+            test_id = request.POST.get("test_id", "")
+            participant = get_object_or_404(
+                CourseUser.objects.select_related("user"),
+                course=course,
+                is_participant=True,
+                user_id=participant_id,
+            )
+            available_tests = Test.objects.filter(course=course).order_by("running_number")
+            test: Test | None = None
+            if test_id:
+                test = get_object_or_404(available_tests, id=test_id)
+            else:
+                passed_test_ids = TestResult.objects.filter(
+                    test_registration__user=participant.user,
+                    test_registration__test__course=course,
+                    test_registration__attended=True,
+                    passed=True,
+                ).values_list("test_id", flat=True)
+                test = available_tests.exclude(id__in=passed_test_ids).first()
+
+            if test is None:
+                messages.error(request, f"{participant.user.username} has no next test; choose a test explicitly.")
+            elif TestRegistration.objects.filter(
+                user=participant.user, test=test, test_date=test_date
+            ).exists():
+                messages.error(
+                    request,
+                    f"{participant.user.username} is already registered for {test.title} on this date.",
+                )
+            else:
+                TestRegistration.objects.create(
+                    user=participant.user, test=test, test_date=test_date
+                )
+                messages.success(
+                    request,
+                    f"{participant.user.username} was registered for {test.title}.",
+                )
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+        if action.startswith("change_test_"):
+            registration = get_object_or_404(
+                TestRegistration.objects.select_related("user"),
+                id=action.removeprefix("change_test_"),
+                test_date=test_date,
+            )
+            test_id = request.POST.get(f"change_test_id_{registration.id}", "")
+            available_tests = Test.objects.filter(course=course).order_by("running_number")
+            new_test: Test | None
+            if test_id:
+                new_test = get_object_or_404(available_tests, id=test_id)
+            else:
+                passed_test_ids = TestResult.objects.filter(
+                    test_registration__user=registration.user,
+                    test_registration__test__course=course,
+                    test_registration__attended=True,
+                    passed=True,
+                ).values_list("test_id", flat=True)
+                new_test = available_tests.exclude(id__in=passed_test_ids).first()
+
+            if new_test is None:
+                messages.error(request, f"{registration.user.username} has no next test; choose a test explicitly.")
+            elif TestRegistration.objects.filter(
+                user=registration.user, test=new_test, test_date=test_date
+            ).exclude(id=registration.id).exists():
+                messages.error(
+                    request,
+                    f"{registration.user.username} is already registered for {new_test.title} on this date.",
+                )
+            else:
+                registration.test = new_test
+                registration.save(update_fields=["test"])
+                messages.success(
+                    request,
+                    f"{registration.user.username}'s registration was moved to {new_test.title}.",
+                )
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 
@@ -1086,6 +1170,36 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_test_ids_by_user: dict[int, set[int]] = {}
+    passed_results = TestResult.objects.filter(
+        test_registration__user__in=[p.user_id for p in participants],
+        test_registration__test__course=course,
+        test_registration__attended=True,
+        passed=True,
+    ).values_list("test_registration__user_id", "test_id")
+    for user_id, test_id in passed_results:
+        passed_test_ids_by_user.setdefault(user_id, set()).add(test_id)
+    for participant in participants:
+        next_test = next(
+            (test for test in tests if test.id not in passed_test_ids_by_user.get(participant.user_id, set())),
+            None,
+        )
+        # Used by the add form to keep its test select in sync with its
+        # participant select without making the instructor choose a date.
+        participant.next_test_id = next_test.id if next_test else ""
+    for registration in registrations:
+        next_test = next(
+            (test for test in tests if test.id not in passed_test_ids_by_user.get(registration.user_id, set())),
+            None,
+        )
+        registration.next_test_id = next_test.id if next_test else ""
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1095,5 +1209,7 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "tests": tests,
         },
     )
