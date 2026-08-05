@@ -1033,6 +1033,67 @@ def participant_overview(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Detail page for a single participant showing per-unit and per-test status.
+
+    Displays each unit and test with its current status badge, due dates,
+    progress timestamps, headline statistics, and course run enrollments.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from accounts.models import User
+
+    user = get_object_or_404(User, id=user_id)
+
+    # Verify the user is a participant in this course
+    course_user = get_object_or_404(
+        CourseUser,
+        user=user,
+        course=course,
+        is_participant=True,
+    )
+
+    calc = ProgressCalculator(course)
+    unit_statuses = calc.get_statuses_for_user(user)
+    test_statuses = calc.get_test_statuses_for_user(user)
+
+    # Get headline stats from the overview row
+    overview_rows = calc.get_instructor_overview()
+    participant_stats = next(
+        (row for row in overview_rows if row.user_id == user.id), None
+    )
+
+    # Get course runs the student is enrolled in
+    enrolled_runs = CourseRun.objects.filter(
+        id__in=CourseRunEnrollment.objects.filter(course_user=course_user).values_list(
+            "course_run", flat=True
+        )
+    ).order_by("semester").select_related("instructor")
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "participant_user": user,
+            "course_user": course_user,
+            "participant_stats": participant_stats,
+            "enrolled_runs": enrolled_runs,
+            "unit_statuses": unit_statuses,
+            "test_statuses": test_statuses,
+        },
+    )
+
+
 @dataclass
 class WeekScheduleCell:
     """A cell in the schedule grid showing what's due for a pace/run combination."""

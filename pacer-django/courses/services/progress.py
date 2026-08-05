@@ -141,6 +141,9 @@ class TestStatusResult:
     due_date: datetime | None = None
     test_date: datetime | None = None  # When test was actually taken
     graded_at: datetime | None = None
+    percentage: float | None = None  # Score as a percentage (0-100)
+    attended: bool | None = None  # Whether the student attended
+    passed: bool | None = None  # Whether the test passed (None = not graded yet)
 
 
 class ParticipantStatus(Enum):
@@ -1108,6 +1111,21 @@ class ProgressCalculator:
                     test_date=registration.test_date.scheduled_at if registration else None,
                     graded_at=(
                         registration.result.recorded_at
+                        if registration and hasattr(registration, "result")
+                        else None
+                    ),
+                    percentage=(
+                        registration.result.percentage
+                        if registration and hasattr(registration, "result")
+                        else None
+                    ),
+                    attended=(
+                        registration.result.attended
+                        if registration and hasattr(registration, "result")
+                        else None
+                    ),
+                    passed=(
+                        registration.result.passed
                         if registration and hasattr(registration, "result")
                         else None
                     ),
