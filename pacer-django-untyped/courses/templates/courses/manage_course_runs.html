@@ -12,6 +12,6 @@
 <td>{% if run.course_level %}{{ run.get_course_level_display }}{% else %}Needs review{% endif %}</td>
 <td>{{ run.title }}</td><td>{% if run.instructor %}{{ run.instructor.username }}{% else %}Needs review{% endif %}</td>
 <td><span class="status">{{ run.get_status_display }}</span></td><td>{{ run.num_test_dates }}</td><td>{{ run.num_enrolled }}</td>
-<td><a href="{% url 'courses:test_dates' course.slug run.id %}">Create test dates</a> <a href="{% url 'courses:edit_course_run' course.slug run.id %}">Edit</a></td>
+<td><a href="{% url 'courses:course_run_overview' course.slug run.id %}">View</a> <a href="{% url 'courses:test_dates' course.slug run.id %}">Create test dates</a> <a href="{% url 'courses:edit_course_run' course.slug run.id %}">Edit</a></td>
 </tr>{% empty %}<tr><td colspan="9">No course runs yet.</td></tr>{% endfor %}</tbody></table>
 {% endblock %}
