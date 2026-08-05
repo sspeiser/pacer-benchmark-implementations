@@ -33,6 +33,9 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrateTestResultPercentages(database); err != nil {
 		return nil, fmt.Errorf("migrate test result percentages: %w", err)
 	}
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
@@ -43,6 +46,45 @@ func Open(path string) (*sql.DB, error) {
 
 // migrateTestResultPercentages converts the legacy points column exactly once.
 // The renamed column is also the migration marker, making this safe on every startup.
+// migrateCourseRunIdentity adds the identity columns to installations created
+// before course runs were addressable entities.  Each ALTER is independently
+// guarded, so startup remains safe after a partially completed upgrade.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var def any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &def, &pk); err != nil {
+			return err
+		}
+		have[name] = true
+	}
+	for _, change := range []struct{ name, sql string }{
+		{"semester", "ALTER TABLE course_runs ADD COLUMN semester TEXT"},
+		{"study_program", "ALTER TABLE course_runs ADD COLUMN study_program TEXT"},
+		{"course_level", "ALTER TABLE course_runs ADD COLUMN course_level TEXT"},
+		{"instructor_id", "ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL"},
+		{"status", "ALTER TABLE course_runs ADD COLUMN status TEXT"},
+	} {
+		if !have[change.name] {
+			if _, err := database.Exec(change.sql); err != nil {
+				return err
+			}
+		}
+	}
+	// Only old rows have a NULL status. Do not overwrite a person's later edit.
+	_, err = database.Exec(`UPDATE course_runs
+		SET status = CASE WHEN date(end_date) < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL OR status = ''`)
+	return err
+}
+
 func migrateTestResultPercentages(database *sql.DB) error {
 	rows, err := database.Query(`PRAGMA table_info(test_results)`)
 	if err != nil {

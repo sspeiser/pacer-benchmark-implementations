@@ -88,8 +88,14 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new/{$}", handlers.CourseRunForm(database, renderer, false))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/{$}", handlers.SaveCourseRun(database, false))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.CourseRunForm(database, renderer, true))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.SaveCourseRun(database, true))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule/", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
@@ -179,13 +185,14 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 // a match even for paths that have no specific slash-terminated route.
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/(new|[^/]+/(edit|schedule|testdates|create-test-dates))/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
