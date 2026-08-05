@@ -1164,8 +1164,13 @@ def course_run_overview(
                 due_date = test_sched.get(test_obj.id)
                 reg = user_registrations.get(test_obj.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # Per spec: only count as passed if attended AND graded as pass
+                is_passed = (reg and hasattr(reg, "result") and reg.result 
+                           and reg.result.attended and reg.result.passed == True)
+                # Per spec requirement 1 & 6: only count as failed if attended AND graded as fail
+                # Note: must check passed == False explicitly (not just falsy, since None is also falsy)
+                is_failed = (reg and hasattr(reg, "result") and reg.result
+                           and reg.result.attended and reg.result.passed == False)
 
                 if is_failed:
                     tests_failed += 1
