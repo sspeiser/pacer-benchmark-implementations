@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percent"] = past_reg.result.score_percent
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +790,54 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score_percent", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
+            score_percent = None
+            if score_str:
+                try:
+                    score_percent = float(score_str)
+                except ValueError:
+                    pass
+
+            # Validate 0-100 range
+            if score_percent is not None and (score_percent < 0 or score_percent > 100):
+                errors.append(
+                    f'{reg.user.get_full_name() or reg.user.username} ({reg.test.title}): '
+                    f"score {score_str} is outside the valid range 0-100."
+                )
+
+            passed = None
+            if passed_str == "true":
+                passed = True
+            elif passed_str == "false":
+                passed = False
+
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        for reg in registrations:
+            prefix = f"reg_{reg.id}"
+            attended = request.POST.get(f"{prefix}_attended") == "on"
+            score_str = request.POST.get(f"{prefix}_score_percent", "").strip()
+            passed_str = request.POST.get(f"{prefix}_passed", "")
+            notes = request.POST.get(f"{prefix}_notes", "").strip()
+
+            score_percent = None
+            if score_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    score_percent = float(score_str)
 
             passed = None
             if passed_str == "true":
@@ -812,7 +849,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score_percent": score_percent,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
