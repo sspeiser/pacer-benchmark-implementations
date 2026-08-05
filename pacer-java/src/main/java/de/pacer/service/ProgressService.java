@@ -286,6 +286,9 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
+            String nextUnit,
+            String nextTest,
             ParticipantStatus status
     ) {}
 
@@ -323,11 +326,12 @@ public class ProgressService {
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
-            int passed = 0;
+            int passed = 0, failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -355,8 +359,17 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
+            String nextUnit = units.stream().filter(unit -> {
+                UnitProgress progress = progressByUnitId.get(unit.getId());
+                return progress == null || progress.getFinishedAt() == null;
+            }).map(Unit::getTitle).findFirst().orElse("—");
+            String nextTest = tests.stream().filter(test -> {
+                TestRegistration registration = registrationByTestId.get(test.getId());
+                TestResult result = registration == null ? null : testResultRepository.findByTestRegistration(registration).orElse(null);
+                return result == null || !Boolean.TRUE.equals(result.getPassed());
+            }).map(Test::getTitle).findFirst().orElse("—");
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
     }
