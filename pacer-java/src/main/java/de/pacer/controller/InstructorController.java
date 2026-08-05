@@ -89,6 +89,16 @@ public class InstructorController {
         }
     }
 
+    /** Redirect with the standard enrollment-restriction message. Used by POST handlers on enrollment/course-run pages. */
+    private static final String ENROLLMENT_RESTRICTED_MESSAGE = "Only instructors can change enrollments.";
+
+    private String rejectNonInstructorEnrollment(CourseContext ctx, String redirectUrl) {
+        if (!ctx.canInstruct()) {
+            return redirectUrl;
+        }
+        return null;
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -408,7 +418,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = new CourseRun();
         model.addAttribute("ctx", ctx);
@@ -431,7 +440,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/";
+        }
 
         CourseRun run = new CourseRun();
         run.setCourse(course);
@@ -460,7 +472,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -487,7 +498,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -693,7 +707,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -747,7 +760,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirectUrl = "/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED_MESSAGE);
+            return "redirect:" + redirectUrl;
+        }
 
         CourseRun sourceRun = resolveRun(id, course);
 
@@ -798,7 +815,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirectUrl = "/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED_MESSAGE);
+            return "redirect:" + redirectUrl;
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -829,7 +850,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirectUrl2 = "/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_RESTRICTED_MESSAGE);
+            return "redirect:" + redirectUrl2;
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)

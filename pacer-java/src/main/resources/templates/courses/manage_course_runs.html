@@ -10,8 +10,13 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1>Course runs</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
+            <a th:if="${ctx.canInstruct}"
+               th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
                class="btn btn-primary">Create course run</a>
+        </div>
+
+        <div th:unless="${ctx.canInstruct}" class="alert alert-warning mb">
+            Only instructors can change enrollments.
         </div>
 
         <form method="get" class="flex mb" style="gap:1rem;"
@@ -45,14 +50,14 @@
                     <th>Status</th>
                     <th>Test dates</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${ctx.canInstruct}">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="run : ${runs}">
                     <td>
                         <span th:if="${run.semester != null and !run.semester.isBlank()}" th:text="${run.semester}"></span>
-                        <span th:unless="${run.semester != null and !run.semester.isBlank()}" class="muted">—</span>
+                        <span th:unless="${run.semester != null and !run.semester.isBlank()}" class="muted">&mdash;</span>
                     </td>
                     <td>
                         <span th:if="${run.studyProgram != null and !run.studyProgram.isBlank()}" th:text="${run.studyProgram}"></span>
@@ -74,7 +79,7 @@
                     </td>
                     <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
                     <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct}">
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">View</a>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"

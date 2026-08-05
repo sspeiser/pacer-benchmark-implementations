@@ -10,10 +10,14 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${heading}">Course run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Back</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">&larr; Back</a>
         </div>
 
-        <div class="card container-md">
+        <div th:unless="${ctx.canInstruct}" class="alert alert-warning mb">
+            Only instructors can change enrollments.
+        </div>
+
+        <div th:if="${ctx.canInstruct}" class="card container-md">
             <form th:action="${formAction}" method="post">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
@@ -30,7 +34,7 @@
                 <div class="field">
                     <label for="study_program">Study program</label>
                     <select id="study_program" name="study_program">
-                        <option value="" th:selected="${form.studyProgram == null or form.studyProgram.isBlank()}">—</option>
+                        <option value="" th:selected="${form.studyProgram == null or form.studyProgram.isBlank()}">&mdash;</option>
                         <option value="BIF" th:selected="${form.studyProgram == 'BIF'}">BIF</option>
                         <option value="BWI" th:selected="${form.studyProgram == 'BWI'}">BWI</option>
                     </select>
@@ -39,7 +43,7 @@
                 <div class="field">
                     <label for="course_level">Course level</label>
                     <select id="course_level" name="course_level">
-                        <option value="" th:selected="${form.courseLevel == null or form.courseLevel.isBlank()}">—</option>
+                        <option value="" th:selected="${form.courseLevel == null or form.courseLevel.isBlank()}">&mdash;</option>
                         <option value="PRO-1" th:selected="${form.courseLevel == 'PRO-1'}">PRO-1</option>
                         <option value="PRO-2" th:selected="${form.courseLevel == 'PRO-2'}">PRO-2</option>
                     </select>
@@ -48,7 +52,7 @@
                 <div class="field">
                     <label for="instructor">Instructor</label>
                     <select id="instructor" name="instructor">
-                        <option value="" th:selected="${form.instructorId == null or form.instructorId.isBlank()}">—</option>
+                        <option value="" th:selected="${form.instructorId == null or form.instructorId.isBlank()}">&mdash;</option>
                         <option th:each="c : ${candidates}"
                                 th:value="${c.id}"
                                 th:text="${c.username}"
