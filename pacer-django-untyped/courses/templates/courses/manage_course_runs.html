@@ -91,6 +91,7 @@
             <td>{{ item.test_date_count }}</td>
             <td>{{ item.enrollment_count }}</td>
             <td class="flex">
+                <a href="{% url 'courses:course_run_overview' course.slug item.run.id %}">View</a>
                 <a href="{% url 'courses:course_run_test_dates' course.slug item.run.id %}">Create test dates</a>
                 <a href="{% url 'courses:course_run_edit' course.slug item.run.id %}">Edit</a>
             </td>

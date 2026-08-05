@@ -45,8 +45,12 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.course_run_edit, name='course_run_edit'),
 
     # Run-addressable pages (moved from course-wide)
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/', instructor_views.course_run_overview, name='course_run_overview'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='course_run_test_dates'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.course_run_enrollments, name='course_run_enrollments'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/enroll/', instructor_views.enroll_participant_in_run, name='enroll_participant_in_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/remove/<int:enrollment_id>/', instructor_views.remove_participant_from_run, name='remove_participant_from_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
 
     # Test date actions (still reachable via their IDs)
