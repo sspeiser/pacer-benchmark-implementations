@@ -840,11 +840,17 @@ def course_run_schedule(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+        messages.error(request, "Only instructors can change enrollments.")
     if request.method == "POST":
+
         if request.POST.get("target_run_id") and request.POST.get("enrollment_id"):
             enrollment = get_object_or_404(CourseRunEnrollment, id=request.POST["enrollment_id"], course_run=course_run)
             target = get_object_or_404(CourseRun, id=request.POST["target_run_id"], course=ctx.course)
@@ -869,11 +875,14 @@ def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_course_run_enrollment(request, slug, course_run_id, enrollment_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
     enrollment = get_object_or_404(CourseRunEnrollment, id=enrollment_id, course_run=course_run)
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
     if request.method == "POST":
         username = enrollment.user.username
         enrollment.delete()
