@@ -14,20 +14,17 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
     CourseUser,
-    Test,
     TestDate,
     TestRegistration,
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -416,9 +413,17 @@ def manage_course_runs(
 
     course_runs = _sort_course_runs(query.all())
 
+    # Compute enrollment counts excluding staff for non-Demo runs
+    calc = ProgressCalculator(db, ctx.course)
+    enrolled_counts: dict[int, int] = {
+        run.id: calc._count_non_demo_enrollments_for_run(run)
+        for run in course_runs
+    }
+
     base.update(
         {
             "course_runs": course_runs,
+            "enrolled_counts": enrolled_counts,
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "my" if scope == "my" else "all",
         }
@@ -693,10 +698,38 @@ def course_run_enrollments(
         available_query = available_query.filter(~CourseUser.user_id.in_(enrolled_user_ids))
     available_users = available_query.order_by(CourseUser.user_id).all()
 
+    # All course runs (for move target selection)
+    all_course_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+
+    # Build set of run IDs each user is enrolled in
+    user_enrolled_run_ids: dict[int, set[int]] = {}
+    all_enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .all()
+    )
+    for en in all_enrollments:
+        user_enrolled_run_ids.setdefault(en.user_id, set()).add(en.course_run_id)
+
+    # Candidate runs for move (per user): all course runs minus those they're enrolled in
+    move_candidates_by_user: dict[int, list[CourseRun]] = {}
+    for e in enrollments:
+        enrolled_in = user_enrolled_run_ids.get(e.user_id, set())
+        candidates = [r for r in all_course_runs if r.id not in enrolled_in]
+        if candidates:
+            move_candidates_by_user[e.user_id] = candidates
+
     base.update({
         "course_run": course_run,
         "enrollments": enrollments,
         "available_users": available_users,
+        "move_candidates_by_user": move_candidates_by_user,
     })
     return _templates().TemplateResponse(request, "courses/run_enrollments.html", base)
 
@@ -815,6 +848,90 @@ async def course_run_remove_participant(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
     )
     add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def course_run_move_participant(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    source_run = db.get(CourseRun, course_run_id)
+    if not source_run or source_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    # Don't move to the same run
+    if target_run_id == course_run_id:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Already in this run.", "warning")
+        return redirect
+
+    # Check not already enrolled in target run
+    existing = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRunEnrollment.course_run_id == target_run_id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Already enrolled in target run.", "warning")
+        return redirect
+
+    username = enrollment.user.username or enrollment.user.email
+
+    # Compute new sequence for the target run
+    existing_count = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .count()
+    )
+
+    # Remove from source run (test registrations stay — they'll be found by cross-run aggregation)
+    db.delete(enrollment)
+    db.flush()
+
+    # Add to target run
+    new_enrollment = CourseRunEnrollment(
+        user_id=enrollment.user_id,
+        course_run_id=target_run_id,
+        sequence=existing_count + 1,
+    )
+    db.add(new_enrollment)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+    )
+    add_flash(redirect, request, f"Moved {username} to {target_run.title}.", "success")
     return redirect
 
 
