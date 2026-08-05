@@ -176,6 +176,9 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        open_failures=None,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +199,9 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
         self.course_runs = 0
 
     @property
@@ -560,7 +566,7 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self, course_run=None):
+    def get_instructor_overview(self, course_run=None, rich_metrics=False):
         """
         Get comprehensive overview data for all participants.
 
@@ -632,6 +638,12 @@ class ProgressCalculator:
             test_date__course_run__status__in=["active", "completed"],
         ).select_related("result", "test", "test_date")
 
+        # Keep every sitting as well as the latest result.  The latter is used
+        # for the existing progress figures; rich run metrics use every sitting.
+        history_registrations = {}
+        for reg in all_registrations:
+            history_registrations.setdefault(reg.user_id, []).append(reg)
+
         # Build lookups for test data
         # {user_id: {test_id: registration}}
         registration_lookup = {}
@@ -701,6 +713,9 @@ class ProgressCalculator:
             tests_due = 0
             tests_failed = 0
             overdue_tests = 0
+            open_failures = None
+            days_since_last_attended = None
+            registered_ahead = False
             next_test_number = None
             next_test_title = None
 
@@ -738,6 +753,42 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            if rich_metrics:
+                # Metrics on the run page deliberately consider all sittings in
+                # the participant's course history, not just the latest one.
+                history = history_registrations.get(user.id, [])
+                failed_by_test = {}
+                attended_dates = []
+                registered_ahead = False
+                passed_test_ids = set()
+                for sitting in history:
+                    result = getattr(sitting, "result", None)
+                    if sitting.test_date.scheduled_at > now:
+                        registered_ahead = True
+                    if result and result.attended:
+                        attended_dates.append(sitting.test_date.scheduled_at)
+                        if result.passed is False:
+                            failed_by_test[sitting.test_id] = failed_by_test.get(sitting.test_id, 0) + 1
+                        elif result.passed is True:
+                            passed_test_ids.add(sitting.test_id)
+
+                tests_failed = sum(failed_by_test.values())
+                next_test_number = None
+                next_test_title = None
+                next_test_id = None
+                for test in tests:
+                    if test.id not in passed_test_ids:
+                        next_test_number = test.running_number
+                        next_test_title = test.title
+                        next_test_id = test.id
+                        break
+                open_failures = failed_by_test.get(next_test_id, 0) if next_test_id else None
+                if attended_dates:
+                    last_attended = max(attended_dates)
+                    days_since_last_attended = (now - last_attended).days
+                else:
+                    days_since_last_attended = None
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -772,6 +823,9 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             row.course_runs = CourseRunEnrollment.objects.filter(
                 user=user, course_run__course=self.course,

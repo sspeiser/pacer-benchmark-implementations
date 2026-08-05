@@ -785,20 +785,32 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
     calc = ProgressCalculator(ctx.course)
-    participants = calc.get_instructor_overview(course_run=course_run)
+    participants = calc.get_instructor_overview(course_run=course_run, rich_metrics=True)
+    tests = list(Test.objects.filter(course=ctx.course).order_by("running_number"))
+    next_test_summary = []
+    for test in tests:
+        next_test_summary.append({
+            "test": test,
+            "up_next": sum(1 for p in participants if p.next_test_number == test.running_number),
+            "second_try": sum(
+                1 for p in participants
+                if p.next_test_number == test.running_number and p.open_failures
+            ),
+        })
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = f'attachment; filename="{course_run.title}_participant_overview.csv"'
         writer = csv.writer(response)
-        writer.writerow(["Name", "Username", "Email", "Pace", "Course Runs", "Units Completed", "Units Due", "Tests Completed", "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status"])
+        writer.writerow(["Name", "Username", "Email", "Pace", "Course Runs", "Units Completed", "Units Due", "Tests Completed", "Tests Due", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"])
         for p in participants:
-            writer.writerow([p.display_name, p.username, p.email, p.pace, p.course_runs, p.units_completed, p.units_due, p.tests_completed, p.tests_due, p.tests_failed, p.next_unit_number or "", p.next_test_number or "", p.status.label])
+            writer.writerow([p.display_name, p.username, p.email, p.pace, p.course_runs, p.units_completed, p.units_due, p.tests_completed, p.tests_due, p.tests_failed, p.open_failures if p.open_failures is not None else "", p.days_since_last_attended if p.days_since_last_attended is not None else "", "✓" if p.registered_ahead else "", p.status.label])
         return response
 
     return render(request, "courses/course_run_overview.html", {
         "course": ctx.course, "ctx": ctx, "course_run": course_run,
-        "participants": participants, "active_tab": "manage_course_runs",
+        "participants": participants, "tests": tests, "next_test_summary": next_test_summary,
+        "active_tab": "manage_course_runs",
     })
 
 
