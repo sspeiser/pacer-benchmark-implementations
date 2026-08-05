@@ -19,16 +19,20 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
-    <h3>Enroll participant</h3>
-    <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
-        {% csrf_token %}
-        <select name="course_user_id">
-            {% for cu in available %}
-            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
-            {% endfor %}
-        </select>
-        <button type="submit" class="btn-primary">Enroll</button>
-    </form>
+    {% if ctx.is_instructor %}
+        <h3>Enroll participant</h3>
+        <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
+            {% csrf_token %}
+            <select name="course_user_id">
+                {% for cu in available %}
+                <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-primary">Enroll</button>
+        </form>
+    {% else %}
+        <p class="alert alert-info">Only instructors can change enrollments.</p>
+    {% endif %}
 
     <table>
         <thead>
@@ -46,25 +50,27 @@
                 <td>{{ cu.user.email }}</td>
                 <td>{{ cu.course_runs_count }}</td>
                 <td>
-                    {# Move form - show runs the user is not enrolled in #}
-                    {% if cu.available_move_runs %}
-                    <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id cu.id %}" class="inline">
-                        {% csrf_token %}
-                        <select name="target_run_id">
-                            {% for run in cu.available_move_runs %}
-                            <option value="{{ run.id }}">{{ run.title }}</option>
-                            {% endfor %}
-                        </select>
-                        <button type="submit" class="btn-secondary">Move to another run</button>
-                    </form>
-                    {% else %}
-                    <span class="muted small">No other runs available</span>
+                    {% if ctx.is_instructor %}
+                        {# Move form - show runs the user is not enrolled in #}
+                        {% if cu.available_move_runs %}
+                        <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id cu.id %}" class="inline">
+                            {% csrf_token %}
+                            <select name="target_run_id">
+                                {% for run in cu.available_move_runs %}
+                                <option value="{{ run.id }}">{{ run.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary">Move to another run</button>
+                        </form>
+                        {% else %}
+                        <span class="muted small">No other runs available</span>
+                        {% endif %}
+                        &nbsp;|&nbsp;
+                        <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-secondary">Remove from run</button>
+                        </form>
                     {% endif %}
-                    &nbsp;|&nbsp;
-                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn-secondary">Remove from run</button>
-                    </form>
                 </td>
             </tr>
             {% empty %}
