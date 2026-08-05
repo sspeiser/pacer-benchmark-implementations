@@ -71,7 +71,7 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 	return &ProgressCalculator{db: db, course: course}
 }
 
-// loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// loadEnrolledRuns returns enrolled non-Demo course runs for a user, ordered by sequence.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
@@ -79,7 +79,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -363,8 +363,8 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 		return nil, err
 	}
 
-	// Load user's test registrations (most recent per test)
-	regMap, resultMap, testDateMap, err := p.loadTestRegistrationData(userID)
+	// Load user's test registrations aggregated across runs (best result per test, excluding Demo)
+	regMap, resultMap, testDateMap, err := p.loadAggregatedTestRegistrationData(userID)
 	if err != nil {
 		return nil, err
 	}
@@ -629,6 +629,173 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 
 	return
+}
+
+// loadAggregatedTestRegistrationData loads the best result per test across all runs
+// (excluding Demo runs). For each test, it finds:
+// - If any registration has a passing result, uses that
+// - Otherwise, uses the most recent registration with any result
+// This enables cross-run progress aggregation for participant views.
+func (p *ProgressCalculator) loadAggregatedTestRegistrationData(userID int64) (
+	regMap map[int64]*models.TestRegistration,
+	resultMap map[int64]*models.TestResult,
+	testDateMap map[int64]*models.TestDate,
+	err error,
+) {
+	regMap = make(map[int64]*models.TestRegistration)
+	resultMap = make(map[int64]*models.TestResult)
+	testDateMap = make(map[int64]*models.TestDate)
+
+	// Load ALL registrations across all runs (excluding Demo), ordered by result preference
+	// First: registrations with passing results, then by registered_at DESC
+	rows, err := p.db.Query(`
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		ORDER BY CASE WHEN EXISTS (
+			SELECT 1 FROM test_results tr2 WHERE tr2.test_registration_id = tr.id AND tr2.passed = 1
+		) THEN 0 ELSE 1 END, tr.registered_at DESC`, userID, p.course.ID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var r models.TestRegistration
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+			return
+		}
+		// Keep the best registration per test (first one we see due to ordering)
+		if _, exists := regMap[r.TestID]; !exists {
+			copy := r
+			regMap[r.TestID] = &copy
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return
+	}
+
+	// Load results for the selected registrations
+	for testID, reg := range regMap {
+		var res models.TestResult
+		scanErr := p.db.QueryRow(`
+			SELECT id, test_registration_id, attended, score, passed, notes, recorded_at, recorded_by_id
+			FROM test_results WHERE test_registration_id = ?`, reg.ID).Scan(
+			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Score, &res.Passed,
+			&res.Notes, &res.RecordedAt, &res.RecordedByID,
+		)
+		if scanErr == nil {
+			resCopy := res
+			resultMap[reg.ID] = &resCopy
+		}
+
+		var td models.TestDate
+		tdErr := p.db.QueryRow(`
+			SELECT id, course_run_id, scheduled_at, registration_deadline
+			FROM test_dates WHERE id = ?`, reg.TestDateID).Scan(
+			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
+		)
+		if tdErr == nil {
+			tdCopy := td
+			testDateMap[reg.TestDateID] = &tdCopy
+		}
+		_ = testID
+	}
+
+	return
+}
+
+// AggregatedTestResults holds cross-run test result aggregation for a user.
+type AggregatedTestResults struct {
+	TestsCompleted int  // number of course tests with at least one passing result
+	TestsFailed    int  // number of course tests with a fail and no pass
+	PassedTests    []int // running_numbers of passed tests
+	FailedTests    []int // running_numbers of failed (no pass) tests
+}
+
+// AggregateTestResults computes test results aggregated by test number across
+// every run the user is enrolled in. A result from any enrollment counts.
+// If excludeDemoRunID is > 0, results from that run's test_dates are excluded.
+func (p *ProgressCalculator) AggregateTestResults(userID int64, excludeDemoRunID int64) (*AggregatedTestResults, error) {
+	// Get all course tests
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	result := &AggregatedTestResults{}
+
+	for _, test := range tests {
+		var passed bool
+		var failed bool
+
+		query := `
+			SELECT tr.passed FROM test_results tr
+			JOIN test_registrations tre ON tre.id = tr.test_registration_id
+			JOIN test_dates td ON td.id = tre.test_date_id
+			JOIN tests t ON t.id = tre.test_id
+			WHERE tre.user_id = ? AND t.id = ?`
+
+		var args []any
+		args = append(args, userID, test.ID)
+
+		if excludeDemoRunID > 0 {
+			query += " AND td.course_run_id != ?"
+			args = append(args, excludeDemoRunID)
+		}
+
+		rows, err := p.db.Query(query, args...)
+		if err != nil {
+			return nil, err
+		}
+
+		for rows.Next() {
+			var passedVal int
+			if err := rows.Scan(&passedVal); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if passedVal == 1 {
+				passed = true
+			} else {
+				failed = true
+			}
+		}
+		rows.Close()
+
+		if passed {
+			result.TestsCompleted++
+			result.PassedTests = append(result.PassedTests, test.RunningNumber)
+		} else if failed {
+			result.TestsFailed++
+			result.FailedTests = append(result.FailedTests, test.RunningNumber)
+		}
+	}
+
+	return result, nil
+}
+
+// FirstNotPassedTest returns the first test (by running_number) that the user
+// has not passed in any enrollment. Returns -1 if all tests are passed.
+func (p *ProgressCalculator) FirstNotPassedTest(userID int64) (int64, error) {
+	var testID int64
+	err := p.db.QueryRow(`
+		SELECT t.id FROM tests t
+		WHERE t.course_id = ?
+		  AND t.id NOT IN (
+			SELECT tre.test_id FROM test_registrations tre
+			JOIN test_results tr ON tr.test_registration_id = tre.id
+			WHERE tre.user_id = ? AND tr.passed = 1
+		  )
+		ORDER BY t.running_number ASC
+		LIMIT 1`, p.course.ID, userID).Scan(&testID)
+	if err != nil {
+		return -1, err
+	}
+	return testID, nil
 }
 
 // WeekEntry represents a single week in the course run schedule grid.
