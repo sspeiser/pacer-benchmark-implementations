@@ -1079,7 +1079,7 @@ def record_test_results(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest,
     slug: str,
@@ -1184,7 +1184,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1195,6 +1195,7 @@ def course_run_enrollments(
     Manage enrollments for a specific course run.
 
     Lists enrolled participants and allows enrolling/removing participants.
+    Only instructors can change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1258,7 +1259,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_participant_in_run(
     request: HttpRequest,
     slug: str,
@@ -1269,8 +1270,16 @@ def enroll_participant_in_run(
     Enroll a participant in a specific course run.
 
     Expects POST with course_user_id. Creates CourseRunEnrollment.
+    Only instructors may perform this action.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
     course = ctx.course
     assert course is not None
 
@@ -1311,7 +1320,7 @@ def enroll_participant_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_participant_from_run(
     request: HttpRequest,
     slug: str,
@@ -1322,9 +1331,15 @@ def remove_participant_from_run(
     """
     Remove a participant from a specific course run.
 
-    Deletes the CourseRunEnrollment.
+    Deletes the CourseRunEnrollment. Only instructors may perform this action.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
     course = ctx.course
     assert course is not None
 
@@ -1347,7 +1362,7 @@ def remove_participant_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_participant_between_runs(
     request: HttpRequest,
     slug: str,
@@ -1361,8 +1376,15 @@ def move_participant_between_runs(
     Removes the CourseRunEnrollment from the source run and creates one
     in the target run. All test results (TestRegistration/TestResult) are
     preserved because they reference Tests at the course level, not runs.
+    Only instructors may perform this action.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
     course = ctx.course
     assert course is not None
 
