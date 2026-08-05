@@ -717,7 +717,7 @@ class ProgressCalculator:
                 reg = user_registrations.get(test.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.passed == False
 
                 # Aggregate pass/fail counts by test number across every run,
                 # independent of the current run's schedule, so they survive a
