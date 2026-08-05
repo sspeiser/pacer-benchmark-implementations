@@ -93,6 +93,14 @@ class ParticipantStatus(Enum):
     YELLOW = "yellow"
     RED = "red"
 
+    @property
+    def label(self) -> str:
+        return {
+            "green": "On track",
+            "yellow": "Behind",
+            "red": "At risk",
+        }[self.value]
+
 
 @dataclass
 class UnitInfo:
@@ -125,6 +133,9 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit_title: str | None = None
+    next_test_title: str | None = None
 
 
 class ProgressCalculator:
@@ -432,6 +443,24 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.FAILED
+            )
+
+            # Find next unit that needs work (not started or behind)
+            next_unit_title = None
+            for ui in unit_infos:
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND, UnitStatus.NOT_YET_DUE):
+                    next_unit_title = ui.unit.title
+                    break
+
+            # Find next test that needs attention
+            now = datetime.now(tz=BERLIN_TZ)
+            next_test_title = None
+            for ti in test_infos:
+                if ti.status == TestStatus.OVERDUE or (ti.status == TestStatus.NOT_YET_DUE and ti.due_date and ti.due_date > now):
+                    next_test_title = ti.test.title
+                    break
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -453,6 +482,103 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit_title=next_unit_title,
+                    next_test_title=next_test_title,
+                )
+            )
+
+        return participants
+
+    def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
+        """Return overview of participants enrolled in a specific course run."""
+        from app.models import CourseUser
+
+        # Get users who are both course participants AND enrolled in this run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .all()
+        )
+        user_ids_in_run = {e.user_id for e in enrollments}
+
+        # Get participants who are enrolled in this run
+        course_users = (
+            self.db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                CourseUser.user_id.in_(user_ids_in_run),
+            )
+            .all()
+        )
+
+        participants = []
+        for cu in course_users:
+            user = cu.user
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+            )
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            passed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+            failed_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.FAILED
+            )
+
+            # Find next unit that needs work (not started or behind)
+            next_unit_title = None
+            for ui in unit_infos:
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND, UnitStatus.NOT_YET_DUE):
+                    next_unit_title = ui.unit.title
+                    break
+
+            # Find next test that needs attention
+            now = datetime.now(tz=BERLIN_TZ)
+            next_test_title = None
+            for ti in test_infos:
+                if ti.status == TestStatus.OVERDUE or (ti.status == TestStatus.NOT_YET_DUE and ti.due_date and ti.due_date > now):
+                    next_test_title = ti.test.title
+                    break
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            participants.append(
+                ParticipantInfo(
+                    user_id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    pace=cu.pace,
+                    overdue_units=overdue_units,
+                    overdue_tests=overdue_tests,
+                    status=status,
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit_title=next_unit_title,
+                    next_test_title=next_test_title,
                 )
             )
 
