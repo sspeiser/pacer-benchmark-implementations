@@ -465,6 +465,8 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated by test number across all non-Demo runs
+    the participant has been enrolled in.
     """
     assert ctx is not None
     user = request.user
@@ -475,6 +477,9 @@ def course_tests(
     calc = ProgressCalculator(course)
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
+
+    # Build cross-run aggregated results by test running_number
+    agg_results = calc._aggregate_test_results(user.id)
 
     # Get all tests with user's registrations
     tests = (
@@ -538,6 +543,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "cross_run_results": agg_results,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

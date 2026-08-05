@@ -42,7 +42,12 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% with agg=cross_run_results|get_item:test.running_number %}
+                {% if agg.0 == True %}
+                    <span class="status status-passed">Passed</span>
+                {% elif agg.1 and agg.0 == False %}
+                    <span class="status status-failed">Failed</span>
+                {% elif reg.result.passed == True %}
                     <span class="status status-passed">Passed</span>
                     {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
@@ -58,6 +63,7 @@
                 {% else %}
                     <span class="status">Not Registered</span>
                 {% endif %}
+                {% endwith %}
             </td>
         </tr>
         {% endwith %}
