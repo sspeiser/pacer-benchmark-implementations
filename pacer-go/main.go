@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -260,7 +261,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",
@@ -303,6 +304,12 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"derefFloatPtr": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			return strconv.FormatFloat(*f, 'f', -1, 64)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
