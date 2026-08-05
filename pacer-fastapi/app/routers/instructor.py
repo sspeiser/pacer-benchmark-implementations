@@ -504,14 +504,16 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)"])
     for reg in registrations:
+        score_str = f"{reg.result.score}" if reg.result and reg.result.score is not None else ""
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score_str,
             ]
         )
 
@@ -579,21 +581,33 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = str(form.get(score_key, ""))
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                score = float(score_str)
             except ValueError:
-                pass
+                result_url = "/courses/{}/instructor/test-dates/{}/results/".format(slug, test_date_id)
+                redirect = RedirectResponse(url=result_url, status_code=302)
+                name = reg.user.full_name
+                msg = f"Invalid score for {name}. Must be a number between 0 and 100."
+                add_flash(redirect, request, msg, "error")
+                return redirect
+            if score < 0 or score > 100:
+                result_url = "/courses/{}/instructor/test-dates/{}/results/".format(slug, test_date_id)
+                redirect = RedirectResponse(url=result_url, status_code=302)
+                name = reg.user.full_name
+                msg = f"Invalid score for {name}. Score must be between 0 and 100."
+                add_flash(redirect, request, msg, "error")
+                return redirect
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +617,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +626,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
