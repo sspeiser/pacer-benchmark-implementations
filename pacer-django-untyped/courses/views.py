@@ -471,7 +471,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations — aggregate best result across all runs
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -480,12 +480,36 @@ def course_tests(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result", "test_date"
-                ),
+                ).order_by("-registered_at"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+
+    # Build best-result lookup per test across all runs
+    # Priority: passed > failed > registered (no result)
+    best_reg_by_test = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        passed_reg = None
+        failed_reg = None
+        pending_reg = None
+        for reg in regs:
+            if hasattr(reg, "result") and reg.result:
+                if reg.result.passed:
+                    if passed_reg is None or reg.registered_at > passed_reg.registered_at:
+                        passed_reg = reg
+                elif not reg.result.passed and (failed_reg is None or reg.registered_at > failed_reg.registered_at):
+                    failed_reg = reg
+            elif pending_reg is None or reg.registered_at > pending_reg.registered_at:
+                pending_reg = reg
+        if passed_reg:
+            best_reg_by_test[test.id] = passed_reg
+        elif failed_reg:
+            best_reg_by_test[test.id] = failed_reg
+        elif pending_reg:
+            best_reg_by_test[test.id] = pending_reg
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -533,6 +557,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_reg_by_test": best_reg_by_test,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
