@@ -2,10 +2,10 @@
 
 {% block course_content %}
 
-<h2>Test dates</h2>
+<h2>Test dates — {{ course_run.title }}</h2>
 
-<div class="flex flex-between mb">
-    <div class="muted">{{ course_run.title }}</div>
+<div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn btn-secondary">Back to course run</a>
 </div>
 
 {% if test_dates %}
@@ -65,7 +65,7 @@
             <label for="id_number_of_tests">Number of test dates to generate</label>
             <input type="number" name="number_of_tests" id="id_number_of_tests" min="1" max="30" required>
         </div>
-        <button type="submit" class="btn-primary">Generate</button>
+        <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
 
