@@ -20,10 +20,11 @@
     </p>
     {% if participants %}
     <table>
-        <thead><tr><th>Name</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead>
+        <thead><tr><th>Name</th><th>Course runs</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead>
         <tbody>{% for p in participants %}
             <tr>
                 <td><strong>{{ p.display_name }}</strong><div class="muted small">{{ p.email }}</div></td>
+                <td>{{ p.course_runs }}</td>
                 <td>{{ p.units_completed }}/{{ p.units_due }} <span class="muted small">({{ p.units_percentage }}%)</span></td>
                 <td>{{ p.tests_completed }}/{{ p.tests_due }} <span class="muted small">({{ p.tests_percentage }}%)</span></td>
                 <td>{{ p.tests_failed }}</td>

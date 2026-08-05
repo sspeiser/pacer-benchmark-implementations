@@ -36,7 +36,9 @@ from .models import (
     Unit,
     UnitProgress,
 )
-from .services import ProgressCalculator, log_activity
+from .services import ProgressCalculator
+from .services.activity import log_activity
+from .services.progress import _aggregate_registration
 
 if TYPE_CHECKING:
     from .context import CourseContext
@@ -480,14 +482,22 @@ def course_tests(
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=["active", "completed"],
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+
+    # Collapse registrations from every real run into one result per test.
+    for test in tests:
+        aggregate = None
+        for registration in test.user_registrations:
+            aggregate = _aggregate_registration(aggregate, registration)
+        test.user_registrations = [aggregate] if aggregate else []
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
