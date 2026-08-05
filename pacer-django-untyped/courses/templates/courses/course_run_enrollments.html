@@ -17,6 +17,13 @@
 </div>
 {% endif %}
 
+{# Show warning for non-instructors #}
+{% if not can_change_enrollments %}
+<div class="messages">
+    <div class="alert alert-error">Only instructors can change enrollments.</div>
+</div>
+{% endif %}
+
 <section>
     <h2>Enrolled participants ({{ enrolled_users.count }})</h2>
 
@@ -27,7 +34,7 @@
                 <th>User</th>
                 <th>Email</th>
                 <th>Course Runs Count</th>
-                <th>Actions</th>
+                {% if can_change_enrollments %}<th>Actions</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -37,6 +44,7 @@
                 <td>{{ enrollment.user.username }}</td>
                 <td class="muted">{{ enrollment.user.email }}</td>
                 <td>{{ course_runs_count_by_user|get_item:user_id }}</td>
+                {% if can_change_enrollments %}
                 <td>
                     {% with move_targets=target_runs_for_user|get_item:user_id %}
                     {% if move_targets and move_targets|length > 0 %}
@@ -62,6 +70,7 @@
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
                 </td>
+                {% endif %}
             </tr>
             {% endwith %}
             {% endfor %}
@@ -71,6 +80,8 @@
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
 
+    {# Enroll participant section - only visible to instructors #}
+    {% if can_change_enrollments %}
     <h3>Enroll participant</h3>
     {% if potential_enrollees %}
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">
@@ -86,6 +97,7 @@
     </form>
     {% else %}
     <p class="muted">All course participants are already enrolled in this run.</p>
+    {% endif %}
     {% endif %}
 </section>
 

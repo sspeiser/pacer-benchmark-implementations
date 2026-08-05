@@ -8,8 +8,6 @@ This module contains views for participants to:
 - Track their learning progress
 """
 
-
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Prefetch, Q
@@ -57,9 +55,7 @@ def course_list(request):
 
 @login_required
 @with_course_context(require_access=False)
-def course_detail(
-    request, slug, ctx = None
-):
+def course_detail(request, slug, ctx=None):
     """
     Course overview page.
 
@@ -116,9 +112,7 @@ def course_detail(
 
 @login_required
 @with_course_context(require_access=False)
-def request_course_access(
-    request, slug, ctx = None
-):
+def request_course_access(request, slug, ctx=None):
     """
     Show and submit the request-access form.
 
@@ -161,9 +155,7 @@ def request_course_access(
 
 @login_required
 @with_course_context()
-def course_units(
-    request, slug, ctx = None
-):
+def course_units(request, slug, ctx=None):
     """
     List all units in the course with user progress and status.
 
@@ -228,9 +220,7 @@ def course_units(
 
 @login_required
 @with_course_context()
-def unit_detail(
-    request, slug, unit_number, ctx = None
-):
+def unit_detail(request, slug, unit_number, ctx=None):
     """
     Display a single unit with learning goals and materials.
 
@@ -294,7 +284,8 @@ def unit_detail(
     # Check if all learning goals are achieved
     total_goals = len(unit.learning_goals.all())
     achieved_goals = sum(
-        1 for goal in unit.learning_goals.all() 
+        1
+        for goal in unit.learning_goals.all()
         if hasattr(goal, "user_achievement") and goal.user_achievement
     )
     all_goals_complete = total_goals == 0 or achieved_goals == total_goals
@@ -323,7 +314,7 @@ def mark_learning_goal(
     slug,
     unit_number,
     goal_id,
-    ctx = None,
+    ctx=None,
 ):
     """
     Mark a learning goal as achieved.
@@ -359,9 +350,7 @@ def mark_learning_goal(
 @login_required
 @require_POST
 @with_course_context()
-def mark_unit_complete(
-    request, slug, unit_number, ctx = None
-):
+def mark_unit_complete(request, slug, unit_number, ctx=None):
     """
     Mark a unit as completed.
 
@@ -381,12 +370,12 @@ def mark_unit_complete(
         achieved_goals = LearningGoalProgress.objects.filter(
             user=user, learning_goal__unit=unit
         ).count()
-        
+
         if achieved_goals < total_goals:
             messages.error(
                 request,
                 f"You must complete all {total_goals} learning goals before marking this unit as complete. "
-                f"You have completed {achieved_goals} out of {total_goals}."
+                f"You have completed {achieved_goals} out of {total_goals}.",
             )
             return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
@@ -417,7 +406,7 @@ def log_material_click(
     slug,
     unit_number,
     material_id,
-    ctx = None,
+    ctx=None,
 ):
     """
     Log when a user clicks on a material link.
@@ -449,9 +438,7 @@ def log_material_click(
 
 @login_required
 @with_course_context()
-def course_tests(
-    request, slug, ctx = None
-):
+def course_tests(request, slug, ctx=None):
     """
     Display tests, course runs, and test registration.
 
@@ -505,9 +492,9 @@ def course_tests(
                 queryset=TestDate.objects.prefetch_related(
                     Prefetch(
                         "registrations",
-                        queryset=TestRegistration.objects.filter(user=user).select_related(
-                            "test", "result"
-                        ),
+                        queryset=TestRegistration.objects.filter(
+                            user=user
+                        ).select_related("test", "result"),
                         to_attr="user_registrations",
                     )
                 ).order_by("scheduled_at"),
@@ -539,9 +526,7 @@ def course_tests(
 @login_required
 @require_POST
 @with_course_context()
-def enroll_in_course_run(
-    request, slug, ctx = None
-):
+def enroll_in_course_run(request, slug, ctx=None):
     """
     Enroll a participant in a course run.
 
@@ -582,9 +567,7 @@ def enroll_in_course_run(
 @login_required
 @require_POST
 @with_course_context()
-def unenroll_from_course_run(
-    request, slug, enrollment_id, ctx = None
-):
+def unenroll_from_course_run(request, slug, enrollment_id, ctx=None):
     """
     Unenroll from a course run (only if no test registrations).
 
@@ -620,9 +603,7 @@ def unenroll_from_course_run(
 @login_required
 @require_POST
 @with_course_context()
-def register_for_test(
-    request, slug, ctx = None
-):
+def register_for_test(request, slug, ctx=None):
     """
     Register for a test at a specific test date.
 
@@ -673,7 +654,7 @@ def register_for_test(
         )
         messages.success(
             request,
-            f'Registered for {test.title} on {test_date.scheduled_at.strftime("%B %d, %Y")}.',
+            f"Registered for {test.title} on {test_date.scheduled_at.strftime('%B %d, %Y')}.",
         )
 
     return redirect("courses:tests", slug=slug)
@@ -682,9 +663,7 @@ def register_for_test(
 @login_required
 @require_POST
 @with_course_context()
-def unregister_from_test(
-    request, slug, registration_id, ctx = None
-):
+def unregister_from_test(request, slug, registration_id, ctx=None):
     """
     Unregister from a test date.
 
@@ -730,9 +709,7 @@ def unregister_from_test(
 
 @login_required
 @with_course_context()
-def course_help(
-    request, slug, ctx = None
-):
+def course_help(request, slug, ctx=None):
     """
     Display help page explaining how Pacer works.
 
@@ -750,4 +727,3 @@ def course_help(
             "active_tab": "help",
         },
     )
-

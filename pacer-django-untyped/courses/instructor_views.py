@@ -1236,7 +1236,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(request, slug, course_run_id, ctx=None):
     """
     Manage enrollments for a specific course run.
@@ -1245,17 +1245,26 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     - Enrolling new participants from the course
     - Removing participants from the run
     - Moving participants to another run
+
+    Only instructors and staff can make changes; non-instructor participants
+    can view but see no controls and a message explaining they cannot change.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
+    # Check if user can change enrollments (instructor or staff)
+    can_change_enrollments = ctx.is_instructor
+
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     # Get all other course runs for this course (potential move targets)
-    other_course_runs = CourseRun.objects.filter(
-        course=course
-    ).exclude(id=course_run.id).exclude(status=CourseRun.Status.DEMO).order_by("start_date")
+    other_course_runs = (
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run.id)
+        .exclude(status=CourseRun.Status.DEMO)
+        .order_by("start_date")
+    )
 
     # Get enrollments for this specific run with user info
     enrolled_users = (
@@ -1279,6 +1288,13 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     )
 
     if request.method == "POST":
+        # Check if user can change enrollments
+        if not can_change_enrollments:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         # Handle enrollment or removal or move
         action = request.POST.get("action")
 
@@ -1339,7 +1355,8 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
                         user=enrollment.user, course_run_id=target_run_id
                     ).exists():
                         messages.warning(
-                            request, f"{username} is already enrolled in the target run."
+                            request,
+                            f"{username} is already enrolled in the target run.",
                         )
                     else:
                         # Get the target run title for the success message
@@ -1405,10 +1422,14 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
 
             # Find other non-Demo runs they're NOT enrolled in (for move targets)
             available_runs = [
-                r for r in other_course_runs
-                if r.id not in list(CourseRunEnrollment.objects.filter(
-                    user=enrollment.user
-                ).values_list("course_run_id", flat=True))
+                r
+                for r in other_course_runs
+                if r.id
+                not in list(
+                    CourseRunEnrollment.objects.filter(
+                        user=enrollment.user
+                    ).values_list("course_run_id", flat=True)
+                )
             ]
             user_move_targets[user_id] = available_runs
 
@@ -1424,5 +1445,6 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
             "potential_enrollees": enrollee_options,
             "target_runs_for_user": user_move_targets,  # Map of user_id to list of available runs for moving
             "course_runs_count_by_user": course_runs_count_by_user,  # Map of user_id to count of their total enrollments
+            "can_change_enrollments": can_change_enrollments,
         },
     )

@@ -17,9 +17,9 @@ class UserAdmin(BaseUserAdmin):
     - Use Groups/Permissions for fine-grained control
     """
 
-    list_display = ('username', 'email', 'is_staff', 'is_superuser', 'is_active')
-    list_filter = ('is_staff', 'is_superuser', 'is_active', 'groups')
-    search_fields = ('username', 'email', 'first_name', 'last_name')
+    list_display = ("username", "email", "is_staff", "is_superuser", "is_active")
+    list_filter = ("is_staff", "is_superuser", "is_active", "groups")
+    search_fields = ("username", "email", "first_name", "last_name")
 
     # Email is now required, add it to the user creation form
     add_fieldsets = (

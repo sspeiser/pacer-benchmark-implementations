@@ -12,7 +12,6 @@ This module exports the main service functions and classes:
 - ParticipantOverviewRow: Dataclass for instructor overview table
 """
 
-
 from .activity import log_activity
 from .progress import (
     ParticipantOverviewRow,
