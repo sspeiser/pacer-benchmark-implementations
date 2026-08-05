@@ -35,6 +35,7 @@
             <tr>
                 <th>Participant</th>
                 <th>Email</th>
+                <th>Course runs</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -44,14 +45,32 @@
                 <td>{{ cu.user.username }}</td>
                 <td>{{ cu.user.email }}</td>
                 <td>
-                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
+                    {% with moves_data|get_item:cu.id as user_moves %}
+                        {% if user_moves %}{{ user_moves|length }}{% else %}0{% endif %}
+                    {% endwith %}
+                </td>
+                <td>
+                    {# Move to another run form #}
+                    {% if user_moves %}
+                    <form method="post" action="{% url 'courses:move_from_run' course.slug course_run.id cu.id %}" class="flex" style="gap: 0.25rem; flex-wrap: wrap;">
                         {% csrf_token %}
-                        <button type="submit" class="btn-secondary">Remove from run</button>
+                        <select name="target_run_id">
+                            {% for run in moves_data|get_item:cu.id %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary btn-xs">Move to another run</button>
+                    </form>
+                    {% endif %}
+                    {# Remove from run form #}
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-secondary btn-xs">Remove from run</button>
                     </form>
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="3" class="muted">No participants enrolled in this run.</td></tr>
+            <tr><td colspan="4" class="muted">No participants enrolled in this run.</td></tr>
             {% endfor %}
         </tbody>
     </table>
