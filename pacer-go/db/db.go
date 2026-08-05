@@ -31,9 +31,79 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	if err := migrateScorePercentage(database); err != nil {
+		return nil, fmt.Errorf("migrate score percentage: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+func migrateScorePercentage(db *sql.DB) error {
+	var count int
+	err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('test_results') WHERE name='points'`).Scan(&count)
+	if err != nil {
+		return err
+	}
+
+	if count == 0 {
+		// migration already run or points column doesn't exist
+		return nil
+	}
+
+	log.Println("Migrating test results: points -> score_percentage...")
+
+	// Rename the column. SQLite supports this since 3.25.0.
+	_, err = db.Exec(`ALTER TABLE test_results RENAME COLUMN points TO score_percentage`)
+	if err != nil {
+		return fmt.Errorf("rename column: %w", err)
+	}
+
+	// Now convert existing data.
+	rows, err := db.Query(`
+		SELECT tr.id, t.running_number, tr.score_percentage 
+		FROM test_results tr
+		JOIN test_registrations reg ON tr.test_registration_id = reg.id
+		JOIN tests t ON reg.test_id = t.id
+		WHERE tr.score_percentage IS NOT NULL
+	`)
+	if err != nil {
+		return fmt.Errorf("query results for migration: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id int64
+		var runningNumber int
+		var points float64
+		if err := rows.Scan(&id, &runningNumber, &points); err != nil {
+			return fmt.Errorf("scan result: %w", err)
+		}
+
+		var divisor float64
+		switch runningNumber {
+		case 1, 2, 4, 5:
+			divisor = 60
+		case 3, 6:
+			divisor = 30
+		default:
+			log.Printf("WARNING: No scale for test #%d (result ID %d), leaving unconverted", runningNumber, id)
+			continue
+		}
+
+		percentage := (points / divisor) * 100
+		if percentage < 0 || percentage > 100 {
+			log.Printf("WARNING: Result ID %d converted to out-of-range value: %.2f%%", id, percentage)
+		}
+
+		_, err = db.Exec(`UPDATE test_results SET score_percentage = ? WHERE id = ?`, percentage, id)
+		if err != nil {
+			return fmt.Errorf("update result %d: %w", err)
+		}
+	}
+
+	return nil
 }
