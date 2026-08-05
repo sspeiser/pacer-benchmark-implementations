@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -134,6 +135,91 @@ func migrateTestResultsPercentage(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRunIdentity adds identity-bearing columns to course_runs.
+// This runs on startup and is idempotent.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Check if already migrated: look for the 'semester' column.
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return fmt.Errorf("query PRAGMA course_runs: %w", err)
+	}
+	defer rows.Close()
+
+	hasSemester := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, colType string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notnull, &dflt, &pk); err != nil {
+			continue
+		}
+		if name == "semester" {
+			hasSemester = true
+			break
+		}
+	}
+
+	if hasSemester {
+		log.Println("Migration: course_runs already has identity columns (idempotent)")
+		return nil // already migrated
+	}
+
+	log.Println("Migrating course_runs: adding identity columns")
+
+	// Add columns one by one. SQLite ALTER TABLE ADD COLUMN is safe.
+	type columnAdd struct {
+		col  string
+		typ  string
+	
+defl *string
+	}
+	cols := []columnAdd{
+		{"semester", "TEXT DEFAULT NULL", nil},
+		{"study_program", "TEXT DEFAULT NULL", nil},
+		{"course_level", "TEXT DEFAULT NULL", nil},
+		{"assigned_instructor_id", "INTEGER DEFAULT NULL REFERENCES users(id)", nil},
+	}
+	for _, c := range cols {
+		// First check if this specific column already exists to be safe
+		var count int
+		checkSQL := fmt.Sprintf("SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = '%s'", c.col)
+		database.QueryRow(checkSQL).Scan(&count)
+		if count == 0 {
+			stmt := fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", c.col, c.typ)
+			_, err := database.Exec(stmt)
+			if err != nil {
+				log.Printf("WARNING: adding column %s failed (may already exist): %v", c.col, err)
+			}
+		}
+	}
+
+	// Add the status column if missing.
+	{
+		var count int
+		database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'status'`).Scan(&count)
+		if count == 0 {
+			_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+			if err != nil {
+				log.Printf("WARNING: adding column status failed (may already exist): %v", err)
+			}
+		}
+	}
+
+	// Set status based on existing run dates.
+	// 'completed' if end_date has passed, 'active' otherwise.
+	now := time.Now().Format("2006-01-02")
+	_, err = database.Exec(`UPDATE course_runs SET status = CASE
+		WHEN end_date < ? THEN 'completed'
+		ELSE 'active'
+	END WHERE status = 'active'`, now)
+	if err != nil {
+		return fmt.Errorf("set run status from dates: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity columns added")
+	return nil
+}
+
 // Open initializes the SQLite database connection with pragmas and schema.
 func Open(path string) (*sql.DB, error) {
 	// Pragmas are passed via the DSN so that every pooled connection gets
@@ -153,6 +239,11 @@ func Open(path string) (*sql.DB, error) {
 
 	// Run migration to convert old points → percentage
 	if err := migrateTestResultsPercentage(database); err != nil {
+		return nil, fmt.Errorf("run migration: %w", err)
+	}
+
+	// Run migration to add course run identity columns
+	if err := migrateCourseRunIdentity(database); err != nil {
 		return nil, fmt.Errorf("run migration: %w", err)
 	}
 

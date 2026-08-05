@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,10 +89,32 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Course-run list (trailing slash per spec)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/", handlers.ManageCourseRuns(database, renderer))
+	// Also handle without trailing slash for backward compat
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Path+"/", http.StatusMovedPermanently)
+	})
+
+	// Course-run create form
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new/", handlers.CourseRunCreateForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/", handlers.CourseRunCreatePost(database))
+
+	// Course-run edit form (URL: courseruns/edit/{id}/ - Go mux can't handle {id}/edit alongside new/ at same depth)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/edit/{id}/", handlers.CourseRunEditForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/edit/{id}/", handlers.CourseRunEditPost(database))
+
+	// Run-specific pages under runs/ prefix to avoid conflict with courseruns/new/
+	// Schedule
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	// Test dates page
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
+	// Test-date generation form
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/runs/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Old test-dates routes kept for record results and export CSV (they locate by test_date_id)
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -185,7 +208,11 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/edit/[^/]+/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/runs/[^/]+/testdates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/runs/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
@@ -320,13 +347,52 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *t
 		},
-		"dict": func(values ...any) map[string]any {
+				"dict": func(values ...any) map[string]any {
 			m := make(map[string]any)
 			for i := 0; i+1 < len(values); i += 2 {
 				key, _ := values[i].(string)
 				m[key] = values[i+1]
 			}
 			return m
+		},
+		"derefStrPtrStr": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
+		},
+		"intToString": func(i int64) string {
+			return strconv.FormatInt(i, 10)
+		},
+		"intToStringOrEmpty": func(p *int64) string {
+			if p == nil {
+				return ""
+			}
+			return strconv.FormatInt(*p, 10)
+		},
+		"runStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-green"
+			case "completed":
+				return "status-grey"
+			case "demo":
+				return "status-pending"
+			default:
+				return "status-grey"
+			}
+		},
+		"runStatusLabel": func(status string) string {
+			switch status {
+			case "active":
+				return "Active"
+			case "completed":
+				return "Completed"
+			case "demo":
+				return "Demo"
+			default:
+				return status
+			}
 		},
 	}
 
