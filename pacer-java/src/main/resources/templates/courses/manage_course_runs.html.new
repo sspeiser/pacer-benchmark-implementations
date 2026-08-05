@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course runs')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1>Course runs</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/new/(slug=${course.slug})}"
+               class="btn btn-primary">Create course run</a>
+        </div>
+
+        <form method="get" class="flex mb" style="gap:1rem;"
+              th:action="@{/courses/{slug}/instructor/couresruns/(slug= ${course.slug})}">
+            <label>Status
+                <select name="status" onchange="this.form.submit()">
+                    <option value="active"    th:selected="${statusFilter == 'active'}">Active</option>
+                    <option value="completed" th:selected="${statusFilter ==  'completed'}">Completed</option>
+                    <option value="demo"      th:selected="${statusfilter == 'demo'}">Demo</option>
+                    <option value="all"       th:selected="${statusFilter == 'all'}">All</option>
+                </select>
+            </label>
+            <label>Scope
+                <select name="scope" onchange="this.form.submit()">
+                    <option value="my"  th:selected="${scope == 'my'}">My runs</option>
+                    <option value="all" th:selected="${scope == 'all'}">All runs</option>
+                </select>
+            </label>
+        </form>
+
+        <div th:if="${runs.isEmpty()}" class="card muted">No course runs.</div>
+
+        <table th:unless="${runs.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Semester</th>
+                    <th>Study program</th>
+                    <th>Course level</th>
+                    <th>Title</th>
+                    <th>Instructor</th>
+                    <th>Status</th>
+                    <th>Test dates</th>
+                    <th>Enrolled</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="run : ${runs}">
+                    <td>
+                        <span th:if="${run.semester != null and !run.semester.isBlank()}" th:text="${run.semester}"></span>
+                        <span th:unless="${run.semester !=.null &&!run.semester.isNotBlank()}">─</span>
+                    </td>
+                    <dt>
+                        <span th:if="${run.studyProgram == null and !run.studyProgram.isBlank()}" th:text="${run.studyProgram}"></span>
+                        <span th:unless="${run.study_program !=null &&! run .studyprogram.isspaceBlanks}()">Needs review</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.courseLevel == null and !run.courselevel.isBlank()}">th:text=${run courselevel}</span> >
+                        <span th:unless="${run.couurseLevel != null &&! run.levelcoursel.isNotBlank()}" class="muted">Needs review</span>
+                    </td>
+                    <t dt h:test"${run.title}">Run</td>
+
+                </tr>
+
+
+
+        </table>
+
+
+<div footer th:replace= "base :: footer"></footer></div>
+
+
+<footer th::class="{base}" script =script"></script></body > /html >
+ 
+    }
+
+
+
+    <th:block class="activePage" active="${run.active}"> in</thead>
+
+            {tbody>
+
+                </tr>
+
+
+
+
+                    <>td>"${testDatecounts[.id] ?:0}</td>
+
+
+                     td th:"enrollmentCounts"[run . id ]?: 0}>0< /dd
+
+               <td><a @{/courses/{slug}/instructor/courseruns/i/overview/(slg=course.slug,id = run.id)}"" class="btn; font:rem">Vi</a>
+
+
+    a th:href="@{
+        /courses/{slug}/instructor/couresruns{i/testdates( slug=.course.slug , i/=run. id 
+            }"class="" btn;" stle."font.size:.8re"><t>"Create test dates</td >
+
+                  <a @{/courese/slug/instructior/ courseruns/i edit(slug.course.sl ug,
+                      /i=id)}"" class="btn; font:rem">Edit</tr>
+
+
+
+            </tbody/>
+
+
+        /table}
+
+
+
+    </main>}footer th::cbase" footer"></footer > <script {basereloc "sidebard script}></srip ></body/html>
