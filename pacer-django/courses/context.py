@@ -85,6 +85,18 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def instructor_active_runs(self):
+        """Get active course runs where the current user is the assigned instructor."""
+        from .models import CourseRun
+        if not self.course or (not self.is_instructor and not self.is_staff):
+            return []
+        return list(CourseRun.objects.filter(
+            course=self.course,
+            status=CourseRun.Status.ACTIVE,
+            instructor_id=self.user_id,
+        ).order_by("-start_date"))
+
     @classmethod
     def from_request(
         cls, request: HttpRequest, course_slug: str | None = None
