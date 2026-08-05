@@ -426,13 +426,10 @@ class CourseRun(models.Model):
     )
 
     # Enrollment settings
-    enrollment_open = models.BooleanField(
-        default=True, help_text="Whether participants can enroll in this run"
-    )
-
-    class Meta:
-        db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+enrollment_open = models.BooleanField(
+    default=True,
+    help_text="Whether participants can enroll in this run",
+)
         indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
