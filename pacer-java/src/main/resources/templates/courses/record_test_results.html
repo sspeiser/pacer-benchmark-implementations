@@ -8,6 +8,11 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
+        <div th:if="${validationErrors}" class="alert alert-danger" style="margin-bottom:1rem;">
+            <ul style="margin:0.25rem 0;padding-left:1.25rem;">
+                <li th:each="err : ${validationErrors}" th:text="${err}"></li>
+            </ul>
+        </div>
         <div class="flex flex-between mb">
             <h1>Test Results – <span th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">Date</span></h1>
             <div>
@@ -32,7 +37,7 @@
                         <th>Email</th>
                         <th>Test</th>
                         <th>Attended</th>
-                        <th>Points</th>
+                        <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
                     </tr>
@@ -50,9 +55,9 @@
                         </td>
                         <td style="width: 80px;">
                             <input type="number"
-                                   th:name="|reg_${reg.id}_points|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].points : ''}"
-                                   min="0" max="100" style="width:70px; padding: 0.25rem;"/>
+                                   th:name="|reg_${reg.id}_percentageScore|"
+                                   th:value="${results[reg.id] != null ? results[reg.id].percentageScore : ''}"
+                                   step="0.01" min="0" max="100" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">

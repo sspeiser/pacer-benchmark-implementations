@@ -460,16 +460,28 @@ public class InstructorController {
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
 
         response.setContentType("text/csv");
-        String filename = "testdate_" + id + "_registrations.csv";
+        String filename = "testdate_" + id + "_results.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Attended,Percentage Score,Passed,Notes,Registered At");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String scoreStr = result != null && result.getPercentageScore() != null
+                    ? String.valueOf(result.getPercentageScore())
+                    : "";
+            String attendedStr = result != null ? (result.isAttended() ? "Yes" : "No") : "";
+            String passedStr = result != null && result.getPassed() != null
+                    ? (result.getPassed() ? "Passed" : "Failed")
+                    : "";
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
+                    attendedStr,
+                    scoreStr,
+                    passedStr,
+                    result != null ? (result.getNotes() != null ? result.getNotes() : "") : "",
                     reg.getRegisteredAt().format(fmt));
         }
     }
@@ -512,6 +524,7 @@ public class InstructorController {
                                     @PathVariable Long id,
                                     @RequestParam Map<String, String> params,
                                     @AuthenticationPrincipal UserDetails principal,
+                                    Model model,
                                     RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
@@ -523,6 +536,42 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate all scores first — reject if any are outside 0–100
+        List<String> validationErrors = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String scoreStr = params.get(prefix + "percentageScore");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                try {
+                    double val = Double.parseDouble(scoreStr.trim());
+                    if (val < 0 || val > 100) {
+                        validationErrors.add(
+                                reg.getUser().getDisplayName() + ": score " + val + " must be between 0 and 100.");
+                    }
+                } catch (NumberFormatException e) {
+                    validationErrors.add(
+                            reg.getUser().getDisplayName() + ": invalid score value.");
+                }
+            }
+        }
+
+        if (!validationErrors.isEmpty()) {
+            // Re-build model for the form to re-display with existing data
+            Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+            for (TestRegistration reg : registrations) {
+                testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+            }
+            model.addAttribute("ctx", ctx);
+            model.addAttribute("course", course);
+            model.addAttribute("testDate", testDate);
+            model.addAttribute("registrations", registrations);
+            model.addAttribute("results", resultByRegistrationId);
+            model.addAttribute("currentUser", user);
+            model.addAttribute("validationErrors", validationErrors);
+            return "courses/record_test_results";
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +584,13 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "percentageScore");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    result.setPercentageScore(Double.parseDouble(scoreStr.trim()));
                 } catch (NumberFormatException ignored) {}
+            } else {
+                result.setPercentageScore(null);
             }
 
             String passedStr = params.get(prefix + "passed");

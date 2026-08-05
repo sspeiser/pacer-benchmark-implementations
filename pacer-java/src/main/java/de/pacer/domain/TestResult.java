@@ -21,6 +21,10 @@ public class TestResult {
     @Column
     private Integer points;
 
+    /** Percentage score (0-100) replacing the old points-based system. */
+    @Column(name = "percentage_score")
+    private Double percentageScore;
+
     @Column
     private Boolean passed;
 
@@ -47,6 +51,9 @@ public class TestResult {
 
     public Integer getPoints() { return points; }
     public void setPoints(Integer points) { this.points = points; }
+
+    public Double getPercentageScore() { return percentageScore; }
+    public void setPercentageScore(Double percentageScore) { this.percentageScore = percentageScore; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
