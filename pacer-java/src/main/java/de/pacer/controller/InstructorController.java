@@ -90,6 +90,23 @@ public class InstructorController {
         }
     }
 
+    /** Require course access (participant/instructor/staff). Returns redirect view name if denied, or null. */
+    private String requireAccess(CourseContext ctx, String slug) {
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
+        return null;
+    }
+
+    /** Require instructor access on POST actions; returns redirect with error message if not instructor. */
+    private String requireInstructorRedirect(CourseContext ctx, String slug, Long runId, RedirectAttributes ra) {
+        if (!ctx.canInstruct()) {
+            ra.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments/";
+        }
+        return null;
+    }
+
     /** Returns active runs where the given user is the assigned instructor. */
     private List<CourseRun> getActiveRuns(Course course, User user) {
         return courseRunRepository.findByCourseWithInstructor(course).stream()
@@ -635,7 +652,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -669,7 +686,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -910,7 +927,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -969,7 +986,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -1025,7 +1042,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String denied = requireInstructorRedirect(ctx, slug, id, redirectAttributes);
+        if (denied != null) return denied;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -1067,7 +1085,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String denied = requireInstructorRedirect(ctx, slug, runId, redirectAttributes);
+        if (denied != null) return denied;
 
         CourseRun run = courseRunRepository.findWithCourseById(runId)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -1098,7 +1117,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String denied = requireInstructorRedirect(ctx, slug, runId, redirectAttributes);
+        if (denied != null) return denied;
 
         CourseRun sourceRun = courseRunRepository.findWithCourseById(runId)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
