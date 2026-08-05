@@ -285,22 +285,23 @@ public class ProgressService {
 
     public record ParticipantOverviewRow(
             User user,
+            String firstName,
+            String lastName,
             String pace,
-            int courseRunCount,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
             int goalsAchieved,
             int totalGoals,
             int testsRegistered,
-            int testsPassed,
-            int testsFailed,
+            int testsCompleted,
+            int totalAttempts,
             String nextUnit,
             String nextTest,
             ParticipantStatus status
     ) {}
 
-    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants, CourseRun run) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
@@ -322,12 +323,11 @@ public class ProgressService {
             if (user.isStaff()) continue;
             String pace = cu.getPace();
 
-            // Number of non-Demo runs the participant is enrolled in (Requirement 5 & 6);
-            // reads the same regardless of which run's overview is open.
-            int courseRunCount = 0;
-            for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())) {
-                if (!"demo".equalsIgnoreCase(e.getCourseRun().getStatus())) courseRunCount++;
-            }
+            // Total attempts: count of attended test registrations — scoped to a run when
+            // one is supplied, otherwise across the whole course.
+            int totalAttempts = run != null
+                    ? (int) testResultRepository.countAttendedByUserAndCourseRunId(user, run.getId())
+                    : (int) testResultRepository.countAttendedByUserAndCourseId(user, course.getId());
 
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
@@ -420,8 +420,8 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, courseRunCount, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+            rows.add(new ParticipantOverviewRow(user, user.getFirstName(), user.getLastName(), pace, started, completed, totalUnits,
+                    goalsAchieved, totalGoals, registered, passed, totalAttempts, nextUnit, nextTest, overall));
         }
         return rows;
     }

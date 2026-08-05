@@ -38,12 +38,12 @@
         <table th:unless="${rows.isEmpty()}">
             <thead>
                 <tr>
-                    <th>Name</th>
-                    <th>Course runs</th>
+                    <th>First Name</th>
+                    <th>Last Name</th>
                     <th>Email</th>
                     <th>Units Done</th>
-                    <th>Tests Passed</th>
-                    <th>Failed</th>
+                    <th>Tests Completed</th>
+                    <th>Total Attempts</th>
                     <th>Next Unit</th>
                     <th>Next Test</th>
                     <th>Status</th>
@@ -51,12 +51,12 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
-                    <td th:text="${row.courseRunCount()}">0</td>
+                    <td th:text="${row.firstName()}">–</td>
+                    <td th:text="${row.lastName()}">–</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
-                    <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
-                    <td th:text="${row.testsFailed()}">0</td>
+                    <td th:text="${row.testsCompleted()} + ' / ' + ${row.testsRegistered()}">0/0</td>
+                    <td th:text="${row.totalAttempts()}">0</td>
                     <td th:text="${row.nextUnit()}">–</td>
                     <td th:text="${row.nextTest()}">–</td>
                     <td>
