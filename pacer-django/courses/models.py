@@ -199,9 +199,7 @@ class Unit(models.Model):
     by all participants regardless of pace level.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="units"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="units")
     running_number = models.IntegerField(
         help_text="Sequential number of this unit within the course"
     )
@@ -295,9 +293,7 @@ class Material(models.Model):
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
         EXPERT = "EXPERT", "Expert"
 
-    unit = models.ForeignKey(
-        "Unit", on_delete=models.CASCADE, related_name="materials"
-    )
+    unit = models.ForeignKey("Unit", on_delete=models.CASCADE, related_name="materials")
     title = models.CharField(max_length=255)
     link = models.URLField(blank=True, help_text="URL to the material")
     category = models.CharField(max_length=20, choices=Category.choices)
@@ -326,9 +322,7 @@ class Test(models.Model):
     They must be completed after a certain unit.
     """
 
-    course = models.ForeignKey(
-        "Course", on_delete=models.CASCADE, related_name="tests"
-    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE, related_name="tests")
     running_number = models.IntegerField(
         help_text="Sequential number of this test within the course"
     )
@@ -374,7 +368,9 @@ class Test(models.Model):
                     return reg.result
             return None
         # Fallback to query
-        registration = self.registrations.filter(user=user).select_related("result").first()
+        registration = (
+            self.registrations.filter(user=user).select_related("result").first()
+        )
         if registration is None:
             return None
         return getattr(registration, "result", None)
@@ -788,7 +784,9 @@ class ActivityLog(models.Model):
         "Course", on_delete=models.CASCADE, related_name="activity_logs"
     )
     activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
-    entity_type = models.CharField(max_length=20, choices=EntityType.choices, blank=True)
+    entity_type = models.CharField(
+        max_length=20, choices=EntityType.choices, blank=True
+    )
     entity_id = models.IntegerField(null=True, blank=True)
     metadata = models.JSONField(
         null=True, blank=True, help_text="Additional data in JSON format"

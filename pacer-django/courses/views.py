@@ -300,7 +300,8 @@ def unit_detail(
     # Check if all learning goals are achieved
     total_goals = len(unit.learning_goals.all())
     achieved_goals = sum(
-        1 for goal in unit.learning_goals.all() 
+        1
+        for goal in unit.learning_goals.all()
         if hasattr(goal, "user_achievement") and goal.user_achievement
     )
     all_goals_complete = total_goals == 0 or achieved_goals == total_goals
@@ -387,12 +388,12 @@ def mark_unit_complete(
         achieved_goals = LearningGoalProgress.objects.filter(
             user=user, learning_goal__unit=unit
         ).count()
-        
+
         if achieved_goals < total_goals:
             messages.error(
                 request,
                 f"You must complete all {total_goals} learning goals before marking this unit as complete. "
-                f"You have completed {achieved_goals} out of {total_goals}."
+                f"You have completed {achieved_goals} out of {total_goals}.",
             )
             return redirect("courses:unit_detail", slug=slug, unit_number=unit_number)
 
@@ -511,9 +512,9 @@ def course_tests(
                 queryset=TestDate.objects.prefetch_related(
                     Prefetch(
                         "registrations",
-                        queryset=TestRegistration.objects.filter(user=user).select_related(
-                            "test", "result"
-                        ),
+                        queryset=TestRegistration.objects.filter(
+                            user=user
+                        ).select_related("test", "result"),
                         to_attr="user_registrations",
                     )
                 ).order_by("scheduled_at"),
@@ -589,7 +590,10 @@ def enroll_in_course_run(
 @require_POST
 @with_course_context()
 def unenroll_from_course_run(
-    request: HttpRequest, slug: str, enrollment_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    enrollment_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
     """
     Unenroll from a course run (only if no test registrations).
@@ -679,7 +683,7 @@ def register_for_test(
         )
         messages.success(
             request,
-            f'Registered for {test.title} on {test_date.scheduled_at.strftime("%B %d, %Y")}.',
+            f"Registered for {test.title} on {test_date.scheduled_at.strftime('%B %d, %Y')}.",
         )
 
     return redirect("courses:tests", slug=slug)
@@ -689,7 +693,10 @@ def register_for_test(
 @require_POST
 @with_course_context()
 def unregister_from_test(
-    request: HttpRequest, slug: str, registration_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    registration_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
     """
     Unregister from a test date.
@@ -756,4 +763,3 @@ def course_help(
             "active_tab": "help",
         },
     )
-

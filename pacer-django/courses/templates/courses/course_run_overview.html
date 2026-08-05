@@ -1,0 +1,157 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }}{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>{{ course_run.title }}</h1>
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+<div class="grid grid-2 mb-2">
+    <div class="card">
+        <div class="muted small">Instructor</div>
+        <div style="font-size: 1.5rem; font-weight: 600;">
+            {% if course_run.instructor %}
+                {{ course_run.instructor.username }}
+            {% else %}
+                Needs review
+            {% endif %}
+        </div>
+    </div>
+    <div class="card">
+        <div class="muted small">Status</div>
+        <div style="font-size: 1.5rem; font-weight: 600;">
+            <span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="flex mb">
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test dates</a>
+    <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
+</div>
+
+{% if participants %}
+<div style="overflow-x: auto;">
+<table id="overview-table">
+    <thead>
+        <tr>
+            <th data-sort="string">Name</th>
+            <th data-sort="string">Email</th>
+            <th data-sort="number">Units</th>
+            <th data-sort="number">Tests</th>
+            <th data-sort="number">Failed</th>
+            <th data-sort="string">Next Unit</th>
+            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for p in participants %}
+        <tr>
+            <td>
+                <strong>{{ p.username }}</strong>
+                <div class="muted small">{{ p.email }}</div>
+            </td>
+            <td>{{ p.email }}</td>
+            <td>
+                {{ p.units_completed }}/{{ p.units_due }}
+                <span class="muted small">({{ p.units_percentage }}%)</span>
+                {% if p.overdue_units > 0 %}
+                <br><span class="status status-red">{{ p.overdue_units }} overdue</span>
+                {% endif %}
+            </td>
+            <td>
+                {{ p.tests_completed }}/{{ p.tests_due }}
+                <span class="muted small">({{ p.tests_percentage }}%)</span>
+                {% if p.overdue_tests > 0 %}
+                <br><span class="status status-red">{{ p.overdue_tests }} overdue</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.tests_failed > 0 %}
+                <span class="status status-red">{{ p.tests_failed }}</span>
+                {% else %}
+                <span class="muted">0</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.next_unit_number %}
+                Unit {{ p.next_unit_number }}
+                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.next_test_number %}
+                Test {{ p.next_test_number }}
+                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td data-sort-value="{{ p.status.name }}">
+                <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<script>
+// Simple table sorting
+document.addEventListener('DOMContentLoaded', function() {
+    const table = document.getElementById('overview-table');
+    const headers = table.querySelectorAll('th[data-sort]');
+
+    headers.forEach((header, index) => {
+        header.style.cursor = 'pointer';
+        header.addEventListener('click', () => {
+            const tbody = table.querySelector('tbody');
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            const sortType = header.dataset.sort;
+            const isAsc = header.classList.contains('sort-asc');
+
+            // Remove sort classes from all headers
+            headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+
+            rows.sort((a, b) => {
+                let aVal = a.children[index].dataset.sortValue || a.children[index].textContent.trim();
+                let bVal = b.children[index].dataset.sortValue || b.children[index].textContent.trim();
+
+                if (sortType === 'number') {
+                    aVal = parseFloat(aVal) || 0;
+                    bVal = parseFloat(bVal) || 0;
+                    return isAsc ? bVal - aVal : aVal - bVal;
+                }
+
+                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+            });
+
+            header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
+            rows.forEach(row => tbody.appendChild(row));
+        });
+    });
+});
+</script>
+
+<style>
+th[data-sort]:hover { background: var(--border); }
+th.sort-asc::after { content: ' \2191'; }
+th.sort-desc::after { content: ' \2193'; }
+</style>
+
+{% else %}
+<p class="muted">No participants enrolled in this course run.</p>
+{% endif %}
+{% endblock %}

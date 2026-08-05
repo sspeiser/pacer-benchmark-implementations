@@ -33,6 +33,7 @@ from .models import (
     Course,
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -248,7 +249,10 @@ def manage_participants(
 @login_required
 @with_course_context(require_instructor=True)
 def remove_participant(
-    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
     """
     Remove a participant from the course.
@@ -286,7 +290,10 @@ def remove_participant(
 @login_required
 @with_course_context(require_instructor=True)
 def change_participant_pace(
-    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
     """
     Change a participant's pace level.
@@ -406,7 +413,10 @@ def create_course_run(
 @login_required
 @with_course_context(require_instructor=True)
 def edit_course_run(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse | HttpResponseRedirect:
     """Edit an existing course run through an in-application form."""
     assert ctx is not None
@@ -441,7 +451,10 @@ def edit_course_run(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_test_dates(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse:
     """
     Show a run's test dates, reached through the run's own address.
@@ -476,7 +489,10 @@ def course_run_test_dates(
 @login_required
 @with_course_context(require_instructor=True)
 def create_test_dates(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Generate test dates for a course run.
@@ -537,25 +553,29 @@ def export_test_date_registrations(
     course = ctx.course
     assert course is not None
 
-    test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
-    )
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
 
     # Get all registrations for this test date
-    registrations = TestRegistration.objects.filter(
-        test_date=test_date
-    ).select_related("user", "test", "test_date").order_by("user__username")
+    registrations = (
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "test_date")
+        .order_by("user__username")
+    )
 
     # Get all user IDs to fetch their past registrations
     user_ids = [reg.user_id for reg in registrations]
-    
+
     # Fetch all past registrations for all users in a single query to avoid N+1
-    past_registrations_qs = TestRegistration.objects.filter(
-        user_id__in=user_ids,
-        test__course=course,
-        test_date__scheduled_at__lt=test_date.scheduled_at,
-    ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
-    
+    past_registrations_qs = (
+        TestRegistration.objects.filter(
+            user_id__in=user_ids,
+            test__course=course,
+            test_date__scheduled_at__lt=test_date.scheduled_at,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("user_id", "test_date__scheduled_at")
+    )
+
     # Group past registrations by user_id
     past_registrations_by_user: dict[int, list[TestRegistration]] = {}
     for past_reg in past_registrations_qs:
@@ -565,31 +585,35 @@ def export_test_date_registrations(
 
     # Create CSV response
     response = HttpResponse(content_type="text/csv")
-    filename = f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    filename = (
+        f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    )
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
     writer = csv.writer(response)
-    
+
     # Write header
-    writer.writerow([
-        "User ID",
-        "Username",
-        "Email",
-        "First Name",
-        "Last Name",
-        "Test Date",
-        "Test Number",
-        "Test Title",
-        "History (JSON)",
-    ])
+    writer.writerow(
+        [
+            "User ID",
+            "Username",
+            "Email",
+            "First Name",
+            "Last Name",
+            "Test Date",
+            "Test Number",
+            "Test Title",
+            "History (JSON)",
+        ]
+    )
 
     # Write data rows
     for reg in registrations:
         user = reg.user
-        
+
         # Get user's test history from prefetched data
         past_registrations = past_registrations_by_user.get(user.id, [])
-        
+
         history = []
         for past_reg in past_registrations:
             history_entry = {
@@ -602,20 +626,22 @@ def export_test_date_registrations(
                 history_entry["passed"] = past_reg.result.passed
                 history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
-        
+
         history_json = json.dumps(history)
-        
-        writer.writerow([
-            user.id,
-            user.username,
-            user.email,
-            user.first_name,
-            user.last_name,
-            test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
-            reg.test.running_number,
-            reg.test.title,
-            history_json,
-        ])
+
+        writer.writerow(
+            [
+                user.id,
+                user.username,
+                user.email,
+                user.first_name,
+                user.last_name,
+                test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
+                reg.test.running_number,
+                reg.test.title,
+                history_json,
+            ]
+        )
 
     return response
 
@@ -654,46 +680,50 @@ def participant_overview(
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow([
-            "Name",
-            "Username",
-            "Email",
-            "Pace",
-            "Earliest Course Run",
-            "Units Completed",
-            "Units Due",
-            "Units %",
-            "Tests Completed",
-            "Tests Due",
-            "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
-            "Overdue Units",
-            "Overdue Tests",
-            "Status",
-        ])
+        writer.writerow(
+            [
+                "Name",
+                "Username",
+                "Email",
+                "Pace",
+                "Earliest Course Run",
+                "Units Completed",
+                "Units Due",
+                "Units %",
+                "Tests Completed",
+                "Tests Due",
+                "Tests %",
+                "Tests Failed",
+                "Next Unit",
+                "Next Test",
+                "Overdue Units",
+                "Overdue Tests",
+                "Status",
+            ]
+        )
 
         for p in participants:
-            writer.writerow([
-                p.display_name,
-                p.username,
-                p.email,
-                p.pace,
-                p.earliest_course_run or "",
-                p.units_completed,
-                p.units_due,
-                f"{p.units_percentage}%",
-                p.tests_completed,
-                p.tests_due,
-                f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
-                p.overdue_units,
-                p.overdue_tests,
-                p.status.label,
-            ])
+            writer.writerow(
+                [
+                    p.display_name,
+                    p.username,
+                    p.email,
+                    p.pace,
+                    p.earliest_course_run or "",
+                    p.units_completed,
+                    p.units_due,
+                    f"{p.units_percentage}%",
+                    p.tests_completed,
+                    p.tests_due,
+                    f"{p.tests_percentage}%",
+                    p.tests_failed,
+                    f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                    f"Test {p.next_test_number}" if p.next_test_number else "",
+                    p.overdue_units,
+                    p.overdue_tests,
+                    p.status.label,
+                ]
+            )
 
         return response
 
@@ -771,7 +801,9 @@ def _build_schedule_grid(
     excluded_weeks_set = set(template_run.excluded_weeks or [])
 
     # Build list of non-excluded calendar weeks (1-indexed)
-    non_excluded_weeks = [w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set]
+    non_excluded_weeks = [
+        w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set
+    ]
     actual_weeks_per_run = len(non_excluded_weeks)
 
     # Calculate Sunday of first week
@@ -796,7 +828,7 @@ def _build_schedule_grid(
         is_excluded = week_num in excluded_weeks_set
 
         cells: dict[str, WeekScheduleCell] = {}
-        for col_key, pace_name, run_offset in pace_configs:
+        for col_key, _pace_name, _run_offset in pace_configs:
             cells[col_key] = WeekScheduleCell(units=[], tests=[])
 
         weeks.append(
@@ -833,10 +865,14 @@ def _build_schedule_grid(
                 weeks_per_unit = total_actual_weeks / total_units
                 if pace_name == "marathon":
                     # Marathon: use ceiling, unit 1 due week 2, unit 2 due week 3, etc.
-                    logical_week = min(math.ceil((i + 1) * weeks_per_unit), total_actual_weeks)
+                    logical_week = min(
+                        math.ceil((i + 1) * weeks_per_unit), total_actual_weeks
+                    )
                 else:
                     # Sprint/Normal: use floor
-                    logical_week = min(math.floor(i * weeks_per_unit) + 1, total_actual_weeks)
+                    logical_week = min(
+                        math.floor(i * weeks_per_unit) + 1, total_actual_weeks
+                    )
                 logical_week_idx = logical_week - 1  # Convert to 0-indexed
 
                 if logical_week_idx < len(week_mapping):
@@ -863,7 +899,14 @@ def _build_schedule_grid(
                             row.cells[col_key].tests.append(test)
                             break
 
-    columns = ["Sprint", "Normal 1", "Normal 2", "Marathon 1", "Marathon 2", "Marathon 3"]
+    columns = [
+        "Sprint",
+        "Normal 1",
+        "Normal 2",
+        "Marathon 1",
+        "Marathon 2",
+        "Marathon 3",
+    ]
     return weeks, columns
 
 
@@ -922,9 +965,7 @@ def record_test_results(
     course = ctx.course
     assert course is not None
 
-    test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
-    )
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
 
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
@@ -1012,5 +1053,143 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Show overview of a specific course run.
+
+    Displays participants enrolled in this run with their progress status,
+    links to schedule, test dates, and enrollments pages.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun.objects.filter(course=course).prefetch_related("instructor"),
+        id=course_run_id,
+    )
+
+    # Get participants enrolled in this specific run
+    calc = ProgressCalculator(course)
+    participants = calc.get_instructor_overview_for_run(course_run)
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "participants": participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_enrollments(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Manage enrollments for a specific course run.
+
+    Shows participants enrolled in this run and allows enrolling/removing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun.objects.filter(course=course).prefetch_related("instructor"),
+        id=course_run_id,
+    )
+
+    # Get all participants in the course (not enrolled in this run yet)
+    all_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    # Get users already enrolled in this run
+    enrolled_user_ids = list(
+        CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
+            "user_id", flat=True
+        )
+    )
+
+    # Filter out already enrolled participants for the enrollment form
+    available_participants = all_participants.exclude(id__in=enrolled_user_ids)
+
+    # Get enrollments for this run (for display)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user", "course_run")
+        .order_by("user__username")
+    )
+
+    if request.method == "POST":
+        # Handle enrollment action
+        course_user_id = request.POST.get("course_user_id")
+        if course_user_id:
+            try:
+                course_user = CourseUser.objects.get(
+                    id=course_user_id, course=course, is_participant=True
+                )
+                CourseRunEnrollment.objects.create(
+                    user=course_user.user, course_run=course_run
+                )
+                messages.success(
+                    request,
+                    f"Enrolled {course_user.user.username} in {course_run.title}.",
+                )
+            except CourseUser.DoesNotExist:
+                pass
+
+        # Handle removal (separate POST for each row)
+        enrollment_remove_ids = request.POST.getlist("remove_enrollment")
+        for enc_id in enrollment_remove_ids:
+            try:
+                enrollment = CourseRunEnrollment.objects.get(
+                    id=int(enc_id), course_run=course_run
+                )
+                username = enrollment.user.username
+                enrollment.delete()
+                messages.success(request, f"Removed {username} from {course_run.title}.")
+            except (CourseRunEnrollment.DoesNotExist, ValueError):
+                pass
+
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    # Build participant lookup for the form
+    available_participants_list = list(available_participants.select_related("user"))
+
+    return render(
+        request,
+        "courses/course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "enrollments": enrollments,
+            "available_participants": available_participants_list,
         },
     )

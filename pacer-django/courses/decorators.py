@@ -73,9 +73,7 @@ def with_course_context(
 
     def decorator(view_func: Callable[..., R]) -> Callable[..., R]:
         @wraps(view_func)
-        def wrapper(
-            request: HttpRequest, slug: str, *args: Any, **kwargs: Any
-        ) -> R:
+        def wrapper(request: HttpRequest, slug: str, *args: Any, **kwargs: Any) -> R:
             ctx = CourseContext.from_request(request, course_slug=slug)
 
             if require_instructor and not ctx.is_instructor:

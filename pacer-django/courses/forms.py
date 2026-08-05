@@ -84,7 +84,11 @@ class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
         status = cleaned.get("status")
         semester = cleaned.get("semester", "")
         # Demo runs are exempt from the semester format rule.
-        if status != CourseRun.Status.DEMO and semester and not SEMESTER_RE.match(semester):
+        if (
+            status != CourseRun.Status.DEMO
+            and semester
+            and not SEMESTER_RE.match(semester)
+        ):
             self.add_error(
                 "semester",
                 "Semester must look like 2026-WS or 2026-SS.",
