@@ -260,7 +260,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",
@@ -303,6 +303,12 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"derefFloatPtr": func(f *float64) float64 {
+			if f == nil {
+				return 0
+			}
+			return *f
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
