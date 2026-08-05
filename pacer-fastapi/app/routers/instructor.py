@@ -14,7 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    get_can_edit_enrollments,
+    get_course_context,
+    get_current_user,
+    require_instructor,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -676,8 +682,9 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
+    can_edit_enrollments: bool = Depends(get_can_edit_enrollments),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
@@ -685,6 +692,7 @@ def course_run_enrollments(
         raise HTTPException(status_code=404)
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["can_edit_enrollments"] = can_edit_enrollments
 
     # Participants enrolled in this run
     enrollments = (
@@ -757,10 +765,18 @@ async def course_run_enroll_participant(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
+    can_edit: bool = Depends(get_can_edit_enrollments),
     db: Session = Depends(get_db),
 ):
+    if not can_edit:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -822,10 +838,18 @@ async def course_run_remove_participant(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
+    can_edit: bool = Depends(get_can_edit_enrollments),
     db: Session = Depends(get_db),
 ):
+    if not can_edit:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -875,10 +899,18 @@ async def course_run_move_participant(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
+    can_edit: bool = Depends(get_can_edit_enrollments),
     db: Session = Depends(get_db),
 ):
+    if not can_edit:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 

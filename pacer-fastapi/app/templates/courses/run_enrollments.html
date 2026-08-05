@@ -7,6 +7,10 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">Back to course run</a></p>
 
+{% if not can_edit_enrollments %}
+  <div class="alert alert-error">Only instructors can change enrollments.</div>
+{% endif %}
+
 {% if enrollments %}
   <table>
     <thead>
@@ -14,7 +18,7 @@
         <th>Name</th>
         <th>Email</th>
         <th>Enrolled At</th>
-        <th></th>
+        {% if can_edit_enrollments %}<th></th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -23,6 +27,7 @@
           <td>{{ (e.user.first_name ~ " " ~ e.user.last_name).strip() or e.user.username }}</td>
           <td>{{ e.user.email }}</td>
           <td class="muted small">{{ e.enrolled_at | format_datetime }}</td>
+          {% if can_edit_enrollments %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -41,6 +46,7 @@
               </form>
             {% endif %}
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
@@ -49,6 +55,7 @@
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
 
+{% if can_edit_enrollments %}
 <div class="card mt" style="max-width:500px">
   <h2>Enroll participant</h2>
   {% if available_users %}
@@ -70,4 +77,5 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}
