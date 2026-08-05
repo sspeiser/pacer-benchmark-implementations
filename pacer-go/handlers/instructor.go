@@ -1509,11 +1509,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			// Cross-run test aggregation: count distinct test_numbers passed/failed
 			// across ALL enrollments for courses the user is enrolled in.
 			// Exclude demo-run registrations (requirement 6).
+			// Failed means attended AND graded as fail per spec requirement 1.
 			db.QueryRow(`
 				SELECT COUNT(DISTINCT t.running_number) FROM test_results tr
 				JOIN test_registrations tre ON tre.id = tr.test_registration_id
 				JOIN tests t ON t.id = tre.test_id
-				WHERE tr.passed = 1 AND tre.user_id = ? AND t.course_id = ?
+				WHERE tr.passed = 1 AND tr.attended = 1 AND tre.user_id = ? AND t.course_id = ?
 				  AND tre.test_date_id NOT IN (
 				    SELECT td.id FROM test_dates td
 				    JOIN course_runs cr ON cr.id = td.course_run_id
@@ -1525,7 +1526,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				SELECT COUNT(DISTINCT t.running_number) FROM test_results tr
 				JOIN test_registrations tre ON tre.id = tr.test_registration_id
 				JOIN tests t ON t.id = tre.test_id
-				WHERE tr.passed = 0 AND tre.user_id = ? AND t.course_id = ?
+				WHERE tr.passed = 0 AND tr.attended = 1 AND tre.user_id = ? AND t.course_id = ?
 				  AND tre.test_date_id NOT IN (
 				    SELECT td.id FROM test_dates td
 				    JOIN course_runs cr ON cr.id = td.course_run_id
