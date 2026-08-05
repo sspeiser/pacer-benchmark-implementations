@@ -555,7 +555,7 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self):
+    def get_instructor_overview(self, course_run=None):
         """
         Get comprehensive overview data for all participants.
 
@@ -578,20 +578,20 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
-
-        if not participants:
+        # Limit a run overview to its own enrolled roster.
+        enrollment_filters = {"course_run__course": self.course}
+        if course_run:
+            enrollment_filters["course_run"] = course_run
+        enrollments = CourseRunEnrollment.objects.filter(
+            **enrollment_filters
+        ).select_related("course_run").order_by("user_id", "sequence")
+        participant_ids = list(enrollments.values_list("user_id", flat=True))
+        if not participant_ids:
             return []
 
-        participant_ids = [p.user_id for p in participants]
-
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        participants = CourseUser.objects.filter(
+            course=self.course, is_participant=True, user_id__in=participant_ids
+        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         # Group runs by user
         user_runs_map = {}
@@ -613,9 +613,14 @@ class ProgressCalculator:
         }
 
         # Batch load all test registrations with results
+        registration_filters = {
+            "test__course": self.course,
+            "user_id__in": participant_ids,
+        }
+        if course_run:
+            registration_filters["test_date__course_run"] = course_run
         all_registrations = TestRegistration.objects.filter(
-            test__course=self.course,
-            user_id__in=participant_ids,
+            **registration_filters
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data

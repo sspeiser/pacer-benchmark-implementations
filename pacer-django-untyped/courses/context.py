@@ -49,6 +49,18 @@ class CourseContext:
         return self.course_user.is_instructor if self.course_user else False
 
     @property
+    def instructed_active_runs(self):
+        if not self.course:
+            return []
+        from .models import CourseRun
+
+        return CourseRun.objects.filter(
+            course=self.course,
+            instructor_id=self.user_id,
+            status=CourseRun.Status.ACTIVE,
+        ).order_by("-start_date")
+
+    @property
     def is_participant(self):
         """Check if user is enrolled as a participant."""
         return self.course_user.is_participant if self.course_user else False
