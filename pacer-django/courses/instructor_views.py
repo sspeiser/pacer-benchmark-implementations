@@ -24,6 +24,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from accounts.utils import get_authenticated_user
 
@@ -40,6 +41,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -928,6 +930,81 @@ def remove_from_run(
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Read-only, course-wide history for one participant."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    user = course_user.user
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats = next((row for row in overview if row.user_id == user.id), None)
+    if stats is None:
+        return HttpResponse("Participant not found", status=404)
+
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+    progress = list(
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .filter(Q(started_at__isnull=False) | Q(finished_at__isnull=False))
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    registrations = list(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    # These are deliberately based on recorded facts, not derived test status.
+    attended = [r for r in registrations if getattr(r, "result", None) and r.result.attended]
+    last_attended = max((r.test_date.scheduled_at for r in attended), default=None)
+    days_since = None
+    if last_attended is not None:
+        days_since = (timezone.localtime(last_attended).date() - timezone.localdate()).days * -1
+    failed = [
+        r for r in registrations
+        if getattr(r, "result", None) and r.result.attended and r.result.passed is False
+    ]
+    next_test = _next_not_yet_passed_test(course, user)
+    open_failures = sum(1 for r in failed if next_test is not None and r.test_id == next_test.id)
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": user,
+            "course_user": course_user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "progress": progress,
+            "registrations": registrations,
+            "next_test": next_test,
+            "total_failures": len(failed),
+            "open_failures": open_failures,
+            "days_since_last_attended": days_since,
+            "registered_ahead": any(r.test_date.scheduled_at > timezone.now() for r in registrations),
+        },
     )
 
 
