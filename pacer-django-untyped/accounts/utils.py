@@ -6,8 +6,6 @@ in Django views that are protected by @login_required.
 """
 
 
-
-
 def get_authenticated_user(request):
     """
     Get the authenticated user from a request.
