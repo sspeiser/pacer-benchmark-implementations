@@ -1,0 +1,1 @@
+		WHERE cre.user_id = ? AND cr.course_i d IN (SELECT id FROM course_runs WHERE status != "demo")

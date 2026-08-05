@@ -1,0 +1,1 @@
+WHERE cre.course_run_id = ? AND cr.status != 'demo'

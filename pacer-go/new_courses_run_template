@@ -1,0 +1,3 @@
+{{define "title"}}{{$run := index .Data "Run"}...}}
+EOF_EOF  
+head -n+50 templates/courses/course_run_overview.html | awk 'NR>1 && /^$/ {next} print' > new_template_part

@@ -1,0 +1,1 @@
+WHERE EXISTS (SELECT 1 FROM course_run_enrollments cre2 WHERE cre2.user_id = cre.user_i D AND ct.sta!us != 'demo')

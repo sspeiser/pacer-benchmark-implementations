@@ -1,0 +1,84 @@
+package services
+
+import (
+	"database/sql"
+	"encoding/json"
+	"math"
+	"time"
+
+	"pacer/models"
+)
+
+// Status constants for units and tests.
+const (
+	// Unit statuses
+	StatusCompleted      = "COMPLETED"
+	StatusCompletedLate  = "COMPLETED_LATE"
+	StatusInProgress     = "IN_PROGRESS"
+	StatusBehind         = "BEHIND"
+	StatusNotYetDue      = "NOT_YET_DUE"
+	StatusNotStarted     = "NOT_STARTED"
+
+	// Test statuses
+	StatusPassedOnTime         = "PASSED_ON_TIME"
+	StatusPassedLate           = "PASSED_LATE"
+	StatusFailed               = "FAILED"
+	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusOverdue              = "OVERDUE"
+
+	// Participant statuses
+	ParticipantGreen  = "GREEN"
+	ParticipantYellow = "YELLOW"
+	ParticipantRed    = "RED"
+)
+
+// UnitWithStatus bundles a unit with computed schedule info.
+type UnitWithStatus struct {
+	Unit      models.Unit
+	DueDate   *time.Time
+	Progress  *models.UnitProgress
+	Status    string
+	LearningGoals  []LearningGoalWithStatus
+	Materials      []models.Material
+	// For the units list page
+	AllGoalsAchieved bool
+}
+
+// LearningGoalWithStatus bundles a goal with achieved status.
+type LearningGoalWithStatus struct {
+	Goal     models.LearningGoal
+	Achieved bool
+}
+
+// TestWithStatus bundles a test with computed schedule info.
+type TestWithStatus struct {
+	Test         models.Test
+	DueDate      *time.Time
+	Registration *models.TestRegistration
+	Result       *models.TestResult
+	TestDate     *models.TestDate
+	Status       string
+}
+
+// ProgressCalculator computes progress and schedules for a participant.
+type ProgressCalculator struct {
+	db     *sql.DB
+	course models.Course
+}
+
+// NewProgressCalculator creates a ProgressCalculator.
+func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator {
+	return &ProgressCalculator{db: db, course: course}
+}
+
+// loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
+	rows, err := p.db.Query(`
+		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+		       cre.sequence
+		FROM course_runs cr
+		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
+		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = p.course.ID and cr.status != "demo"
+ORDER BY

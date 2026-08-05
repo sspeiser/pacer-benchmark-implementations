@@ -1,0 +1,11 @@
+After WHERE line, parameters passed must match placeholders:
+Original had two ?: user ID and course.ID  
+Now we only need one for userId since IN clause is hardcoded in replacement text! 
+
+I should write the SQL where filter differently. The safest approach is to keep original 
+structure of query but add status check on same logical condition without breaking param count.
+
+Better fix: WHERE cre.user_id = ? AND cr.course_id = p.course.ID and ctstatus != 'demo'?
+This keeps both params in order which matches args passed below ORDER BY line!
+ENDFILE  
+git checkout -- services/progress.go && sed -n '82p' ervices/progress.go  
