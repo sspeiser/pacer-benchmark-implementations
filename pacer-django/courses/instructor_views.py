@@ -1293,7 +1293,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -1303,6 +1303,9 @@ def course_run_enrollments(
     Shows participants enrolled in this run. Allows enrolling new participants
     (who are course participants but not yet in this run), removing existing ones,
     and moving participants to another run.
+
+    Only instructors (or staff) can make changes; other participants see the
+    roster and a notice explaining they cannot modify enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1316,6 +1319,11 @@ def course_run_enrollments(
 
     # Handle POST: enroll, remove, or move
     if request.method == "POST":
+        # Only instructors (or staff) can modify enrollments
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
         # Remove participant from run
         remove_id = request.POST.get("remove_enrollment_id")
         if remove_id:
