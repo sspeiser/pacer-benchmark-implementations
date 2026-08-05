@@ -176,19 +176,20 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
-    earliest_course_run: str | None
-    units_completed: int
-    units_due: int
-    tests_completed: int
-    tests_due: int
-    tests_failed: int
-    next_unit_number: int | None
-    next_unit_title: str | None
-    next_test_number: int | None
-    next_test_title: str | None
-    overdue_units: int
-    overdue_tests: int
-    status: ParticipantStatus
+    earliest_course_run: str | None = None
+    units_completed: int = 0
+    units_due: int = 0
+    tests_completed: int = 0
+    tests_due: int = 0
+    tests_failed: int = 0
+    next_unit_number: int | None = None
+    next_unit_title: str | None = None
+    next_test_number: int | None = None
+    next_test_title: str | None = None
+    overdue_units: int = 0
+    overdue_tests: int = 0
+    status: ParticipantStatus = ParticipantStatus.GREEN
+    course_runs_count: int = 0
 
     @property
     def units_percentage(self) -> int:

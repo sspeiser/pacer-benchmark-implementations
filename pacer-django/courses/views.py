@@ -473,7 +473,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (across ALL runs for cross-run aggregation)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -488,6 +488,29 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Build cross-run aggregated test result map per test number
+    # For each test, aggregate across ALL registrations (from any run)
+    # Prefer: Passed > Registered with result > Registered without result > None
+    test_best_result: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        best_reg: TestRegistration | None = None
+        has_passed = False
+        for reg in regs:
+            result = getattr(reg, "result", None)
+            if result and result.passed:
+                best_reg = reg
+                has_passed = True
+                break
+            if not has_passed:
+                # Keep track of the "best" non-passed registration
+                if best_reg is None:
+                    best_reg = reg
+                elif result is not None and getattr(best_reg, "result", None) is None:
+                    # Prefer a reg with result over one without
+                    best_reg = reg
+        test_best_result[test.id] = best_reg
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +558,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_best_result": test_best_result,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
