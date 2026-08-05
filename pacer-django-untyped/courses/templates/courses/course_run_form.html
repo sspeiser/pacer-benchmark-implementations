@@ -1,0 +1,5 @@
+{% extends 'courses/course_base.html' %}
+{% block course_content %}<h1>{{ heading }}</h1>
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+{% for field in form %}<p>{{ field.label_tag }} {{ field }}{{ field.errors }}</p>{% endfor %}
+<button type="submit" class="btn-primary">Save</button></form>{% endblock %}

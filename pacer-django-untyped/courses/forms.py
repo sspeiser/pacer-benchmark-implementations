@@ -7,7 +7,63 @@ in course management views.
 
 
 
+import re
+
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    excluded_weeks = forms.CharField(required=False, widget=forms.TextInput())
+
+    class Meta:
+        model = CourseRun
+        fields = ["title", "semester", "study_program", "course_level", "instructor", "status", "start_date", "end_date", "weeks", "excluded_weeks", "test_date_count"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def clean_excluded_weeks(self):
+        value = self.cleaned_data.get("excluded_weeks", "")
+        if isinstance(value, list):
+            return value
+        value = value.strip()
+        if not value:
+            return []
+        try:
+            import json
+            parsed = json.loads(value)
+            if isinstance(parsed, list):
+                return parsed
+        except (ValueError, TypeError):
+            pass
+        try:
+            return [int(item.strip()) for item in value.split(",") if item.strip()]
+        except ValueError as err:
+            raise forms.ValidationError("Enter week numbers separated by commas.") from err
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        users = get_user_model().objects.filter(is_staff=True)
+        if course is not None:
+            instructors = get_user_model().objects.filter(course_users__course=course, course_users__is_instructor=True)
+            users = (users | instructors).distinct().order_by("username")
+        self.fields["instructor"].queryset = users
+        self.fields["instructor"].label_from_instance = lambda user: user.username
+
+    def clean_semester(self):
+        return self.cleaned_data.get("semester")
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester")
+        status = cleaned.get("status")
+        if status != CourseRun.Status.DEMO and semester and not re.fullmatch(r"\d{4}-(SS|WS)", semester):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
