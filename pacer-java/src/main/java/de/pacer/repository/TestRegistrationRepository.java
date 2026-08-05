@@ -31,4 +31,16 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
+    /** Find test registrations across all non-demo runs for a user in a course. */
+    @Query("SELECT DISTINCT tr FROM TestRegistration tr JOIN FETCH tr.testDate td " +
+           "WHERE tr.user = :user AND tr.test.course.id = :courseId " +
+           "AND (td.courseRun.status IS NULL OR NOT td.courseRun.status = 'demo')")
+    List<TestRegistration> findNonDemoByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** Count non-demo test registrations for a user in a course (distinct test IDs). */
+    @Query("SELECT COUNT(DISTINCT tr.test.id) FROM TestRegistration tr JOIN tr.testDate td " +
+           "WHERE tr.user = :user AND tr.test.course.id = :courseId " +
+           "AND (td.courseRun.status IS NULL OR NOT td.courseRun.status = 'demo')")
+    long countDistinctNonDemoTestIdsByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
 }
