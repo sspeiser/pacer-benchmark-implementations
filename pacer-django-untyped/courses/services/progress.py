@@ -753,6 +753,198 @@ class ProgressCalculator:
 
         return results
 
+    def get_instructor_overview_for_run(self, course_run):
+        """
+        Get comprehensive overview data for participants enrolled in one run.
+
+        Same columns as get_instructor_overview but only shows users actually
+        enrolled in the given course_run. Progress is calculated using all runs
+        the user is enrolled in (the progress algorithm already does this).
+
+        Args:
+            course_run: The CourseRun to scope the overview to.
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import (
+            CourseRunEnrollment,
+            CourseUser,
+            Test,
+            TestRegistration,
+            Unit,
+            UnitProgress,
+        )
+
+        # Only users enrolled in this specific run
+        user_ids_in_run = set(
+            CourseRunEnrollment.objects.filter(
+                course_run=course_run
+            ).values_list("user_id", flat=True).distinct()
+        )
+
+        if not user_ids_in_run:
+            return []
+
+        participants = CourseUser.objects.filter(
+            course=self.course, is_participant=True,
+            user_id__in=user_ids_in_run
+        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+        if not participants:
+            return []
+
+        participant_ids = [p.user_id for p in participants]
+
+        # Get all enrollments for all participants (scoped to the course)
+        enrollments = CourseRunEnrollment.objects.filter(
+            course_run__course=self.course, user_id__in=participant_ids
+        ).select_related("course_run").order_by("user_id", "sequence")
+
+        # Group runs by user
+        user_runs_map = {}
+        for enrollment in enrollments:
+            if enrollment.user_id not in user_runs_map:
+                user_runs_map[enrollment.user_id] = []
+            user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        # Load all units and tests
+        units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        # Batch load all unit progress records
+        all_progress = UnitProgress.objects.filter(
+            unit__course=self.course, user_id__in=participant_ids
+        )
+        progress_lookup = {
+            (p.user_id, p.unit_id): p for p in all_progress
+        }
+
+        # Batch load all test registrations with results
+        all_registrations = TestRegistration.objects.filter(
+            test__course=self.course,
+            user_id__in=participant_ids,
+        ).select_related("result", "test", "test_date")
+
+        # Build lookups for test data
+        registration_lookup = {}
+        for reg in all_registrations:
+            if reg.user_id not in registration_lookup:
+                registration_lookup[reg.user_id] = {}
+            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            if existing is None or (reg.test_date and existing.test_date and
+                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
+                registration_lookup[reg.user_id][reg.test_id] = reg
+
+        schedule_cache = {}
+        test_schedule_cache = {}
+        now = timezone.now()
+
+        results = []
+
+        for participant in participants:
+            user = participant.user
+            pace = participant.pace or "normal"
+
+            runs = user_runs_map.get(user.id, [])
+            run_ids = tuple(r.id for r in runs)
+            cache_key = (pace, run_ids)
+
+            if cache_key not in schedule_cache:
+                schedule_cache[cache_key] = self._build_schedule(pace, runs=runs)
+                test_schedule_cache[cache_key] = self._build_test_schedule(pace, runs=runs)
+
+            unit_schedule = schedule_cache[cache_key]
+            test_schedule = test_schedule_cache[cache_key]
+
+            units_completed = 0
+            units_due = 0
+            overdue_units = 0
+            next_unit_number = None
+            next_unit_title = None
+
+            for unit in units:
+                due_date = unit_schedule.get(unit.id)
+                progress = progress_lookup.get((user.id, unit.id))
+                is_finished = progress and progress.finished_at
+
+                if due_date and due_date <= now:
+                    units_due += 1
+                    if is_finished:
+                        units_completed += 1
+                    else:
+                        overdue_units += 1
+
+                if not is_finished and next_unit_number is None:
+                    next_unit_number = unit.running_number
+                    next_unit_title = unit.title
+
+            tests_completed = 0
+            tests_due = 0
+            tests_failed = 0
+            overdue_tests = 0
+            next_test_number = None
+            next_test_title = None
+
+            user_registrations = registration_lookup.get(user.id, {})
+
+            for test in tests:
+                due_date = test_schedule.get(test.id)
+                reg = user_registrations.get(test.id)
+
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
+                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+
+                if is_failed:
+                    tests_failed += 1
+
+                if due_date and due_date <= now:
+                    tests_due += 1
+                    if is_passed:
+                        tests_completed += 1
+                    elif not reg:
+                        overdue_tests += 1
+
+                if not is_passed and next_test_number is None:
+                    next_test_number = test.running_number
+                    next_test_title = test.title
+
+            # Determine overall status
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            earliest_run_title = runs[0].title if runs else None
+
+            results.append(
+                ParticipantOverviewRow(
+                    user_id=user.id,
+                    username=user.username,
+                    first_name=user.first_name,
+                    last_name=user.last_name,
+                    email=user.email,
+                    pace=pace,
+                    earliest_course_run=earliest_run_title,
+                    units_completed=units_completed,
+                    units_due=units_due,
+                    tests_completed=tests_completed,
+                    tests_due=tests_due,
+                    tests_failed=tests_failed,
+                    next_unit_number=next_unit_number,
+                    next_unit_title=next_unit_title,
+                    next_test_number=next_test_number,
+                    next_test_title=next_test_title,
+                    overdue_units=overdue_units,
+                    overdue_tests=overdue_tests,
+                    status=status,
+                )
+            )
+
+        return results
+
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""
         from courses.models import CourseUser
