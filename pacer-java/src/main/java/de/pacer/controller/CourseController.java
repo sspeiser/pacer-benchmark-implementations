@@ -429,11 +429,31 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations — aggregated across runs (best result per test)
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+
+        // Group by test ID; keep the "best" registration and result
+        Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
+        Map<Long, TestResult> bestResultByTestId = new LinkedHashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+
+            if (!bestResultByTestId.containsKey(testId)) {
+                registrationByTestId.put(testId, tr);
+                bestResultByTestId.put(testId, result);
+            } else {
+                TestResult existing = bestResultByTestId.get(testId);
+                // Pick the best result: passed > failed > null
+                int existingVal = (existing != null && Boolean.TRUE.equals(existing.getPassed())) ? 2 :
+                                  (existing != null && Boolean.FALSE.equals(existing.getPassed())) ? 1 : 0;
+                int newVal = (result != null && Boolean.TRUE.equals(result.getPassed())) ? 2 :
+                             (result != null && Boolean.FALSE.equals(result.getPassed())) ? 1 : 0;
+                if (newVal > existingVal) {
+                    bestResultByTestId.put(testId, result);
+                    registrationByTestId.put(testId, tr);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,10 +462,7 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestResult result = bestResultByTestId.get(test.getId());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
