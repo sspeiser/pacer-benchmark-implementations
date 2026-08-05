@@ -402,6 +402,19 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class StatusChoice(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevelChoice(models.TextChoices):
+        PRO1 = "PRO-1", "PRO-1"
+        PRO2 = "PRO-2", "PRO-2"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
@@ -429,9 +442,42 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="e.g., 2026-WS, 2026-SS",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=StudyProgram.choices,
+        blank=True,
+        null=True,
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=CourseLevelChoice.choices,
+        blank=True,
+        null=True,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructed_runs",
+        help_text="Assigned instructor for this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=StatusChoice.choices,
+        default=StatusChoice.ACTIVE,
+    )
+
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-start_date"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
