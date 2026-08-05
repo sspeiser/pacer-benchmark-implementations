@@ -1,0 +1,90 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} – Overview – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+
+<div class="flex" style="gap: 2rem; margin-bottom: 1.5rem;">
+  <div>
+    <p class="muted small">Instructor</p>
+    <p><strong>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</strong></p>
+  </div>
+  <div>
+    <p class="muted small">Status</p>
+    <p>
+      {% if course_run.status == 'active' %}
+        <span class="status status-green">Active</span>
+      {% elif course_run.status == 'completed' %}
+        <span class="status status-completed">Completed</span>
+      {% elif course_run.status == 'demo' %}
+        <span class="status" style="background:var(--warning);color:#000;">Demo</span>
+      {% else %}
+        <span class="muted">{{ course_run.status }}</span>
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn">View schedule</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn">Enrollments</a>
+  {% if request.query_params.get('format') != 'csv' %}
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+  {% endif %}
+</div>
+
+{% if participants %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Units</th>
+        <th>Tests</th>
+        <th>Failed</th>
+        <th>Next Unit</th>
+        <th>Next Test</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+        <tr>
+          <td>{{ p.full_name }}{% if p.username and p.username != p.full_name %} ({{ p.username }}){% endif %}</td>
+          <td>{{ p.email }}</td>
+          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+          <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          <td>
+            {% if p.failed_tests > 0 %}
+              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>{{ p.next_unit or "—" }}</td>
+          <td>{{ p.next_test or "—" }}</td>
+          <td>
+            {% if p.status_label == 'On track' %}
+              <span class="status status-green">{{ p.status_label }}</span>
+            {% elif p.status_label == 'Behind' %}
+              <span class="status status-yellow">{{ p.status_label }}</span>
+            {% else %}
+              <span class="status status-red">{{ p.status_label }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="mt flex" style="gap:1rem">
+    <span><span class="status status-green">On track</span></span>
+    <span><span class="status status-yellow">Behind</span> &ge;2 overdue units or &ge;1 overdue test</span>
+    <span><span class="status status-red">At risk</span> &ge;4 overdue units or &ge;2 overdue tests</span>
+  </div>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}

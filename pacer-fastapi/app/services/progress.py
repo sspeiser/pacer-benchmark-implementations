@@ -127,6 +127,23 @@ class ParticipantInfo:
     total_tests: int
 
 
+@dataclass
+class RunParticipantInfo:
+    """Participant info scoped to a single course run."""
+    user_id: int
+    email: str
+    username: str
+    full_name: str
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    failed_tests: int
+    next_unit: str | None
+    next_test: str | None
+    status_label: str  # "On track", "Behind", or "At risk"
+
+
 class ProgressCalculator:
     def __init__(self, db: Session, course: Course) -> None:
         self.db = db
@@ -453,6 +470,99 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                )
+            )
+
+        return participants
+
+    def get_run_participant_overview(self, course_run_id: int) -> list[RunParticipantInfo]:
+        """Return participant overview scoped to a single course run."""
+        from app.models import CourseUser
+
+        # Get users enrolled in this specific run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .all()
+        )
+        enrolled_user_ids = [e.user_id for e in enrollments]
+
+        # Get only those who are also course participants (not just any user)
+        course_users = (
+            self.db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                CourseUser.user_id.in_(enrolled_user_ids),
+            )
+            .all()
+        )
+
+        participants = []
+        now = datetime.now(tz=BERLIN_TZ)
+        for cu in course_users:
+            user = cu.user
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+            )
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            passed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+            failed_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.FAILED
+            )
+
+            # Determine next unit (first not completed)
+            next_unit_title: str | None = None
+            for ui in unit_infos:
+                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                    next_unit_title = ui.unit.title
+                    break
+
+            # Determine next test (first without result or failed)
+            next_test_title: str | None = None
+            for ti in test_infos:
+                if not ti.result or ti.status == TestStatus.FAILED:
+                    next_test_title = ti.test.title
+                    break
+
+            # Status label
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status_label = "At risk"
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status_label = "Behind"
+            else:
+                status_label = "On track"
+
+            participants.append(
+                RunParticipantInfo(
+                    user_id=user.id,
+                    email=user.email,
+                    username=user.username,
+                    full_name=user.full_name,
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit_title,
+                    next_test=next_test_title,
+                    status_label=status_label,
                 )
             )
 
