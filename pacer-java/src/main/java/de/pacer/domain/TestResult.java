@@ -2,6 +2,7 @@ package de.pacer.domain;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "test_results")
@@ -18,8 +19,8 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    @Column(name = "score_percentage", precision = 5, scale = 2)
+    private BigDecimal scorePercentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +46,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public BigDecimal getScorePercentage() { return scorePercentage; }
+    public void setScorePercentage(BigDecimal scorePercentage) { this.scorePercentage = scorePercentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }

@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.math.BigDecimal;
 
 @Controller
 @RequestMapping("/courses/{slug}/instructor")
@@ -523,34 +524,80 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // First, validate all scores and collect updates to avoid partial saves
+        Map<Long, BigDecimal> scoreUpdates = new HashMap<>();
+        Map<Long, Boolean> attendedUpdates = new HashMap<>();
+        Map<Long, Boolean> passedUpdates = new HashMap<>();
+        Map<Long, String> notesUpdates = new HashMap<>();
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
+
             String attendedStr = params.get(prefix + "attended");
-            if (attendedStr == null) continue;
+            if (attendedStr != null) {
+                attendedUpdates.put(reg.getId(), "on".equals(attendedStr) || "true".equals(attendedStr));
+            }
 
-            TestResult result = testResultRepository.findByTestRegistration(reg)
-                    .orElse(new TestResult());
-            result.setTestRegistration(reg);
-            result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
-            result.setRecordedAt(LocalDateTime.now());
-            result.setRecordedBy(user);
-
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            String scoreStr = params.get(prefix + "score_percentage");
+            if (scoreStr != null) {
+                if (scoreStr.isBlank()) {
+                    scoreUpdates.put(reg.getId(), null);
+                } else {
+                    try {
+                        BigDecimal score = new BigDecimal(scoreStr.trim());
+                        if (score.compareTo(BigDecimal.ZERO) < 0 || score.compareTo(new BigDecimal("100")) > 0) {
+                            redirectAttributes.addFlashAttribute("errorMessage", "Score for " + reg.getUser().getDisplayName() + " must be between 0 and 100.");
+                            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                        }
+                        scoreUpdates.put(reg.getId(), score);
+                    } catch (NumberFormatException e) {
+                        redirectAttributes.addFlashAttribute("errorMessage", "Invalid score format for " + reg.getUser().getDisplayName() + ".");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
             if (passedStr != null && !passedStr.isBlank()) {
-                result.setPassed("true".equals(passedStr) || "on".equals(passedStr));
+                passedUpdates.put(reg.getId(), "true".equals(passedStr) || "on".equals(passedStr));
             }
 
             String notes = params.get(prefix + "notes");
-            result.setNotes(notes);
+            if (notes != null) {
+                notesUpdates.put(reg.getId(), notes);
+            }
+        }
 
-            testResultRepository.save(result);
+        // Now apply updates
+        for (TestRegistration reg : registrations) {
+            Long regId = reg.getId();
+            boolean updated = false;
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(new TestResult());
+            result.setTestRegistration(reg);
+
+            if (attendedUpdates.containsKey(regId)) {
+                result.setAttended(attendedUpdates.get(regId));
+                updated = true;
+            }
+            if (scoreUpdates.containsKey(regId)) {
+                result.setScorePercentage(scoreUpdates.get(regId));
+                updated = true;
+            }
+            if (passedUpdates.containsKey(regId)) {
+                result.setPassed(passedUpdates.get(regId));
+                updated = true;
+            }
+            if (notesUpdates.containsKey(regId)) {
+                result.setNotes(notesUpdates.get(regId));
+                updated = true;
+            }
+
+            if (updated) {
+                result.setRecordedAt(LocalDateTime.now());
+                result.setRecordedBy(user);
+                testResultRepository.save(result);
+            }
         }
 
         redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
