@@ -168,6 +168,16 @@ class ParticipantStatus(Enum):
 
 
 @dataclass
+class RunTestSummary:
+    """Aggregate statistics for a test across participants in a run."""
+
+    test_number: int
+    test_title: str
+    up_next_count: int  # How many participants have this as their next test
+    retry_count: int  # How many are on 2nd+ attempt
+
+
+@dataclass
 class ParticipantOverviewRow:
     """A row in the instructor overview table."""
 
@@ -184,12 +194,15 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    open_test_failures: int
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
     next_test_title: str | None
     overdue_units: int
     overdue_tests: int
+    days_since_last_attended: int | None
+    registered_ahead: bool
     status: ParticipantStatus
 
     @property
@@ -651,16 +664,20 @@ class ProgressCalculator:
         )
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}}  — most recent registration per test
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # {user_id: [registration, ...]}  — every registration (for aggregate counts)
+        all_user_regs: dict[int, list[TestRegistration]] = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            uid = reg.user_id
+            tid = reg.test_id
+            if uid not in registration_lookup:
+                registration_lookup[uid] = {}
+            existing = registration_lookup[uid].get(tid)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+                registration_lookup[uid][tid] = reg
+            all_user_regs.setdefault(uid, []).append(reg)
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -714,12 +731,57 @@ class ProgressCalculator:
             # Calculate test stats
             tests_completed = 0
             tests_due = 0
-            tests_failed = 0
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
 
             user_registrations = registration_lookup.get(user.id, {})
+            all_regs = all_user_regs.get(user.id, [])
+
+            # Count ALL failed sittings across every registration (historical total).
+            # A no-show (attended=False) is neither a failure nor an open failure.
+            tests_failed = sum(
+                1
+                for r in all_regs
+                if hasattr(r, "result") and r.result and r.result.attended and r.result.passed is False
+            )
+
+            # Determine which tests are currently unpassed (open). An "open test"
+            # is one where the participant has no attended+passed result.
+            passed_test_ids = {
+                tid
+                for r in all_regs
+                if hasattr(r, "result") and r.result and r.result.attended and r.result.passed is True
+                for tid in [r.test_id]
+            }
+
+            # open_test_failures: failed sittings on tests that are still unpassed
+            open_test_failures = sum(
+                1
+                for r in all_regs
+                if r.test_id not in passed_test_ids
+                and hasattr(r, "result") and r.result
+                and r.result.attended and r.result.passed is False
+            )
+
+            # days_since_last_attended: most recent attended registration
+            last_attended_date = None
+            for r in all_regs:
+                if hasattr(r, "result") and r.result and r.result.attended:
+                    dt = r.test_date.scheduled_at if r.test_date else None
+                    if dt and (last_attended_date is None or dt > last_attended_date):
+                        last_attended_date = dt
+
+            days_since_last_attended = (
+                (now - last_attended_date).days
+                if last_attended_date
+                else None
+            )
+
+            # registered_ahead: any registration with a future test_date
+            registered_ahead = any(
+                r.test_date and r.test_date.scheduled_at > now for r in all_regs
+            )
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
@@ -731,10 +793,6 @@ class ProgressCalculator:
                 # Attendance is authoritative: an outcome only counts when the
                 # student is recorded as having attended the test.
                 is_passed = result is not None and result.attended and result.passed is True
-                is_failed = result is not None and result.attended and result.passed is False
-
-                if is_failed:
-                    tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
@@ -779,12 +837,15 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    open_test_failures=open_test_failures,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
                     next_test_title=next_test_title,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                     status=status,
                 )
             )

@@ -635,9 +635,11 @@ def course_run_overview(
     """
     Overview of exactly the participants enrolled in one course run.
 
-    Shows the same per-participant figures the course-wide overview shows,
-    scoped to this run's roster, and links onward to the run's schedule, test
-    dates and enrollments. Supports CSV export via ?format=csv.
+    Shows per-participant progress figures scoped to this run's roster, with
+    richer metrics (open failures, days since last attended, registered ahead),
+    links onward to the run's schedule, test dates and enrollments, and a
+    next-test summary showing per-test up-next and retry counts.
+    Supports CSV export via ?format=csv.
     """
     assert ctx is not None
     course = ctx.course
@@ -651,6 +653,63 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+
+    # Build per-test summary: up_next_count and retry_count for each test.
+    from courses.services.progress import RunTestSummary
+    from collections import Counter
+
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    tests_map = {t.running_number: t for t in all_tests}
+
+    # up_next_count: how many participants have this test as their next test
+    next_test_counter = Counter(p.next_test_number for p in participants if p.next_test_number)
+
+    # retry_count: how many participants are on 2nd+ attempt for each test.
+    # Count registrations per (user, test) — a user with >1 reg is a retry.
+    user_ids = [p.user_id for p in participants]
+    all_regs = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        test_date__course_run__status__neq=CourseRun.Status.DEMO,
+    ).select_related("test")
+    reg_counter: dict[int, int] = Counter()
+    seen_pairs: set[tuple[int, int]] = set()
+    for r in all_regs:
+        pair = (r.user_id, r.test_id)
+        if pair not in seen_pairs:
+            seen_pairs.add(pair)
+            reg_counter[r.test.id] += 1
+
+    # But we want "number of participants on 2nd+ try" — so count how many users have >1 reg for that test
+    user_test_counts: dict[int, int] = Counter()
+    pair_counts: dict[tuple[int, int], int] = Counter()
+    all_regs_full = TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        test_date__course_run__status__neq=CourseRun.Status.DEMO,
+    )
+    for r in all_regs_full:
+        pair_counts[(r.user_id, r.test_id)] += 1
+    # Sum up users with >1 registration per test
+    retry_user_count: dict[int, int] = Counter()
+    for (uid, tid), count in pair_counts.items():
+        if count > 1:
+            # Find test to get running_number
+            for t in all_tests:
+                if t.id == tid:
+                    retry_user_count[t.running_number] += 1
+                    break
+
+    test_summaries = []
+    for t in all_tests:
+        test_summaries.append(
+            RunTestSummary(
+                test_number=t.running_number,
+                test_title=t.title,
+                up_next_count=next_test_counter.get(t.running_number, 0),
+                retry_count=retry_user_count.get(t.running_number, 0),
+            )
+        )
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -669,8 +728,9 @@ def course_run_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -686,8 +746,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_test_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "No",
                 p.status.label,
             ])
 
@@ -702,6 +763,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summaries": test_summaries,
         },
     )
 

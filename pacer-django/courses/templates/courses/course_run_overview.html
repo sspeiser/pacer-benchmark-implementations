@@ -40,8 +40,9 @@
                 <th>Units</th>
                 <th>Tests</th>
                 <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Open Failures</th>
+                <th>Days Since Last Attended</th>
+                <th>Registered Ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -69,19 +70,24 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                    {% if p.open_test_failures > 0 %}
+                    <span class="status status-red">{{ p.open_test_failures }}</span>
+                    {% else %}
+                    <span class="muted">0</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.days_since_last_attended is not None %}
+                    {{ p.days_since_last_attended }}
                     {% else %}
                     <span class="muted">—</span>
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                    {% if p.registered_ahead %}
+                    <span class="status status-blue">Yes</span>
                     {% else %}
-                    <span class="muted">—</span>
+                    <span class="muted">No</span>
                     {% endif %}
                 </td>
                 <td>
@@ -92,6 +98,31 @@
         </tbody>
     </table>
     </div>
+
+    {% if test_summaries %}
+    <h2>Next-Test Summary</h2>
+    <div style="overflow-x: auto;">
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up Next</th>
+                <th>On 2nd+ Try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ts in test_summaries %}
+            <tr>
+                <td>Test {{ ts.test_number }} — {{ ts.test_title }}</td>
+                <td>{{ ts.up_next_count }}</td>
+                <td>{{ ts.retry_count }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
