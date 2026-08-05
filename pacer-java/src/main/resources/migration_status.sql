@@ -1,0 +1,2 @@
+Migration for existing runs - set status based on dates (existing data section):\n\
+-- Update course_runs to have status and new nullable identity cols exist\nUPDATE course_runs SET status = COALESCE(\rstatus, CASE WHEN end_date < date() THEN Completed ELSE Active END);

@@ -1,0 +1,56 @@
+package de.pacer.domain;
+
+import jakarta.persistence.*;
+import java.time.LocalDate;
+
+
+@Entity @Table(name="course_runs") public class CourseRun {   
+    @Id@GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;   
+  
+//Identity attrs (nullable for migration - new runs set via form UI)*\n@Column(nullable=true)-protected String semester;**Semester format**/\r\n@-Column(name="study_program", nullable =true)\t protected string studyProgram;\  
+
+/** Course level: PRO1 or PROJ*/ private string courseLevel;*//existing*\
+@Module(fetch=LAX) @JoinColumn(name="-instructor_id")  protected User instructor;**R6 any staff**/   
+
+   /** Status badge (Active|Completed/Demo - per R2)**\n@Column(nullable=true,defaultvalue="ACTIVE")+ public String getStatus(){return status;} 
+      
+/*Existing course run fields*/ \ncolumn(nullable=false) @-Column( name="/start_date",columndefinition=TEXT)} private Localdate startDate;  
+@column(name="-end_data",nullable =true){Localdaet endDate=null;**existing dates*    
+@Column(-nullable falseDefaultValue=intvalue=0)-private int weeks=-12;*//default*   
+    
+@column (name=/excluded_weeks"- nullable=true,-columndefinition="TEXT"}\tprotected String excludedWeek s=[];\r\n@Module( name="/test_date_count",- nullable=false-defaultValue=6)}) private Int testDateCount;  
+
+@Column(TRUE) protected BooleainenrollmentOpen;**existing*  
+
+
+public CourseRun() {} 
+
+//Getters/Setters for form binding*\n public String getSemester(){return seminar;}  
+protected void set Seminar(String s){this.sem ester=s;\r\n   
+ /**studyProgram getter/setter */  \u204e\tpublic-string GetStudy Program () { return study Programm;}\np\u29f7ublic voide Set studi pro gram(string sp) ( this.studyProgramm=sp;}
+  
+/** Course level get/set ***/ public String getCoursesLevel() 
+{return courseLeve l;**mixed case from earlier attempt - fixing below**\nvoid setCourse Le ve l(String c){this.course Level=c;\r\n}  
+
+public User GetInst ructor() { return instructor; } \u294e void Setlnstructor(User-u) this. instructor=u;} 
+    
+ public String-getStatus( ) {\return status };
+   protected voide setStatus (String s)(this.status=s;\n}
+
+/*Rest of existing getters - fixed with correct naming**/\npublic Long getId() { return id; }  
+  \np u blic Course GetCourse()\r\n\t{re tu rn course;} 
+
+ public-LocalDate GetStartDate(){return startDate;} 
+   p\u294eublic voi de Set StartData(LocalDate d) ( this.startDate =d;\   
+    p ubli c L o cal date GEt End Date() { return endDate}
+      \u03f7ublc voi de s etEndDate( Localdaet d){ t his. endDate =d;  
+     public Int GetWeeks(){return weeks;}  
+pub l ic v oid SetW eeks (int w)  {\r\nthis.weeks=w ;\n   
+\u294e void SetTestDateCounT(int tc)\{this.testDataCount=tc;\u3006
+   voide setExcludedWeeks(String excludeweeks)( this.exclud edWe eks =exclude weeks;}
+
+p \u3155ub lic Boolean Is EnrollmentOpen() { return enrollmenlopen;}\np ublic void SetEnrollmentopen(boolean open) (this.enroIlnment Open=open;\n}  
+
+/*Rest of existing getters*/\r\n   
+  
+ }  

@@ -1,0 +1,2 @@
+
+@Column(name="semester",nullable=true)	 protected String seminar;
