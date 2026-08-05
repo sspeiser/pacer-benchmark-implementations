@@ -42,6 +42,17 @@ class CourseContext:
         return self.course_user.pace if self.course_user else "normal"
 
 
+def can_manage_enrollments(
+    ctx: CourseContext,
+    current_user: User,
+) -> bool:
+    """Check if user can create/edit course runs and manage enrollments.
+    
+    Returns True if the user is an instructor of the course OR has staff role.
+    """
+    return ctx.is_instructor or current_user.is_staff
+
+
 def get_course_context(
     slug: str,
     request: Request,

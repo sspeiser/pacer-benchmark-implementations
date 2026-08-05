@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_current_user, require_instructor
+from app.deps import CourseContext, can_manage_enrollments, get_course_context, get_current_user, require_instructor
 from app.models import (
     CourseAccessRequest,
     CourseRun,
@@ -1123,15 +1123,22 @@ def course_run_enrollments_get(
     run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Require course access (participant or instructor)
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Check if user can manage enrollments (instructor of course OR staff)
+    can_manage = can_manage_enrollments(ctx, current_user)
 
     # Enrolled participants in this run (must be course participants)
     enrolled = (
@@ -1141,53 +1148,58 @@ def course_run_enrollments_get(
         .all()
     )
 
-    # All course participants not in this run
-    enrolled_ids = {e.user_id for e in enrolled}
-    avail_query = (
-        db.query(CourseUser)
-        .join(CourseUser.user)
-        .filter(
-            CourseUser.course_id == ctx.course.id,
-            CourseUser.is_participant == True,  # noqa: E712
-        )
-        .order_by(CourseUser.granted_at)
-    )
-    if enrolled_ids:
-        avail_query = avail_query.filter(CourseUser.user_id.not_in(enrolled_ids))
-    available_participants = avail_query.all()
-
-    # Candidate runs for moving each participant.
-    # For each enrolled user, find course runs they are NOT already enrolled in,
-    # excluding the current run.
-    all_course_runs = (
-        db.query(CourseRun)
-        .filter(CourseRun.course_id == ctx.course.id)
-        .order_by(CourseRun.start_date)
-        .all()
-    )
-
-    candidate_runs: dict[int, list[CourseRun]] = {}
-    for enrollment in enrolled:
-        # Runs this user is currently enrolled in (across all course runs)
-        current_run_ids = {
-            er2.course_run_id
-            for er2 in db.query(CourseRunEnrollment).filter(
-                CourseRunEnrollment.user_id == enrollment.user_id,
-                CourseRunEnrollment.course_run_id.in_({r.id for r in all_course_runs}),
+    # All course participants not in this run (only for those who can manage enrollments)
+    if can_manage:
+        enrolled_ids = {e.user_id for e in enrolled}
+        avail_query = (
+            db.query(CourseUser)
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == ctx.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
             )
-        }
-        # Candidates: runs user is not already enrolled in, excluding current run
-        candidates = [
-            cr for cr in all_course_runs
-            if cr.id != run_id and cr.id not in current_run_ids
-        ]
-        candidate_runs[enrollment.user_id] = candidates
+            .order_by(CourseUser.granted_at)
+        )
+        if enrolled_ids:
+            avail_query = avail_query.filter(CourseUser.user_id.not_in(enrolled_ids))
+        available_participants = avail_query.all()
+
+        # Candidate runs for moving each participant.
+        # For each enrolled user, find course runs they are NOT already enrolled in,
+        # excluding the current run.
+        all_course_runs = (
+            db.query(CourseRun)
+            .filter(CourseRun.course_id == ctx.course.id)
+            .order_by(CourseRun.start_date)
+            .all()
+        )
+
+        candidate_runs: dict[int, list[CourseRun]] = {}
+        for enrollment in enrolled:
+            # Runs this user is currently enrolled in (across all course runs)
+            current_run_ids = {
+                er2.course_run_id
+                for er2 in db.query(CourseRunEnrollment).filter(
+                    CourseRunEnrollment.user_id == enrollment.user_id,
+                    CourseRunEnrollment.course_run_id.in_({r.id for r in all_course_runs}),
+                )
+            }
+            # Candidates: runs user is not already enrolled in, excluding current run
+            candidates = [
+                cr for cr in all_course_runs
+                if cr.id != run_id and cr.id not in current_run_ids
+            ]
+            candidate_runs[enrollment.user_id] = candidates
+    else:
+        available_participants = []
+        candidate_runs = {}
 
     base.update({
         "course_run": course_run,
         "enrolled_participants": enrolled,
         "available_participants": available_participants,
         "candidate_runs": candidate_runs,
+        "can_manage_enrollments": can_manage,
     })
     return _templates().TemplateResponse(request, "courses/run_enrollments.html", base)
 
@@ -1200,12 +1212,20 @@ async def course_run_enrollments_add(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization (instructor of course OR staff)
+    if not can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1252,12 +1272,20 @@ async def course_run_enrollment_remove(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization (instructor of course OR staff)
+    if not can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1287,12 +1315,20 @@ async def course_run_enrollment_move(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Check authorization (instructor of course OR staff)
+    if not can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
