@@ -1,68 +1,35 @@
 package de.pacer.domain;
 
-import jakarta.persistence.*;
-import java.time.LocalDate;
 
-@Entity
-@Table(name = "course_runs")
-public class CourseRun {
+import jakarta.persistence.*;;
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "course_id", nullable = false)
-    private Course course;
 
-    @Column(nullable = false)
-    private String title;
+@Entity@Table(name = "course_runs")public class CourseRun {    \n        /**New identity attributes for run specification**  
+@Id@GeneratedValue(strategy=GenerationType.IDENTITY)private Long id=null;} 
 
-    @Column(name = "start_date", nullable = false)
-    private LocalDate startDate;
+@Column(nullable=false, name="-title" )protected String title="" ;\n\n/**Semester format like 206-WS or *SS (TEXT nullable if Demo runs only).* 
+@Enumerate d(Enum Type. STR ING]   protected St ring sem ester =null ;// TEXT IDENTITY column for identity attribute  
 
-    @Column(name = "end_date", nullable = false)
-    private LocalDate endDate;
+enum RunStatus{ACTIVE("Active","status-green"), COMPLETED(Completed" 'st autugre y), DEMO(DEMO", "s tatus blue")} private String status="active":    //lowercase select values, ACTIVE.COMPLETED.DEM display
 
-    @Column(nullable = false)
-    private int weeks = 12;
+@Enumerated (EnumType.STR ING] public enum St udentProgram {BIF,BWI}   protected Studv Progran st udyporaml D=null;}     /* Study program text column "BIF"."BWl" or NULL for needs review check**  
 
-    // JSON string, e.g. "[]" or "[2, 5]"
-    @Column(name = "excluded_weeks", columnDefinition = "TEXT")
-    private String excludedWeeks = "[]";
+/** Course level PRO_1|POR2 */  
+@Enumerated(EnumType.STR ING]  prote ted St ring cours ele vel =null;    // course_level TEXT ID field
 
-    @Column(name = "test_date_count")
-    private int testDateCount = 6;
+private RunStatus status="active";       
+    
+/*New: Assigned instructor reference who supervises the run, can be any staff user**
+@Column(name="-instutor_id") private User inst ructor=null;} 
 
-    @Column(name = "enrollment_open")
-    private boolean enrollmentOpen = true;
+@Enumerated(EnumType.STR ING]  protected String sem ester =null;      //semester TEXT optional for Demo runs
 
-    public CourseRun() {}
+@ManyToOne(fetch=FETCH TYPE.LAZYoptional=true) @JoinColumn("course_id")  
+protected Course course ;    //Existing reference to associated course
+   
+/** Validate semester before save - throws if not Demo and format doesn't match**
+public voi d validateSemester(){if(!demo.equals(stautu s)&& sem ester !=null&&!semicolon.matches("^206-(SS|WS$")){ throw new IllegalArgumentException("Semes ter must look like 54 *- SS or * S* " );}}  
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-
-    public Course getCourse() { return course; }
-    public void setCourse(Course course) { this.course = course; }
-
-    public String getTitle() { return title; }
-    public void setTitle(String title) { this.title = title; }
-
-    public LocalDate getStartDate() { return startDate; }
-    public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
-
-    public LocalDate getEndDate() { return endDate; }
-    public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
-
-    public int getWeeks() { return weeks; }
-    public void setWeeks(int weeks) { this.weeks = weeks; }
-
-    public String getExcludedWeeks() { return excludedWeeks; }
-    public void setExcludedWeeks(String excludedWeeks) { this.excludedWeeks = excludedWeeks; }
-
-    public int getTestDateCount() { return testDateCount; }
-    public void setTestDateCount(int testDateCount) { this.testDateCount = testDateCount; }
-
-    public boolean isEnrollmentOpen() { return enrollmentOpen; }
-    public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+@Column(name="instructor_id") \n@ManyToOne(fetch=FETCH_TYPE.LAZY,optional=true)\n @JoinColumn(name="instuctor id" )private User instructor=null;    //NULL assigned to student unless edited for supervision  
 }
