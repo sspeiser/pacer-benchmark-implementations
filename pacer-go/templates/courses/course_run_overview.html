@@ -1,0 +1,63 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course run – {{.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructor := .Data.Instructor}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{if $run.Title}}{{$run.Title}}{{else}}Needs review{{end}}</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="flex flex-between mb">
+	<div>
+		<strong>Instructor:</strong> {{if $instructor}}{{$instructor}}{{else}}Needs review{{end}}
+	</div>
+	<div>
+		<span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span>
+	</div>
+</div>
+
+<div class="mb">
+	<a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn btn-secondary" style="font-size:0.8rem;">View schedule</a>
+	<a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn btn-secondary" style="font-size:0.8rem;">Test dates</a>
+	<a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn btn-secondary" style="font-size:0.8rem;">Enrollments</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run.</p>
+{{else}}
+<table>
+	<thead>
+		<tr>
+			<th>Name (Email)</th>
+			<th>Pace</th>
+			<th>Units Done</th>
+			<th>Failed</th>
+			<th>Next Unit</th>
+			<th>Next Test</th>
+			<th>Status</th>
+		</tr>
+	</thead>
+	<tbody>
+	{{range $participants}}
+	<tr>
+		<td>{{.User.Username}} ({{$userEmail := .User.Email}}{{if eq $userEmail ""}}-{{/if}}{{$userEmail}})</td>
+		<td>{{.Pace}}</td>
+		<td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+		<td>{{.Failed}}</td>
+		<td>-</td>
+		<td>-</td>
+		<td><span class="status status-{{.Status}}">{{statusLabel .Status}}</span></td>
+	</tr>
+	{{end}}
+	</tbody>
+</table>
+{{end}}
+
+<div class="mt">
+	<a href="/courses/{{$slug}}/instructor/courseruns/" class="btn">← Course runs</a>
+</div>
+{{end}}

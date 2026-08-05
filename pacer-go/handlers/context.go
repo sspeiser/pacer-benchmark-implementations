@@ -31,6 +31,8 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// UserRuns contains the runs where the user is an instructor (for sidebar navigation)
+	UserRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.
