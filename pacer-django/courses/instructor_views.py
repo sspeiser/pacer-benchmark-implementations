@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -719,6 +720,75 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Show an instructor a participant's complete, read-only course history."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    user = course_user.user
+
+    # Use the same calculator as the run overview.  Supplying one enrolled run
+    # enables the history-wide failure and attendance figures it exposes.
+    first_enrollment = (
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course
+        ).exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+        .first()
+    )
+    calc = ProgressCalculator(course)
+    stats = calc.get_instructor_overview(
+        course_run=first_enrollment.course_run if first_enrollment else None
+    )
+    overview = next((row for row in stats if row.user_id == user.id), None)
+
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course
+        ).select_related("course_run").order_by("sequence", "course_run__start_date")
+    )
+    progress = list(
+        UnitProgress.objects.filter(
+            user=user, unit__course=course
+        ).select_related("unit").order_by("unit__running_number")
+    )
+    registrations = list(
+        TestRegistration.objects.filter(
+            user=user, test__course=course
+        ).select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": user,
+            "course_user": course_user,
+            "stats": overview,
+            "enrollments": enrollments,
+            "finished_units": [p for p in progress if p.finished_at],
+            "in_progress_units": [p for p in progress if p.started_at and not p.finished_at],
+            "registrations": registrations,
         },
     )
 
