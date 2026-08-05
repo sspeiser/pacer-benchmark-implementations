@@ -11,11 +11,11 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,31 +790,49 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        results = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
-            attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
+            percentage = None
+            if percentage_str:
+                try:
+                    percentage = Decimal(percentage_str)
+                except InvalidOperation:
+                    percentage = None
+                if percentage is None or not percentage.is_finite() or not 0 <= percentage <= 100:
+                    messages.error(request, "Score must be a percentage between 0 and 100.")
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
             passed_str = request.POST.get(f"{prefix}_passed", "")
-            notes = request.POST.get(f"{prefix}_notes", "").strip()
-
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
-
             passed = None
             if passed_str == "true":
                 passed = True
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
+            results.append(
+                {
+                    "registration": reg,
+                    "attended": request.POST.get(f"{prefix}_attended") == "on",
+                    "percentage": percentage,
                     "passed": passed,
-                    "notes": notes,
+                    "notes": request.POST.get(f"{prefix}_notes", "").strip(),
+                }
+            )
+
+        for result in results:
+            TestResult.objects.update_or_create(
+                test_registration=result["registration"],
+                defaults={
+                    "attended": result["attended"],
+                    "percentage": result["percentage"],
+                    "passed": result["passed"],
+                    "notes": result["notes"],
                     "recorded_by": request.user,
                 },
             )
