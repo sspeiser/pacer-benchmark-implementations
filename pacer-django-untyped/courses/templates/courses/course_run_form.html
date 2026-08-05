@@ -1,0 +1,20 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<section>
+    <h2>{{ heading }}</h2>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+        <p>
+            {{ field.label_tag }}
+            {{ field }}
+            {{ field.errors }}
+            {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+        </p>
+        {% endfor %}
+        <button type="submit" class="btn-primary">{% if heading == 'Edit course run' %}Update course run{% else %}Create course run{% endif %}</button>
+    </form>
+</section>
+{% endblock %}

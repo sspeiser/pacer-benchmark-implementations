@@ -24,7 +24,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -321,10 +321,20 @@ def manage_course_runs(
     """
     assert ctx is not None
 
+    course_runs = CourseRun.objects.filter(course=ctx.course)
+    status = request.GET.get("status", "all")
+    scope = request.GET.get("scope", "all")
+    if status in [choice[0] for choice in CourseRun.Status.choices]:
+        course_runs = course_runs.filter(status=status)
+    if scope == "my":
+        course_runs = course_runs.filter(instructor=request.user)
     course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        course_runs.select_related("instructor")
+        .annotate(
+            num_test_dates=Count("test_dates", distinct=True),
+            num_enrolled=Count("enrollments", distinct=True),
+        )
+        .order_by("-semester", "study_program", "course_level")
     )
 
     return render(
@@ -335,8 +345,63 @@ def manage_course_runs(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_runs": course_runs,
+            "status_filter": status,
+            "scope": scope,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(request, slug, ctx = None):
+    assert ctx is not None
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=ctx.course)
+        if form.is_valid():
+            course_run = form.save(commit=False)
+            course_run.course = ctx.course
+            course_run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=ctx.course)
+    return render(request, "courses/course_run_form.html", {
+        "form": form, "course": ctx.course, "ctx": ctx,
+        "active_tab": "manage_course_runs", "heading": "Create course run",
+    })
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(request, slug, course_run_id, ctx = None):
+    assert ctx is not None
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, course=ctx.course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=ctx.course)
+    return render(request, "courses/course_run_form.html", {
+        "form": form, "course": ctx.course, "ctx": ctx,
+        "active_tab": "manage_course_runs", "heading": "Edit course run",
+    })
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_test_dates(request, slug, course_run_id, ctx = None):
+    assert ctx is not None
+    course_run = get_object_or_404(
+        CourseRun.objects.prefetch_related("test_dates__registrations"),
+        id=course_run_id, course=ctx.course,
+    )
+    return render(request, "courses/course_run_test_dates.html", {
+        "course": ctx.course, "ctx": ctx, "course_run": course_run,
+        "active_tab": "manage_course_runs",
+    })
 
 
 @login_required
@@ -354,7 +419,7 @@ def create_test_dates(
     if request.method == "POST":
         form = CreateTestDatesForm(request.POST)
         if form.is_valid():
-            course_run = get_object_or_404(CourseRun, id=course_run_id)
+            course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
             course_run.generate_test_dates(
                 first_date=form.cleaned_data["first_date"],
@@ -364,7 +429,7 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect("courses:course_run_test_dates", slug=slug, course_run_id=course_run_id)
     else:
         form = CreateTestDatesForm()
 
