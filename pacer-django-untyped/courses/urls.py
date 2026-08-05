@@ -29,6 +29,10 @@ urlpatterns = [
     path('<slug:slug>/tests/register/', views.register_for_test, name='register_for_test'),
     path('<slug:slug>/tests/unregister/<int:registration_id>/', views.unregister_from_test, name='unregister_from_test'),
 
+    # Instructor course run views
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/', instructor_views.course_run_overview, name='course_run_overview'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.course_run_enrollments, name='course_run_enrollments'),
+
     # Instructor views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
     path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),

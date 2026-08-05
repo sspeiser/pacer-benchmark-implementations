@@ -69,6 +69,31 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def instructor_runs(self):
+        """
+        Get Active course runs where the current user is the instructor.
+
+        Returns a queryset of CourseRun objects that are Active status
+        and have this user as their assigned instructor.
+        """
+        from .models import CourseRun
+
+        if self.is_staff or self.is_superuser:
+            return CourseRun.objects.filter(
+                course=self.course,
+                status=CourseRun.Status.ACTIVE,
+            ).select_related("instructor").order_by("-start_date")
+
+        if not self.course_user or not self.course_user.is_instructor:
+            return CourseRun.objects.none()
+
+        return CourseRun.objects.filter(
+            course=self.course,
+            instructor_id=self.user_id,
+            status=CourseRun.Status.ACTIVE,
+        ).select_related("instructor").order_by("-start_date")
+
     @classmethod
     def from_request(cls, request, course_slug=None):
         """
