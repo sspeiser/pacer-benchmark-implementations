@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    username: Mapped[str] = mapped_column(String(150), default="", nullable=False)
+    password: Mapped[str] = mapped_column(String(255), nullable=False)
+    first_name: Mapped[str] = mapped_column(String(150), default="", nullable=False)
+    last_name: Mapped[str] = mapped_column(String(150), default="", nullable=False)
+    is_staff: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    date_joined: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="user")
+    privacy_consent: Mapped[PrivacyConsent | None] = relationship("PrivacyConsent", back_populates="user", uselist=False)
+
+    @property
+    def full_name(self) -> str:
+        name = f"{self.first_name} {self.last_name}".strip()
+        return name if name else self.email
+
+    def __repr__(self) -> str:
+        return f"<User {self.email}>"
+
+
+class Course(Base):
+    __tablename__ = "courses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    sprint_course_runs: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    normal_course_runs: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    marathon_course_runs: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="course")
+    units: Mapped[list[Unit]] = relationship("Unit", back_populates="course", order_by="Unit.running_number")
+    tests: Mapped[list[Test]] = relationship("Test", back_populates="course", order_by="Test.running_number")
+    course_runs: Mapped[list[CourseRun]] = relationship("CourseRun", back_populates="course", order_by="CourseRun.start_date")
+    access_requests: Mapped[list[CourseAccessRequest]] = relationship("CourseAccessRequest", back_populates="course")
+
+    def __repr__(self) -> str:
+        return f"<Course {self.slug}>"
+
+
+class CourseUser(Base):
+    __tablename__ = "course_users"
+    __table_args__ = (UniqueConstraint("user_id", "course_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)

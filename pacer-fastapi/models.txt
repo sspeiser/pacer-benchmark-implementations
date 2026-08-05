@@ -1,0 +1,4277 @@
+commit 0eea493c516e7fc041296c0e1a49b5603bf90580
+Author: agent <agent@local>
+Date:   Wed Aug 5 21:07:17 2026 +0000
+
+    initial
+
+diff --git a/app/__init__.py b/app/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/app/__pycache__/__init__.cpython-312.pyc b/app/__pycache__/__init__.cpython-312.pyc
+new file mode 100644
+index 0000000..4f17c60
+Binary files /dev/null and b/app/__pycache__/__init__.cpython-312.pyc differ
+diff --git a/app/__pycache__/database.cpython-312.pyc b/app/__pycache__/database.cpython-312.pyc
+new file mode 100644
+index 0000000..9af2232
+Binary files /dev/null and b/app/__pycache__/database.cpython-312.pyc differ
+diff --git a/app/__pycache__/models.cpython-312.pyc b/app/__pycache__/models.cpython-312.pyc
+new file mode 100644
+index 0000000..f9241e5
+Binary files /dev/null and b/app/__pycache__/models.cpython-312.pyc differ
+diff --git a/app/auth.py b/app/auth.py
+new file mode 100644
+index 0000000..901b71f
+--- /dev/null
++++ b/app/auth.py
+@@ -0,0 +1,82 @@
++from __future__ import annotations
++
++import json
++import os
++
++from fastapi import Request, Response
++from itsdangerous import URLSafeTimedSerializer
++
++SESSION_SECRET = os.getenv("SESSION_SECRET", "dev-secret-change-in-prod")
++serializer = URLSafeTimedSerializer(SESSION_SECRET)
++COOKIE_NAME = "session"
++FLASH_COOKIE_NAME = "flash"
++
++
++def create_session(response: Response, user_id: int) -> None:
++    token = serializer.dumps({"user_id": user_id})
++    response.set_cookie(COOKIE_NAME, token, httponly=True, samesite="lax")
++
++
++def get_session_user_id(request: Request) -> int | None:
++    token = request.cookies.get(COOKIE_NAME)
++    if not token:
++        return None
++    try:
++        data = serializer.loads(token, max_age=86400 * 30)  # 30 day sessions
++        return data.get("user_id")
++    except Exception:
++        return None
++
++
++def delete_session(response: Response) -> None:
++    response.delete_cookie(COOKIE_NAME)
++
++
++# --- Flash messages stored in a signed cookie ---
++
++def add_flash(response: Response, request: Request, message: str, category: str = "info") -> None:
++    """Append a flash message to the flash cookie."""
++    existing = _read_flash_cookie(request)
++    existing.append({"type": category, "message": message})
++    token = serializer.dumps(existing)
++    response.set_cookie(FLASH_COOKIE_NAME, token, httponly=True, samesite="lax")
++
++
++def get_and_clear_flash(request: Request, response: Response) -> list[dict]:
++    """Read flash messages and schedule cookie deletion."""
++    messages = _read_flash_cookie(request)
++    if messages:
++        response.delete_cookie(FLASH_COOKIE_NAME)
++    return messages
++
++
++def _read_flash_cookie(request: Request) -> list[dict]:
++    token = request.cookies.get(FLASH_COOKIE_NAME)
++    if not token:
++        return []
++    try:
++        data = serializer.loads(token, max_age=86400)
++        if isinstance(data, list):
++            return data
++        return []
++    except Exception:
++        return []
++
++
++# --- CSRF token ---
++
++def get_csrf_token(request: Request) -> str:
++    """Generate a CSRF token tied to the session cookie."""
++    session_token = request.cookies.get(COOKIE_NAME, "anonymous")
++    # Use a second salt for CSRF so it can't be reused as a session token
++    return serializer.dumps(session_token, salt="csrf")
++
++
++def verify_csrf_token(request: Request, token: str) -> bool:
++    """Verify a CSRF token."""
++    session_token = request.cookies.get(COOKIE_NAME, "anonymous")
++    try:
++        expected = serializer.loads(token, salt="csrf", max_age=86400)
++        return expected == session_token
++    except Exception:
++        return False
+diff --git a/app/database.py b/app/database.py
+new file mode 100644
+index 0000000..352c0f6
+--- /dev/null
++++ b/app/database.py
+@@ -0,0 +1,32 @@
++from __future__ import annotations
++
++import os
++from collections.abc import Generator
++
++from dotenv import load_dotenv
++from sqlalchemy import create_engine
++from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
++
++load_dotenv()
++
++DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./pacer.db")
++
++engine = create_engine(
++    DATABASE_URL,
++    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
++    echo=False,
++)
++
++SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
++
++
++class Base(DeclarativeBase):
++    pass
++
++
++def get_db() -> Generator[Session, None, None]:
++    db = SessionLocal()
++    try:
++        yield db
++    finally:
++        db.close()
+diff --git a/app/deps.py b/app/deps.py
+new file mode 100644
+index 0000000..4b71c59
+--- /dev/null
++++ b/app/deps.py
+@@ -0,0 +1,68 @@
++from __future__ import annotations
++
++from dataclasses import dataclass
++
++from fastapi import Depends, HTTPException, Request
++from sqlalchemy.orm import Session
++
++from app.auth import get_session_user_id
++from app.database import get_db
++from app.models import Course, CourseUser, User
++
++
++def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
++    user_id = get_session_user_id(request)
++    if not user_id:
++        raise HTTPException(status_code=302, headers={"Location": "/accounts/login"})
++    user = db.get(User, user_id)
++    if not user or not user.is_active:
++        raise HTTPException(status_code=302, headers={"Location": "/accounts/login"})
++    return user
++
++
++@dataclass
++class CourseContext:
++    course: Course
++    course_user: CourseUser | None
++
++    @property
++    def is_participant(self) -> bool:
++        return self.course_user is not None and self.course_user.is_participant
++
++    @property
++    def is_instructor(self) -> bool:
++        return self.course_user is not None and self.course_user.is_instructor
++
++    @property
++    def has_course_access(self) -> bool:
++        return self.is_participant or self.is_instructor
++
++    @property
++    def pace(self) -> str:
++        return self.course_user.pace if self.course_user else "normal"
++
++
++def get_course_context(
++    slug: str,
++    request: Request,
++    db: Session = Depends(get_db),
++    current_user: User = Depends(get_current_user),
++) -> CourseContext:
++    course = db.query(Course).filter(Course.slug == slug).first()
++    if not course:
++        raise HTTPException(status_code=404, detail="Course not found")
++
++    course_user = (
++        db.query(CourseUser)
++        .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
++        .first()
++    )
++    return CourseContext(course=course, course_user=course_user)
++
++
++def require_instructor(
++    ctx: CourseContext = Depends(get_course_context),
++) -> CourseContext:
++    if not ctx.is_instructor:
++        raise HTTPException(status_code=403, detail="Instructor access required")
++    return ctx
+diff --git a/app/main.py b/app/main.py
+new file mode 100644
+index 0000000..f449054
+--- /dev/null
++++ b/app/main.py
+@@ -0,0 +1,126 @@
++from __future__ import annotations
++
++import os
++from pathlib import Path
++
++from alembic.config import Config
++from fastapi import FastAPI, Request
++from fastapi.responses import HTMLResponse, RedirectResponse
++from fastapi.staticfiles import StaticFiles
++from fastapi.templating import Jinja2Templates
++from starlette.middleware.base import BaseHTTPMiddleware
++
++from alembic import command
++from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
++from app.database import SessionLocal, engine
++from app.models import Base, PrivacyConsent
++
++BASE_DIR = Path(__file__).parent
++
++
++def _run_migrations() -> None:
++    """Bring the database up to head on startup (idempotent)."""
++    cfg = Config(str(BASE_DIR.parent / "alembic.ini"))
++    cfg.set_main_option("script_location", str(BASE_DIR.parent / "alembic"))
++    try:
++        command.upgrade(cfg, "head")
++    except Exception as exc:  # pragma: no cover - surfaced, not fatal
++        print(f"WARNING: automatic migration failed: {exc}")
++
++
++_run_migrations()
++
++# Create tables on startup (for dev; migrations handle prod)
++Base.metadata.create_all(bind=engine)
++
++app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
++
++# Static files
++app.mount("/static", StaticFiles(directory=str(BASE_DIR.parent / "static")), name="static")
++
++# Templates
++templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
++
++
++# --- Jinja2 custom filters ---
++
++from datetime import datetime
++
++
++def format_date(dt: datetime | None) -> str:
++    if dt is None:
++        return ""
++    return dt.strftime("%d.%m.%Y")
++
++
++def format_datetime(dt: datetime | None) -> str:
++    if dt is None:
++        return ""
++    return dt.strftime("%d.%m.%Y %H:%M")
++
++
++templates.env.filters["format_date"] = format_date
++templates.env.filters["format_datetime"] = format_datetime
++
++# Expose to templates globally
++templates.env.globals["now"] = datetime.utcnow
++
++
++# --- Middleware ---
++
++# Paths that don't require auth
++PUBLIC_PATHS = {"/accounts/login", "/legal/privacy", "/legal/impressum", "/legal/consent"}
++PUBLIC_PREFIXES = ("/static/", "/accounts/login", "/legal/")
++
++
++class AuthConsentMiddleware(BaseHTTPMiddleware):
++    async def dispatch(self, request: Request, call_next):
++        path = request.url.path
++
++        # Always allow public paths and static files
++        if any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES) or path in PUBLIC_PATHS:
++            return await call_next(request)
++
++        # Check session
++        user_id = get_session_user_id(request)
++        if not user_id:
++            return RedirectResponse(url=f"/accounts/login?next={path}", status_code=302)
++
++        # Check privacy consent (via cookie or DB)
++        consent_cookie = request.cookies.get("consent_given")
++        if not consent_cookie:
++            db = SessionLocal()
++            try:
++                consent = db.query(PrivacyConsent).filter(PrivacyConsent.user_id == user_id).first()
++                if not consent:
++                    return RedirectResponse(url=f"/legal/privacy?next={path}", status_code=302)
++            finally:
++                db.close()
++
++        return await call_next(request)
++
++
++app.add_middleware(AuthConsentMiddleware)
++
++
++# --- Include routers ---
++
++from app.routers import accounts, courses, instructor, legal  # noqa: E402
++
++app.include_router(accounts.router)
++app.include_router(courses.router)
++app.include_router(instructor.router)
++app.include_router(legal.router)
++
++
++# --- Root redirect ---
++
++@app.get("/", include_in_schema=False)
++async def root():
++    return RedirectResponse(url="/courses/", status_code=302)
++
++
++# --- Make templates and helpers available to routers ---
++
++def get_templates() -> Jinja2Templates:
++    return templates
+diff --git a/app/models.py b/app/models.py
+new file mode 100644
+index 0000000..8a7d968
+--- /dev/null
++++ b/app/models.py
+@@ -0,0 +1,320 @@
++from __future__ import annotations
++
++from datetime import date, datetime
++
++from sqlalchemy import (
++    Boolean,
++    Date,
++    DateTime,
++    Float,
++    ForeignKey,
++    Integer,
++    String,
++    Text,
++    UniqueConstraint,
++)
++from sqlalchemy.orm import Mapped, mapped_column, relationship
++
++from app.database import Base
++
++
++class User(Base):
++    __tablename__ = "users"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
++    username: Mapped[str] = mapped_column(String(150), default="", nullable=False)
++    password: Mapped[str] = mapped_column(String(255), nullable=False)
++    first_name: Mapped[str] = mapped_column(String(150), default="", nullable=False)
++    last_name: Mapped[str] = mapped_column(String(150), default="", nullable=False)
++    is_staff: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
++    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
++    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
++    date_joined: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++
++    course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="user")
++    privacy_consent: Mapped[PrivacyConsent | None] = relationship("PrivacyConsent", back_populates="user", uselist=False)
++
++    @property
++    def full_name(self) -> str:
++        name = f"{self.first_name} {self.last_name}".strip()
++        return name if name else self.email
++
++    def __repr__(self) -> str:
++        return f"<User {self.email}>"
++
++
++class Course(Base):
++    __tablename__ = "courses"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    title: Mapped[str] = mapped_column(String(255), nullable=False)
++    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
++    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
++    sprint_course_runs: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
++    normal_course_runs: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
++    marathon_course_runs: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
++    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
++
++    course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="course")
++    units: Mapped[list[Unit]] = relationship("Unit", back_populates="course", order_by="Unit.running_number")
++    tests: Mapped[list[Test]] = relationship("Test", back_populates="course", order_by="Test.running_number")
++    course_runs: Mapped[list[CourseRun]] = relationship("CourseRun", back_populates="course", order_by="CourseRun.start_date")
++    access_requests: Mapped[list[CourseAccessRequest]] = relationship("CourseAccessRequest", back_populates="course")
++
++    def __repr__(self) -> str:
++        return f"<Course {self.slug}>"
++
++
++class CourseUser(Base):
++    __tablename__ = "course_users"
++    __table_args__ = (UniqueConstraint("user_id", "course_id"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
++    is_participant: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
++    is_instructor: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
++    pace: Mapped[str] = mapped_column(String(20), default="normal", nullable=False)
++    granted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
++
++    user: Mapped[User] = relationship("User", back_populates="course_users")
++    course: Mapped[Course] = relationship("Course", back_populates="course_users")
++
++    def __repr__(self) -> str:
++        return f"<CourseUser user={self.user_id} course={self.course_id}>"
++
++
++class CourseAccessRequest(Base):
++    __tablename__ = "course_access_requests"
++    __table_args__ = (UniqueConstraint("user_id", "course_id"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
++    requested_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++
++    user: Mapped[User] = relationship("User")
++    course: Mapped[Course] = relationship("Course", back_populates="access_requests")
++
++
++class Unit(Base):
++    __tablename__ = "units"
++    __table_args__ = (UniqueConstraint("course_id", "running_number"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
++    running_number: Mapped[int] = mapped_column(Integer, nullable=False)
++    title: Mapped[str] = mapped_column(String(255), nullable=False)
++    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
++
++    course: Mapped[Course] = relationship("Course", back_populates="units")
++    learning_goals: Mapped[list[LearningGoal]] = relationship(
++        "LearningGoal", back_populates="unit", order_by="LearningGoal.display_order"
++    )
++    materials: Mapped[list[Material]] = relationship(
++        "Material", back_populates="unit", order_by="Material.display_order"
++    )
++
++    def __repr__(self) -> str:
++        return f"<Unit {self.running_number}: {self.title}>"
++
++
++class LearningGoal(Base):
++    __tablename__ = "learning_goals"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    unit_id: Mapped[int] = mapped_column(ForeignKey("units.id"), nullable=False)
++    description: Mapped[str] = mapped_column(Text, nullable=False)
++    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
++
++    unit: Mapped[Unit] = relationship("Unit", back_populates="learning_goals")
++    progress_records: Mapped[list[LearningGoalProgress]] = relationship(
++        "LearningGoalProgress", back_populates="learning_goal"
++    )
++
++
++class Material(Base):
++    __tablename__ = "materials"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    unit_id: Mapped[int] = mapped_column(ForeignKey("units.id"), nullable=False)
++    title: Mapped[str] = mapped_column(String(255), nullable=False)
++    link: Mapped[str] = mapped_column(String(2048), default="", nullable=False)
++    category: Mapped[str] = mapped_column(String(20), default="REQUIRED", nullable=False)  # REQUIRED or OPTIONAL
++    material_type: Mapped[str] = mapped_column(
++        String(20), default="OTHER", nullable=False
++    )  # VIDEO,BOOK,TEXT,ARTICLE,EXERCISE,QUIZ,WORKBOOK,OTHER
++    skill_level: Mapped[str] = mapped_column(String(20), default="BASIC", nullable=False)  # BASIC,INTERMEDIATE,EXPERT
++    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
++
++    unit: Mapped[Unit] = relationship("Unit", back_populates="materials")
++
++
++class Test(Base):
++    __tablename__ = "tests"
++    __table_args__ = (UniqueConstraint("course_id", "running_number"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
++    running_number: Mapped[int] = mapped_column(Integer, nullable=False)
++    title: Mapped[str] = mapped_column(String(255), nullable=False)
++    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
++    after_unit_id: Mapped[int | None] = mapped_column(
++        ForeignKey("units.id", ondelete="RESTRICT"), nullable=True
++    )
++
++    course: Mapped[Course] = relationship("Course", back_populates="tests")
++    after_unit: Mapped[Unit | None] = relationship("Unit", foreign_keys=[after_unit_id])
++    test_dates: Mapped[list[TestDate]] = relationship("TestDate", back_populates="test", cascade="all, delete-orphan")
++    registrations: Mapped[list[TestRegistration]] = relationship("TestRegistration", back_populates="test")
++
++    def __repr__(self) -> str:
++        return f"<Test {self.running_number}: {self.title}>"
++
++
++class CourseRun(Base):
++    __tablename__ = "course_runs"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
++    title: Mapped[str] = mapped_column(String(255), nullable=False)
++    start_date: Mapped[date] = mapped_column(Date, nullable=False)
++    end_date: Mapped[date] = mapped_column(Date, nullable=False)
++    weeks: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
++    excluded_weeks: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON string
++    test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
++    enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
++
++    course: Mapped[Course] = relationship("Course", back_populates="course_runs")
++    enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
++        "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
++    )
++    test_dates: Mapped[list[TestDate]] = relationship(
++        "TestDate", back_populates="course_run", cascade="all, delete-orphan"
++    )
++
++    def __repr__(self) -> str:
++        return f"<CourseRun {self.title}>"
++
++
++class CourseRunEnrollment(Base):
++    __tablename__ = "course_run_enrollments"
++    __table_args__ = (UniqueConstraint("user_id", "course_run_id"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    course_run_id: Mapped[int] = mapped_column(ForeignKey("course_runs.id"), nullable=False)
++    sequence: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
++    enrolled_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++
++    user: Mapped[User] = relationship("User")
++    course_run: Mapped[CourseRun] = relationship("CourseRun", back_populates="enrollments")
++
++
++class TestDate(Base):
++    __tablename__ = "test_dates"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    course_run_id: Mapped[int] = mapped_column(ForeignKey("course_runs.id"), nullable=False)
++    test_id: Mapped[int | None] = mapped_column(ForeignKey("tests.id"), nullable=True)
++    scheduled_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
++    registration_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
++
++    course_run: Mapped[CourseRun] = relationship("CourseRun", back_populates="test_dates")
++    test: Mapped[Test | None] = relationship("Test", back_populates="test_dates")
++    registrations: Mapped[list[TestRegistration]] = relationship(
++        "TestRegistration", back_populates="test_date", cascade="all, delete-orphan"
++    )
++
++
++class UnitProgress(Base):
++    __tablename__ = "unit_progress"
++    __table_args__ = (UniqueConstraint("user_id", "unit_id"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    unit_id: Mapped[int] = mapped_column(ForeignKey("units.id"), nullable=False)
++    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
++    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
++
++    user: Mapped[User] = relationship("User")
++    unit: Mapped[Unit] = relationship("Unit")
++
++
++class LearningGoalProgress(Base):
++    __tablename__ = "learning_goal_progress"
++    __table_args__ = (UniqueConstraint("user_id", "learning_goal_id"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    learning_goal_id: Mapped[int] = mapped_column(ForeignKey("learning_goals.id"), nullable=False)
++    achieved_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++
++    user: Mapped[User] = relationship("User")
++    learning_goal: Mapped[LearningGoal] = relationship("LearningGoal", back_populates="progress_records")
++
++
++class TestRegistration(Base):
++    __tablename__ = "test_registrations"
++    __table_args__ = (UniqueConstraint("user_id", "test_id", "test_date_id"),)
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    test_id: Mapped[int] = mapped_column(ForeignKey("tests.id"), nullable=False)
++    test_date_id: Mapped[int] = mapped_column(ForeignKey("test_dates.id"), nullable=False)
++    registered_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++
++    user: Mapped[User] = relationship("User")
++    test: Mapped[Test] = relationship("Test", back_populates="registrations")
++    test_date: Mapped[TestDate] = relationship("TestDate", back_populates="registrations")
++    result: Mapped[TestResult | None] = relationship(
++        "TestResult", back_populates="test_registration", uselist=False
++    )
++
++
++class TestResult(Base):
++    __tablename__ = "test_results"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    test_registration_id: Mapped[int] = mapped_column(ForeignKey("test_registrations.id"), unique=True, nullable=False)
++    attended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
++    percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
++    passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
++    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
++    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++    recorded_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++
++    test_registration: Mapped[TestRegistration] = relationship("TestRegistration", back_populates="result")
++    recorded_by: Mapped[User] = relationship("User", foreign_keys=[recorded_by_id])
++
++
++class ActivityLog(Base):
++    __tablename__ = "activity_log"  # SINGULAR!
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
++    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
++    activity_type: Mapped[str] = mapped_column(String(50), nullable=False)
++    entity_type: Mapped[str] = mapped_column(String(50), default="", nullable=False)
++    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
++    extra_data: Mapped[str | None] = mapped_column("metadata", Text, nullable=True)
++    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++
++    user: Mapped[User] = relationship("User")
++    course: Mapped[Course] = relationship("Course")
++
++
++class PrivacyConsent(Base):
++    __tablename__ = "privacy_consents"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False)
++    consent_given_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
++    policy_version: Mapped[str] = mapped_column(String(50), default="2026-03-v1", nullable=False)
++    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
++
++    user: Mapped[User] = relationship("User", back_populates="privacy_consent")
+diff --git a/app/routers/__init__.py b/app/routers/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/app/routers/accounts.py b/app/routers/accounts.py
+new file mode 100644
+index 0000000..9ecf502
+--- /dev/null
++++ b/app/routers/accounts.py
+@@ -0,0 +1,124 @@
++from __future__ import annotations
++
++from fastapi import APIRouter, Depends, Form, Request, Response
++from fastapi.responses import HTMLResponse, RedirectResponse
++from fastapi.templating import Jinja2Templates
++from passlib.context import CryptContext
++from sqlalchemy.orm import Session
++
++from app.auth import add_flash, create_session, delete_session, get_and_clear_flash, get_csrf_token, verify_csrf_token
++from app.database import get_db
++from app.deps import get_current_user
++from app.models import User
++
++router = APIRouter(prefix="/accounts", tags=["accounts"])
++pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
++
++
++def _templates() -> Jinja2Templates:
++    from app.main import get_templates
++    return get_templates()
++
++
++@router.get("/login", response_class=HTMLResponse)
++def login_get(request: Request, next: str = "/courses/"):
++    csrf_token = get_csrf_token(request)
++    return _templates().TemplateResponse(
++        request,
++        "accounts/login.html",
++        {"request": request, "next": next, "csrf_token": csrf_token, "messages": []},
++    )
++
++
++@router.post("/login")
++async def login_post(
++    request: Request,
++    response: Response,
++    email: str = Form(...),
++    password: str = Form(...),
++    next: str = Form(default="/courses/"),
++    csrf_token: str = Form(...),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        return _templates().TemplateResponse(
++            request,
++            "accounts/login.html",
++            {
++                "request": request,
++                "next": next,
++                "csrf_token": get_csrf_token(request),
++                "messages": [{"type": "error", "message": "Invalid request. Please try again."}],
++            },
++            status_code=400,
++        )
++
++    user = db.query(User).filter(User.email == email).first()
++    if not user or not user.is_active or not pwd_context.verify(password, user.password):
++        return _templates().TemplateResponse(
++            request,
++            "accounts/login.html",
++            {
++                "request": request,
++                "next": next,
++                "csrf_token": get_csrf_token(request),
++                "messages": [{"type": "error", "message": "Invalid email or password."}],
++            },
++            status_code=401,
++        )
++
++    redirect = RedirectResponse(url=next, status_code=302)
++    create_session(redirect, user.id)
++    return redirect
++
++
++@router.post("/logout")
++async def logout(request: Request, response: Response):
++    redirect = RedirectResponse(url="/accounts/login", status_code=302)
++    delete_session(redirect)
++    return redirect
++
++
++@router.get("/profile", response_class=HTMLResponse)
++def profile(
++    request: Request,
++    response: Response,
++    db: Session = Depends(get_db),
++    current_user: User = Depends(get_current_user),
++):
++    messages = get_and_clear_flash(request, response)
++    csrf_token = get_csrf_token(request)
++    return _templates().TemplateResponse(
++        request,
++        "accounts/profile.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "messages": messages,
++            "csrf_token": csrf_token,
++        },
++    )
++
++
++@router.post("/profile")
++async def profile_update(
++    request: Request,
++    response: Response,
++    first_name: str = Form(default=""),
++    last_name: str = Form(default=""),
++    csrf_token: str = Form(...),
++    db: Session = Depends(get_db),
++    current_user: User = Depends(get_current_user),
++):
++    if not verify_csrf_token(request, csrf_token):
++        redirect = RedirectResponse(url="/accounts/profile", status_code=302)
++        add_flash(redirect, request, "Invalid request.", "error")
++        return redirect
++
++    current_user.first_name = first_name.strip()
++    current_user.last_name = last_name.strip()
++    db.commit()
++
++    redirect = RedirectResponse(url="/accounts/profile", status_code=302)
++    add_flash(redirect, request, "Profile updated.", "success")
++    return redirect
+diff --git a/app/routers/courses.py b/app/routers/courses.py
+new file mode 100644
+index 0000000..f273fdf
+--- /dev/null
++++ b/app/routers/courses.py
+@@ -0,0 +1,834 @@
++from __future__ import annotations
++
++from datetime import datetime
++from zoneinfo import ZoneInfo
++
++from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
++from fastapi.responses import HTMLResponse, RedirectResponse
++from fastapi.templating import Jinja2Templates
++from sqlalchemy.orm import Session
++
++from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
++from app.database import get_db
++from app.deps import CourseContext, get_course_context, get_current_user
++from app.models import (
++    Course,
++    CourseAccessRequest,
++    CourseRun,
++    CourseRunEnrollment,
++    LearningGoalProgress,
++    Material,
++    Test,
++    TestDate,
++    TestRegistration,
++    Unit,
++    UnitProgress,
++    User,
++)
++from app.services.activity import log_activity
++from app.services.progress import ProgressCalculator
++
++router = APIRouter(prefix="/courses", tags=["courses"])
++BERLIN_TZ = ZoneInfo("Europe/Berlin")
++
++
++def _templates() -> Jinja2Templates:
++    from app.main import get_templates
++    return get_templates()
++
++
++# ---- Course list ----
++
++@router.get("/", response_class=HTMLResponse)
++def course_list(
++    request: Request,
++    response: Response,
++    db: Session = Depends(get_db),
++    current_user: User = Depends(get_current_user),
++):
++    messages = get_and_clear_flash(request, response)
++    from app.models import CourseUser
++    course_users = (
++        db.query(CourseUser)
++        .filter(CourseUser.user_id == current_user.id)
++        .all()
++    )
++    enrolled_course_ids = {cu.course_id for cu in course_users}
++    all_courses = db.query(Course).order_by(Course.title).all()
++
++    courses_with_access = []
++    courses_without_access = []
++    for c in all_courses:
++        if c.id in enrolled_course_ids:
++            courses_with_access.append(c)
++        else:
++            courses_without_access.append(c)
++
++    return _templates().TemplateResponse(
++        request,
++        "courses/course_list.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "courses_with_access": courses_with_access,
++            "courses_without_access": courses_without_access,
++            "messages": messages,
++        },
++    )
++
++
++# ---- Course overview ----
++
++@router.get("/{slug}", response_class=HTMLResponse)
++def course_overview(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    messages = get_and_clear_flash(request, response)
++    csrf_token = get_csrf_token(request)
++
++    if not ctx.has_course_access:
++        # Check if already requested
++        existing_request = (
++            db.query(CourseAccessRequest)
++            .filter(
++                CourseAccessRequest.user_id == current_user.id,
++                CourseAccessRequest.course_id == ctx.course.id,
++            )
++            .first()
++        )
++        return _templates().TemplateResponse(
++            request,
++            "courses/request_access.html",
++            {
++                "request": request,
++                "current_user": current_user,
++                "course": ctx.course,
++                "existing_request": existing_request,
++                "messages": messages,
++                "csrf_token": csrf_token,
++            },
++        )
++
++    calc = ProgressCalculator(db, ctx.course)
++    unit_infos = calc.get_unit_progress_for_user(current_user.id)
++    test_infos = calc.get_test_progress_for_user(current_user.id)
++
++    return _templates().TemplateResponse(
++        request,
++        "courses/course_overview.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "course": ctx.course,
++            "ctx": ctx,
++            "unit_infos": unit_infos,
++            "test_infos": test_infos,
++            "messages": messages,
++            "csrf_token": csrf_token,
++        },
++    )
++
++
++# ---- Request access ----
++
++@router.get("/{slug}/request-access", response_class=HTMLResponse)
++def request_access_get(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++):
++    if ctx.has_course_access:
++        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
++
++    messages = get_and_clear_flash(request, response)
++    csrf_token = get_csrf_token(request)
++
++    # Always render the form, regardless of any existing pending request —
++    # matches Go/Java's RequestAccessGet, which ignores request state here so
++    # the navigate-then-submit test flow behaves consistently.
++    return _templates().TemplateResponse(
++        request,
++        "courses/request_access.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "course": ctx.course,
++            "existing_request": None,
++            "messages": messages,
++            "csrf_token": csrf_token,
++        },
++    )
++
++
++@router.post("/{slug}/request-access")
++async def request_access(
++    slug: str,
++    request: Request,
++    csrf_token: str = Form(...),
++    db: Session = Depends(get_db),
++    current_user: User = Depends(get_current_user),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    course = db.query(Course).filter(Course.slug == slug).first()
++    if not course:
++        raise HTTPException(status_code=404)
++
++    existing = (
++        db.query(CourseAccessRequest)
++        .filter(
++            CourseAccessRequest.user_id == current_user.id,
++            CourseAccessRequest.course_id == course.id,
++        )
++        .first()
++    )
++    if not existing:
++        req = CourseAccessRequest(user_id=current_user.id, course_id=course.id)
++        db.add(req)
++        db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}", status_code=302)
++    add_flash(redirect, request, "Access request submitted. You will be notified when approved.", "success")
++    return redirect
++
++
++# ---- Units list ----
++
++@router.get("/{slug}/units", response_class=HTMLResponse)
++def course_units(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not ctx.has_course_access:
++        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
++
++    messages = get_and_clear_flash(request, response)
++    calc = ProgressCalculator(db, ctx.course)
++    unit_infos = calc.get_unit_progress_for_user(current_user.id)
++
++    return _templates().TemplateResponse(
++        request,
++        "courses/course_units.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "course": ctx.course,
++            "ctx": ctx,
++            "unit_infos": unit_infos,
++            "messages": messages,
++        },
++    )
++
++
++# ---- Unit detail ----
++
++@router.get("/{slug}/units/{n}", response_class=HTMLResponse)
++def unit_detail(
++    slug: str,
++    n: int,
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not ctx.has_course_access:
++        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
++
++    unit = (
++        db.query(Unit)
++        .filter(Unit.course_id == ctx.course.id, Unit.running_number == n)
++        .first()
++    )
++    if not unit:
++        raise HTTPException(status_code=404, detail="Unit not found")
++
++    # Auto-start: create or update UnitProgress
++    progress = (
++        db.query(UnitProgress)
++        .filter(UnitProgress.user_id == current_user.id, UnitProgress.unit_id == unit.id)
++        .first()
++    )
++    if not progress:
++        progress = UnitProgress(user_id=current_user.id, unit_id=unit.id, started_at=datetime.utcnow())
++        db.add(progress)
++        db.commit()
++        log_activity(db, current_user.id, ctx.course.id, "UNIT_START", "unit", unit.id)
++    elif progress.started_at is None:
++        progress.started_at = datetime.utcnow()
++        db.commit()
++        log_activity(db, current_user.id, ctx.course.id, "UNIT_START", "unit", unit.id)
++
++    # Learning goal progress for this user
++    goal_ids = [g.id for g in unit.learning_goals]
++    achieved_goal_ids: set[int] = set()
++    if goal_ids:
++        records = (
++            db.query(LearningGoalProgress)
++            .filter(
++                LearningGoalProgress.user_id == current_user.id,
++                LearningGoalProgress.learning_goal_id.in_(goal_ids),
++            )
++            .all()
++        )
++        achieved_goal_ids = {r.learning_goal_id for r in records}
++
++    # Progress calculator for due date
++    calc = ProgressCalculator(db, ctx.course)
++    unit_infos = calc.get_unit_progress_for_user(current_user.id)
++    unit_info = next((ui for ui in unit_infos if ui.unit.id == unit.id), None)
++
++    messages = get_and_clear_flash(request, response)
++    csrf_token = get_csrf_token(request)
++
++    # Prev/next units
++    all_units = ctx.course.units
++    current_idx = next((i for i, u in enumerate(all_units) if u.id == unit.id), 0)
++    prev_unit = all_units[current_idx - 1] if current_idx > 0 else None
++    next_unit = all_units[current_idx + 1] if current_idx < len(all_units) - 1 else None
++
++    return _templates().TemplateResponse(
++        request,
++        "courses/unit_detail.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "course": ctx.course,
++            "ctx": ctx,
++            "unit": unit,
++            "progress": progress,
++            "achieved_goal_ids": achieved_goal_ids,
++            "unit_info": unit_info,
++            "prev_unit": prev_unit,
++            "next_unit": next_unit,
++            "messages": messages,
++            "csrf_token": csrf_token,
++        },
++    )
++
++
++# ---- Mark unit complete ----
++
++@router.post("/{slug}/units/{n}/complete")
++async def unit_complete(
++    slug: str,
++    n: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    if not ctx.has_course_access:
++        raise HTTPException(status_code=403)
++
++    unit = (
++        db.query(Unit)
++        .filter(Unit.course_id == ctx.course.id, Unit.running_number == n)
++        .first()
++    )
++    if not unit:
++        raise HTTPException(status_code=404)
++
++    # Check all learning goals are achieved (or no goals)
++    goal_ids = [g.id for g in unit.learning_goals]
++    if goal_ids:
++        achieved = (
++            db.query(LearningGoalProgress)
++            .filter(
++                LearningGoalProgress.user_id == current_user.id,
++                LearningGoalProgress.learning_goal_id.in_(goal_ids),
++            )
++            .count()
++        )
++        if achieved < len(goal_ids):
++            redirect = RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
++            add_flash(redirect, request, "Please mark all learning goals before completing this unit.", "warning")
++            return redirect
++
++    progress = (
++        db.query(UnitProgress)
++        .filter(UnitProgress.user_id == current_user.id, UnitProgress.unit_id == unit.id)
++        .first()
++    )
++    if not progress:
++        progress = UnitProgress(user_id=current_user.id, unit_id=unit.id, started_at=datetime.utcnow())
++        db.add(progress)
++
++    if not progress.finished_at:
++        progress.finished_at = datetime.utcnow()
++        db.commit()
++        log_activity(db, current_user.id, ctx.course.id, "UNIT_FINISH", "unit", unit.id)
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/units", status_code=302)
++    add_flash(redirect, request, f"Unit {n} marked as complete!", "success")
++    return redirect
++
++
++# ---- Mark learning goal ----
++
++@router.post("/{slug}/units/{n}/goals/{goal_id}/mark")
++async def mark_goal(
++    slug: str,
++    n: int,
++    goal_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    if not ctx.has_course_access:
++        raise HTTPException(status_code=403)
++
++    # Verify goal belongs to unit in course
++    unit = (
++        db.query(Unit)
++        .filter(Unit.course_id == ctx.course.id, Unit.running_number == n)
++        .first()
++    )
++    if not unit:
++        raise HTTPException(status_code=404)
++
++    goal = next((g for g in unit.learning_goals if g.id == goal_id), None)
++    if not goal:
++        raise HTTPException(status_code=404)
++
++    # Upsert (idempotent)
++    existing = (
++        db.query(LearningGoalProgress)
++        .filter(
++            LearningGoalProgress.user_id == current_user.id,
++            LearningGoalProgress.learning_goal_id == goal_id,
++        )
++        .first()
++    )
++    if not existing:
++        record = LearningGoalProgress(user_id=current_user.id, learning_goal_id=goal_id)
++        db.add(record)
++        db.commit()
++        log_activity(db, current_user.id, ctx.course.id, "LEARNING_GOAL_COMPLETE", "learning_goal", goal_id)
++
++    return RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
++
++
++# ---- Material click ----
++
++@router.post("/{slug}/units/{n}/materials/{material_id}/click")
++async def material_click(
++    slug: str,
++    n: int,
++    material_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    if not ctx.has_course_access:
++        raise HTTPException(status_code=403)
++
++    material = db.get(Material, material_id)
++    if not material:
++        raise HTTPException(status_code=404)
++
++    log_activity(db, current_user.id, ctx.course.id, "MATERIAL_CLICK", "material", material_id)
++
++    if material.link:
++        return RedirectResponse(url=material.link, status_code=302)
++    return RedirectResponse(url=f"/courses/{slug}/units/{n}", status_code=302)
++
++
++# ---- Tests page ----
++
++@router.get("/{slug}/tests", response_class=HTMLResponse)
++def course_tests(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not ctx.has_course_access:
++        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
++
++    messages = get_and_clear_flash(request, response)
++    csrf_token = get_csrf_token(request)
++
++    calc = ProgressCalculator(db, ctx.course)
++    test_infos = calc.get_test_progress_for_user(current_user.id)
++
++    # Enrollments
++    enrollments = (
++        db.query(CourseRunEnrollment)
++        .join(CourseRunEnrollment.course_run)
++        .filter(
++            CourseRunEnrollment.user_id == current_user.id,
++            CourseRun.course_id == ctx.course.id,
++        )
++        .order_by(CourseRunEnrollment.sequence)
++        .all()
++    )
++    enrolled_run_ids = {e.course_run_id for e in enrollments}
++
++    # Open course runs for enrollment
++    open_runs = (
++        db.query(CourseRun)
++        .filter(
++            CourseRun.course_id == ctx.course.id,
++            CourseRun.enrollment_open == True,  # noqa: E712
++            ~CourseRun.id.in_(enrolled_run_ids),
++        )
++        .order_by(CourseRun.start_date)
++        .all()
++    )
++
++    # All course runs, each paired with this user's enrollment (if any) and
++    # test dates, for the per-run card layout.
++    all_runs = (
++        db.query(CourseRun)
++        .filter(CourseRun.course_id == ctx.course.id)
++        .order_by(CourseRun.start_date)
++        .all()
++    )
++    enrollment_by_run_id = {e.course_run_id: e for e in enrollments}
++
++    now = datetime.now(tz=BERLIN_TZ)
++    registrations = (
++        db.query(TestRegistration)
++        .join(TestRegistration.test_date)
++        .join(TestDate.course_run)
++        .filter(TestRegistration.user_id == current_user.id, CourseRun.course_id == ctx.course.id)
++        .all()
++    )
++    registration_by_test_date_id = {r.test_date_id: r for r in registrations}
++
++    future_test_date_ids = set()
++    for run in all_runs:
++        for td in run.test_dates:
++            scheduled_at = td.scheduled_at
++            if scheduled_at.tzinfo is None:
++                scheduled_at = scheduled_at.replace(tzinfo=BERLIN_TZ)
++            if scheduled_at > now:
++                future_test_date_ids.add(td.id)
++
++    return _templates().TemplateResponse(
++        request,
++        "courses/course_tests.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "all_runs": all_runs,
++            "enrollment_by_run_id": enrollment_by_run_id,
++            "registration_by_test_date_id": registration_by_test_date_id,
++            "future_test_date_ids": future_test_date_ids,
++            "course": ctx.course,
++            "ctx": ctx,
++            "test_infos": test_infos,
++            "enrollments": enrollments,
++            "open_runs": open_runs,
++            "messages": messages,
++            "csrf_token": csrf_token,
++        },
++    )
++
++
++# ---- Enroll in course run ----
++
++@router.post("/{slug}/tests/enroll")
++async def enroll_in_run(
++    slug: str,
++    request: Request,
++    course_run_id: int = Form(...),
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    if not ctx.is_participant:
++        raise HTTPException(status_code=403)
++
++    course_run = db.get(CourseRun, course_run_id)
++    if not course_run or course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    if not course_run.enrollment_open:
++        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++        add_flash(redirect, request, "Enrollment is closed for this course run.", "error")
++        return redirect
++
++    # Check not already enrolled
++    existing = (
++        db.query(CourseRunEnrollment)
++        .filter(
++            CourseRunEnrollment.user_id == current_user.id,
++            CourseRunEnrollment.course_run_id == course_run_id,
++        )
++        .first()
++    )
++    if existing:
++        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++        add_flash(redirect, request, "You are already enrolled in this course run.", "warning")
++        return redirect
++
++    # Sequence = count of existing enrollments + 1
++    existing_count = (
++        db.query(CourseRunEnrollment)
++        .join(CourseRunEnrollment.course_run)
++        .filter(
++            CourseRunEnrollment.user_id == current_user.id,
++            CourseRun.course_id == ctx.course.id,
++        )
++        .count()
++    )
++    enrollment = CourseRunEnrollment(
++        user_id=current_user.id,
++        course_run_id=course_run_id,
++        sequence=existing_count + 1,
++    )
++    db.add(enrollment)
++    db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++    add_flash(redirect, request, f"Enrolled in {course_run.title}.", "success")
++    return redirect
++
++
++# ---- Unenroll from course run ----
++
++@router.post("/{slug}/tests/unenroll/{enrollment_id}")
++async def unenroll_from_run(
++    slug: str,
++    enrollment_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    enrollment = db.get(CourseRunEnrollment, enrollment_id)
++    if not enrollment or enrollment.user_id != current_user.id:
++        raise HTTPException(status_code=404)
++
++    # Check no test registrations for this run's test dates
++    test_date_ids = [td.id for td in enrollment.course_run.test_dates]
++    if test_date_ids:
++        reg_count = (
++            db.query(TestRegistration)
++            .filter(
++                TestRegistration.user_id == current_user.id,
++                TestRegistration.test_date_id.in_(test_date_ids),
++            )
++            .count()
++        )
++        if reg_count > 0:
++            redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++            add_flash(redirect, request, "Cannot unenroll: you have test registrations in this course run.", "error")
++            return redirect
++
++    db.delete(enrollment)
++    db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++    add_flash(redirect, request, "Unenrolled from course run.", "success")
++    return redirect
++
++
++# ---- Register for test date ----
++
++@router.post("/{slug}/tests/register")
++async def register_for_test(
++    slug: str,
++    request: Request,
++    test_date_id: int = Form(...),
++    test_id: int = Form(...),
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    if not ctx.is_participant:
++        raise HTTPException(status_code=403)
++
++    test_date = db.get(TestDate, test_date_id)
++    if not test_date:
++        raise HTTPException(status_code=404)
++
++    # Check registration deadline
++    now = datetime.now(tz=BERLIN_TZ)
++    if test_date.registration_deadline:
++        deadline = test_date.registration_deadline
++        if deadline.tzinfo is None:
++            deadline = deadline.replace(tzinfo=BERLIN_TZ)
++        if now > deadline:
++            redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++            add_flash(redirect, request, "Registration deadline has passed.", "error")
++            return redirect
++
++    # Check not already registered for this test
++    existing = (
++        db.query(TestRegistration)
++        .filter(
++            TestRegistration.user_id == current_user.id,
++            TestRegistration.test_id == test_id,
++            TestRegistration.test_date_id == test_date_id,
++        )
++        .first()
++    )
++    if existing:
++        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++        add_flash(redirect, request, "Already registered for this test date.", "warning")
++        return redirect
++
++    reg = TestRegistration(
++        user_id=current_user.id,
++        test_id=test_id,
++        test_date_id=test_date_id,
++    )
++    db.add(reg)
++    db.commit()
++
++    log_activity(db, current_user.id, ctx.course.id, "TEST_REGISTER", "test_date", test_date_id)
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++    add_flash(redirect, request, "Registered for test date.", "success")
++    return redirect
++
++
++# ---- Unregister from test ----
++
++@router.post("/{slug}/tests/unregister/{registration_id}")
++async def unregister_from_test(
++    slug: str,
++    registration_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    reg = db.get(TestRegistration, registration_id)
++    if not reg or reg.user_id != current_user.id:
++        raise HTTPException(status_code=404)
++
++    # Check test is in the future and no result recorded
++    now = datetime.now(tz=BERLIN_TZ)
++    scheduled = reg.test_date.scheduled_at
++    if scheduled.tzinfo is None:
++        scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
++
++    if scheduled <= now:
++        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++        add_flash(redirect, request, "Cannot unregister: test date has passed.", "error")
++        return redirect
++
++    if reg.result:
++        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++        add_flash(redirect, request, "Cannot unregister: results have been recorded.", "error")
++        return redirect
++
++    db.delete(reg)
++    db.commit()
++
++    log_activity(db, current_user.id, ctx.course.id, "TEST_UNREGISTER", "test_registration", registration_id)
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
++    add_flash(redirect, request, "Unregistered from test date.", "success")
++    return redirect
++
++
++# ---- Help ----
++
++@router.get("/{slug}/help", response_class=HTMLResponse)
++def course_help(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not ctx.has_course_access:
++        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
++
++    messages = get_and_clear_flash(request, response)
++    return _templates().TemplateResponse(
++        request,
++        "courses/help.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "course": ctx.course,
++            "ctx": ctx,
++            "messages": messages,
++        },
++    )
++
++
++# ---- Course run schedule ----
++
++@router.get("/{slug}/schedule", response_class=HTMLResponse)
++def course_run_schedule(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(get_course_context),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not ctx.has_course_access:
++        return RedirectResponse(url=f"/courses/{ctx.course.slug}", status_code=302)
++
++    messages = get_and_clear_flash(request, response)
++
++    enrollments = (
++        db.query(CourseRunEnrollment)
++        .join(CourseRunEnrollment.course_run)
++        .filter(
++            CourseRunEnrollment.user_id == current_user.id,
++            CourseRun.course_id == ctx.course.id,
++        )
++        .order_by(CourseRunEnrollment.sequence)
++        .all()
++    )
++
++    return _templates().TemplateResponse(
++        request,
++        "courses/course_run_schedule.html",
++        {
++            "request": request,
++            "current_user": current_user,
++            "course": ctx.course,
++            "ctx": ctx,
++            "enrollments": enrollments,
++            "messages": messages,
++        },
++    )
+diff --git a/app/routers/instructor.py b/app/routers/instructor.py
+new file mode 100644
+index 0000000..284620b
+--- /dev/null
++++ b/app/routers/instructor.py
+@@ -0,0 +1,649 @@
++from __future__ import annotations
++
++import csv
++import io
++import json
++from datetime import datetime, timedelta
++from zoneinfo import ZoneInfo
++
++from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
++from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
++from fastapi.templating import Jinja2Templates
++from sqlalchemy.orm import Session
++
++from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
++from app.database import get_db
++from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
++from app.models import (
++    Course,
++    CourseAccessRequest,
++    CourseRun,
++    CourseRunEnrollment,
++    CourseUser,
++    Test,
++    TestDate,
++    TestRegistration,
++    TestResult,
++    User,
++)
++from app.services.activity import log_activity
++from app.services.progress import ProgressCalculator
++
++router = APIRouter(prefix="/courses", tags=["instructor"])
++BERLIN_TZ = ZoneInfo("Europe/Berlin")
++
++
++def _templates() -> Jinja2Templates:
++    from app.main import get_templates
++    return get_templates()
++
++
++def _instructor_base_ctx(
++    request: Request,
++    response: Response,
++    ctx: CourseContext,
++    current_user: User,
++    db: Session,
++) -> dict:
++    messages = get_and_clear_flash(request, response)
++    csrf_token = get_csrf_token(request)
++    return {
++        "request": request,
++        "current_user": current_user,
++        "course": ctx.course,
++        "ctx": ctx,
++        "messages": messages,
++        "csrf_token": csrf_token,
++    }
++
++
++# ---- Instructor dashboard ----
++
++@router.get("/{slug}/instructor", response_class=HTMLResponse)
++def instructor_dashboard(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++
++    # Stats
++    participant_count = (
++        db.query(CourseUser)
++        .filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True)  # noqa: E712
++        .count()
++    )
++    pending_requests = (
++        db.query(CourseAccessRequest)
++        .filter(CourseAccessRequest.course_id == ctx.course.id)
++        .count()
++    )
++    course_run_count = (
++        db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).count()
++    )
++
++    base.update(
++        {
++            "participant_count": participant_count,
++            "pending_requests": pending_requests,
++            "course_run_count": course_run_count,
++        }
++    )
++    return _templates().TemplateResponse(request, "courses/instructor_dashboard.html", base)
++
++
++# ---- Participant overview ----
++
++@router.get("/{slug}/instructor/overview")
++def instructor_overview(
++    slug: str,
++    request: Request,
++    response: Response,
++    format: str = "html",
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    calc = ProgressCalculator(db, ctx.course)
++    participants = calc.get_participant_overview()
++
++    if format == "csv":
++        output = io.StringIO()
++        writer = csv.writer(output)
++        writer.writerow(
++            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
++        )
++        for p in participants:
++            writer.writerow(
++                [
++                    p.full_name,
++                    p.email,
++                    p.pace,
++                    p.completed_units,
++                    p.total_units,
++                    p.passed_tests,
++                    p.total_tests,
++                    p.status.value,
++                ]
++            )
++        output.seek(0)
++        return StreamingResponse(
++            io.BytesIO(output.getvalue().encode()),
++            media_type="text/csv",
++            headers={"Content-Disposition": f"attachment; filename={slug}-overview.csv"},
++        )
++
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    base["participants"] = participants
++    return _templates().TemplateResponse(request, "courses/participant_overview.html", base)
++
++
++# ---- Access requests ----
++
++@router.get("/{slug}/instructor/requests", response_class=HTMLResponse)
++def manage_requests(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    requests_list = (
++        db.query(CourseAccessRequest)
++        .filter(CourseAccessRequest.course_id == ctx.course.id)
++        .order_by(CourseAccessRequest.requested_at)
++        .all()
++    )
++    base["access_requests"] = requests_list
++    return _templates().TemplateResponse(request, "courses/manage_access_requests.html", base)
++
++
++@router.post("/{slug}/instructor/requests/{request_id}/approve")
++async def approve_request(
++    slug: str,
++    request_id: int,
++    request: Request,
++    pace: str = Form(default="normal"),
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    access_req = db.get(CourseAccessRequest, request_id)
++    if not access_req or access_req.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    valid_paces = {"sprint", "normal", "marathon"}
++    if pace not in valid_paces:
++        pace = "normal"
++
++    # Create or update CourseUser
++    course_user = (
++        db.query(CourseUser)
++        .filter(CourseUser.user_id == access_req.user_id, CourseUser.course_id == ctx.course.id)
++        .first()
++    )
++    if course_user:
++        course_user.is_participant = True
++        course_user.pace = pace
++    else:
++        course_user = CourseUser(
++            user_id=access_req.user_id,
++            course_id=ctx.course.id,
++            is_participant=True,
++            pace=pace,
++        )
++        db.add(course_user)
++
++    db.delete(access_req)
++    db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/requests", status_code=302)
++    add_flash(redirect, request, "Access request approved.", "success")
++    return redirect
++
++
++@router.post("/{slug}/instructor/requests/{request_id}/reject")
++async def reject_request(
++    slug: str,
++    request_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    access_req = db.get(CourseAccessRequest, request_id)
++    if not access_req or access_req.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    db.delete(access_req)
++    db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/requests", status_code=302)
++    add_flash(redirect, request, "Access request rejected.", "success")
++    return redirect
++
++
++# ---- Participants management ----
++
++@router.get("/{slug}/instructor/participants", response_class=HTMLResponse)
++def manage_participants(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    course_users = (
++        db.query(CourseUser)
++        .filter(
++            CourseUser.course_id == ctx.course.id,
++            CourseUser.is_participant == True,  # noqa: E712
++        )
++        .order_by(CourseUser.granted_at)
++        .all()
++    )
++    base["course_users"] = course_users
++    return _templates().TemplateResponse(request, "courses/manage_participants.html", base)
++
++
++@router.post("/{slug}/instructor/participants/{course_user_id}/remove")
++async def remove_participant(
++    slug: str,
++    course_user_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    course_user = db.get(CourseUser, course_user_id)
++    if not course_user or course_user.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    if course_user.is_instructor:
++        # Only set is_participant=False for instructors
++        course_user.is_participant = False
++        db.commit()
++    else:
++        db.delete(course_user)
++        db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/participants", status_code=302)
++    add_flash(redirect, request, "Participant removed.", "success")
++    return redirect
++
++
++@router.post("/{slug}/instructor/participants/{course_user_id}/change-pace")
++async def change_pace(
++    slug: str,
++    course_user_id: int,
++    request: Request,
++    pace: str = Form(...),
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    course_user = db.get(CourseUser, course_user_id)
++    if not course_user or course_user.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    valid_paces = {"sprint", "normal", "marathon"}
++    if pace not in valid_paces:
++        pace = "normal"
++
++    course_user.pace = pace
++    db.commit()
++
++    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/participants", status_code=302)
++    add_flash(redirect, request, "Pace updated.", "success")
++    return redirect
++
++
++# ---- Course runs ----
++
++@router.get("/{slug}/instructor/courseruns", response_class=HTMLResponse)
++def manage_course_runs(
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    course_runs = (
++        db.query(CourseRun)
++        .filter(CourseRun.course_id == ctx.course.id)
++        .order_by(CourseRun.start_date)
++        .all()
++    )
++    base["course_runs"] = course_runs
++    return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
++
++
++@router.get("/{slug}/instructor/courseruns/{course_run_id}/schedule", response_class=HTMLResponse)
++def course_run_schedule_detail(
++    slug: str,
++    course_run_id: int,
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    course_run = db.get(CourseRun, course_run_id)
++    if not course_run or course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    try:
++        excluded = json.loads(course_run.excluded_weeks)
++    except (json.JSONDecodeError, TypeError):
++        excluded = []
++
++    base.update({"course_run": course_run, "excluded_weeks": excluded})
++    return _templates().TemplateResponse(request, "courses/course_run_schedule.html", base)
++
++
++# ---- Test date generation ----
++
++@router.get("/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", response_class=HTMLResponse)
++def create_test_dates_get(
++    slug: str,
++    course_run_id: int,
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    course_run = db.get(CourseRun, course_run_id)
++    if not course_run or course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    existing_dates = (
++        db.query(TestDate)
++        .filter(TestDate.course_run_id == course_run_id)
++        .order_by(TestDate.scheduled_at)
++        .all()
++    )
++
++    tests = ctx.course.tests
++
++    base.update({"course_run": course_run, "existing_dates": existing_dates, "tests": tests})
++    return _templates().TemplateResponse(request, "courses/create_test_dates.html", base)
++
++
++@router.post("/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/")
++async def create_test_dates_post(
++    slug: str,
++    course_run_id: int,
++    request: Request,
++    first_date: str = Form(...),
++    first_time: str = Form(default="09:00"),
++    interval: int = Form(default=4),
++    number_of_tests: int = Form(...),
++    remove_existing: bool = Form(default=False),
++    skip_date_1: str = Form(default=""),
++    skip_date_2: str = Form(default=""),
++    skip_date_3: str = Form(default=""),
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    course_run = db.get(CourseRun, course_run_id)
++    if not course_run or course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    # Parse start datetime
++    try:
++        start_dt = datetime.strptime(f"{first_date} {first_time}", "%Y-%m-%d %H:%M")
++    except ValueError:
++        redirect = RedirectResponse(
++            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
++        )
++        add_flash(redirect, request, "Invalid date/time format.", "error")
++        return redirect
++
++    skip_dates: set[str] = set()
++    for sd in [skip_date_1, skip_date_2, skip_date_3]:
++        if sd.strip():
++            skip_dates.add(sd.strip())
++
++    if remove_existing:
++        existing = (
++            db.query(TestDate)
++            .filter(TestDate.course_run_id == course_run_id)
++            .all()
++        )
++        for td in existing:
++            db.delete(td)
++        db.flush()
++
++    tests = ctx.course.tests
++    generated = 0
++    current_dt = start_dt
++
++    for i in range(number_of_tests):
++        # Skip specified dates
++        while current_dt.strftime("%Y-%m-%d") in skip_dates:
++            current_dt += timedelta(weeks=interval)
++
++        if generated >= number_of_tests:
++            break
++
++        # Registration deadline = midnight before the test
++        reg_deadline = datetime(current_dt.year, current_dt.month, current_dt.day, 0, 0, 0) - timedelta(seconds=1)
++
++        # Associate with test if available
++        test_id = tests[generated].id if generated < len(tests) else None
++
++        td = TestDate(
++            course_run_id=course_run_id,
++            test_id=test_id,
++            scheduled_at=current_dt,
++            registration_deadline=reg_deadline,
++        )
++        db.add(td)
++        generated += 1
++        current_dt += timedelta(weeks=interval)
++
++    db.commit()
++
++    redirect = RedirectResponse(
++        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
++    )
++    add_flash(redirect, request, f"Created {generated} test date(s).", "success")
++    return redirect
++
++
++# ---- Test date export (CSV) ----
++
++@router.get("/{slug}/instructor/test-dates/{test_date_id}/export")
++def export_test_date(
++    slug: str,
++    test_date_id: int,
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    test_date = db.get(TestDate, test_date_id)
++    if not test_date or test_date.course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    registrations = (
++        db.query(TestRegistration)
++        .filter(TestRegistration.test_date_id == test_date_id)
++        .all()
++    )
++
++    output = io.StringIO()
++    writer = csv.writer(output)
++    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
++    for reg in registrations:
++        writer.writerow(
++            [
++                reg.user.full_name,
++                reg.user.email,
++                reg.test.title if reg.test else "",
++                reg.registered_at.strftime("%d.%m.%Y %H:%M"),
++                reg.result.percentage if reg.result and reg.result.percentage is not None else "",
++            ]
++        )
++
++    output.seek(0)
++    filename = f"test-date-{test_date_id}-{test_date.scheduled_at.strftime('%Y%m%d')}.csv"
++    return StreamingResponse(
++        io.BytesIO(output.getvalue().encode()),
++        media_type="text/csv",
++        headers={"Content-Disposition": f"attachment; filename={filename}"},
++    )
++
++
++# ---- Test results ----
++
++@router.get("/{slug}/instructor/test-dates/{test_date_id}/results/", response_class=HTMLResponse)
++def test_results_get(
++    slug: str,
++    test_date_id: int,
++    request: Request,
++    response: Response,
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    test_date = db.get(TestDate, test_date_id)
++    if not test_date or test_date.course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    registrations = (
++        db.query(TestRegistration)
++        .filter(TestRegistration.test_date_id == test_date_id)
++        .order_by(TestRegistration.registered_at)
++        .all()
++    )
++
++    base = _instructor_base_ctx(request, response, ctx, current_user, db)
++    base.update({"test_date": test_date, "registrations": registrations})
++    return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
++
++
++@router.post("/{slug}/instructor/test-dates/{test_date_id}/results/")
++async def test_results_post(
++    slug: str,
++    test_date_id: int,
++    request: Request,
++    csrf_token: str = Form(...),
++    ctx: CourseContext = Depends(require_instructor),
++    current_user: User = Depends(get_current_user),
++    db: Session = Depends(get_db),
++):
++    if not verify_csrf_token(request, csrf_token):
++        raise HTTPException(status_code=403, detail="Invalid CSRF token")
++
++    test_date = db.get(TestDate, test_date_id)
++    if not test_date or test_date.course_run.course_id != ctx.course.id:
++        raise HTTPException(status_code=404)
++
++    form = await request.form()
++
++    registrations = (
++        db.query(TestRegistration)
++        .filter(TestRegistration.test_date_id == test_date_id)
++        .all()
++    )
++
++    # Validate every percentage before storing anything, so an invalid entry
++    # leaves the existing results untouched.
++    percentages: dict[int, float | None] = {}
++    for reg in registrations:
++        raw = str(form.get(f"percentage_{reg.id}", "")).strip()
++        if not raw:
++            percentages[reg.id] = None
++            continue
++        try:
++            value = float(raw)
++        except ValueError:
++            value = None
++        if value is None or value < 0 or value > 100:
++            redirect = RedirectResponse(
++                url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/",
++                status_code=302,
++            )
++            add_flash(
++                redirect,
++                request,
++                f"Percentage must be a number between 0 and 100 — \"{raw}\" was not saved.",
++                "error",
++            )
++            return redirect
++        percentages[reg.id] = value
++
++    for reg in registrations:
++        attended_key = f"attended_{reg.id}"
++        passed_key = f"passed_{reg.id}"
++        notes_key = f"notes_{reg.id}"
++
++        attended = attended_key in form
++        passed_str = form.get(passed_key, "")
++        notes = str(form.get(notes_key, ""))
++
++        percentage = percentages[reg.id]
++
++        passed: bool | None = None
++        if passed_str == "true":
++            passed = True
++        elif passed_str == "false":
++            passed = False
++
++        if reg.result:
++            reg.result.attended = attended
++            reg.result.percentage = percentage
++            reg.result.passed = passed
++            reg.result.notes = notes
++            reg.result.recorded_at = datetime.utcnow()
++            reg.result.recorded_by_id = current_user.id
++        else:
++            result = TestResult(
++                test_registration_id=reg.id,
++                attended=attended,
++                percentage=percentage,
++                passed=passed,
++                notes=notes,
++                recorded_at=datetime.utcnow(),
++                recorded_by_id=current_user.id,
++            )
++            db.add(result)
++
++    db.commit()
++
++    redirect = RedirectResponse(
++        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
++    )
++    add_flash(redirect, request, "Test results saved.", "success")
++    return redirect
+diff --git a/app/routers/legal.py b/app/routers/legal.py
+new file mode 100644
+index 0000000..10725e6
+--- /dev/null
++++ b/app/routers/legal.py
+@@ -0,0 +1,68 @@
++from __future__ import annotations
++
++from datetime import datetime
++
++from fastapi import APIRouter, Depends, Form, Request, Response
++from fastapi.responses import HTMLResponse, RedirectResponse
++from fastapi.templating import Jinja2Templates
++from sqlalchemy.orm import Session
++
++from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
++from app.database import get_db
++from app.models import PrivacyConsent
++
++router = APIRouter(prefix="/legal", tags=["legal"])
++
++
++def _templates() -> Jinja2Templates:
++    from app.main import get_templates
++    return get_templates()
++
++
++@router.get("/privacy", response_class=HTMLResponse)
++def privacy(request: Request, next: str = "/courses/"):
++    csrf_token = get_csrf_token(request)
++    user_id = get_session_user_id(request)
++    return _templates().TemplateResponse(
++        request,
++        "legal/privacy.html",
++        {"request": request, "next": next, "csrf_token": csrf_token, "user_id": user_id},
++    )
++
++
++@router.get("/impressum", response_class=HTMLResponse)
++def impressum(request: Request):
++    return _templates().TemplateResponse(
++        request,
++        "legal/impressum.html",
++        {"request": request},
++    )
++
++
++@router.post("/consent")
++async def consent(
++    request: Request,
++    next: str = Form(default="/courses/"),
++    csrf_token: str = Form(...),
++    db: Session = Depends(get_db),
++):
++    user_id = get_session_user_id(request)
++
++    if user_id and verify_csrf_token(request, csrf_token):
++        # Save consent to DB
++        existing = db.query(PrivacyConsent).filter(PrivacyConsent.user_id == user_id).first()
++        if not existing:
++            ip = request.client.host if request.client else None
++            consent_record = PrivacyConsent(
++                user_id=user_id,
++                consent_given_at=datetime.utcnow(),
++                policy_version="2026-03-v1",
++                ip_address=ip,
++            )
++            db.add(consent_record)
++            db.commit()
++
++    redirect = RedirectResponse(url=next, status_code=302)
++    # Set consent cookie (1 year)
++    redirect.set_cookie("consent_given", "1", max_age=86400 * 365, httponly=True, samesite="lax")
++    return redirect
+diff --git a/app/services/__init__.py b/app/services/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/app/services/activity.py b/app/services/activity.py
+new file mode 100644
+index 0000000..d3c11fc
+--- /dev/null
++++ b/app/services/activity.py
+@@ -0,0 +1,27 @@
++from __future__ import annotations
++
++from sqlalchemy.orm import Session
++
++from app.models import ActivityLog
++
++
++def log_activity(
++    db: Session,
++    user_id: int,
++    course_id: int,
++    activity_type: str,
++    entity_type: str = "",
++    entity_id: int | None = None,
++    metadata: str | None = None,
++) -> None:
++    """Log a user activity to the activity_log table."""
++    entry = ActivityLog(
++        user_id=user_id,
++        course_id=course_id,
++        activity_type=activity_type,
++        entity_type=entity_type,
++        entity_id=entity_id,
++        extra_data=metadata,
++    )
++    db.add(entry)
++    db.commit()
+diff --git a/app/services/progress.py b/app/services/progress.py
+new file mode 100644
+index 0000000..128bdc9
+--- /dev/null
++++ b/app/services/progress.py
+@@ -0,0 +1,459 @@
++from __future__ import annotations
++
++import json
++import math
++from dataclasses import dataclass, field
++from datetime import date, datetime, time, timedelta
++from enum import Enum
++from zoneinfo import ZoneInfo
++
++from sqlalchemy.orm import Session
++
++from app.models import (
++    Course,
++    CourseRun,
++    CourseRunEnrollment,
++    LearningGoal,
++    LearningGoalProgress,
++    Test,
++    TestDate,
++    TestRegistration,
++    TestResult,
++    Unit,
++    UnitProgress,
++)
++
++BERLIN_TZ = ZoneInfo("Europe/Berlin")
++
++
++class UnitStatus(Enum):
++    NOT_YET_DUE = "not_yet_due"
++    NOT_STARTED = "not_started"
++    IN_PROGRESS = "in_progress"
++    BEHIND = "behind"
++    COMPLETED = "completed"
++    COMPLETED_LATE = "completed_late"
++
++    @property
++    def css_class(self) -> str:
++        return {
++            "not_yet_due": "status-grey",
++            "not_started": "status-red",
++            "in_progress": "status-blue",
++            "behind": "status-yellow",
++            "completed": "status-green",
++            "completed_late": "status-green",
++        }[self.value]
++
++    @property
++    def label(self) -> str:
++        return {
++            "not_yet_due": "Not yet due",
++            "not_started": "Overdue",
++            "in_progress": "In progress",
++            "behind": "Behind schedule",
++            "completed": "Completed",
++            "completed_late": "Completed (late)",
++        }[self.value]
++
++
++class TestStatus(Enum):
++    NOT_YET_DUE = "not_yet_due"
++    OVERDUE = "overdue"
++    REGISTERED_NOT_GRADED = "registered_not_graded"
++    PASSED_ON_TIME = "passed_on_time"
++    PASSED_LATE = "passed_late"
++    FAILED = "failed"
++
++    @property
++    def css_class(self) -> str:
++        return {
++            "not_yet_due": "status-grey",
++            "overdue": "status-red",
++            "registered_not_graded": "status-registered",
++            "passed_on_time": "status-passed",
++            "passed_late": "status-passed",
++            "failed": "status-failed",
++        }[self.value]
++
++    @property
++    def label(self) -> str:
++        return {
++            "not_yet_due": "Not yet due",
++            "overdue": "Overdue",
++            "registered_not_graded": "Registered",
++            "passed_on_time": "Passed",
++            "passed_late": "Passed (late)",
++            "failed": "Failed",
++        }[self.value]
++
++
++class ParticipantStatus(Enum):
++    GREEN = "green"
++    YELLOW = "yellow"
++    RED = "red"
++
++
++@dataclass
++class UnitInfo:
++    unit: Unit
++    status: UnitStatus
++    due_date: datetime | None
++    progress: UnitProgress | None
++
++
++@dataclass
++class TestInfo:
++    test: Test
++    status: TestStatus
++    due_date: datetime | None
++    registration: TestRegistration | None
++    result: TestResult | None
++    available_dates: list[TestDate] = field(default_factory=list)
++
++
++@dataclass
++class ParticipantInfo:
++    user_id: int
++    email: str
++    full_name: str
++    pace: str
++    overdue_units: int
++    overdue_tests: int
++    status: ParticipantStatus
++    completed_units: int
++    total_units: int
++    passed_tests: int
++    total_tests: int
++
++
++class ProgressCalculator:
++    def __init__(self, db: Session, course: Course) -> None:
++        self.db = db
++        self.course = course
++
++    def _build_schedule(self, pace: str, runs: list[CourseRun]) -> dict[int, datetime]:
++        """
++        Build a mapping of unit_id -> due datetime (Sunday 23:59:59 Berlin time).
++
++        Algorithm:
++        1. numRequired = course.sprint/normal/marathon_course_runs based on pace
++        2. Truncate runs list to numRequired
++        3. For each run: excludedSet = json.loads(run.excluded_weeks);
++           effectiveWeeks = run.weeks - len(excludedSet)
++        4. Walk weeks per run, skip excluded, assign Sunday dates to overallWeek counter
++        5. phantomWeeks: if len(runs) < numRequired, estimate from first run
++        6. For unit i (0-indexed, N total):
++           - sprint/normal: dueWeek = math.floor(i * projectedTotal / N) + 1
++           - marathon: dueWeek = math.ceil((i+1) * projectedTotal / N)
++        7. Return {unit.id: datetime(sunday, 23, 59, 59, tzinfo=BERLIN_TZ)}
++        """
++        num_required = {
++            "sprint": self.course.sprint_course_runs,
++            "normal": self.course.normal_course_runs,
++            "marathon": self.course.marathon_course_runs,
++        }.get(pace, self.course.normal_course_runs)
++
++        # Truncate to required number of runs
++        active_runs = runs[:num_required]
++
++        # Build list of Sunday dates per overall week
++        overall_week_sundays: list[date] = []
++
++        for run in active_runs:
++            try:
++                excluded_set: set[int] = set(json.loads(run.excluded_weeks))
++            except (json.JSONDecodeError, TypeError):
++                excluded_set = set()
++
++            run_start = run.start_date
++            # Find the Monday of the first week
++            week_start = run_start - timedelta(days=run_start.weekday())
++
++            week_index = 0  # 1-based week within this run
++            for _ in range(run.weeks + len(excluded_set) + 5):  # generous upper bound
++                if len(overall_week_sundays) >= num_required * 52:
++                    break
++                week_index += 1
++                if week_index in excluded_set:
++                    week_start += timedelta(weeks=1)
++                    continue
++                # Sunday of this week
++                sunday = week_start + timedelta(days=6)
++                overall_week_sundays.append(sunday)
++                week_start += timedelta(weeks=1)
++                if week_index >= run.weeks:
++                    break
++
++        # Phantom weeks if fewer runs than required
++        if len(active_runs) < num_required:
++            # Estimate from first run
++            phantom_per_run = 12  # default
++            if runs:
++                first_run = runs[0]
++                try:
++                    excluded = set(json.loads(first_run.excluded_weeks))
++                except (json.JSONDecodeError, TypeError):
++                    excluded = set()
++                phantom_per_run = first_run.weeks - len(excluded)
++
++            phantom_runs_needed = num_required - len(active_runs)
++            # Start from where we left off
++            if overall_week_sundays:
++                last_sunday = overall_week_sundays[-1]
++            else:
++                last_sunday = date.today()
++
++            for _ in range(phantom_runs_needed * phantom_per_run):
++                last_sunday += timedelta(weeks=1)
++                overall_week_sundays.append(last_sunday)
++
++        projected_total = len(overall_week_sundays)
++        if projected_total == 0:
++            return {}
++
++        units = self.course.units  # already ordered by running_number
++        n = len(units)
++        if n == 0:
++            return {}
++
++        schedule: dict[int, datetime] = {}
++        for i, unit in enumerate(units):
++            if pace == "marathon":
++                due_week = math.ceil((i + 1) * projected_total / n)
++            else:
++                due_week = math.floor(i * projected_total / n) + 1
++
++            # Clamp to available weeks
++            due_week = min(due_week, len(overall_week_sundays))
++            if due_week < 1:
++                due_week = 1
++
++            sunday = overall_week_sundays[due_week - 1]
++            due_dt = datetime(sunday.year, sunday.month, sunday.day, 23, 59, 59, tzinfo=BERLIN_TZ)
++            schedule[unit.id] = due_dt
++
++        return schedule
++
++    def _calculate_unit_status(
++        self, progress: UnitProgress | None, due_date: datetime | None, now: datetime
++    ) -> UnitStatus:
++        if progress and progress.finished_at:
++            finished = progress.finished_at
++            if finished.tzinfo is None:
++                finished = finished.replace(tzinfo=BERLIN_TZ)
++            if due_date and finished > due_date:
++                return UnitStatus.COMPLETED_LATE
++            return UnitStatus.COMPLETED
++        if progress and progress.started_at:
++            if due_date and now > due_date:
++                return UnitStatus.BEHIND
++            return UnitStatus.IN_PROGRESS
++        if due_date is None or now < due_date:
++            return UnitStatus.NOT_YET_DUE
++        return UnitStatus.NOT_STARTED
++
++    def _calculate_test_status(
++        self,
++        test: Test,
++        due_date: datetime | None,
++        registration: TestRegistration | None,
++        result: TestResult | None,
++        now: datetime,
++    ) -> TestStatus:
++        if result:
++            if result.passed:
++                if due_date and registration and registration.test_date.scheduled_at > due_date:
++                    return TestStatus.PASSED_LATE
++                return TestStatus.PASSED_ON_TIME
++            return TestStatus.FAILED
++        if registration:
++            return TestStatus.REGISTERED_NOT_GRADED
++        if due_date is None or now < due_date:
++            return TestStatus.NOT_YET_DUE
++        return TestStatus.OVERDUE
++
++    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
++        """Return UnitInfo list for a participant."""
++        now = datetime.now(tz=BERLIN_TZ)
++
++        # Get enrollments and their runs
++        enrollments = (
++            self.db.query(CourseRunEnrollment)
++            .join(CourseRunEnrollment.course_run)
++            .filter(
++                CourseRunEnrollment.user_id == user_id,
++                CourseRun.course_id == self.course.id,
++            )
++            .order_by(CourseRunEnrollment.sequence)
++            .all()
++        )
++        runs = [e.course_run for e in enrollments]
++
++        # Get the user's pace from CourseUser
++        from app.models import CourseUser
++
++        cu = (
++            self.db.query(CourseUser)
++            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
++            .first()
++        )
++        pace = cu.pace if cu else "normal"
++
++        schedule = self._build_schedule(pace, runs)
++
++        # Fetch all unit progress for user
++        unit_progress_map: dict[int, UnitProgress] = {}
++        if self.course.units:
++            unit_ids = [u.id for u in self.course.units]
++            records = (
++                self.db.query(UnitProgress)
++                .filter(UnitProgress.user_id == user_id, UnitProgress.unit_id.in_(unit_ids))
++                .all()
++            )
++            unit_progress_map = {r.unit_id: r for r in records}
++
++        result = []
++        for unit in self.course.units:
++            due_date = schedule.get(unit.id)
++            progress = unit_progress_map.get(unit.id)
++            status = self._calculate_unit_status(progress, due_date, now)
++            result.append(UnitInfo(unit=unit, status=status, due_date=due_date, progress=progress))
++
++        return result
++
++    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
++        """Return TestInfo list for a participant."""
++        now = datetime.now(tz=BERLIN_TZ)
++
++        enrollments = (
++            self.db.query(CourseRunEnrollment)
++            .join(CourseRunEnrollment.course_run)
++            .filter(
++                CourseRunEnrollment.user_id == user_id,
++                CourseRun.course_id == self.course.id,
++            )
++            .order_by(CourseRunEnrollment.sequence)
++            .all()
++        )
++        runs = [e.course_run for e in enrollments]
++        enrolled_run_ids = [r.id for r in runs]
++
++        from app.models import CourseUser
++
++        cu = (
++            self.db.query(CourseUser)
++            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
++            .first()
++        )
++        pace = cu.pace if cu else "normal"
++        unit_schedule = self._build_schedule(pace, runs)
++
++        # Build test registrations and results
++        registrations = (
++            self.db.query(TestRegistration)
++            .filter(TestRegistration.user_id == user_id)
++            .join(TestRegistration.test)
++            .filter(Test.course_id == self.course.id)
++            .all()
++        )
++        reg_by_test: dict[int, TestRegistration] = {}
++        for reg in registrations:
++            # Keep the most recent
++            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
++                reg_by_test[reg.test_id] = reg
++
++        # Available test dates per test (for enrolled runs)
++        all_test_dates: dict[int, list[TestDate]] = {}
++        if enrolled_run_ids and self.course.tests:
++            for t in self.course.tests:
++                dates = (
++                    self.db.query(TestDate)
++                    .filter(
++                        TestDate.course_run_id.in_(enrolled_run_ids),
++                        TestDate.test_id == t.id,
++                    )
++                    .order_by(TestDate.scheduled_at)
++                    .all()
++                )
++                all_test_dates[t.id] = dates
++
++        result = []
++        for test in self.course.tests:
++            due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
++            registration = reg_by_test.get(test.id)
++            test_result = registration.result if registration else None
++            status = self._calculate_test_status(test, due_date, registration, test_result, now)
++            available = all_test_dates.get(test.id, [])
++            result.append(
++                TestInfo(
++                    test=test,
++                    status=status,
++                    due_date=due_date,
++                    registration=registration,
++                    result=test_result,
++                    available_dates=available,
++                )
++            )
++
++        return result
++
++    def get_participant_overview(self) -> list[ParticipantInfo]:
++        """Return overview of all participants for instructor dashboard."""
++        from app.models import CourseUser
++
++        course_users = (
++            self.db.query(CourseUser)
++            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
++            .all()
++        )
++
++        participants = []
++        for cu in course_users:
++            user = cu.user
++            unit_infos = self.get_unit_progress_for_user(user.id)
++            test_infos = self.get_test_progress_for_user(user.id)
++
++            overdue_units = sum(
++                1
++                for ui in unit_infos
++                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
++            )
++            overdue_tests = sum(
++                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
++            )
++            completed_units = sum(
++                1
++                for ui in unit_infos
++                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
++            )
++            passed_tests = sum(
++                1
++                for ti in test_infos
++                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
++            )
++
++            if overdue_units >= 4 or overdue_tests >= 2:
++                status = ParticipantStatus.RED
++            elif overdue_units >= 2 or overdue_tests >= 1:
++                status = ParticipantStatus.YELLOW
++            else:
++                status = ParticipantStatus.GREEN
++
++            participants.append(
++                ParticipantInfo(
++                    user_id=user.id,
++                    email=user.email,
++                    full_name=user.full_name,
++                    pace=cu.pace,
++                    overdue_units=overdue_units,
++                    overdue_tests=overdue_tests,
++                    status=status,
++                    completed_units=completed_units,
++                    total_units=len(unit_infos),
++                    passed_tests=passed_tests,
++                    total_tests=len(test_infos),
++                )
++            )
++
++        return participants
+diff --git a/app/templates/accounts/login.html b/app/templates/accounts/login.html
+new file mode 100644
+index 0000000..7ceb6ab
+--- /dev/null
++++ b/app/templates/accounts/login.html
+@@ -0,0 +1,30 @@
++{% extends "base.html" %}
++
++{% block title %}Login – Pacer{% endblock %}
++
++{% block sidebar %}{% endblock %}
++
++{% block content %}
++<div class="container-sm">
++  <h1>Sign in to Pacer</h1>
++
++  <div class="card">
++    <form method="post" action="/accounts/login">
++      <input type="hidden" name="next" value="{{ next }}">
++      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++
++      <div class="field">
++        <label for="email">Email</label>
++        <input type="email" id="email" name="email" required autofocus>
++      </div>
++
++      <div class="field">
++        <label for="password">Password</label>
++        <input type="password" id="password" name="password" required>
++      </div>
++
++      <button type="submit" class="btn-primary" style="width:100%">Sign in</button>
++    </form>
++  </div>
++</div>
++{% endblock %}
+diff --git a/app/templates/accounts/profile.html b/app/templates/accounts/profile.html
+new file mode 100644
+index 0000000..2133e61
+--- /dev/null
++++ b/app/templates/accounts/profile.html
+@@ -0,0 +1,42 @@
++{% extends "base.html" %}
++
++{% block title %}Profile – Pacer{% endblock %}
++
++{% block sidebar %}
++  <nav>
++    <h3>Account</h3>
++    <a href="/accounts/profile" class="active">Profile</a>
++    <a href="/courses/">My Courses</a>
++  </nav>
++{% endblock %}
++
++{% block content %}
++<h1>Your Profile</h1>
++
++<div class="card" style="max-width:500px">
++  <form method="post" action="/accounts/profile">
++    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++
++    <div class="field">
++      <label>Email</label>
++      <input type="email" value="{{ current_user.email }}" disabled>
++    </div>
++
++    <div class="field">
++      <label for="first_name">First Name</label>
++      <input type="text" id="first_name" name="first_name" value="{{ current_user.first_name }}">
++    </div>
++
++    <div class="field">
++      <label for="last_name">Last Name</label>
++      <input type="text" id="last_name" name="last_name" value="{{ current_user.last_name }}">
++    </div>
++
++    <button type="submit" class="btn-primary">Save changes</button>
++  </form>
++</div>
++
++<div class="mt">
++  <p class="muted small">Member since {{ current_user.date_joined | format_date }}</p>
++</div>
++{% endblock %}
+diff --git a/app/templates/base.html b/app/templates/base.html
+new file mode 100644
+index 0000000..97991b8
+--- /dev/null
++++ b/app/templates/base.html
+@@ -0,0 +1,63 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++  <meta charset="UTF-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1.0">
++  <title>{% block title %}Pacer{% endblock %}</title>
++  <link rel="stylesheet" href="/static/css/app.css">
++  {% block extra_head %}{% endblock %}
++</head>
++<body>
++  <header class="app-header">
++    <button class="sidebar-toggle" onclick="document.body.classList.toggle('sidebar-collapsed')" aria-label="Toggle sidebar">&#9776;</button>
++    <a href="/courses/" class="app-title">Pacer</a>
++    <nav class="app-nav">
++      {% block header_nav %}{% endblock %}
++    </nav>
++    <div class="app-user">
++      {% if current_user %}
++        <span>{{ current_user.full_name }}</span>
++        <a href="/accounts/profile">Profile</a>
++        <form method="post" action="/accounts/logout" style="display:inline">
++          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++          <button type="submit" style="background:none;border:none;cursor:pointer;color:var(--accent);padding:0.4rem 0.6rem;">Logout</button>
++        </form>
++      {% else %}
++        <a href="/accounts/login">Login</a>
++      {% endif %}
++    </div>
++  </header>
++
++  <div class="app-layout">
++    <aside class="app-sidebar">
++      {% block sidebar %}{% endblock %}
++    </aside>
++
++    <main class="app-main">
++      {% if messages %}
++        {% for msg in messages %}
++          <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
++        {% endfor %}
++      {% endif %}
++      {% block content %}{% endblock %}
++    </main>
++  </div>
++
++  <footer class="app-footer">
++    <a href="/legal/privacy">Privacy Policy</a> &middot;
++    <a href="/legal/impressum">Impressum</a>
++  </footer>
++
++  <script>
++    // Sidebar toggle persistence
++    if (localStorage.getItem('sidebarCollapsed') === '1') {
++      document.body.classList.add('sidebar-collapsed');
++    }
++    document.querySelector('.sidebar-toggle')?.addEventListener('click', function() {
++      const collapsed = document.body.classList.contains('sidebar-collapsed');
++      localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0');
++    });
++  </script>
++  {% block extra_scripts %}{% endblock %}
++</body>
++</html>
+diff --git a/app/templates/courses/course_base.html b/app/templates/courses/course_base.html
+new file mode 100644
+index 0000000..b6b113d
+--- /dev/null
++++ b/app/templates/courses/course_base.html
+@@ -0,0 +1,24 @@
++{% extends "base.html" %}
++
++{% block sidebar %}
++  <nav>
++    <h3>{{ course.title }}</h3>
++    <a href="/courses/{{ course.slug }}" class="{% if request.url.path == '/courses/' + course.slug %}active{% endif %}">Overview</a>
++    <a href="/courses/{{ course.slug }}/units" class="{% if '/units' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Units</a>
++    <a href="/courses/{{ course.slug }}/tests" class="{% if '/tests' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Tests</a>
++    <a href="/courses/{{ course.slug }}/help" class="{% if '/help' in request.url.path %}active{% endif %}">Help</a>
++
++    {% if ctx.is_instructor %}
++      <h4>Instructor</h4>
++      <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path == '/courses/' + course.slug + '/instructor' %}active{% endif %}">Dashboard</a>
++      <a href="/courses/{{ course.slug }}/instructor/overview" class="{% if '/instructor/overview' in request.url.path %}active{% endif %}">Participant Overview</a>
++      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests' in request.url.path %}active{% endif %}">Access Requests</a>
++      <a href="/courses/{{ course.slug }}/instructor/participants" class="{% if '/instructor/participants' in request.url.path %}active{% endif %}">Participants</a>
++      <a href="/courses/{{ course.slug }}/instructor/courseruns" class="{% if '/instructor/courseruns' in request.url.path %}active{% endif %}">Course Runs</a>
++    {% endif %}
++  </nav>
++
++  <div style="margin-top:2rem">
++    <a href="/courses/" class="small muted">&larr; All courses</a>
++  </div>
++{% endblock %}
+diff --git a/app/templates/courses/course_list.html b/app/templates/courses/course_list.html
+new file mode 100644
+index 0000000..9f28404
+--- /dev/null
++++ b/app/templates/courses/course_list.html
+@@ -0,0 +1,52 @@
++{% extends "base.html" %}
++
++{% block title %}My Courses – Pacer{% endblock %}
++
++{% block sidebar %}
++  <nav>
++    <h3>Navigation</h3>
++    <a href="/courses/" class="active">All Courses</a>
++    <a href="/accounts/profile">Profile</a>
++  </nav>
++{% endblock %}
++
++{% block content %}
++<h1>Courses</h1>
++
++{% if courses_with_access %}
++  <h2>My Courses</h2>
++  <div class="grid grid-2">
++    {% for course in courses_with_access %}
++      <a href="/courses/{{ course.slug }}" style="text-decoration:none;color:inherit">
++        <div class="card" style="cursor:pointer">
++          <h3>{{ course.title }}</h3>
++          {% if course.description %}
++            <p class="muted small">{{ course.description[:120] }}{% if course.description|length > 120 %}…{% endif %}</p>
++          {% endif %}
++        </div>
++      </a>
++    {% endfor %}
++  </div>
++{% endif %}
++
++{% if courses_without_access %}
++  <h2 class="mt">Other Courses</h2>
++  <div class="grid grid-2">
++    {% for course in courses_without_access %}
++      <a href="/courses/{{ course.slug }}" style="text-decoration:none;color:inherit">
++        <div class="card" style="cursor:pointer;opacity:0.7">
++          <h3>{{ course.title }}</h3>
++          {% if course.description %}
++            <p class="muted small">{{ course.description[:120] }}{% if course.description|length > 120 %}…{% endif %}</p>
++          {% endif %}
++          <span class="status">Request access</span>
++        </div>
++      </a>
++    {% endfor %}
++  </div>
++{% endif %}
++
++{% if not courses_with_access and not courses_without_access %}
++  <p class="muted">No courses available yet.</p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/course_overview.html b/app/templates/courses/course_overview.html
+new file mode 100644
+index 0000000..95f262a
+--- /dev/null
++++ b/app/templates/courses/course_overview.html
+@@ -0,0 +1,72 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}{{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>{{ course.title }}</h1>
++
++{% if course.description %}
++  <p>{{ course.description }}</p>
++{% endif %}
++
++<div class="grid grid-2 mt">
++  <div class="card">
++    <h3>Units progress</h3>
++    {% set completed = unit_infos | selectattr("status.value", "in", ["completed", "completed_late"]) | list | length %}
++    {% set total = unit_infos | length %}
++    <p><strong>{{ completed }} / {{ total }}</strong> units completed</p>
++    {% if total > 0 %}
++      <div style="background:var(--border);border-radius:4px;height:8px;margin-top:0.5rem">
++        <div style="background:var(--success);border-radius:4px;height:8px;width:{{ (completed / total * 100) | int }}%"></div>
++      </div>
++    {% endif %}
++  </div>
++
++  <div class="card">
++    <h3>Tests progress</h3>
++    {% set passed = test_infos | selectattr("status.value", "in", ["passed_on_time", "passed_late"]) | list | length %}
++    {% set total_tests = test_infos | length %}
++    <p><strong>{{ passed }} / {{ total_tests }}</strong> tests passed</p>
++    {% if total_tests > 0 %}
++      <div style="background:var(--border);border-radius:4px;height:8px;margin-top:0.5rem">
++        <div style="background:var(--success);border-radius:4px;height:8px;width:{{ (passed / total_tests * 100) | int }}%"></div>
++      </div>
++    {% endif %}
++  </div>
++</div>
++
++<div class="flex mt mb">
++  <a href="/courses/{{ course.slug }}/units" class="btn btn-primary">View Units</a>
++  <a href="/courses/{{ course.slug }}/tests" class="btn">View Tests</a>
++  {% if ctx.is_participant %}
++    <span class="muted small">Pace: <strong>{{ ctx.pace }}</strong></span>
++  {% endif %}
++</div>
++
++{% if unit_infos %}
++  <h2>Recent units</h2>
++  <table>
++    <thead>
++      <tr>
++        <th>#</th>
++        <th>Unit</th>
++        <th>Status</th>
++        <th>Due</th>
++      </tr>
++    </thead>
++    <tbody>
++      {% for ui in unit_infos[:5] %}
++        <tr class="clickable" onclick="location.href='/courses/{{ course.slug }}/units/{{ ui.unit.running_number }}'">
++          <td>{{ ui.unit.running_number }}</td>
++          <td>{{ ui.unit.title }}</td>
++          <td><span class="status {{ ui.status.css_class }}">{{ ui.status.label }}</span></td>
++          <td class="muted small">{{ ui.due_date | format_date if ui.due_date else "—" }}</td>
++        </tr>
++      {% endfor %}
++    </tbody>
++  </table>
++  {% if unit_infos | length > 5 %}
++    <p class="mt"><a href="/courses/{{ course.slug }}/units">View all {{ unit_infos | length }} units &rarr;</a></p>
++  {% endif %}
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/course_run_schedule.html b/app/templates/courses/course_run_schedule.html
+new file mode 100644
+index 0000000..093576b
+--- /dev/null
++++ b/app/templates/courses/course_run_schedule.html
+@@ -0,0 +1,53 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Schedule – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Course Run Schedule</h1>
++
++{% if course_run is defined %}
++  <!-- Instructor view: single course run detail -->
++  <h2>{{ course_run.title }}</h2>
++  <div class="grid grid-2 mb">
++    <div class="card">
++      <p class="muted small">Start date</p>
++      <p><strong>{{ course_run.start_date | format_date }}</strong></p>
++    </div>
++    <div class="card">
++      <p class="muted small">End date</p>
++      <p><strong>{{ course_run.end_date | format_date }}</strong></p>
++    </div>
++    <div class="card">
++      <p class="muted small">Weeks</p>
++      <p><strong>{{ course_run.weeks }}</strong></p>
++    </div>
++    <div class="card">
++      <p class="muted small">Excluded weeks</p>
++      <p><strong>{{ excluded_weeks | join(", ") if excluded_weeks else "None" }}</strong></p>
++    </div>
++  </div>
++  <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
++
++{% else %}
++  <!-- Participant view: enrollments -->
++  {% if enrollments %}
++    {% for e in enrollments %}
++      <div class="card mb">
++        <h3>{{ e.course_run.title }} <span class="muted small">(run #{{ e.sequence }})</span></h3>
++        <div class="grid grid-2">
++          <div>
++            <p class="muted small">Start</p>
++            <p>{{ e.course_run.start_date | format_date }}</p>
++          </div>
++          <div>
++            <p class="muted small">End</p>
++            <p>{{ e.course_run.end_date | format_date }}</p>
++          </div>
++        </div>
++      </div>
++    {% endfor %}
++  {% else %}
++    <p class="muted">You are not enrolled in any course runs. Go to <a href="/courses/{{ course.slug }}/tests">Tests</a> to enroll.</p>
++  {% endif %}
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/course_tests.html b/app/templates/courses/course_tests.html
+new file mode 100644
+index 0000000..a11b316
+--- /dev/null
++++ b/app/templates/courses/course_tests.html
+@@ -0,0 +1,138 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Tests – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Tests</h1>
++
++<!-- Tests -->
++<h2 class="mt">Your Test Status</h2>
++{% if test_infos %}
++  <table>
++    <thead>
++      <tr>
++        <th>#</th>
++        <th>Test</th>
++        <th>Status</th>
++        <th>Due</th>
++        <th>Registered date</th>
++        <th>Score</th>
++        <th></th>
++      </tr>
++    </thead>
++    <tbody>
++      {% for ti in test_infos %}
++        <tr>
++          <td>{{ ti.test.running_number }}</td>
++          <td>{{ ti.test.title }}</td>
++          <td><span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span></td>
++          <td class="muted small">{{ ti.due_date | format_date if ti.due_date else "—" }}</td>
++          <td class="muted small">
++            {% if ti.registration %}
++              {{ ti.registration.test_date.scheduled_at | format_datetime }}
++            {% else %}
++              —
++            {% endif %}
++          </td>
++          <td class="muted small">
++            {% if ti.result and ti.result.percentage is not none %}
++              {{ ti.result.percentage }}%
++            {% else %}
++              —
++            {% endif %}
++          </td>
++          <td>
++            {% if ti.registration and not ti.result %}
++              <form method="post" action="/courses/{{ course.slug }}/tests/unregister/{{ ti.registration.id }}">
++                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++                <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Unregister</button>
++              </form>
++            {% elif not ti.registration %}
++              <span class="muted small">Not registered</span>
++            {% endif %}
++          </td>
++        </tr>
++      {% endfor %}
++    </tbody>
++  </table>
++{% else %}
++  <p class="muted">No tests in this course yet.</p>
++{% endif %}
++
++<h2 class="mt">Course Runs</h2>
++{% if all_runs %}
++  {% for run in all_runs %}
++    {% set enrollment = enrollment_by_run_id.get(run.id) %}
++    <div class="card mb">
++      <div class="flex flex-between">
++        <div>
++          <h3 style="margin:0;">{{ run.title }}</h3>
++          <p class="muted small">{{ run.start_date | format_date }} – {{ run.end_date | format_date }} · {{ run.weeks }} weeks</p>
++        </div>
++        <div>
++          {% if enrollment %}
++            <span class="status status-completed">Enrolled (run {{ enrollment.sequence }})</span>
++          {% elif run.enrollment_open %}
++            <span class="status status-grey">Open</span>
++          {% else %}
++            <span class="status">Closed</span>
++          {% endif %}
++        </div>
++      </div>
++
++      {% if run.test_dates %}
++        <h4 style="margin-top:1rem;">Test Dates</h4>
++        <table>
++          <thead>
++            <tr>
++              <th>Date</th>
++              <th>Registration Deadline</th>
++              <th></th>
++            </tr>
++          </thead>
++          <tbody>
++            {% for td in run.test_dates %}
++              {% set reg = registration_by_test_date_id.get(td.id) %}
++              <tr>
++                <td>{{ td.scheduled_at | format_datetime }}</td>
++                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
++                <td>
++                  {% if ctx.is_participant and enrollment and td.id in future_test_date_ids and not reg %}
++                    <form method="post" action="/courses/{{ course.slug }}/tests/register" style="display:inline">
++                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++                      <select name="test_id" style="width:auto;display:inline;margin-right:0.25rem">
++                        {% for test in course.tests %}
++                          <option value="{{ test.id }}">Test {{ test.running_number }}: {{ test.title }}</option>
++                        {% endfor %}
++                      </select>
++                      <input type="hidden" name="test_date_id" value="{{ td.id }}">
++                      <button type="submit" class="btn" style="font-size:0.8rem">Register</button>
++                    </form>
++                  {% endif %}
++                </td>
++              </tr>
++            {% endfor %}
++          </tbody>
++        </table>
++      {% endif %}
++
++      <div class="flex mt" style="gap:0.5rem;">
++        {% if enrollment %}
++          <form method="post" action="/courses/{{ course.slug }}/tests/unenroll/{{ enrollment.id }}/">
++            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++            <button type="submit" class="btn" style="color:var(--danger)">Unenroll</button>
++          </form>
++        {% elif run.enrollment_open and ctx.is_participant %}
++          <form method="post" action="/courses/{{ course.slug }}/tests/enroll/">
++            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++            <input type="hidden" name="course_run_id" value="{{ run.id }}">
++            <button type="submit" class="btn btn-primary">Enroll in this Run</button>
++          </form>
++        {% endif %}
++      </div>
++    </div>
++  {% endfor %}
++{% else %}
++  <p class="muted">No course runs scheduled.</p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/course_units.html b/app/templates/courses/course_units.html
+new file mode 100644
+index 0000000..b919b97
+--- /dev/null
++++ b/app/templates/courses/course_units.html
+@@ -0,0 +1,39 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Units – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<div class="flex flex-between mb">
++  <h1>Units</h1>
++  {% if ctx.pace %}
++    <span class="muted small">Pace: <strong>{{ ctx.pace }}</strong></span>
++  {% endif %}
++</div>
++
++<table>
++  <thead>
++    <tr>
++      <th>#</th>
++      <th>Unit</th>
++      <th>Status</th>
++      <th>Due date</th>
++      <th>Completed</th>
++    </tr>
++  </thead>
++  <tbody>
++    {% for ui in unit_infos %}
++      <tr class="clickable" onclick="location.href='/courses/{{ course.slug }}/units/{{ ui.unit.running_number }}'">
++        <td>Unit {{ ui.unit.running_number }}</td>
++        <td><a href="/courses/{{ course.slug }}/units/{{ ui.unit.running_number }}">{{ ui.unit.title }}</a></td>
++        <td><span class="status {{ ui.status.css_class }}">{{ ui.status.label }}</span></td>
++        <td class="muted small">{{ ui.due_date | format_date if ui.due_date else "—" }}</td>
++        <td class="muted small">{{ ui.progress.finished_at | format_date if ui.progress and ui.progress.finished_at else "—" }}</td>
++      </tr>
++    {% endfor %}
++  </tbody>
++</table>
++
++{% if not unit_infos %}
++  <p class="muted">No units in this course yet.</p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/create_test_dates.html b/app/templates/courses/create_test_dates.html
+new file mode 100644
+index 0000000..ce1e3d4
+--- /dev/null
++++ b/app/templates/courses/create_test_dates.html
+@@ -0,0 +1,88 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Create Test Dates – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Create Test Dates</h1>
++<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
++
++{% if existing_dates %}
++  <h2>Existing Test Dates</h2>
++  <table>
++    <thead>
++      <tr>
++        <th>Date &amp; Time</th>
++        <th>Test</th>
++        <th>Registration Deadline</th>
++        <th>Registrations</th>
++        <th>Actions</th>
++      </tr>
++    </thead>
++    <tbody>
++      {% for td in existing_dates %}
++        <tr>
++          <td>{{ td.scheduled_at | format_datetime }}</td>
++          <td>{{ td.test.title if td.test else "—" }}</td>
++          <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
++          <td>{{ td.registrations | length }}</td>
++          <td>
++            <div class="flex">
++              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">CSV</a>
++              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
++            </div>
++          </td>
++        </tr>
++      {% endfor %}
++    </tbody>
++  </table>
++{% endif %}
++
++<div class="card mt" style="max-width:600px">
++  <h2>Generate New Test Dates</h2>
++  <form method="post">
++    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++
++    <div class="grid grid-2">
++      <div class="field">
++        <label for="first_date">First date</label>
++        <input type="date" id="first_date" name="first_date" required>
++      </div>
++      <div class="field">
++        <label for="first_time">Time</label>
++        <input type="time" id="first_time" name="first_time" value="09:00">
++      </div>
++    </div>
++
++    <div class="grid grid-2">
++      <div class="field">
++        <label for="interval">Interval (weeks)</label>
++        <input type="number" id="interval" name="interval" value="4" min="1" max="52">
++      </div>
++      <div class="field">
++        <label for="number_of_tests">Number of test dates</label>
++        <input type="number" id="number_of_tests" name="number_of_tests" value="{{ tests | length }}" min="1" max="20">
++      </div>
++    </div>
++
++    <div class="field">
++      <label>Skip dates (optional, format: YYYY-MM-DD)</label>
++      <div class="grid grid-2" style="gap:0.5rem">
++        <input type="date" name="skip_date_1" placeholder="Skip date 1">
++        <input type="date" name="skip_date_2" placeholder="Skip date 2">
++        <input type="date" name="skip_date_3" placeholder="Skip date 3">
++      </div>
++    </div>
++
++    <div class="field">
++      <label>
++        <input type="checkbox" name="remove_existing" value="true">
++        Remove existing test dates first
++      </label>
++    </div>
++
++    <button type="submit" class="btn btn-primary">Generate Test Dates</button>
++  </form>
++</div>
++
++<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
++{% endblock %}
+diff --git a/app/templates/courses/help.html b/app/templates/courses/help.html
+new file mode 100644
+index 0000000..0441877
+--- /dev/null
++++ b/app/templates/courses/help.html
+@@ -0,0 +1,59 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Help – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Help</h1>
++
++<div class="card">
++  <h2>About Pacer</h2>
++  <p>Pacer is a self-paced learning management system. You work through course units at your own pace and take tests when you're ready.</p>
++</div>
++
++<div class="card">
++  <h2>Pace</h2>
++  <p>Your pace determines how quickly you're expected to complete units:</p>
++  <ul>
++    <li><strong>Sprint</strong> — fastest pace, completes the course in fewer course runs</li>
++    <li><strong>Normal</strong> — standard pace</li>
++    <li><strong>Marathon</strong> — slower pace, more time per unit</li>
++  </ul>
++  <p>Your current pace is: <strong>{{ ctx.pace }}</strong></p>
++</div>
++
++<div class="card">
++  <h2>Units</h2>
++  <ul>
++    <li>Click a unit to open it and start working through the materials.</li>
++    <li>Mark each learning goal as you achieve it.</li>
++    <li>Once all learning goals are done, mark the unit as complete.</li>
++  </ul>
++</div>
++
++<div class="card">
++  <h2>Tests</h2>
++  <ul>
++    <li>Enroll in a course run to get access to test dates.</li>
++    <li>Register for a test date before the registration deadline.</li>
++    <li>You can unregister if the test date hasn't passed yet and no results have been recorded.</li>
++  </ul>
++</div>
++
++<div class="card">
++  <h2>Status colors</h2>
++  <table>
++    <tbody>
++      <tr><td><span class="status status-grey">Not yet due</span></td><td>The deadline hasn't arrived yet.</td></tr>
++      <tr><td><span class="status status-red">Overdue</span></td><td>Deadline passed, not started.</td></tr>
++      <tr><td><span class="status status-blue">In progress</span></td><td>Started, deadline not yet passed.</td></tr>
++      <tr><td><span class="status status-yellow">Behind</span></td><td>Started but deadline passed.</td></tr>
++      <tr><td><span class="status status-green">Completed</span></td><td>Finished on time.</td></tr>
++    </tbody>
++  </table>
++</div>
++
++<div class="card">
++  <h2>Contact</h2>
++  <p>If you have questions, please contact your course instructor.</p>
++</div>
++{% endblock %}
+diff --git a/app/templates/courses/instructor_dashboard.html b/app/templates/courses/instructor_dashboard.html
+new file mode 100644
+index 0000000..0f90a7e
+--- /dev/null
++++ b/app/templates/courses/instructor_dashboard.html
+@@ -0,0 +1,49 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Instructor Dashboard – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Instructor Dashboard</h1>
++<h2 class="muted" style="font-weight:400">{{ course.title }}</h2>
++
++<div class="grid grid-2 mt">
++  <a href="/courses/{{ course.slug }}/instructor/participants" style="text-decoration:none;color:inherit">
++    <div class="card" style="cursor:pointer">
++      <h3>Participants</h3>
++      <p style="font-size:2rem;font-weight:700;color:var(--accent)">{{ participant_count }}</p>
++      <p class="muted small">Active participants</p>
++    </div>
++  </a>
++
++  <a href="/courses/{{ course.slug }}/instructor/requests" style="text-decoration:none;color:inherit">
++    <div class="card" style="cursor:pointer">
++      <h3>Access Requests</h3>
++      <p style="font-size:2rem;font-weight:700;color:{{ 'var(--warning)' if pending_requests > 0 else 'var(--success)' }}">{{ pending_requests }}</p>
++      <p class="muted small">Pending requests</p>
++    </div>
++  </a>
++
++  <a href="/courses/{{ course.slug }}/instructor/courseruns" style="text-decoration:none;color:inherit">
++    <div class="card" style="cursor:pointer">
++      <h3>Course Runs</h3>
++      <p style="font-size:2rem;font-weight:700;color:var(--accent)">{{ course_run_count }}</p>
++      <p class="muted small">Total course runs</p>
++    </div>
++  </a>
++
++  <a href="/courses/{{ course.slug }}/instructor/overview" style="text-decoration:none;color:inherit">
++    <div class="card" style="cursor:pointer">
++      <h3>Participant Overview</h3>
++      <p class="muted small">View progress for all participants</p>
++    </div>
++  </a>
++</div>
++
++<div class="mt">
++  <h2>Quick Actions</h2>
++  <div class="flex">
++    <a href="/courses/{{ course.slug }}/instructor/overview?format=csv" class="btn">Export Overview CSV</a>
++    <a href="/courses/{{ course.slug }}/instructor/requests" class="btn">Review Requests</a>
++  </div>
++</div>
++{% endblock %}
+diff --git a/app/templates/courses/manage_access_requests.html b/app/templates/courses/manage_access_requests.html
+new file mode 100644
+index 0000000..38f8c70
+--- /dev/null
++++ b/app/templates/courses/manage_access_requests.html
+@@ -0,0 +1,49 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Access Requests – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Access Requests</h1>
++
++{% if access_requests %}
++  <table>
++    <thead>
++      <tr>
++        <th>User</th>
++        <th>Email</th>
++        <th>Requested</th>
++        <th>Approve with pace</th>
++        <th></th>
++      </tr>
++    </thead>
++    <tbody>
++      {% for req in access_requests %}
++        <tr>
++          <td>{{ (req.user.first_name ~ " " ~ req.user.last_name).strip() }}</td>
++          <td>{{ req.user.email }}</td>
++          <td class="muted small">{{ req.requested_at | format_date }}</td>
++          <td>
++            <form method="post" action="/courses/{{ course.slug }}/instructor/requests/{{ req.id }}/approve" class="flex">
++              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++              <select name="pace">
++                <option value="normal">Normal</option>
++                <option value="sprint">Sprint</option>
++                <option value="marathon">Marathon</option>
++              </select>
++              <button type="submit" class="btn btn-primary" style="font-size:0.85rem;padding:0.25rem 0.75rem">Approve</button>
++            </form>
++          </td>
++          <td>
++            <form method="post" action="/courses/{{ course.slug }}/instructor/requests/{{ req.id }}/reject">
++              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Reject</button>
++            </form>
++          </td>
++        </tr>
++      {% endfor %}
++    </tbody>
++  </table>
++{% else %}
++  <div class="alert alert-info">No pending access requests.</div>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/manage_course_runs.html b/app/templates/courses/manage_course_runs.html
+new file mode 100644
+index 0000000..38a1d62
+--- /dev/null
++++ b/app/templates/courses/manage_course_runs.html
+@@ -0,0 +1,51 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Course Runs</h1>
++
++{% if course_runs %}
++  {% for run in course_runs %}
++    <div class="card mb">
++      <h3>{{ run.title }}</h3>
++      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
++      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
++
++      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
++        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
++        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
++      </div>
++
++      {% if run.test_dates %}
++        <h4>Test Dates</h4>
++        <table>
++          <thead>
++            <tr>
++              <th>Date &amp; Time</th>
++              <th>Registration Deadline</th>
++              <th>Registrations</th>
++              <th>Actions</th>
++            </tr>
++          </thead>
++          <tbody>
++            {% for td in run.test_dates %}
++              <tr>
++                <td>{{ td.scheduled_at | format_datetime }}</td>
++                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
++                <td>{{ td.registrations | length }}</td>
++                <td>
++                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
++                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
++                </td>
++              </tr>
++            {% endfor %}
++          </tbody>
++        </table>
++      {% endif %}
++    </div>
++  {% endfor %}
++{% else %}
++  <p class="muted">No course runs yet.</p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/manage_participants.html b/app/templates/courses/manage_participants.html
+new file mode 100644
+index 0000000..1c8e9ff
+--- /dev/null
++++ b/app/templates/courses/manage_participants.html
+@@ -0,0 +1,52 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Participants – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<h1>Participants</h1>
++
++{% if course_users %}
++  <table>
++    <thead>
++      <tr>
++        <th>Name</th>
++        <th>Email</th>
++        <th>Pace</th>
++        <th>Joined</th>
++        <th>Change Pace</th>
++        <th></th>
++      </tr>
++    </thead>
++    <tbody>
++      {% for cu in course_users %}
++        <tr>
++          <td>{{ (cu.user.first_name ~ " " ~ cu.user.last_name).strip() }}</td>
++          <td>{{ cu.user.email }}</td>
++          <td>{{ cu.pace }}</td>
++          <td class="muted small">{{ cu.granted_at | format_date }}</td>
++          <td>
++            <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/change-pace" class="flex">
++              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++              <select name="pace">
++                <option value="sprint" {% if cu.pace == "sprint" %}selected{% endif %}>Sprint</option>
++                <option value="normal" {% if cu.pace == "normal" %}selected{% endif %}>Normal</option>
++                <option value="marathon" {% if cu.pace == "marathon" %}selected{% endif %}>Marathon</option>
++              </select>
++              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Update</button>
++            </form>
++          </td>
++          <td>
++            <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cu.id }}/remove/">
++              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)"
++                onclick="return confirm('Remove this participant?')">Remove</button>
++            </form>
++          </td>
++        </tr>
++      {% endfor %}
++    </tbody>
++  </table>
++{% else %}
++  <p class="muted">No participants enrolled yet. <a href="/courses/{{ course.slug }}/instructor/requests">Review access requests</a>.</p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/participant_overview.html b/app/templates/courses/participant_overview.html
+new file mode 100644
+index 0000000..e788946
+--- /dev/null
++++ b/app/templates/courses/participant_overview.html
+@@ -0,0 +1,65 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Participant Overview – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<div class="flex flex-between mb">
++  <h1>Participant Overview</h1>
++  <div class="flex">
++    <a href="/courses/{{ course.slug }}/instructor/overview?format=csv" class="btn">Export CSV</a>
++  </div>
++</div>
++
++{% if participants %}
++  <table>
++    <thead>
++      <tr>
++        <th>Name</th>
++        <th>Email</th>
++        <th>Pace</th>
++        <th>Units</th>
++        <th>Tests</th>
++        <th>Overdue Units</th>
++        <th>Overdue Tests</th>
++        <th>Status</th>
++      </tr>
++    </thead>
++    <tbody>
++      {% for p in participants %}
++        <tr>
++          <td>{{ p.full_name }}</td>
++          <td>{{ p.email }}</td>
++          <td>{{ p.pace }}</td>
++          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
++          <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
++          <td>
++            {% if p.overdue_units > 0 %}
++              <span class="status status-red">{{ p.overdue_units }}</span>
++            {% else %}
++              <span class="muted">0</span>
++            {% endif %}
++          </td>
++          <td>
++            {% if p.overdue_tests > 0 %}
++              <span class="status status-red">{{ p.overdue_tests }}</span>
++            {% else %}
++              <span class="muted">0</span>
++            {% endif %}
++          </td>
++          <td>
++            <span class="status status-{{ p.status.value }}">{{ p.status.value | capitalize }}</span>
++          </td>
++        </tr>
++      {% endfor %}
++    </tbody>
++  </table>
++
++  <div class="mt flex" style="gap:1rem">
++    <span><span class="status status-green">Green</span> On track</span>
++    <span><span class="status status-yellow">Yellow</span> Slightly behind (&ge;2 overdue units or &ge;1 overdue test)</span>
++    <span><span class="status status-red">Red</span> Behind (&ge;4 overdue units or &ge;2 overdue tests)</span>
++  </div>
++{% else %}
++  <p class="muted">No participants enrolled yet.</p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/record_test_results.html b/app/templates/courses/record_test_results.html
+new file mode 100644
+index 0000000..80c1cd1
+--- /dev/null
++++ b/app/templates/courses/record_test_results.html
+@@ -0,0 +1,70 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Test Results – {{ course.title }} – Pacer{% endblock %}
++
++{% block content %}
++<div class="flex flex-between mb">
++  <div>
++    <h1>Record Test Results</h1>
++    <p class="muted">{{ test_date.scheduled_at | format_datetime }}</p>
++    {% if test_date.test %}
++      <p class="muted small">Test: {{ test_date.test.title }}</p>
++    {% endif %}
++  </div>
++  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
++</div>
++
++{% if registrations %}
++  <form method="post">
++    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++    <table>
++      <thead>
++        <tr>
++          <th>Participant</th>
++          <th>Email</th>
++          <th>Attended</th>
++          <th>Percentage</th>
++          <th>Passed</th>
++          <th>Notes</th>
++        </tr>
++      </thead>
++      <tbody>
++        {% for reg in registrations %}
++          <tr>
++            <td>{{ reg.user.full_name }}</td>
++            <td>{{ reg.user.email }}</td>
++            <td style="text-align:center">
++              <input type="checkbox" name="attended_{{ reg.id }}"
++                {% if reg.result and reg.result.attended %}checked{% endif %}>
++            </td>
++            <td>
++              <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
++                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
++              <span class="muted small">%</span>
++            </td>
++            <td>
++              <select name="passed_{{ reg.id }}" style="width:100px">
++                <option value="">—</option>
++                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
++                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
++              </select>
++            </td>
++            <td>
++              <input type="text" name="notes_{{ reg.id }}"
++                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
++            </td>
++          </tr>
++        {% endfor %}
++      </tbody>
++    </table>
++
++    <div class="flex mt">
++      <button type="submit" class="btn btn-primary">Save Results</button>
++      <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
++    </div>
++  </form>
++{% else %}
++  <div class="alert alert-info">No participants registered for this test date.</div>
++  <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
++{% endif %}
++{% endblock %}
+diff --git a/app/templates/courses/request_access.html b/app/templates/courses/request_access.html
+new file mode 100644
+index 0000000..04b0a7b
+--- /dev/null
++++ b/app/templates/courses/request_access.html
+@@ -0,0 +1,35 @@
++{% extends "base.html" %}
++
++{% block title %}{{ course.title }} – Request Access – Pacer{% endblock %}
++
++{% block sidebar %}
++  <nav>
++    <h3>{{ course.title }}</h3>
++    <a href="/courses/">All Courses</a>
++  </nav>
++{% endblock %}
++
++{% block content %}
++<h1>{{ course.title }}</h1>
++
++{% if course.description %}
++  <p>{{ course.description }}</p>
++{% endif %}
++
++<div class="card" style="max-width:500px">
++  {% if existing_request %}
++    <div class="alert alert-info">
++      Your access request was submitted on {{ existing_request.requested_at | format_date }}. Please wait for an instructor to approve it.
++    </div>
++  {% else %}
++    <h2>Request Access</h2>
++    <p>You don't have access to this course yet. Submit a request and an instructor will review it.</p>
++    <form method="post" action="/courses/{{ course.slug }}/request-access">
++      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++      <button type="submit" class="btn-primary">Request Access</button>
++    </form>
++  {% endif %}
++</div>
++
++<p class="mt"><a href="/courses/">&larr; Back to courses</a></p>
++{% endblock %}
+diff --git a/app/templates/courses/unit_detail.html b/app/templates/courses/unit_detail.html
+new file mode 100644
+index 0000000..93efac2
+--- /dev/null
++++ b/app/templates/courses/unit_detail.html
+@@ -0,0 +1,144 @@
++{% extends "courses/course_base.html" %}
++
++{% block title %}Unit {{ unit.running_number }}: {{ unit.title }} – Pacer{% endblock %}
++
++{% block content %}
++<div class="flex flex-between mb">
++  <div>
++    <p class="muted small">Unit {{ unit.running_number }}</p>
++    <h1>{{ unit.title }}</h1>
++  </div>
++  {% if unit_info %}
++    <span class="status {{ unit_info.status.css_class }}">{{ unit_info.status.label }}</span>
++  {% endif %}
++</div>
++
++{% if unit_info and unit_info.due_date %}
++  <p class="muted small mb">Due: {{ unit_info.due_date | format_date }}</p>
++{% endif %}
++
++<!-- Materials -->
++{% if unit.materials %}
++<div class="card">
++  <h2>Materials</h2>
++
++  {% set required = unit.materials | selectattr("category", "equalto", "REQUIRED") | list %}
++  {% set optional = unit.materials | selectattr("category", "equalto", "OPTIONAL") | list %}
++
++  {% if required %}
++    <h3>Required</h3>
++    <table>
++      <thead>
++        <tr><th>Title</th><th>Category</th><th>Type</th><th>Level</th><th></th></tr>
++      </thead>
++      <tbody>
++        {% for m in required %}
++          <tr>
++            <td><strong>{{ m.title }}</strong></td>
++            <td><span class="status small">{{ m.category }}</span></td>
++            <td><span class="status small">{{ m.material_type }}</span></td>
++            <td><span class="muted small">{{ m.skill_level }}</span></td>
++            <td>
++              {% if m.link %}
++                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
++                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++                  <button type="submit" class="btn btn-primary" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
++                </form>
++              {% endif %}
++            </td>
++          </tr>
++        {% endfor %}
++      </tbody>
++    </table>
++  {% endif %}
++
++  {% if optional %}
++    <h3 class="mt">Optional</h3>
++    <table>
++      <thead>
++        <tr><th>Title</th><th>Category</th><th>Type</th><th>Level</th><th></th></tr>
++      </thead>
++      <tbody>
++        {% for m in optional %}
++          <tr>
++            <td><strong>{{ m.title }}</strong></td>
++            <td><span class="status small">{{ m.category }}</span></td>
++            <td><span class="status small">{{ m.material_type }}</span></td>
++            <td><span class="muted small">{{ m.skill_level }}</span></td>
++            <td>
++              {% if m.link %}
++                <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/materials/{{ m.id }}/click/" style="display:inline">
++                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++                  <button type="submit" class="btn" style="padding:0.25rem 0.75rem;font-size:0.85rem">Open &rarr;</button>
++                </form>
++              {% endif %}
++            </td>
++          </tr>
++        {% endfor %}
++      </tbody>
++    </table>
++  {% endif %}
++</div>
++{% endif %}
++
++<!-- Learning goals -->
++{% if unit.learning_goals %}
++  <h2 class="mt">Learning Goals</h2>
++  <p class="muted small">Mark each goal as you achieve it. All goals must be achieved before you can complete this unit.</p>
++
++  {% set all_achieved = true %}
++  {% for goal in unit.learning_goals %}
++    {% if goal.id not in achieved_goal_ids %}
++      {% set all_achieved = false %}
++    {% endif %}
++    <div class="card flex flex-between" style="padding:0.75rem 1rem;margin-bottom:0.5rem">
++      <span {% if goal.id in achieved_goal_ids %}style="text-decoration:line-through;color:var(--muted)"{% endif %}>
++        {{ goal.description }}
++      </span>
++      {% if goal.id not in achieved_goal_ids %}
++        <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/goals/{{ goal.id }}/mark">
++          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++          <button type="submit" class="btn" style="padding:0.25rem 0.75rem;font-size:0.85rem;white-space:nowrap">Mark done</button>
++        </form>
++      {% else %}
++        <span class="status status-green">&check; Done</span>
++      {% endif %}
++    </div>
++  {% endfor %}
++{% endif %}
++
++<!-- Complete button -->
++<div class="card mt" style="border:2px solid var(--border)">
++  {% if progress and progress.finished_at %}
++    <p class="muted">Completed on {{ progress.finished_at | format_date }}.</p>
++  {% else %}
++    {% set can_complete = unit.learning_goals | length == 0 or (unit.learning_goals | length == achieved_goal_ids | length) %}
++    <form method="post" action="/courses/{{ course.slug }}/units/{{ unit.running_number }}/complete">
++      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++      <button type="submit" class="btn btn-primary">
++        Mark unit as complete
++      </button>
++      {% if not can_complete %}
++        <span class="muted small" style="margin-left:0.5rem">Complete all learning goals first</span>
++      {% endif %}
++    </form>
++  {% endif %}
++</div>
++
++<!-- Navigation -->
++<div class="flex flex-between mt">
++  {% if prev_unit %}
++    <a href="/courses/{{ course.slug }}/units/{{ prev_unit.running_number }}" class="btn">&larr; Unit {{ prev_unit.running_number }}</a>
++  {% else %}
++    <span></span>
++  {% endif %}
++
++  <a href="/courses/{{ course.slug }}/units" class="btn">All Units</a>
++
++  {% if next_unit %}
++    <a href="/courses/{{ course.slug }}/units/{{ next_unit.running_number }}" class="btn">Unit {{ next_unit.running_number }} &rarr;</a>
++  {% else %}
++    <span></span>
++  {% endif %}
++</div>
++{% endblock %}
+diff --git a/app/templates/legal/impressum.html b/app/templates/legal/impressum.html
+new file mode 100644
+index 0000000..3fd63bb
+--- /dev/null
++++ b/app/templates/legal/impressum.html
+@@ -0,0 +1,36 @@
++{% extends "base.html" %}
++
++{% block title %}Impressum – Pacer{% endblock %}
++
++{% block sidebar %}{% endblock %}
++
++{% block content %}
++<div class="container-md">
++  <h1>Impressum</h1>
++
++  <div class="card">
++    <h2>Responsible Party</h2>
++    <p>
++      Pacer Learning Platform<br>
++      [Organization Name]<br>
++      [Street Address]<br>
++      [City, ZIP Code]<br>
++      [Country]
++    </p>
++  </div>
++
++  <div class="card">
++    <h2>Contact</h2>
++    <p>
++      Email: <a href="mailto:contact@example.com">contact@example.com</a>
++    </p>
++  </div>
++
++  <div class="card">
++    <h2>Disclaimer</h2>
++    <p>The content of this platform is for educational purposes only. While we strive to keep information accurate and up-to-date, we make no representations or warranties of any kind.</p>
++  </div>
++
++  <p class="mt"><a href="/legal/privacy">Privacy Policy</a></p>
++</div>
++{% endblock %}
+diff --git a/app/templates/legal/privacy.html b/app/templates/legal/privacy.html
+new file mode 100644
+index 0000000..ad32afb
+--- /dev/null
++++ b/app/templates/legal/privacy.html
+@@ -0,0 +1,58 @@
++{% extends "base.html" %}
++
++{% block title %}Privacy Policy – Pacer{% endblock %}
++
++{% block sidebar %}{% endblock %}
++
++{% block content %}
++<div class="container-md">
++  <h1>Privacy Policy</h1>
++  <p class="muted small">Version: 2026-03-v1</p>
++
++  <div class="card">
++    <h2>Data We Collect</h2>
++    <p>Pacer collects and processes the following personal data:</p>
++    <ul>
++      <li>Email address and name (for account creation and identification)</li>
++      <li>Course progress data (units started/completed, learning goals achieved)</li>
++      <li>Test registration and results</li>
++      <li>Activity logs (for analytics and learning support)</li>
++      <li>IP address at consent time</li>
++    </ul>
++  </div>
++
++  <div class="card">
++    <h2>Legal Basis</h2>
++    <p>Data processing is based on your explicit consent (Art. 6(1)(a) GDPR) and the performance of the educational service (Art. 6(1)(b) GDPR).</p>
++  </div>
++
++  <div class="card">
++    <h2>Data Retention</h2>
++    <p>Your data is retained for the duration of the course and up to 3 years afterward for certification purposes. You may request deletion at any time.</p>
++  </div>
++
++  <div class="card">
++    <h2>Your Rights</h2>
++    <ul>
++      <li>Right to access your personal data</li>
++      <li>Right to rectification of inaccurate data</li>
++      <li>Right to erasure ("right to be forgotten")</li>
++      <li>Right to data portability</li>
++      <li>Right to withdraw consent at any time</li>
++    </ul>
++    <p>To exercise these rights, contact your course instructor or system administrator.</p>
++  </div>
++
++  {% if user_id %}
++    <div class="card" style="border-color:var(--accent)">
++      <h2>Consent</h2>
++      <p>By continuing to use Pacer, you consent to the processing of your personal data as described in this privacy policy.</p>
++      <form method="post" action="/legal/consent">
++        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
++        <input type="hidden" name="next" value="{{ next }}">
++        <button type="submit" class="btn btn-primary">I accept the privacy policy</button>
++      </form>
++    </div>
++  {% endif %}
++</div>
++{% endblock %}
