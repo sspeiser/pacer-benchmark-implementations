@@ -12,9 +12,13 @@
 </div>
 {% endif %}
 
+{% if ctx.is_instructor %}
 <div class="flex flex-between mb">
     <a href="{% url 'courses:course_run_create' course.slug %}" class="btn-primary">Create course run</a>
 </div>
+{% else %}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{% endif %}
 
 <form method="get" class="card mb" style="padding: 0.75rem 1rem;">
     <div class="flex" style="gap: 1.5rem; align-items: flex-end;">
@@ -92,8 +96,10 @@
             <td>{{ item.enrollment_count }}</td>
             <td class="flex">
                 <a href="{% url 'courses:course_run_overview' course.slug item.run.id %}">View</a>
+                {% if ctx.is_instructor %}
                 <a href="{% url 'courses:course_run_test_dates' course.slug item.run.id %}">Create test dates</a>
                 <a href="{% url 'courses:course_run_edit' course.slug item.run.id %}">Edit</a>
+                {% endif %}
             </td>
         </tr>
     {% empty %}
