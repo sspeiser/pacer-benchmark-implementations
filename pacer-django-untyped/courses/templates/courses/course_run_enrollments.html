@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
 
@@ -29,19 +30,45 @@
     </thead>
     <tbody>
     {% for enrollment in enrolled_enrollments %}
+        {% with candidates=enrollment_candidates|get_item:enrollment.id %}
         <tr>
             <td><strong>{{ enrollment.user.username }}</strong></td>
             <td class="muted">{{ enrollment.user.email }}</td>
-            <td>
+            <td style="white-space: nowrap;">
                 <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
                     {% csrf_token %}
                     <button type="submit" class="btn-danger">Remove from run</button>
                 </form>
+                {% if candidates %}
+                <form method="post" action="{% url 'courses:move_participant_between_runs' course.slug course_run.id enrollment.id %}" style="display: inline; margin-left: 0.5rem;">
+                    {% csrf_token %}
+                    <select name="target_run_id">
+                        <option value="">— Move to —</option>
+                        {% for candidate in candidates %}
+                        <option value="{{ candidate.id }}">{{ candidate.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn-primary" disabled style="margin-left: 0.25rem;">Move to another run</button>
+                </form>
+                {% endif %}
             </td>
         </tr>
+        {% endwith %}
     {% endfor %}
     </tbody>
 </table>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('select[name="target_run_id"]').forEach(function(select) {
+        select.addEventListener('change', function() {
+            var btn = this.form.querySelector('button[type="submit"]');
+            if (btn) btn.disabled = !this.value;
+        });
+    });
+});
+</script>
+
 {% else %}
 <div class="card">
     <p class="muted">No participants enrolled in this run yet.</p>
