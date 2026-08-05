@@ -1016,13 +1016,69 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        action = request.POST.get("action")
+        if action in {"add_participant", "change_test"}:
+            selected_test_id = request.POST.get("test_id", "")
+            user_id = request.POST.get("participant_id", "")
+            if action == "change_test":
+                registration = get_object_or_404(
+                    TestRegistration.objects.select_related("user"),
+                    id=request.POST.get("registration_id"),
+                    test_date=test_date,
+                )
+                user = registration.user
+            else:
+                user = get_object_or_404(
+                    CourseUser.objects.select_related("user"),
+                    course=course,
+                    is_participant=True,
+                    user_id=user_id,
+                ).user
+
+            # A passing result is deliberately the only result which advances a
+            # participant.  Failed, absent and ungraded attempts remain eligible.
+            passed_test_ids = set(
+                TestResult.objects.filter(
+                    test_registration__user=user,
+                    test_registration__test__course=course,
+                    attended=True,
+                    passed=True,
+                ).values_list("test_registration__test_id", flat=True)
+            )
+            next_test = (
+                Test.objects.filter(course=course)
+                .exclude(id__in=passed_test_ids)
+                .order_by("running_number")
+                .first()
+            )
+            test = get_object_or_404(Test, id=selected_test_id, course=course) if selected_test_id else next_test
+            if test is None:
+                messages.error(request, "Choose a test for this participant.")
+            elif TestRegistration.objects.filter(
+                user=user, test=test, test_date=test_date
+            ).exclude(id=registration.id if action == "change_test" else None).exists():
+                messages.error(
+                    request,
+                    f"{user.username} is already registered for {test.title} on this date.",
+                )
+            elif action == "add_participant":
+                TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+                messages.success(request, f"{user.username} was registered for {test.title}.")
+            else:
+                registration.test = test
+                registration.save(update_fields=["test"])
+                messages.success(request, f"Registration moved to {test.title}.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
+            percentage_str = request.POST.get(
+                f"{prefix}_score", request.POST.get(f"{prefix}_percentage", "")
+            ).strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
@@ -1074,6 +1130,18 @@ def record_test_results(
             )
 
         for reg, defaults in parsed:
+            # Do not manufacture a result merely because an empty row was
+            # included in the grid.  Attendance, notes and grading are all
+            # independent, so a note-only (or attendance-only) edit still has
+            # a result while a wholly untouched walk-in does not.
+            if (
+                getattr(reg, "result", None) is None
+                and not defaults["attended"]
+                and defaults["percentage"] is None
+                and defaults["passed"] is None
+                and not defaults["notes"]
+            ):
+                continue
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults=defaults,
@@ -1086,6 +1154,32 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    passed_by_user: dict[int, set[int]] = {}
+    for user_id, test_id in TestResult.objects.filter(
+        test_registration__user_id__in=[p.user_id for p in participants],
+        test_registration__test__course=course,
+        attended=True,
+        passed=True,
+    ).values_list("test_registration__user_id", "test_registration__test_id"):
+        passed_by_user.setdefault(user_id, set()).add(test_id)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_by_user: dict[int, int | str] = {
+        p.user_id: next(
+            (test.id for test in tests if test.id not in passed_by_user.get(p.user_id, set())),
+            "",
+        )
+        for p in participants
+    }
+    for participant in participants:
+        participant.next_test_id = next_test_by_user[participant.user_id]
+    for registration in registrations:
+        registration.next_test_id = next_test_by_user.get(registration.user_id, "")
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1095,5 +1189,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "tests": tests,
+            "next_test_by_user": next_test_by_user,
         },
     )
