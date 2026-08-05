@@ -18,8 +18,12 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    /**
+     * Score as a percentage (0-100), may be fractional.
+     * May also hold legacy integer points values during migration transition, stored in Double for precision.
+     */
+    @Column(columnDefinition = "DOUBLE")
+    private Double score;
 
     @Column
     private Boolean passed;
@@ -45,8 +49,15 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    /**
+     * Get the score as a percentage (0-100), may be fractional. Returns null if not yet graded.
+     */
+    public Double getScore() {
+        return attended ? score : null;
+    }
+
+    /** Set the score directly as a percentage value in range [0, 100]. Null means not yet graded. */ 
+    public void setScore(Double score) { this.score = score; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
