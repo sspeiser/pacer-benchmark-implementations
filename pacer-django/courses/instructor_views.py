@@ -16,7 +16,7 @@ import csv
 import json
 import math
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
@@ -669,8 +669,6 @@ def course_run_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
             "Status",
         ])
 
@@ -686,8 +684,6 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
                 p.status.label,
             ])
 
@@ -1336,6 +1332,18 @@ def record_test_results(
     )
     tests = list(Test.objects.filter(course=course).order_by("running_number"))
 
+    # Per-participant stats attached as attributes on each registration
+    user_stats_cache: dict[int, dict[str, Any]] = {}
+    for reg in registrations:
+        if reg.user_id not in user_stats_cache:
+            user_stats_cache[reg.user_id] = _compute_registration_stats(
+                course, reg.user
+            )
+        reg.stats = user_stats_cache[reg.user_id]  # type: ignore[attr-defined]
+
+    # Per-test summaries across the run's enrolled participants
+    test_summaries = _compute_test_summaries(course, test_date)
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1347,6 +1355,7 @@ def record_test_results(
             "registrations": registrations,
             "participants": participants,
             "tests": tests,
+            "test_summaries": test_summaries,
         },
     )
 
@@ -1456,3 +1465,147 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+def _compute_registration_stats(
+    course: Course, user: User
+) -> dict[str, Any]:
+    """Compute per-participant stats for the record-results page.
+
+    Returns a dict with:
+      - test_failures: total count of failed sittings (attended+failed)
+        across all registrations and all tests in this course.
+      - open_failures: count of failed sittings on tests that the user
+        has not yet passed. A test is "passed" if the user has any
+        registration for it with attended=True and passed=True.
+      - days_since_last_attended: days since the most recent attended
+        result, or None if the participant has never been marked attended.
+      - registered_ahead: whether the user holds any registration whose
+        test date is in the future (scheduled_at > now).
+    """
+    from django.utils import timezone
+
+    now = timezone.now()
+
+    all_regs = TestRegistration.objects.filter(
+        user=user,
+        test__course=course,
+        test_date__course_run__status__in=(
+            CourseRun.Status.ACTIVE,
+            CourseRun.Status.COMPLETED,
+        ),
+    ).select_related("result", "test", "test_date")
+
+    # Build set of passed tests — any reg with attended+passed=True
+    passed_test_ids = set()
+    last_attended_at: datetime | None = None
+    test_failures = 0
+    open_failure_count = 0
+
+    for reg in all_regs:
+        result = getattr(reg, "result", None)
+        if result is not None and result.attended:
+            if result.recorded_at and (last_attended_at is None or result.recorded_at > last_attended_at):
+                last_attended_at = result.recorded_at
+
+    # Second pass: count failures — but first gather passed set from all regs
+    for reg in all_regs:
+        result = getattr(reg, "result", None)
+        if result is not None and result.attended and result.passed is True:
+            passed_test_ids.add(reg.test_id)
+
+    for reg in all_regs:
+        result = getattr(reg, "result", None)
+        if result is not None and result.attended and result.passed is False:
+            test_failures += 1
+            if reg.test_id not in passed_test_ids:
+                open_failure_count += 1
+
+    days_since_last_attended: int | None = None
+    if last_attended_at is not None:
+        delta = now - last_attended_at
+        days_since_last_attended = delta.days
+
+    # registered_ahead: any registration with scheduled_at in the future
+    registered_ahead = any(
+        reg.test_date and reg.test_date.scheduled_at > now
+        for reg in all_regs
+    )
+
+    return {
+        "test_failures": test_failures,
+        "open_failures": open_failure_count,
+        "days_since_last_attended": days_since_last_attended,
+        "registered_ahead": registered_ahead,
+    }
+
+
+def _compute_test_summaries(
+    course: Course, test_date: TestDate
+) -> list[dict[str, Any]]:
+    """Compute per-test summary for the participants enrolled in this run.
+
+    For each test offered at this test_date (or all tests of the course),
+    count across enrolled participants:
+      - up_next: how many have this as their next not-yet-passed test
+      - retry_count: how many are registering for a 2nd+ attempt
+        (they previously had a registration for this test)
+
+    Returns list of dicts with test info and counts, sorted by running_number.
+    """
+    from django.utils import timezone
+
+    now = timezone.now()
+
+    # Get all participants enrolled in this test_date's run
+    enrolled_ids = set(
+        CourseRunEnrollment.objects.filter(
+            course_run=test_date.course_run_id
+        ).values_list("user_id", flat=True)
+    )
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    summaries: list[dict[str, Any]] = []
+    for test in tests:
+        up_next = 0
+        retry_count = 0
+
+        for user_id in enrolled_ids:
+            # Check if this test is "up next" — participant's next not-yet-passed
+            passed_tests = set(
+                TestRegistration.objects.filter(
+                    user_id=user_id,
+                    test__course=course,
+                    result__attended=True,
+                    result__passed=True,
+                ).values_list("test_id", flat=True)
+            )
+
+            # Find their next not-yet-passed test
+            for t in tests:
+                if t.id not in passed_tests:
+                    if t.id == test.id:
+                        up_next += 1
+                    break
+
+            # Check retry — does this user have another registration for this test?
+            reg_count = TestRegistration.objects.filter(
+                user_id=user_id,
+                test=test,
+                test_date__course_run__status__in=(
+                    CourseRun.Status.ACTIVE,
+                    CourseRun.Status.COMPLETED,
+                ),
+            ).exclude(test_date=test_date).count()
+
+            if reg_count > 0:
+                retry_count += 1
+
+        summaries.append({
+            "test": test,
+            "up_next": up_next,
+            "retry_count": retry_count,
+        })
+
+    return summaries

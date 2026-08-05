@@ -32,6 +32,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Stats</th>
                 <th>Change test</th>
             </tr>
         </thead>
@@ -66,6 +67,34 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td class="participant-stats" data-user-id="{{ reg.user.id }}">
+                    {% with stats=participant_stats|default:{} %}
+                    {% with user_stats=stats.reg.user_id %}
+                    <div class="stat-line">
+                        <strong>Test failures:</strong> {{ user_stats.test_failures|default:"0" }}
+                    </div>
+                    <div class="stat-line">
+                        <strong>Open failures:</strong> {{ user_stats.open_failures|default:"0" }}
+                    </div>
+                    <div class="stat-line">
+                        <strong>Days since last attended:</strong>
+                        {% if user_stats.days_since_last_attended is not None %}
+                            {{ user_stats.days_since_last_attended }}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </div>
+                    <div class="stat-line">
+                        <strong>Registered ahead:</strong>
+                        {% if user_stats.registered_ahead %}
+                            <span class="status status-blue">Yes</span>
+                        {% else %}
+                            No
+                        {% endif %}
+                    </div>
+                    {% endwith %}
+                    {% endwith %}
+                </td>
                 <td>
                     <select name="test_id" form="change_test_{{ reg.id }}">
                         <option value="">Next not-yet-passed test</option>
@@ -86,6 +115,30 @@
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+{% endif %}
+
+{% if test_summaries %}
+<section class="card mt">
+    <h2>Per-test summary (this run)</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for summary in test_summaries %}
+            <tr>
+                <td>{{ summary.test.title }}</td>
+                <td>{{ summary.up_next }}</td>
+                <td>{{ summary.retry_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
 {% endif %}
 
 <section class="card mt">

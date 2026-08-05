@@ -40,8 +40,6 @@
                 <th>Units</th>
                 <th>Tests</th>
                 <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -66,22 +64,6 @@
                     <span class="status status-red">{{ p.tests_failed }}</span>
                     {% else %}
                     <span class="muted">0</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
-                    {% else %}
-                    <span class="muted">—</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
-                    {% else %}
-                    <span class="muted">—</span>
                     {% endif %}
                 </td>
                 <td>
