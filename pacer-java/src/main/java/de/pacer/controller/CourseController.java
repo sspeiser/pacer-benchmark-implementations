@@ -433,20 +433,38 @@ public class CourseController {
         List<TestRegistration> allRegistrations = testRegistrationRepository.findNonDemoByUserAndCourseId(user, course.getId());
         // Aggregate by test ID: keep best registration for display and results
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        Map<Long, Boolean> resultMap = new HashMap<>(); // testId -> best passed status (true=passed, false=failed, absent=no result)
+        Map<Long, Boolean> passedPerTest = new HashMap<>(); // testId -> best passed status (true=passed, false=all-fail/absent, null=no result)
+        Map<Long, Boolean> attendedPerTest = new HashMap<>(); // testId -> true if ever attended
         for (TestRegistration tr : allRegistrations) {
             Long testId = tr.getTest().getId();
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
             if (result.isPresent()) {
-                Boolean currBest = resultMap.get(testId);
-                boolean thisPassed = Boolean.TRUE.equals(result.get().getPassed());
-                // Prefer pass; keep first result found if no preference exists
-                if (currBest == null || thisPassed) {
-                    resultMap.put(testId, thisPassed);
+                TestResult r = result.get();
+                // Track attendance: once attended in any run, always stay as attended
+                Boolean prevAttended = attendedPerTest.get(testId);
+                if (prevAttended == null) {
+                    attendedPerTest.put(testId, r.isAttended());
+                } else if (!Boolean.TRUE.equals(prevAttended) && r.isAttended()) {
+                    // Update from not-attended to attended if this result shows attendance
+                    attendedPerTest.put(testId, true);
+                }
+
+                // Track best pass/fail: only record if there's an actual pass/fail decision
+                // A result with score but no pass/fail means "pending grade", not failed
+                if (r.getPassed() != null) {
+                    Boolean prevPassed = passedPerTest.get(testId);
+                    boolean thisPassed = Boolean.TRUE.equals(r.getPassed());
+                    if (prevPassed == null || thisPassed) {
+                        passedPerTest.put(testId, thisPassed);
+                    }
+                } else if (!passedPerTest.containsKey(testId)) {
+                    // Has result with score/notes but no pass/fail - mark as pending grade
+                    passedPerTest.put(testId, null);
                 }
             } else {
-                if (!resultMap.containsKey(testId)) {
-                    resultMap.put(testId, null); // registered but no result
+                // No result yet but registered
+                if (!passedPerTest.containsKey(testId)) {
+                    passedPerTest.put(testId, null); // registered but no result
                 }
             }
             registrationByTestId.merge(testId, tr, (old, newVal) -> old); // keep first registration found
@@ -459,7 +477,7 @@ public class CourseController {
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
             TestResult result = null;
-            if (reg != null && resultMap.containsKey(test.getId())) {
+            if (reg != null) {
                 // Fetch the actual result for display (percentage, notes, etc.) using best registration
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
                 // If this registration doesn't have a result but another run does, find it.
@@ -469,20 +487,32 @@ public class CourseController {
             }
 
             LocalDateTime due = testSchedule.get(test.getId());
-            
-            // Calculate status with aggregated cross-run data
+
+            // Calculate status using aggregated cross-run data with attendance awareness
             ProgressService.TestStatus status;
-            Boolean aggResult = resultMap.get(test.getId());
-            if (aggResult == null) {
-                status = progressService.calculateTestStatus(reg, result, due, now);
-            } else {
-                // Use aggregated result: passed/failed/not registered with overdue check
-                if (Boolean.TRUE.equals(aggResult)) {
+            Boolean aggPassed = passedPerTest.get(test.getId());
+            Boolean aggAttended = attendedPerTest.getOrDefault(test.getId(), false);
+
+            if (aggPassed != null) {
+                // Has recorded result(s) - use aggregation-aware method
+                // Attendance is authoritative: if ever attended, respect pass/fail; if never attended, treat as not taken
+                boolean overdue = due != null && now.isAfter(due);
+                if (Boolean.TRUE.equals(aggPassed)) {
                     status = ProgressService.TestStatus.PASSED;
+                } else if (!Boolean.TRUE.equals(aggAttended)) {
+                    // Never attended - treat as not taken
+                    status = overdue ? ProgressService.TestStatus.OVERDUE : ProgressService.TestStatus.NOT_REGISTERED;
                 } else {
-                    boolean overdue = due != null && now.isAfter(due);
-                    status = overdue ? ProgressService.TestStatus.OVERDUE : ProgressService.TestStatus.FAILED;
+                    // Attended but failed (and no passing result in any other run)
+                    status = ProgressService.TestStatus.FAILED;
                 }
+            } else if (reg != null) {
+                // Registered but no result yet - pending grade (never overdue per spec)
+                status = ProgressService.TestStatus.PENDING_GRADE;
+            } else {
+                // Never registered at all
+                boolean overdue = due != null && now.isAfter(due);
+                status = overdue ? ProgressService.TestStatus.OVERDUE : ProgressService.TestStatus.NOT_REGISTERED;
             }
 
             testRows.add(new TestRow(test, reg, result, due, status));
