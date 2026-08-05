@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,10 @@ func Open(path string) (*sql.DB, error) {
 
 	if err := migrateScorePercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate score percentage: %w", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -102,6 +107,63 @@ func migrateScorePercentage(db *sql.DB) error {
 		_, err = db.Exec(`UPDATE test_results SET score_percentage = ? WHERE id = ?`, percentage, id)
 		if err != nil {
 			return fmt.Errorf("update result %d: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func migrateCourseRunIdentity(db *sql.DB) error {
+	columns := []struct {
+		name string
+		def  string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id)"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	for _, col := range columns {
+		var exists int
+		err := db.QueryRow(fmt.Sprintf(`SELECT count(*) FROM pragma_table_info('course_runs') WHERE name = '%s'`, col.name)).Scan(&exists)
+		if err != nil {
+			return fmt.Errorf("check column %s: %w", col.name, err)
+		}
+
+		if exists == 0 {
+			log.Printf("Adding column %s to course_runs...", col.name)
+			_, err := db.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s %s`, col.name, col.def))
+			if err != nil {
+				return fmt.Errorf("add column %s: %w", col.name, err)
+			}
+		}
+	}
+
+	log.Println("Updating statuses for existing course runs...")
+	rows, err := db.Query(`SELECT id, end_date FROM course_runs`)
+	if err != nil {
+		return fmt.Errorf("query course runs: %w", err)
+	}
+	defer rows.Close()
+
+	now := time.Now().Format("2006-01-02")
+	for rows.Next() {
+		var id int64
+		var endDate string
+		if err := rows.Scan(&id, &endDate); err != nil {
+			return fmt.Errorf("scan run: %w", err)
+		}
+
+		status := "active"
+		if endDate < now {
+			status = "completed"
+		}
+
+		_, err = db.Exec(`UPDATE course_runs SET status = ? WHERE id = ?`, status, id)
+		if err != nil {
+			return fmt.Errorf("update run %d: %w", err)
 		}
 	}
 
