@@ -10,7 +10,7 @@
 <button type="submit">Enroll</button>
 </form>
 <table><thead><tr><th>Participant</th><th>Email</th><th>Action</th></tr></thead><tbody>
-{% for enrollment in enrolled %}<tr><td>{{ enrollment.user.username }}</td><td>{{ enrollment.user.email }}</td><td><form method="post">{% csrf_token %}<input type="hidden" name="enrollment_id" value="{{ enrollment.id }}"><button type="submit">Remove from run</button></form></td></tr>{% empty %}<tr><td colspan="3">No participants enrolled.</td></tr>{% endfor %}
+{% for enrollment in enrolled %}<tr><td>{{ enrollment.user.username }}</td><td>{{ enrollment.user.email }}</td><td><form method="post">{% csrf_token %}<input type="hidden" name="enrollment_id" value="{{ enrollment.id }}"><button type="submit">Remove from run</button></form>{% if enrollment.move_targets %}<form method="post">{% csrf_token %}<input type="hidden" name="enrollment_id" value="{{ enrollment.id }}"><select name="target_run_id" required>{% for target in enrollment.move_targets %}<option value="{{ target.id }}">{{ target.title }}</option>{% endfor %}</select><button type="submit">Move to another run</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No participants enrolled.</td></tr>{% endfor %}
 </tbody></table>
 </section>
 {% endblock %}

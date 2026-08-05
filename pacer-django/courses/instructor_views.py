@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -350,7 +350,13 @@ def manage_course_runs(
         course_runs.select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                filter=Q(enrollments__course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED])
+                & Q(enrollments__user__is_staff=False)
+                & Q(enrollments__user__is_superuser=False),
+                distinct=True,
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -481,6 +487,14 @@ def course_run_enrollments(
             if not CourseRunEnrollment.objects.filter(user=course_user.user, course_run=course_run).exists():
                 CourseRunEnrollment.objects.create(user=course_user.user, course_run=course_run)
                 messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
+        elif "target_run_id" in request.POST:
+            enrollment = get_object_or_404(CourseRunEnrollment, id=request.POST.get("enrollment_id"), course_run=course_run)
+            target = get_object_or_404(CourseRun, id=request.POST["target_run_id"], course=course)
+            if target.id != course_run.id and not CourseRunEnrollment.objects.filter(user=enrollment.user, course_run=target).exists():
+                username = enrollment.user.username
+                CourseRunEnrollment.objects.create(user=enrollment.user, course_run=target)
+                enrollment.delete()
+                messages.success(request, f"Moved {username} to {target.title}.")
         else:
             enrollment = get_object_or_404(CourseRunEnrollment, id=request.POST.get("enrollment_id"), course_run=course_run)
             username = enrollment.user.username
@@ -488,8 +502,12 @@ def course_run_enrollments(
             messages.success(request, f"Removed {username} from {course_run.title}.")
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
     enrolled_ids = CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
-    enrolled = CourseRunEnrollment.objects.filter(course_run=course_run).select_related("user").order_by("user__username")
-    available = CourseUser.objects.filter(course=course, is_participant=True).exclude(user_id__in=enrolled_ids).select_related("user").order_by("user__username")
+    enrolled = list(CourseRunEnrollment.objects.filter(course_run=course_run).select_related("user").order_by("user__username"))
+    other_runs = CourseRun.objects.filter(course=course).exclude(id=course_run.id).order_by("title")
+    for enrollment in enrolled:
+        held = CourseRunEnrollment.objects.filter(user=enrollment.user, course_run__course=course).values_list("course_run_id", flat=True)
+        enrollment.move_targets = other_runs.exclude(id__in=held)
+    available = CourseUser.objects.filter(course=course, is_participant=True, user__is_staff=False, user__is_superuser=False).exclude(user_id__in=enrolled_ids).select_related("user").order_by("user__username")
     return render(request, "courses/course_run_enrollments.html", {"course": course, "ctx": ctx, "active_tab": "manage_course_runs", "course_run": course_run, "enrolled": enrolled, "available": available})
 
 

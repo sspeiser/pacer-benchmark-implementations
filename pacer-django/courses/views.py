@@ -474,20 +474,19 @@ def course_tests(
     test_status_map = {s.test_id: s for s in test_statuses}
 
     # Get all tests with user's registrations
-    tests = (
-        Test.objects.filter(course=course)
-        .select_related("after_unit")
-        .prefetch_related(
-            Prefetch(
-                "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
-                to_attr="user_registrations",
-            )
-        )
-        .order_by("running_number")
-    )
+    tests = list(Test.objects.filter(course=course).select_related("after_unit").order_by("running_number"))
+    aggregate_regs = TestRegistration.objects.filter(
+        user=user, test__course=course,
+        test_date__course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+    ).select_related("result", "test_date").order_by("-test_date__scheduled_at")
+    by_test: dict[int, list[TestRegistration]] = {}
+    for reg in aggregate_regs:
+        by_test.setdefault(reg.test_id, []).append(reg)
+    for test in tests:
+        regs = by_test.get(test.id, [])
+        graded = [r for r in regs if hasattr(r, "result")]
+        aggregate = next((r for r in graded if r.result.passed is True), None) or (graded[0] if graded else (regs[0] if regs else None))
+        test.user_registrations = [aggregate] if aggregate else []
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
