@@ -1525,7 +1525,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				SELECT COUNT(DISTINCT t.running_number) FROM test_results tr
 				JOIN test_registrations tre ON tre.id = tr.test_registration_id
 				JOIN tests t ON t.id = tre.test_id
-				WHERE tr.passed = 0 AND tre.user_id = ? AND t.course_id = ?
+				WHERE tr.attended = 1 AND tr.passed = 0 AND tre.user_id = ? AND t.course_id = ?
 				  AND tre.test_date_id NOT IN (
 				    SELECT td.id FROM test_dates td
 				    JOIN course_runs cr ON cr.id = td.course_run_id

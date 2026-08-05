@@ -24,6 +24,7 @@ const (
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -210,16 +211,39 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
-	if result != nil {
+
+	// Registered — check result
+	if result != nil && result.Attended {
+		// Attended: check pass/fail status
 		if result.Passed != nil && *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		// Attended with explicit fail recorded
+		if result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+		// Attended but no pass/fail decision yet — awaiting a grade (never failed, never overdue)
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Registered but: no result at all, OR absent, OR attended=false.
+	// Per requirement 3: "registered for or attended, but no pass-or-fail recorded" is
+	// awaiting a grade — never failed, never overdue.
+	// Requirement 2 only applies when there's an explicit attendance value (attended=false).
+	if result == nil {
+		// No result at all — just registered — awaiting a grade
+		return StatusPendingGrade
+	}
+
+	// There IS a result but attended=false (absent) or absent.
+	// This is the "not taken" case from requirement 2: overdue after due date.
+	if dueDate == nil || now.Before(*dueDate) {
+		return StatusNotYetDue
+	}
+	return StatusOverdue
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
