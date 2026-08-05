@@ -29,10 +29,10 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 # --- Jinja2 custom filters ---
 
-from datetime import datetime
+from datetime import date, datetime
 
 
-def format_date(dt: datetime | None) -> str:
+def format_date(dt: datetime | date | None) -> str:
     if dt is None:
         return ""
     return dt.strftime("%d.%m.%Y")
@@ -44,8 +44,16 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_date_iso(dt: date | datetime | None) -> str:
+    """Format a date in ISO 8601 format for HTML date inputs (YYYY-MM-DD)."""
+    if dt is None:
+        return ""
+    return dt.strftime("%Y-%m-%d")
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_date_iso"] = format_date_iso
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
