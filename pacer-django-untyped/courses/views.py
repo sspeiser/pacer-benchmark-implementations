@@ -456,6 +456,7 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated across ALL runs the user is enrolled in.
     """
     assert ctx is not None
     user = request.user
@@ -467,7 +468,7 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (across ALL runs)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -482,6 +483,19 @@ def course_tests(
         )
         .order_by("running_number")
     )
+
+    # Build best registration per test (most recent with result, otherwise most recent)
+    best_reg_per_test = {}
+    for test in tests:
+        regs = getattr(test, "user_registrations", [])
+        if not regs:
+            continue
+        # Prefer registrations with a result; among those, most recent
+        regs_with_result = [r for r in regs if hasattr(r, "result") and r.result]
+        if regs_with_result:
+            best_reg_per_test[test.id] = max(regs_with_result, key=lambda r: r.test_date.scheduled_at)
+        else:
+            best_reg_per_test[test.id] = max(regs, key=lambda r: r.test_date.scheduled_at)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -529,6 +543,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "best_reg_per_test": best_reg_per_test,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

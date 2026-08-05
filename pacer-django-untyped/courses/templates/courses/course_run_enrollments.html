@@ -18,7 +18,7 @@
 </div>
 {% endif %}
 
-{% if enrolled_enrollments %}
+{% if enrollment_data %}
 <table class="card" style="padding: 0;">
     <thead>
         <tr>
@@ -28,15 +28,27 @@
         </tr>
     </thead>
     <tbody>
-    {% for enrollment in enrolled_enrollments %}
+    {% for item in enrollment_data %}
         <tr>
-            <td><strong>{{ enrollment.user.username }}</strong></td>
-            <td class="muted">{{ enrollment.user.email }}</td>
-            <td>
-                <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
+            <td><strong>{{ item.enrollment.user.username }}</strong></td>
+            <td class="muted">{{ item.enrollment.user.email }}</td>
+            <td style="white-space: nowrap;">
+                <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug course_run.id item.enrollment.id %}" style="display: inline;">
                     {% csrf_token %}
                     <button type="submit" class="btn-danger">Remove from run</button>
                 </form>
+                {% if item.candidate_runs %}
+                <form method="post" action="{% url 'courses:move_participant_to_run' course.slug course_run.id item.enrollment.id %}" style="display: inline;">
+                    {% csrf_token %}
+                    <select name="target_run_id" required>
+                        <option value="">— Move to —</option>
+                        {% for run in item.candidate_runs %}
+                        <option value="{{ run.id }}">{{ run.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn-primary">Move to another run</button>
+                </form>
+                {% endif %}
             </td>
         </tr>
     {% endfor %}
