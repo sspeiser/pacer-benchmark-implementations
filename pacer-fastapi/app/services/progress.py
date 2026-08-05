@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,14 +13,13 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -134,6 +133,7 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int = 0
+    course_runs_count: int = 0
     next_unit_title: str | None = None
     next_test_title: str | None = None
 
@@ -337,6 +337,7 @@ class ProgressCalculator:
         """Return TestInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
+        # Get enrollments (all runs, including Demo - filtering happens later)
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
@@ -357,24 +358,42 @@ class ProgressCalculator:
             .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
             .first()
         )
-        pace = cu.pace if cu else "normal"
-        unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        pace = cu.pace if cu else "normal"
+        # Use only non-demo runs for schedule calculation when determining due dates
+        unit_schedule = self._build_schedule(pace, [r for r in runs if r.status != "demo"])
+
+        # Build test registrations and results - aggregate by test number across all runs
+        # For Demo run filtering: results from Demo runs should not contribute to progress (spec requirement 6)
+        # We need to filter out registrations that belong to Demo course runs
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
-            .join(TestRegistration.test)
+            .join(TestRegistration.test_date)
+            .outerjoin(
+                CourseRun, TestDate.course_run_id == CourseRun.id
+            )  # outerjoin for cases where run might be deleted
             .filter(Test.course_id == self.course.id)
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
+
+        # Filter out registrations from Demo runs per spec requirement 6
+        filtered_registrations = []
         for reg in registrations:
-            # Keep the most recent
+            if reg.test_date and reg.test_date.course_run:
+                if reg.test_date.course_run.status != "demo":
+                    filtered_registrations.append(reg)
+            else:
+                # If no test_date or course_run, include the registration (edge case handling)
+                filtered_registrations.append(reg)
+
+        reg_by_test: dict[int, TestRegistration] = {}
+        for reg in filtered_registrations:
+            # Keep the most recent registration per test (cross-run aggregation by test number)
             if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
                 reg_by_test[reg.test_id] = reg
 
-        # Available test dates per test (for enrolled runs)
+        # Available test dates per test (for enrolled runs - all runs including demo for UI)
         all_test_dates: dict[int, list[TestDate]] = {}
         if enrolled_run_ids and self.course.tests:
             for t in self.course.tests:
@@ -413,9 +432,15 @@ class ProgressCalculator:
         """Return overview of all participants for instructor dashboard."""
         from app.models import CourseUser
 
+        # Filter: exclude staff users per spec requirement 6
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .join(User, User.id == CourseUser.user_id)
+            .filter(User.is_staff == False)  # noqa: E712 - Exclude staff users per spec requirement 6
             .all()
         )
 
@@ -425,27 +450,15 @@ class ProgressCalculator:
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
             completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
-            failed_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.FAILED
-            )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             # Find next unit that needs work (not started or behind)
             next_unit_title = None
@@ -458,9 +471,23 @@ class ProgressCalculator:
             now = datetime.now(tz=BERLIN_TZ)
             next_test_title = None
             for ti in test_infos:
-                if ti.status == TestStatus.OVERDUE or (ti.status == TestStatus.NOT_YET_DUE and ti.due_date and ti.due_date > now):
+                is_overdue = ti.status == TestStatus.OVERDUE
+                is_not_yet_due_and_future = ti.status == TestStatus.NOT_YET_DUE and ti.due_date and ti.due_date > now
+                if is_overdue or is_not_yet_due_and_future:
                     next_test_title = ti.test.title
                     break
+
+            # Count non-demo course run enrollments for this user
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRun)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",  # Exclude demo runs per spec requirement 6
+                )
+                .count()
+            )
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -483,6 +510,7 @@ class ProgressCalculator:
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
                     failed_tests=failed_tests,
+                    course_runs_count=course_runs_count,
                     next_unit_title=next_unit_title,
                     next_test_title=next_test_title,
                 )
@@ -496,13 +524,11 @@ class ProgressCalculator:
 
         # Get users who are both course participants AND enrolled in this run
         enrollments = (
-            self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run_id)
-            .all()
+            self.db.query(CourseRunEnrollment).filter(CourseRunEnrollment.course_run_id == course_run_id).all()
         )
         user_ids_in_run = {e.user_id for e in enrollments}
 
-        # Get participants who are enrolled in this run
+        # Get participants who are enrolled in this run, excluding staff users per spec requirement 6
         course_users = (
             self.db.query(CourseUser)
             .filter(
@@ -510,6 +536,8 @@ class ProgressCalculator:
                 CourseUser.is_participant == True,  # noqa: E712
                 CourseUser.user_id.in_(user_ids_in_run),
             )
+            .join(User, User.id == CourseUser.user_id)
+            .filter(User.is_staff == False)  # noqa: E712 - Exclude staff users per spec requirement 6
             .all()
         )
 
@@ -519,27 +547,15 @@ class ProgressCalculator:
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
             completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
-            failed_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.FAILED
-            )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             # Find next unit that needs work (not started or behind)
             next_unit_title = None
@@ -552,9 +568,23 @@ class ProgressCalculator:
             now = datetime.now(tz=BERLIN_TZ)
             next_test_title = None
             for ti in test_infos:
-                if ti.status == TestStatus.OVERDUE or (ti.status == TestStatus.NOT_YET_DUE and ti.due_date and ti.due_date > now):
+                is_overdue = ti.status == TestStatus.OVERDUE
+                is_not_yet_due_and_future = ti.status == TestStatus.NOT_YET_DUE and ti.due_date and ti.due_date > now
+                if is_overdue or is_not_yet_due_and_future:
                     next_test_title = ti.test.title
                     break
+
+            # Count non-demo course run enrollments for this user
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRun)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",  # Exclude demo runs per spec requirement 6
+                )
+                .count()
+            )
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -577,6 +607,7 @@ class ProgressCalculator:
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
                     failed_tests=failed_tests,
+                    course_runs_count=course_runs_count,
                     next_unit_title=next_unit_title,
                     next_test_title=next_test_title,
                 )
