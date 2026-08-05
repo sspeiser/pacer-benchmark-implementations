@@ -3,8 +3,14 @@
 {{define "title"}}Course runs – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
+{{$isAdmin := index .Data "IsAdmin"}}
+
 <h1>Course runs</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{if not $isAdmin}}
+<div class="alert alert-warning" style="margin-top:1rem;margin-bottom:1rem;">Only instructors can change enrollments.</div>
+{{end}}
 
 <div class="flex" style="justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;">
     <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns/" class="filter-bar">
@@ -25,9 +31,11 @@
             </select>
         </div>
     </form>
+    {{if $isAdmin}}
     <div style="padding-bottom:0.35rem;">
         <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new" class="btn-primary">Create course run</a>
     </div>
+    {{end}}
 </div>
 
 {{$courseRuns := index .Data "CourseRuns"}}
@@ -45,7 +53,7 @@
             <th>Status</th>
             <th>Test dates</th>
             <th>Enrolled</th>
-            <th>Actions</th>
+            {{if $isAdmin}}<th>Actions</th>{{end}}
         </tr>
     </thead>
     <tbody>
@@ -60,11 +68,17 @@
         <td><span class="status {{runStatusClass $run.Status}}">{{runStatusLabel $run.Status}}</span></td>
         <td>{{.TestDateCount}}</td>
         <td>{{.EnrollmentCount}}</td>
+        {{if $isAdmin}}
         <td class="actions-cell">
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn" style="font-size:0.8rem;">View</a>
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn" style="font-size:0.8rem;">Create test dates</a>
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit" class="btn" style="font-size:0.8rem;">Edit</a>
         </td>
+        {{else}}
+        <td>
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn" style="font-size:0.8rem;">View</a>
+        </td>
+        {{end}}
     </tr>
     {{end}}
     </tbody>

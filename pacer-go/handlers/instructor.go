@@ -34,6 +34,48 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// isCourseAdmin returns true if the user is an instructor for the course or a staff user.
+func isCourseAdmin(user *models.User, cu *models.CourseUser) bool {
+	if user.IsStaff {
+		return true
+	}
+	if cu != nil && cu.IsInstructor {
+		return true
+	}
+	return false
+}
+
+// requireCourseAccess loads the course and courseUser for the current user.
+// Unlike requireInstructor, it does NOT reject non-instructors — it returns
+// the data so handlers can render read-only views with "Only instructors can
+// change enrollments." For POST requests (mutations), call isCourseAdmin and
+// reject if false.
+func requireCourseAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// requireInstructorOrStaffForMethod checks instructor/staff access; for GET requests it skips flash consumption.
+// Returns the course and courseUser, or writes error/redirect and returns nil, nil.
+func requireInstructorOrStaffForMethod(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	course, cu := requireCourseAccess(w, r, db, slug)
+	if course == nil {
+		return nil, nil
+	}
+	user := MustGetUser(r)
+	if !isCourseAdmin(user, cu) && r.Method != http.MethodGet {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/", http.StatusSeeOther)
+		return nil, nil
+	}
+	return course, cu
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -406,14 +448,16 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 // ManageCourseRuns shows the course runs list as a sortable/filterable table.
 func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaffForMethod(w, r, db, slug)
 		if course == nil {
 			return
 		}
+
+		user := MustGetUser(r)
+		isAdmin := isCourseAdmin(user, cu)
+		flash := ConsumeFlash(w, r)
 
 		// Filters from query string
 		statusFilter := r.URL.Query().Get("status")
@@ -496,6 +540,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"CourseRuns":   runItems,
 				"StatusFilter": statusFilter,
 				"Scope":        scope,
+				"IsAdmin":      isAdmin,
 				"ActiveRuns":   loadActiveRunsForInstructorQuiet(db, course.ID, user.ID),
 			},
 		})
@@ -653,12 +698,20 @@ func CourseRunForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 
-		course, cu := requireInstructorForMethod(w, r, db, slug, r.Method == "GET")
+		course, cu := requireInstructorOrStaffForMethod(w, r, db, slug)
 		if course == nil {
 			return
 		}
 
+		user := MustGetUser(r)
+		isAdmin := isCourseAdmin(user, cu)
+
 		if r.Method == http.MethodPost {
+			if !isAdmin {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+				http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusSeeOther)
+				return
+			}
 			if err := r.ParseForm(); err != nil {
 				http.Error(w, "bad request", http.StatusBadRequest)
 				return
@@ -694,8 +747,7 @@ func CourseRunForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		// GET - show form
-		user := MustGetUser(r)
+		// GET - show form or message
 		flash := ConsumeFlash(w, r)
 
 		candidates, _ := loadInstructorCandidates(db, course.ID, sql.NullInt64{})
@@ -711,6 +763,7 @@ func CourseRunForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":                 models.CourseRun{Status: "active", Weeks: 12, TestDateCount: 6},
 				"Instructors":         candidates,
 				"CurrentInstructorID": int64(0),
+				"IsAdmin":             isAdmin,
 				"ActiveRuns":          loadActiveRunsForInstructorQuiet(db, course.ID, user.ID),
 			},
 		})
@@ -728,7 +781,7 @@ func CourseRunEditAction(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		course, cu := requireInstructorForMethod(w, r, db, slug, r.Method == "GET")
+		course, cu := requireInstructorOrStaffForMethod(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -758,7 +811,15 @@ func RunTestDatesAction(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 func handleCourseRunEdit(db *sql.DB, tmpl TemplateRenderer, w http.ResponseWriter, r *http.Request, slug string, runID int64, course *models.Course, cu *models.CourseUser) {
+	user := MustGetUser(r)
+	isAdmin := isCourseAdmin(user, cu)
+
 	if r.Method == http.MethodPost {
+		if !isAdmin {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+strconv.FormatInt(runID, 10)+"/edit", http.StatusSeeOther)
+			return
+		}
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
@@ -804,8 +865,7 @@ func handleCourseRunEdit(db *sql.DB, tmpl TemplateRenderer, w http.ResponseWrite
 		return
 	}
 
-	// GET - show edit form
-	user := MustGetUser(r)
+	// GET - show edit form or message
 	flash := ConsumeFlash(w, r)
 
 	run, _, err := loadCourseRunWithInstructor(db, runID, course.ID)
@@ -832,6 +892,7 @@ func handleCourseRunEdit(db *sql.DB, tmpl TemplateRenderer, w http.ResponseWrite
 			"Run":                 run,
 			"Instructors":         candidates,
 			"CurrentInstructorID": currentInstructorID,
+			"IsAdmin":             isAdmin,
 			"ActiveRuns":          loadActiveRunsForInstructorQuiet(db, course.ID, user.ID),
 		},
 	})
@@ -1653,7 +1714,7 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		course, _ := requireInstructorForMethod(w, r, db, slug, r.Method == "GET")
+		course, cu := requireInstructorOrStaffForMethod(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1664,8 +1725,16 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		// POST: enroll a participant in this run
+		user := MustGetUser(r)
+		isAdmin := isCourseAdmin(user, cu)
+
+		// POST: enroll a participant in this run (instructors/staff only)
 		if r.Method == http.MethodPost {
+			if !isAdmin {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+				http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
+				return
+			}
 			if err := r.ParseForm(); err != nil {
 				http.Error(w, "bad request", http.StatusBadRequest)
 				return
@@ -1714,10 +1783,7 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		// GET: show enrollments page
-		user := MustGetUser(r)
 		flash := ConsumeFlash(w, r)
-
-		cu, _ := loadCourseUserForCourse(db, course.ID, user.ID)
 
 		// Load all course runs for this course (for candidate run lists)
 		type CandidateRun struct {
@@ -1836,6 +1902,7 @@ func RunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"InstructorName":  instructorName,
 				"Enrolled":        enrolled,
 				"Available":       available,
+				"IsAdmin":         isAdmin,
 				"ActiveRuns":      loadActiveRunsForInstructorQuiet(db, course.ID, user.ID),
 			},
 		})
@@ -1854,8 +1921,15 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		}
 		cuIDStr := r.PathValue("cuID")
 
-		course, _ := requireInstructorForMethod(w, r, db, slug, false)
+		course, cu := requireInstructorOrStaffForMethod(w, r, db, slug)
 		if course == nil {
+			return
+		}
+
+		user := MustGetUser(r)
+		if !isCourseAdmin(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
 			return
 		}
 
@@ -1911,8 +1985,15 @@ func MoveToRun(db *sql.DB) http.HandlerFunc {
 		}
 		cuIDStr := r.PathValue("cuID")
 
-		course, _ := requireInstructorForMethod(w, r, db, slug, false)
+		course, cu := requireInstructorOrStaffForMethod(w, r, db, slug)
 		if course == nil {
+			return
+		}
+
+		user := MustGetUser(r)
+		if !isCourseAdmin(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/", http.StatusSeeOther)
 			return
 		}
 

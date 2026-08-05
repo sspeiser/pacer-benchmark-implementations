@@ -10,7 +10,11 @@
 {{$editing := index .Data "Editing"}}
 {{$instructors := index .Data "Instructors"}}
 {{$currentInstructorID := index .Data "CurrentInstructorID"}}
+{{$isAdmin := index .Data "IsAdmin"}}
 
+{{if not $isAdmin}}
+<div class="alert alert-warning" style="margin-top:1rem;margin-bottom:1rem;">Only instructors can change enrollments.</div>
+{{else}}
 <form method="post" action="{{if $editing}}/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit{{else}}/courses/{{.Course.Slug}}/instructor/courseruns/new{{end}}">
     <div class="grid grid-2">
         <div class="field">
@@ -87,4 +91,9 @@
         {{end}}
     </div>
 </form>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">← Course runs</a>
+</div>
 {{end}}
