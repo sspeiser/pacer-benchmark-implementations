@@ -31,6 +31,29 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// canManageEnrollments checks whether the user may manage enrollments or course runs.
+// Returns (course, courseUser, isAuthorized). Staff users and instructors are authorized;
+// non-instructor participants get the page back with isAuthorized=false so they can
+// see the roster but not the controls.
+func canManageEnrollments(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	// Staff users are always authorized for management actions.
+	if user.IsStaff {
+		return course, cu, true
+	}
+	// Instructors of the course are authorized.
+	if cu != nil && cu.IsInstructor {
+		return course, cu, true
+	}
+	// Everyone else (participants, non-members) can view but not manage.
+	return course, cu, false
+}
+
 // loadActiveRunsForUser returns all active runs for a course where the given user is instructor.
 func loadActiveRunsForUser(db *sql.DB, courseID int64, userID int64) []RunListRow {
 	rows, err := db.Query(`SELECT id, title FROM course_runs WHERE course_id = ? AND status = 'active' AND instructor_id = ? ORDER BY start_date ASC`, courseID, userID)
@@ -585,8 +608,12 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 func CourseRunNewForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		run := models.CourseRun{Weeks: 12, TestDateCount: 6, Status: "active", EnrollmentOpen: true}
@@ -600,8 +627,12 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		run, err := loadCourseRun(db, runID, course.ID)
@@ -671,8 +702,13 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusSeeOther)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -713,8 +749,13 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusSeeOther)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -1548,7 +1589,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1585,88 +1626,98 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 		rows.Close()
 
-		// Load all course runs for this course (for move targets)
+		// Load all course runs for this course (for move targets) — only if authorized
 		type CourseRunOption struct {
 			ID    int64
 			Title string
 		}
 		var allRuns []CourseRunOption
-		runRows, err := db.Query(`SELECT id, title FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
+		if isAuthorized {
+			runRows, err := db.Query(`SELECT id, title FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
+			for runRows.Next() {
+				var cro CourseRunOption
+				runRows.Scan(&cro.ID, &cro.Title)
+				allRuns = append(allRuns, cro)
+			}
+			_ = runRows.Close()
 		}
-		for runRows.Next() {
-			var cro CourseRunOption
-			runRows.Scan(&cro.ID, &cro.Title)
-			allRuns = append(allRuns, cro)
-		}
-		_ = runRows.Close()
 
 		// For each enrolled participant, compute runs they can be moved to.
 		// Requirement 4: only offer runs the participant is NOT already enrolled in,
-		// and never the current run.
+		// and never the current run. — only if authorized
 		type EnrolledWithMove struct {
 			Ep        EnrolledParticipant
 			MoveRuns []CourseRunOption // candidate destination runs (excludes current + already enrolled)
 		}
 		var enrolledWithMove []EnrolledWithMove
-		for _, ep := range enrolled {
-			// Get runs this user is already enrolled in
-			var alreadyEnrolledIDs []int64
-			aeRows, _ := db.Query(`SELECT course_run_id FROM course_run_enrollments WHERE user_id = ?`, ep.UserID)
-			for aeRows.Next() {
-				var rid int64
-				aeRows.Scan(&rid)
-				alreadyEnrolledIDs = append(alreadyEnrolledIDs, rid)
-			}
-			aeRows.Close()
-
-			// Build set of already-enrolled run IDs for quick lookup
-			alreadySet := make(map[int64]bool)
-			for _, rid := range alreadyEnrolledIDs {
-				alreadySet[rid] = true
-			}
-
-			var moveRuns []CourseRunOption
-			for _, cr := range allRuns {
-				// Skip current run and runs they're already enrolled in
-				if cr.ID == runID || alreadySet[cr.ID] {
-					continue
+		if isAuthorized {
+			for _, ep := range enrolled {
+				// Get runs this user is already enrolled in
+				var alreadyEnrolledIDs []int64
+				aeRows, _ := db.Query(`SELECT course_run_id FROM course_run_enrollments WHERE user_id = ?`, ep.UserID)
+				for aeRows.Next() {
+					var rid int64
+					aeRows.Scan(&rid)
+					alreadyEnrolledIDs = append(alreadyEnrolledIDs, rid)
 				}
-				moveRuns = append(moveRuns, cr)
-			}
+				aeRows.Close()
 
-			enrolledWithMove = append(enrolledWithMove, EnrolledWithMove{Ep: ep, MoveRuns: moveRuns})
+				// Build set of already-enrolled run IDs for quick lookup
+				alreadySet := make(map[int64]bool)
+				for _, rid := range alreadyEnrolledIDs {
+					alreadySet[rid] = true
+				}
+
+				var moveRuns []CourseRunOption
+				for _, cr := range allRuns {
+					// Skip current run and runs they're already enrolled in
+					if cr.ID == runID || alreadySet[cr.ID] {
+						continue
+					}
+					moveRuns = append(moveRuns, cr)
+				}
+
+				enrolledWithMove = append(enrolledWithMove, EnrolledWithMove{Ep: ep, MoveRuns: moveRuns})
+			}
+		} else {
+			// Non-authorized users just get the basic participant list without move options
+			for _, ep := range enrolled {
+				enrolledWithMove = append(enrolledWithMove, EnrolledWithMove{Ep: ep, MoveRuns: nil})
+			}
 		}
 
-		// Load non-enrolled course participants (for enroll select)
-		// Value is course_users.id per spec
+		// Load non-enrolled course participants (for enroll select) — only if authorized
 		type AvailableParticipant struct {
 			CourseUserID int64
 			Username     string
 			Email        string
 		}
 		var available []AvailableParticipant
-		availRows, err := db.Query(`
-			SELECT cu2.id, u.username, u.email
-			FROM course_users cu2
-			JOIN users u ON u.id = cu2.user_id
-			WHERE cu2.course_id = ? AND cu2.is_participant = 1
-			  AND u.id NOT IN (
-			    SELECT cre.user_id FROM course_run_enrollments cre WHERE cre.course_run_id = ?
-			  )
-			ORDER BY u.username`, course.ID, runID)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
+		if isAuthorized {
+			availRows, err := db.Query(`
+				SELECT cu2.id, u.username, u.email
+				FROM course_users cu2
+				JOIN users u ON u.id = cu2.user_id
+				WHERE cu2.course_id = ? AND cu2.is_participant = 1
+				  AND u.id NOT IN (
+				    SELECT cre.user_id FROM course_run_enrollments cre WHERE cre.course_run_id = ?
+				  )
+				ORDER BY u.username`, course.ID, runID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
+			for availRows.Next() {
+				var ap AvailableParticipant
+				availRows.Scan(&ap.CourseUserID, &ap.Username, &ap.Email)
+				available = append(available, ap)
+			}
+			availRows.Close()
 		}
-		for availRows.Next() {
-			var ap AvailableParticipant
-			availRows.Scan(&ap.CourseUserID, &ap.Username, &ap.Email)
-			available = append(available, ap)
-		}
-		availRows.Close()
 
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{
 			User:       user,
@@ -1678,6 +1729,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":               run,
 				"Enrolled":          enrolledWithMove,
 				"AvailableToEnroll": available,
+				"IsAuthorized":      isAuthorized,
 				"ActiveRuns":        loadActiveRunsForUser(db, course.ID, user.ID),
 			},
 		})
@@ -1691,8 +1743,13 @@ func EnrollParticipantInRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments", http.StatusSeeOther)
 			return
 		}
 
@@ -1763,8 +1820,13 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("user_id")
 		userID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments", http.StatusSeeOther)
 			return
 		}
 
@@ -1801,8 +1863,13 @@ func MoveParticipantToRun(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("user_id")
 		userID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, isAuthorized := canManageEnrollments(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !isAuthorized {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments", http.StatusSeeOther)
 			return
 		}
 
