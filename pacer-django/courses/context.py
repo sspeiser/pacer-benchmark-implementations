@@ -58,6 +58,15 @@ class CourseContext:
     course_user: CourseUser | None = None
 
     @property
+    def active_course_runs(self):
+        """Active runs assigned to this instructor for the current course."""
+        if self.course is None or not self.is_instructor:
+            return self.course.course_runs.none() if self.course else []
+        return self.course.course_runs.filter(
+            instructor_id=self.user_id, status="active"
+        ).order_by("start_date", "id")
+
+    @property
     def is_instructor(self) -> bool:
         """Check if user can perform instructor actions on this course."""
         if self.is_staff or self.is_superuser:
