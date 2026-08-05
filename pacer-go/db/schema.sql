@@ -87,10 +87,15 @@ CREATE TABLE IF NOT EXISTS course_runs (
   title TEXT NOT NULL,
   start_date TEXT NOT NULL,
   end_date TEXT NOT NULL,
+  semester TEXT,
+  study_program VARCHAR(3),
+  course_level VARCHAR(10),
+  instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL DEFAULT NULL,
   weeks INTEGER NOT NULL DEFAULT 12,
   excluded_weeks TEXT NOT NULL DEFAULT '[]',
   test_date_count INTEGER NOT NULL DEFAULT 6,
-  enrollment_open INTEGER NOT NULL DEFAULT 1
+  enrollment_open INTEGER NOT NULL DEFAULT 1,
+  status VARCHAR(10) DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS course_run_enrollments (
