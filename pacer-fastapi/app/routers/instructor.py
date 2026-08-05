@@ -1064,8 +1064,12 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.score = score
-            reg.result.passed = passed
+            # Only update score if a new value was submitted; leave existing intact otherwise
+            if score_str != "":
+                reg.result.score = score
+            # Only update passed if an explicit choice was made; leave existing intact otherwise
+            if passed_str in ("true", "false"):
+                reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
