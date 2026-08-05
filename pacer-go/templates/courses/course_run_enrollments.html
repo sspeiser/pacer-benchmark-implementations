@@ -1,0 +1,5 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+{{define "title"}}Enrollments – {{(index .Data "Run").Title}} – Pacer{{end}}
+{{define "content"}}{{$run:=index .Data "Run"}}{{$slug:=.Course.Slug}}<h1>Enrollments — {{$run.Title}}</h1><p><a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">← Back to course run</a></p>
+<form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/"><label>Enroll participant <select name="course_user_id">{{range index .Data "Available"}}<option value="{{.CourseUserID}}">{{.User.Username}} ({{.User.Email}})</option>{{end}}</select></label><button type="submit">Enroll</button></form>
+<table><thead><tr><th>Participant</th><th>Email</th><th>Action</th></tr></thead><tbody>{{range index .Data "Enrolled"}}<tr><td>{{.User.DisplayName}}</td><td>{{.User.Email}}</td><td><form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.CourseUserID}}/remove"><button type="submit">Remove from run</button></form></td></tr>{{end}}</tbody></table>{{end}}
