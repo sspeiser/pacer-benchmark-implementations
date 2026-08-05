@@ -137,10 +137,10 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed");
+            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
+                writer.printf("%s,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d%n",
+                        row.user().getDisplayName(), row.courseRunsCount(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
                         row.testsRegistered(), row.testsPassed());
@@ -629,6 +629,8 @@ public class InstructorController {
         List<CourseUser> participants = new ArrayList<>();
         for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByCourseRunWithUser(run)) {
             User u = e.getUser();
+            // Skip staff users - they should not appear on any overview
+            if (u.isStaff()) continue;
             CourseUser existing = courseUserRepository.findByUserAndCourse(u, course).orElse(null);
             CourseUser cu = new CourseUser();
             cu.setUser(u);
@@ -659,10 +661,10 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
+                writer.printf("%s,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                        row.user().getDisplayName(), row.courseRunsCount(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
                         row.testsRegistered(), row.testsPassed(), row.testsFailed(),
@@ -706,8 +708,22 @@ public class InstructorController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
+        // Get all other runs for move options (excluding current run and runs user is already enrolled in)
+        Set<Long> currentUserEnrolledRunIds = new HashSet<>();
+        for (CourseRunEnrollment ue : courseRunEnrollmentRepository.findNonDemoByUser(user)) {
+            currentUserEnrolledRunIds.add(ue.getCourseRun().getId());
+        }
+        
+        List<CourseRun> otherRuns = new ArrayList<>();
+        for (CourseRun cr : courseRunRepository.findByCourseOrderByStartDate(course)) {
+            if (!cr.getId().equals(run.getId()) && !currentUserEnrolledRunIds.contains(cr.getId())) {
+                otherRuns.add(cr);
+            }
+        }
+
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("available", available);
+        model.addAttribute("otherRuns", otherRuns);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }

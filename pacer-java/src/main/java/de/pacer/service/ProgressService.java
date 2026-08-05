@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            int courseRunsCount,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -291,6 +292,31 @@ public class ProgressService {
             String nextTest,
             ParticipantStatus status
     ) {}
+
+    private Map<Integer, TestResult> getCrossRunTestResults(User user, Course course) {
+        Map<Integer, TestResult> resultByRunningNumber = new HashMap<>();
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserWithTest(user);
+        
+        for (TestRegistration tr : registrations) {
+            if (!tr.getTest().getCourse().getId().equals(course.getId())) continue;
+            if ("demo".equals(tr.getTestDate().getCourseRun().getStatus())) continue;
+            
+            int runningNum = tr.getTest().getRunningNumber();
+            Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(tr);
+            if (resultOpt.isPresent()) {
+                TestResult existing = resultByRunningNumber.get(runningNum);
+                if (existing == null || existing.getPassed() == null) {
+                    resultByRunningNumber.put(runningNum, resultOpt.get());
+                }
+            }
+        }
+        return resultByRunningNumber;
+    }
+
+    private long countCourseRunsExcludingDemo(User user) {
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findNonDemoByUser(user);
+        return enrollments.size();
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
@@ -310,7 +336,14 @@ public class ProgressService {
         List<ParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+            
+            // Skip staff users from overview figures
+            if (user.isStaff()) continue;
+
             String pace = cu.getPace();
+
+            // Count course runs (excluding demo) for this user across all enrollments
+            long courseRunsCount = countCourseRunsExcludingDemo(user);
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
             int started = 0, completed = 0;
@@ -383,7 +416,7 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, pace, (int) courseRunsCount, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
