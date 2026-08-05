@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -25,6 +26,136 @@ func getTestDivisor(runningNumber int) (int, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// migrateCourseRunIdentity adds identity columns to course_runs and sets status
+// for pre-existing runs. This is idempotent.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Check if already migrated by looking for the semester column on course_runs
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return fmt.Errorf("query PRAGMA: %w", err)
+	}
+	defer rows.Close()
+
+	type colInfo struct {
+		cid      int
+		name     string
+		colType  string
+		notnull  int
+		dflt     sql.NullString
+		pk       int
+	}
+	var columns []colInfo
+	for rows.Next() {
+		var c colInfo
+		if err := rows.Scan(&c.cid, &c.name, &c.colType, &c.notnull, &c.dflt, &c.pk); err != nil {
+			continue
+		}
+		columns = append(columns, c)
+	}
+
+	hasSemester := false
+	hasStudyProgram := false
+	hasCourseLevel := false
+	hasAssignedInstructor := false
+	hasStatus := false
+
+	for _, c := range columns {
+		switch c.name {
+		case "semester":
+			hasSemester = true
+		case "study_program":
+			hasStudyProgram = true
+		case "course_level":
+			hasCourseLevel = true
+		case "assigned_instructor_id":
+			hasAssignedInstructor = true
+		case "status":
+			hasStatus = true
+		}
+	}
+
+	if hasSemester && hasStudyProgram && hasCourseLevel && hasAssignedInstructor && hasStatus {
+		log.Println("Migration: course_runs identity columns already present (idempotent)")
+		return nil
+	}
+
+	// Add missing columns using IF NOT EXISTS patterns that work with SQLite
+	alterColumns := []struct {
+		col    string
+		exists *bool
+		sql    string
+	}{
+		{"semester", &hasSemester, `ALTER TABLE course_runs ADD COLUMN semester TEXT`},
+		{"study_program", &hasStudyProgram, `ALTER TABLE course_runs ADD COLUMN study_program TEXT`},
+		{"course_level", &hasCourseLevel, `ALTER TABLE course_runs ADD COLUMN course_level TEXT`},
+		{"assigned_instructor_id", &hasAssignedInstructor, `ALTER TABLE course_runs ADD COLUMN assigned_instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL`},
+	}
+
+	for _, ac := range alterColumns {
+		if !*ac.exists {
+			log.Printf("Adding column %s to course_runs", ac.col)
+			_, err := database.Exec(ac.sql)
+			if err != nil {
+				return fmt.Errorf("add column %s: %w", ac.col, err)
+			}
+		}
+	}
+
+	// Add status column - it has a NOT NULL default so we need special handling
+	if !hasStatus {
+		log.Println("Adding status column to course_runs")
+		// First add without NOT NULL, then set defaults, then can't easily make NOT NULL in SQLite
+		// But since schema.sql already defines it with NOT NULL DEFAULT 'active', new DBs get that.
+		// For migrations we just add Nullable and set defaults.
+		_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+		if err != nil {
+			return fmt.Errorf("add status column: %w", err)
+		}
+	}
+
+	// Set status for pre-existing runs that still have the default 'active':
+	// If end_date is in the past, set to 'completed', otherwise keep 'active'.
+	type runInfo struct {
+		ID      int64
+		EndDate string
+	}
+
+	var pendingRunStatuses []runInfo
+	statusRows, err := database.Query(`SELECT id, end_date FROM course_runs WHERE status = 'active'`)
+	if err != nil {
+		return fmt.Errorf("query runs for status migration: %w", err)
+	}
+	defer statusRows.Close()
+	for statusRows.Next() {
+		var r runInfo
+		if err := statusRows.Scan(&r.ID, &r.EndDate); err != nil {
+			continue
+		}
+		pendingRunStatuses = append(pendingRunStatuses, r)
+	}
+
+	for _, r := range pendingRunStatuses {
+		endDate, err := time.Parse("2006-01-02", r.EndDate)
+		if err != nil {
+			// If we can't parse the date, leave as active
+			continue
+		}
+		// Check if end date (end of day) has passed
+		berlin, _ := time.LoadLocation("Europe/Berlin")
+		endOfDay := time.Date(endDate.Year(), endDate.Month(), endDate.Day(), 23, 59, 59, 0, berlin)
+		if endOfDay.Before(time.Now()) {
+			_, err := database.Exec(`UPDATE course_runs SET status = 'completed' WHERE id = ?`, r.ID)
+			if err != nil {
+				return fmt.Errorf("update run %d status: %w", r.ID, err)
+			}
+			log.Printf("Run %d: end_date past → status set to completed", r.ID)
+		}
+	}
+
+	log.Println("Migration complete: course_runs identity columns added")
+	return nil
 }
 
 // migrateTestResultsPercentage converts the old points-based test results to percentages.
@@ -154,6 +285,11 @@ func Open(path string) (*sql.DB, error) {
 	// Run migration to convert old points → percentage
 	if err := migrateTestResultsPercentage(database); err != nil {
 		return nil, fmt.Errorf("run migration: %w", err)
+	}
+
+	// Run migration for course run identity columns
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("run identity migration: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)

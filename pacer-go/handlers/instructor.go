@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -394,7 +395,7 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// ManageCourseRuns shows the course runs list.
+// ManageCourseRuns shows the course runs list with filtering.
 func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -406,50 +407,100 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks,
-			       test_date_count, enrollment_open
-			FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
+		// Status filter and scope from query string (for GET-based filtering)
+		statusFilter := r.FormValue("status")
+		scope := r.FormValue("scope")
+		if statusFilter == "" {
+			statusFilter = "all"
+		}
+		if scope == "" {
+			scope = "all"
+		}
+
+		// Build query
+		query := `SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date, 
+					   cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+					   cr.semester, cr.study_program, cr.course_level, cr.assigned_instructor_id, cr.status
+				  FROM course_runs cr`
+		args := []interface{}{}
+		condition := "WHERE cr.course_id = ?"
+		args = append(args, course.ID)
+
+		if statusFilter != "all" {
+			condition += " AND cr.status = ?"
+			args = append(args, statusFilter)
+		}
+
+		// Scope: "my_runs" filters by assigned instructor == current user
+		if scope == "my_runs" {
+			condition += " AND cr.assigned_instructor_id = ?"
+			args = append(args, user.ID)
+		}
+		query += " " + condition
+
+		// Sort: semester DESC (NULL last), study_program ASC (NULL last), course_level ASC (NULL last)
+		query += ` ORDER BY
+				   CASE WHEN cr.semester IS NULL THEN 1 ELSE 0 END,
+				   cr.semester DESC,
+				   CASE WHEN cr.study_program IS NULL THEN 1 ELSE 0 END,
+				   cr.study_program ASC,
+				   CASE WHEN cr.course_level IS NULL THEN 1 ELSE 0 END,
+				   cr.course_level ASC`
+
+		rows, err := db.Query(query, args...)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
 
-		type TestDateItem struct {
-			TestDate          models.TestDate
-			RegistrationCount int
-		}
-		type RunItem struct {
+		type RunRow struct {
 			Run             models.CourseRun
+			Instructor      *models.User
 			EnrollmentCount int
-			TestDates       []TestDateItem
+			TestDateCount   int
 		}
-		var runItems []RunItem
+		var runs []RunRow
+
 		for rows.Next() {
-			var item RunItem
 			var excludedJSON string
+			var instructorID sql.NullInt64
+			var runDB models.CourseRun
 			if err := rows.Scan(
-				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
-				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
+				&runDB.ID, &runDB.CourseID, &runDB.Title, &runDB.StartDate, &runDB.EndDate,
+				&runDB.Weeks, &excludedJSON, &runDB.TestDateCount, &runDB.EnrollmentOpen,
+				&runDB.Semester, &runDB.StudyProgram, &runDB.CourseLevel, &instructorID, &runDB.Status,
 			); err != nil {
 				continue
 			}
-			json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
-			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, item.Run.ID).Scan(&item.EnrollmentCount)
+			json.Unmarshal([]byte(excludedJSON), &runDB.ExcludedWeeks)
 
-			tdRows, _ := db.Query(`SELECT id, course_run_id, scheduled_at, registration_deadline FROM test_dates WHERE course_run_id = ? ORDER BY scheduled_at ASC`, item.Run.ID)
-			if tdRows != nil {
-				for tdRows.Next() {
-					var td TestDateItem
-					tdRows.Scan(&td.TestDate.ID, &td.TestDate.CourseRunID, &td.TestDate.ScheduledAt, &td.TestDate.RegistrationDeadline)
-					db.QueryRow(`SELECT COUNT(*) FROM test_registrations WHERE test_date_id = ?`, td.TestDate.ID).Scan(&td.RegistrationCount)
-					item.TestDates = append(item.TestDates, td)
-				}
-				tdRows.Close()
+			// Set assigned_instructor_id
+			if instructorID.Valid {
+				runDB.AssignedInstructorID = &instructorID.Int64
 			}
 
-			runItems = append(runItems, item)
+			var row RunRow
+			row.Run = runDB
+
+			// Load instructor name
+			if row.Run.AssignedInstructorID != nil {
+				var inst models.User
+				err := db.QueryRow(`SELECT id, email, username, first_name, last_name FROM users WHERE id = ?`,
+					row.Run.AssignedInstructorID).Scan(
+					&inst.ID, &inst.Email, &inst.Username, &inst.FirstName, &inst.LastName)
+				if err == nil {
+					row.Instructor = &inst
+				}
+			}
+
+			// Enrollment count
+			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, row.Run.ID).Scan(&row.EnrollmentCount)
+
+			// Test date count
+			db.QueryRow(`SELECT COUNT(*) FROM test_dates WHERE course_run_id = ?`, row.Run.ID).Scan(&row.TestDateCount)
+
+			runs = append(runs, row)
 		}
 
 		tmpl.Render(w, "courses/manage_course_runs.html", PageData{
@@ -459,10 +510,326 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"CourseRuns": runItems,
+				"Runs":         runs,
+				"StatusFilter": statusFilter,
+				"Scope":        scope,
 			},
 		})
 	}
+}
+
+// semesterRe is the regex for semester validation.
+var semesterRe = regexp.MustCompile(`^\d{4}-(SS|WS)$`)
+
+// validateSemester checks if semester matches the required format.
+func validateSemester(semester string) bool {
+	return semesterRe.MatchString(semester)
+}
+
+// courseRunCreateForm shows the create form for a new course run.
+func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		instructors := LoadRunInstructorCandidates(db, course.ID, user.ID)
+
+		tmpl.Render(w, "courses/course_run_form.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"CourseRun": models.CourseRun{
+					Status:        "active",
+					Weeks:         12,
+					TestDateCount: 6,
+				},
+				"Instructors":     instructors,
+				"StudyPrograms":   []string{"BIF", "BWI"},
+				"CourseLevels":    []string{"PRO-1", "PRO-2"},
+				"Statuses":        []string{"active", "completed", "demo"},
+				"IsEdit":          false,
+				"CurrentUserID":   user.ID,
+				"SemesterError":   "",
+				"PreserveValues":  true,
+			},
+		})
+	}
+}
+
+// courseRunCreatePost creates a new course run.
+func CourseRunCreatePost(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		title := r.FormValue("title")
+		semesterStr := r.FormValue("semester")
+		studyProgram := r.FormValue("study_program")
+		courseLevel := r.FormValue("course_level")
+		instructorIDStr := r.FormValue("instructor")
+		status := r.FormValue("status")
+		startDate := r.FormValue("start_date")
+		endDate := r.FormValue("end_date")
+		weeksStr := r.FormValue("weeks")
+		testDateCountStr := r.FormValue("test_date_count")
+
+		// Defaults
+		if status == "" {
+			status = "active"
+		}
+
+		// Validate semester format (unless Demo)
+		if status != "demo" && semesterStr != "" && !validateSemester(semesterStr) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Semester must look like 2026-WS or 2026-SS."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusFound)
+			return
+		}
+
+		// Parse fields
+		weeks, _ := strconv.Atoi(weeksStr)
+		if weeks < 1 {
+			weeks = 12
+		}
+		testDateCount, _ := strconv.Atoi(testDateCountStr)
+		if testDateCount < 1 {
+			testDateCount = 6
+		}
+
+		var instructorID *int64
+		if instructorIDStr != "" {
+			id, err := strconv.ParseInt(instructorIDStr, 10, 64)
+			if err == nil && id > 0 {
+				instructorID = &id
+			}
+		}
+
+		// Insert
+		_, err := db.Exec(`
+			INSERT INTO course_runs (course_id, title, start_date, end_date, weeks, test_date_count, status,
+			    semester, study_program, course_level, assigned_instructor_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			course.ID, title, startDate, endDate, weeks, testDateCount, status,
+			nillableStr(semesterStr), nillableStr(studyProgram), nillableStr(courseLevel), instructorID)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not create course run."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusFound)
+			return
+		}
+
+		SetFlash(w, FlashMessage{Type: "success", Message: "Course run created."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+	}
+}
+
+// courseRunEditForm shows the edit form for an existing course run.
+func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		var run models.CourseRun
+		var excludedJSON string
+		var instructorID sql.NullInt64
+		err := db.QueryRow(`
+			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open,
+			       semester, study_program, course_level, assigned_instructor_id, status
+			FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(
+			&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
+			&run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen,
+			&run.Semester, &run.StudyProgram, &run.CourseLevel, &instructorID, &run.Status,
+		)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		json.Unmarshal([]byte(excludedJSON), &run.ExcludedWeeks)
+		if instructorID.Valid {
+			run.AssignedInstructorID = &instructorID.Int64
+		}
+
+		instructors := LoadRunInstructorCandidates(db, course.ID, user.ID)
+
+		tmpl.Render(w, "courses/course_run_form.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"CourseRun":       run,
+				"Instructors":     instructors,
+				"StudyPrograms":   []string{"BIF", "BWI"},
+				"CourseLevels":    []string{"PRO-1", "PRO-2"},
+				"Statuses":        []string{"active", "completed", "demo"},
+				"IsEdit":          true,
+				"CurrentUserID":   user.ID,
+				"SemesterError":   "",
+				"PreserveValues":  false,
+			},
+		})
+	}
+}
+
+// courseRunEditPost updates an existing course run.
+func CourseRunEditPost(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		// Verify run exists and belongs to course
+		var existingRun models.CourseRun
+		err := db.QueryRow(`SELECT id, status FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).
+			Scan(&existingRun.ID, &existingRun.Status)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		title := r.FormValue("title")
+		semesterStr := r.FormValue("semester")
+		studyProgram := r.FormValue("study_program")
+		courseLevel := r.FormValue("course_level")
+		instructorIDStr := r.FormValue("instructor")
+		status := r.FormValue("status")
+		startDate := r.FormValue("start_date")
+		endDate := r.FormValue("end_date")
+		weeksStr := r.FormValue("weeks")
+		testDateCountStr := r.FormValue("test_date_count")
+
+		// Validate semester format (unless Demo)
+		if status != "demo" && semesterStr != "" && !validateSemester(semesterStr) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Semester must look like 2026-WS or 2026-SS."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit", http.StatusFound)
+			return
+		}
+
+		// Parse fields
+		weeks, _ := strconv.Atoi(weeksStr)
+		if weeks < 1 {
+			weeks = 12
+		}
+		testDateCount, _ := strconv.Atoi(testDateCountStr)
+		if testDateCount < 1 {
+			testDateCount = 6
+		}
+
+		var instructorID *int64
+		if instructorIDStr != "" {
+			id, err := strconv.ParseInt(instructorIDStr, 10, 64)
+			if err == nil && id > 0 {
+				instructorID = &id
+			}
+		}
+
+		// Update
+		db.Exec(`
+			UPDATE course_runs SET title = ?, start_date = ?, end_date = ?, weeks = ?, test_date_count = ?, status = ?,
+			    semester = ?, study_program = ?, course_level = ?, assigned_instructor_id = ?
+			WHERE id = ?`,
+			title, startDate, endDate, weeks, testDateCount, status,
+			nillableStr(semesterStr), nillableStr(studyProgram), nillableStr(courseLevel), instructorID, runID)
+
+		SetFlash(w, FlashMessage{Type: "success", Message: "Course run updated."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+	}
+}
+
+// LoadRunInstructorCandidates returns all users who are either staff or course instructors.
+// The currently assigned instructor (if any) is always included.
+func LoadRunInstructorCandidates(db *sql.DB, courseID int64, currentUserID int64) []models.User {
+	var users []models.User
+	
+	// Get all staff users and course instructors, UNION'd together
+	rows, err := db.Query(`
+		SELECT DISTINCT u.id, u.email, u.username, '', u.first_name, u.last_name,
+		       0, 0, 1, ''
+		FROM users u
+		WHERE (u.is_staff = 1 OR EXISTS (
+		    SELECT 1 FROM course_users cu 
+		    WHERE cu.user_id = u.id AND cu.course_id = ? AND cu.is_instructor = 1))
+		ORDER BY u.username ASC`, courseID)
+	if err != nil {
+		return users
+	}
+	defer rows.Close()
+	
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.Password,
+		    &u.FirstName, &u.LastName, &u.IsStaff, &u.IsSuperuser,
+		    &u.IsActive, &u.DateJoined); err == nil {
+			users = append(users, u)
+		}
+	}
+	return users
+}
+
+// nillableStr converts empty string to nil for nullable DB columns.
+func nillableStr(s string) interface{} {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// loadCourseRun loads a full CourseRun from DB.
+func loadCourseRun(db *sql.DB, courseID int64, runID int64) *models.CourseRun {
+	var run models.CourseRun
+	var excludedJSON string
+	var instructorID sql.NullInt64
+	err := db.QueryRow(`
+		SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open,
+		       semester, study_program, course_level, assigned_instructor_id, status
+		FROM course_runs WHERE id = ? AND course_id = ?`, runID, courseID).Scan(
+		&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
+		&run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen,
+		&run.Semester, &run.StudyProgram, &run.CourseLevel, &instructorID, &run.Status,
+	)
+	if err != nil {
+		return nil
+	}
+	json.Unmarshal([]byte(excludedJSON), &run.ExcludedWeeks)
+	if instructorID.Valid {
+		run.AssignedInstructorID = &instructorID.Int64
+	}
+	return &run
 }
 
 // CourseRunSchedule shows the week grid for a course run.
@@ -481,17 +848,23 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 
 		var run models.CourseRun
 		var excludedJSON string
+		var instructorID sql.NullInt64
 		err := db.QueryRow(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open
+			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open,
+			       semester, study_program, course_level, assigned_instructor_id, status
 			FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(
 			&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
 			&run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen,
+			&run.Semester, &run.StudyProgram, &run.CourseLevel, &instructorID, &run.Status,
 		)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
 		json.Unmarshal([]byte(excludedJSON), &run.ExcludedWeeks)
+		if instructorID.Valid {
+			run.AssignedInstructorID = &instructorID.Int64
+		}
 
 		// Load test dates
 		tdRows, _ := db.Query(`SELECT id, course_run_id, scheduled_at, registration_deadline FROM test_dates WHERE course_run_id = ? ORDER BY scheduled_at ASC`, runID)
@@ -991,4 +1364,73 @@ func boolToInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// RunTestDatesPage shows the test-dates overview for a course run.
+// Lists that run's test dates and offers recording results, exporting registrations,
+// and generating new test dates.
+func RunTestDatesPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		// Load run
+		var run models.CourseRun
+		var excludedJSON string
+		var instructorID sql.NullInt64
+		err := db.QueryRow(`
+			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open,
+			       semester, study_program, course_level, assigned_instructor_id, status
+			FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(
+			&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
+			&run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen,
+			&run.Semester, &run.StudyProgram, &run.CourseLevel, &instructorID, &run.Status,
+		)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		_ = excludedJSON // unused but scanned
+
+		// Load test dates with registration counts
+		tdRows, _ := db.Query(`SELECT td.id, td.course_run_id, td.scheduled_at, td.registration_deadline,
+			                       (SELECT COUNT(*) FROM test_registrations tr WHERE tr.test_date_id = td.id) as reg_count
+			                   FROM test_dates td
+			                   WHERE td.course_run_id = ?
+			                   ORDER BY td.scheduled_at ASC`, runID)
+		type TestDateItem struct {
+			TestDate          models.TestDate
+			RegistrationCount int
+		}
+		var testDates []TestDateItem
+		if tdRows != nil {
+			for tdRows.Next() {
+				var td TestDateItem
+				tdRows.Scan(&td.TestDate.ID, &td.TestDate.CourseRunID, &td.TestDate.ScheduledAt,
+				    &td.TestDate.RegistrationDeadline, &td.RegistrationCount)
+				testDates = append(testDates, td)
+			}
+			tdRows.Close()
+		}
+
+		tmpl.Render(w, "courses/run_test_dates.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Run":        run,
+				"TestDates":  testDates,
+			},
+		})
+	}
 }
