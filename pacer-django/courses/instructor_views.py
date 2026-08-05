@@ -12,12 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -468,7 +468,11 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = (
+                    str(past_reg.result.percentage)
+                    if past_reg.result.percentage is not None
+                    else None
+                )
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,41 +805,41 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        parsed: dict[int, tuple[bool, Decimal | None, bool | None, str]] = {}
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
+            percentage: Decimal | None = None
+            if percentage_str:
+                try:
+                    percentage = Decimal(percentage_str)
+                except InvalidOperation:
+                    messages.error(request, "Scores must be numbers between 0 and 100.")
+                    return render(request, "courses/instructor/record_test_results.html", {
+                        "course": course, "ctx": ctx, "active_tab": "manage_course_runs",
+                        "test_date": test_date, "registrations": registrations,
+                    })
+                if not 0 <= percentage <= 100:
+                    messages.error(request, "Scores must be between 0 and 100 percent.")
+                    return render(request, "courses/instructor/record_test_results.html", {
+                        "course": course, "ctx": ctx, "active_tab": "manage_course_runs",
+                        "test_date": test_date, "registrations": registrations,
+                    })
+            passed: bool | None = {"true": True, "false": False}.get(passed_str)
+            parsed[reg.id] = (attended, percentage, passed, notes)
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
-
-            passed: bool | None = None
-            if passed_str == "true":
-                passed = True
-            elif passed_str == "false":
-                passed = False
-
+        for reg in registrations:
+            attended, percentage, passed, notes = parsed[reg.id]
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults={"attended": attended, "percentage": percentage,
+                          "passed": passed, "notes": notes, "recorded_by": request.user},
             )
-
         messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
 
     return render(
         request,
