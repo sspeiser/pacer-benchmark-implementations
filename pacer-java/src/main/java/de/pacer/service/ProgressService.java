@@ -293,6 +293,15 @@ public class ProgressService {
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+        return getInstructorOverview(course, participants, false);
+    }
+
+    /**
+     * Build the instructor overview rows for a set of participants.
+     * When excludeDemoEnrollmentResults is true (for non-Demo run overviews),
+     * test registrations in Demo runs are excluded from aggregation (Requirement 6).
+     */
+    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants, boolean excludeDemoEnrollmentResults) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
@@ -323,18 +332,40 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
-            int passed = 0, failed = 0;
+            // Build per-test registration map, aggregating across all non-demo enrollments
+            // when excludeDemoEnrollmentResults is set (Requirement 6).
+            List<TestRegistration> registrations = excludeDemoEnrollmentResults
+                    ? testRegistrationRepository.findByUserIdAndCourseIdExcludeDemo(
+                            user.getId(), course.getId())
+                    : testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+            // Aggregate by test ID: for each test, find whether any registration has a passed result.
+            Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
+            Map<Long, Boolean> bestResultByTestId = new LinkedHashMap<>();
+            int registered = 0;
             for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
+                long testId = tr.getTest().getId();
+                registrationByTestId.putIfAbsent(testId, tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                    Boolean prev = bestResultByTestId.getOrDefault(testId, null);
+                    Boolean current = result.get().getPassed();
+                    // Prefer "passed" over whatever we already have
+                    if (prev == null || Boolean.TRUE.equals(current)) {
+                        bestResultByTestId.put(testId, current);
+                    }
+                } else {
+                    bestResultByTestId.putIfAbsent(testId, null);
                 }
             }
+
+            // Count distinct test IDs by outcome
+            int passed = 0, failed = 0;
+            for (Boolean flagged : bestResultByTestId.values()) {
+                if (Boolean.TRUE.equals(flagged)) passed++;
+                else if (Boolean.FALSE.equals(flagged)) failed++;
+            }
+            registered = registrationByTestId.size();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
