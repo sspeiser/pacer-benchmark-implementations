@@ -8,6 +8,44 @@ in course management views.
 
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db import models
+import re
+
+from .models import CourseRun, CourseUser
+
+
+class CourseRunForm(forms.ModelForm):
+    class Meta:
+        model = CourseRun
+        fields = ["title", "semester", "study_program", "course_level", "instructor", "status", "start_date", "end_date", "weeks", "excluded_weeks", "test_date_count"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.TextInput(),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+        user_model = get_user_model()
+        instructor_ids = CourseUser.objects.filter(
+            course=course, is_instructor=True
+        ).values_list("user_id", flat=True)
+        self.fields["instructor"].queryset = user_model.objects.filter(
+            models.Q(is_staff=True) | models.Q(id__in=instructor_ids)
+        ).distinct().order_by("username")
+        self.fields["instructor"].label = "Instructor"
+        self.fields["instructor"].required = False
+        self.fields["semester"].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester")
+        status = cleaned.get("status")
+        if status != CourseRun.Status.DEMO and (not semester or not re.fullmatch(r"\d{4}-(SS|WS)", semester)):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
