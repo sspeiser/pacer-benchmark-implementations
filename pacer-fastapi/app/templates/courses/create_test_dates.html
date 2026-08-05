@@ -3,8 +3,9 @@
 {% block title %}Test dates – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Test dates</h1>
-<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+<h1>Test dates — {{ course_run.title }}</h1>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">← Back to course run</a></p>
 
 {% if existing_dates %}
   <h2>Existing test dates</h2>
@@ -38,7 +39,7 @@
 {% endif %}
 
 <div class="card mt" style="max-width:600px">
-  <h2>Generate new test dates</h2>
+  <h3>Generate new test dates</h3>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -65,7 +66,7 @@
     </div>
 
     <div class="field">
-      <label>Skip dates (optional, format: YYYY-MM-DD)</label>
+      <label for="skip_dates">Skip dates (optional, format: YYYY-MM-DD)</label>
       <div class="grid grid-2" style="gap:0.5rem">
         <input type="date" name="skip_date_1" placeholder="Skip date 1">
         <input type="date" name="skip_date_2" placeholder="Skip date 2">
@@ -83,6 +84,4 @@
     <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
 </div>
-
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,8 +13,6 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -120,11 +118,14 @@ class ParticipantInfo:
     pace: str
     overdue_units: int
     overdue_tests: int
+    failed_tests: int
     status: ParticipantStatus
     completed_units: int
     total_units: int
     passed_tests: int
     total_tests: int
+    next_unit: UnitInfo | None = None
+    next_test: TestInfo | None = None
 
 
 class ProgressCalculator:
@@ -414,23 +415,14 @@ class ProgressCalculator:
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
             completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
 
             if overdue_units >= 4 or overdue_tests >= 2:
@@ -448,6 +440,7 @@ class ProgressCalculator:
                     pace=cu.pace,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
+                    failed_tests=failed_tests,
                     status=status,
                     completed_units=completed_units,
                     total_units=len(unit_infos),
@@ -457,3 +450,168 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_participant_overview_for_run(self, course_run: CourseRun) -> list[ParticipantInfo]:
+        """Return overview of participants enrolled in a specific course run."""
+
+        # Get users enrolled in this specific course run
+        enrollments = (
+            self.db.query(CourseRunEnrollment).filter(CourseRunEnrollment.course_run_id == course_run.id).all()
+        )
+
+        participants = []
+        for enrollment in enrollments:
+            user = enrollment.user
+
+            # Get unit progress scoped to this run's schedule
+            # For a single run, pace is effectively "normal" (uses the one run)
+            pace = "normal"
+            runs = [course_run]  # Single run scope
+            unit_infos = self._get_unit_progress_for_user_scoped(user.id, pace, runs)
+
+            # Get test progress scoped to this run's test dates
+            test_infos = self._get_test_progress_for_user_scoped(user.id, course_run)
+
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+            completed_units = sum(
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            passed_tests = sum(
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            next_unit = self._get_next_unit(unit_infos)
+            next_test = self._get_next_test(test_infos)
+
+            participants.append(
+                ParticipantInfo(
+                    user_id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    pace=pace,
+                    overdue_units=overdue_units,
+                    overdue_tests=overdue_tests,
+                    failed_tests=failed_tests,
+                    status=status,
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(test_infos),
+                    next_unit=next_unit,
+                    next_test=next_test,
+                )
+            )
+
+        return participants
+
+    def _get_unit_progress_for_user_scoped(self, user_id: int, pace: str, runs: list[CourseRun]) -> list[UnitInfo]:
+        """Return UnitInfo list for a participant, scoped to specific runs."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        schedule = self._build_schedule(pace, runs)
+
+        # Fetch all unit progress for user
+        unit_progress_map: dict[int, UnitProgress] = {}
+        if self.course.units:
+            unit_ids = [u.id for u in self.course.units]
+            records = (
+                self.db.query(UnitProgress)
+                .filter(UnitProgress.user_id == user_id, UnitProgress.unit_id.in_(unit_ids))
+                .all()
+            )
+            unit_progress_map = {r.unit_id: r for r in records}
+
+        result = []
+        for unit in self.course.units:
+            due_date = schedule.get(unit.id)
+            progress = unit_progress_map.get(unit.id)
+            status = self._calculate_unit_status(progress, due_date, now)
+            result.append(UnitInfo(unit=unit, status=status, due_date=due_date, progress=progress))
+
+        return result
+
+    def _get_test_progress_for_user_scoped(self, user_id: int, course_run: CourseRun) -> list[TestInfo]:
+        """Return TestInfo list for a participant scoped to a specific course run."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Build schedule using just this course run (single run, normal pace)
+        pace = "normal"
+        runs = [course_run]
+        unit_schedule = self._build_schedule(pace, runs)
+
+        # Get test dates for this specific course run only
+        test_dates_for_run = (
+            self.db.query(TestDate)
+            .filter(TestDate.course_run_id == course_run.id)
+            .order_by(TestDate.scheduled_at)
+            .all()
+        )
+
+        # Build test registrations and results scoped to this run's tests
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test_date)
+            .filter(TestDate.course_run_id == course_run.id)
+            .all()
+        )
+
+        reg_by_test: dict[int, TestRegistration] = {}
+        for reg in registrations:
+            # Keep the most recent per test
+            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+                reg_by_test[reg.test_id] = reg
+
+        result = []
+        for test in self.course.tests:
+            due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
+            registration = reg_by_test.get(test.id)
+
+            # Get available test dates for this run only
+            available_dates = [td for td in test_dates_for_run if td.test_id == test.id]
+
+            test_result = registration.result if registration else None
+            status = self._calculate_test_status(test, due_date, registration, test_result, now)
+            result.append(
+                TestInfo(
+                    test=test,
+                    status=status,
+                    due_date=due_date,
+                    registration=registration,
+                    result=test_result,
+                    available_dates=available_dates,
+                )
+            )
+
+        return result
+
+    def _get_next_unit(self, units: list[UnitInfo]) -> UnitInfo | None:
+        """Find the next incomplete unit for a participant."""
+        # Find first unit that is not completed and has a due date in the future
+        for ui in units:
+            if ui.status in (UnitStatus.NOT_YET_DUE, UnitStatus.IN_PROGRESS):
+                return ui
+        # If all units are past due but incomplete, find first non-completed
+        for ui in units:
+            if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                return ui
+        return None
+
+    def _get_next_test(self, tests: list[TestInfo]) -> TestInfo | None:
+        """Find the next incomplete test for a participant."""
+        # Find first test that is not completed/passed
+        for ti in tests:
+            if ti.status in (TestStatus.NOT_YET_DUE, TestStatus.OVERDUE, TestStatus.REGISTERED_NOT_GRADED):
+                return ti
+            elif ti.status == TestStatus.FAILED:
+                return ti
+        return None
