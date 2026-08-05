@@ -35,7 +35,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ProgressCalculator, UnitStatus
 
 
 @login_required
@@ -307,6 +307,78 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Detail page for a single participant.
+
+    Shows headline statistics, enrolled course runs, unit progress,
+    and test sitting history. This is a read-only view — it has no
+    controls that change the student's data.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth.models import User as AuthUser
+
+    user = get_object_or_404(AuthUser, id=user_id)
+    course_user = get_object_or_404(
+        CourseUser, user=user, course=course, is_participant=True
+    )
+
+    # Headline stats from ProgressCalculator
+    calc = ProgressCalculator(course)
+    unit_statuses = calc.get_statuses_for_user(user)
+    test_statuses = calc.get_test_statuses_for_user(user)
+
+    units_completed = sum(
+        1 for s in unit_statuses
+        if s.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    )
+    units_total = len(unit_statuses)
+    units_in_progress = sum(
+        1 for s in unit_statuses
+        if s.status == UnitStatus.IN_PROGRESS
+    )
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence", "enrolled_at")
+    )
+
+    # Test sittings: all registrations for this user in tests of this course
+    test_sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("-test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "user": user,
+            "course_user": course_user,
+            "unit_statuses": unit_statuses,
+            "test_statuses": test_statuses,
+            "units_completed": units_completed,
+            "units_total": units_total,
+            "units_in_progress": units_in_progress,
+            "enrollments": enrollments,
+            "test_sittings": test_sittings,
+        },
+    )
 
 
 @login_required
