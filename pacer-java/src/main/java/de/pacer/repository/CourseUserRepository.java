@@ -22,4 +22,7 @@ public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
 
     @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user WHERE cu.course = :course AND cu.isInstructor = true")
     List<CourseUser> findInstructorsByCourse(@Param("course") Course course);
+
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user JOIN FETCH cu.course WHERE cu.id = :id")
+    Optional<CourseUser> findWithUserAndCourseById(@Param("id") Long id);
 }

@@ -20,6 +20,6 @@
 <td th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}"></td>
 <td><span class="status" th:classappend="${run.status == 'active' ? ' status-green' : (run.status == 'completed' ? ' status-grey' : ' status-pending')}" th:text="${run.status == 'active' ? 'Active' : (run.status == 'completed' ? 'Completed' : 'Demo')}"></span></td>
 <td th:text="${testDatesByCourseRunId[run.id].size()}">0</td><td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
-<td><a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a> <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}">Edit</a></td>
+<td><a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}">View</a> <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a> <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}">Edit</a></td>
 </tr><tr th:if="${runs.isEmpty()}"><td colspan="9" class="muted">No course runs configured.</td></tr></tbody></table>
 </main></div><footer th:replace="~{base :: footer}"></footer><script th:replace="~{base :: sidebar-script}"></script></body></html>
