@@ -8,8 +8,57 @@ in course management views.
 from __future__ import annotations
 
 from datetime import date
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    """Create and edit the identifying details of a course run."""
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title", "semester", "study_program", "course_level", "instructor", "status",
+            "start_date", "end_date", "weeks", "excluded_weeks", "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    study_program = forms.ChoiceField(
+        choices=[("", "---------"), ("BIF", "BIF"), ("BWI", "BWI")], required=False
+    )
+    course_level = forms.ChoiceField(
+        choices=[("", "---------"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")], required=False
+    )
+    excluded_weeks = forms.JSONField(required=False, initial=list)
+
+    def __init__(self, *args: object, course: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        User = get_user_model()
+        # A supervisor may be either application staff or one of this course's instructors.
+        candidates = User.objects.filter(
+            Q(is_staff=True) | Q(course_users__course=course, course_users__is_instructor=True)
+        ).distinct().order_by("username")
+        if self.instance.pk and self.instance.instructor_id:
+            candidates = (candidates | User.objects.filter(pk=self.instance.instructor_id)).distinct()
+        self.fields["instructor"].queryset = candidates
+        self.fields["instructor"].required = False
+
+    def clean(self) -> dict[str, object]:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        if cleaned_data.get("status") != CourseRun.Status.DEMO and semester and (
+            not isinstance(semester, str) or not re.fullmatch(r"\d{4}-(SS|WS)", semester)
+        ):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
