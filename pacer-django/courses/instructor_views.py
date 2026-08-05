@@ -27,6 +27,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
 from .forms import CreateTestDatesForm
+import courses.forms_run as run_forms
 from .models import (
     Course,
     CourseAccessRequest,
@@ -323,7 +324,7 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    View and manage course runs. Shows identity attributes (semester/study program/course level / instructor) plus status badge. Unset values show as "Needs review".
     """
     assert ctx is not None
 

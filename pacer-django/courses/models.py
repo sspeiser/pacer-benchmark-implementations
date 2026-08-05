@@ -410,6 +410,41 @@ class CourseRun(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
 
+    # Identity attributes (for distinguishing runs)
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Semester identifier in format YYYY-SS or YYYY-WS",
+    )
+    study_program = models.CharField(
+        max_length=5,
+        choices=[("BIF", "Business Informatics"), ("BWI", "Computer Sciences")],
+        blank=True,
+        help_text="Study program: BIF, BWI",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=[("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")],
+        blank=True,
+        help_text="Course level: PRO-1, PRO-2",
+    )
+
+    # Assignment to supervisor/instructor
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="course_runs_instructed"
+    )
+
+    # Run status, one of: Active | Completed | Demo
+    status = models.CharField(
+        max_length=15,
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        default="active",
+    )
+
     # Scheduling parameters
     weeks = models.IntegerField(
         default=12,
@@ -432,9 +467,9 @@ class CourseRun(models.Model):
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-start_date"]
         indexes = [
-            models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["semester", "study_program", "course_level"]),
         ]
 
     def __str__(self) -> str:
