@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -43,4 +45,12 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
+    /** Check if user has any registration for a future date in this course, excluding Demo runs. */
+    @Query("SELECT COUNT(tr) > 0 FROM TestRegistration tr "
+            + "JOIN tr.testDate td "
+            + "WHERE tr.user.id = :userId AND tr.test.course.id = :courseId "
+            + "AND td.scheduledAt > :now "
+            + "AND (td.courseRun.status IS NULL OR td.courseRun.status <> 'demo')")
+    boolean hasFutureRegistration(@Param("userId") Long userId, @Param("courseId") Long courseId, @Param("now") LocalDateTime now);
 }
