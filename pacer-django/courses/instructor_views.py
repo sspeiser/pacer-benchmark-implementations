@@ -1016,13 +1016,75 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        action = request.POST.get("action", "save_results")
+        if action == "add_participant":
+            participant_id = request.POST.get("participant_id")
+            test_id = request.POST.get("test_id")
+            participant = get_object_or_404(
+                CourseUser.objects.select_related("user"),
+                course=course,
+                is_participant=True,
+                user_id=participant_id,
+            ).user
+            tests = Test.objects.filter(course=course).order_by("running_number")
+            test: Test | None
+            if test_id:
+                test = get_object_or_404(tests, id=test_id)
+            else:
+                passed_test_ids = TestRegistration.objects.filter(
+                    user=participant, test__course=course, result__attended=True, result__passed=True
+                ).values_list("test_id", flat=True)
+                test = tests.exclude(id__in=passed_test_ids).first()
+                if test is None:
+                    messages.error(request, f"{participant.username} has passed every test; choose a test explicitly.")
+                    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+            if TestRegistration.objects.filter(user=participant, test=test, test_date=test_date).exists():
+                messages.error(request, f"{participant.username} is already registered for {test.title} on this date.")
+            else:
+                TestRegistration.objects.create(user=participant, test=test, test_date=test_date)
+                messages.success(request, f"{participant.username} was registered for {test.title}.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+        if request.POST.get("change_registration"):
+            registration_id = request.POST.get("change_registration")
+            registration = get_object_or_404(
+                TestRegistration.objects.select_related("user", "test"),
+                id=registration_id,
+                test_date=test_date,
+            )
+            test_id = request.POST.get(f"new_test_id_{registration.id}")
+            tests = Test.objects.filter(course=course)
+            new_test: Test | None
+            if test_id:
+                new_test = get_object_or_404(tests, id=test_id)
+            else:
+                passed_test_ids = TestRegistration.objects.filter(
+                    user=registration.user, test__course=course, result__attended=True, result__passed=True
+                ).values_list("test_id", flat=True)
+                new_test = tests.exclude(id__in=passed_test_ids).order_by("running_number").first()
+                if new_test is None:
+                    messages.error(request, f"{registration.user.username} has passed every test; choose a test explicitly.")
+                    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+            if TestRegistration.objects.filter(
+                user=registration.user, test=new_test, test_date=test_date
+            ).exclude(id=registration.id).exists():
+                messages.error(request, f"{registration.user.username} is already registered for {new_test.title} on this date.")
+            else:
+                registration.test = new_test
+                registration.save(update_fields=["test"])
+                messages.success(request, f"{registration.user.username}'s registration was moved to {new_test.title}.")
+            return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
+            percentage_str = request.POST.get(
+                f"{prefix}_score",
+                request.POST.get(f"{prefix}_percentage", ""),
+            ).strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
@@ -1074,6 +1136,16 @@ def record_test_results(
             )
 
         for reg, defaults in parsed:
+            # Do not manufacture an outcome for a completely untouched row.
+            # In particular, an ungraded walk-in must have no result at all.
+            if (
+                not defaults["attended"]
+                and defaults["percentage"] is None
+                and defaults["passed"] is None
+                and not defaults["notes"]
+                and not hasattr(reg, "result")
+            ):
+                continue
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults=defaults,
@@ -1086,6 +1158,32 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    tests_for_page = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    participant_ids = [entry.user_id for entry in participants]
+    passed_by_user: dict[int, set[int]] = {}
+    for user_id, test_id in TestRegistration.objects.filter(
+        user_id__in=participant_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id"):
+        passed_by_user.setdefault(user_id, set()).add(test_id)
+    for entry in participants:
+        entry.__dict__["next_test_id"] = next(
+            (test.id for test in tests_for_page if test.id not in passed_by_user.get(entry.user_id, set())),
+            None,
+        )
+    for registration in registrations:
+        registration.__dict__["next_test_id"] = next(
+            (test.id for test in tests_for_page if test.id not in passed_by_user.get(registration.user_id, set())),
+            None,
+        )
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1095,5 +1193,7 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "tests": tests_for_page,
         },
     )
