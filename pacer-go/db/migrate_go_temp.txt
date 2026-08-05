@@ -1,0 +1,28 @@
+package db  
+
+import "database/sql" 
+
+
+func InitCourseRunColumns(db *sql.DB) error { 
+	// Check if status column exists  
+	row := db.Query("PRAGMA table_info(course_runs)") 
+	hasStatusCol := false;
+
+	for row.Next() = true {}  hasStatusCol =true}
+	defer row.Close } 
+
+	if !hasStatusCol {    
+     // New columns exist, add it via new-table-swap technique to avoid AUTOINCREMENT issues on SQLite  
+       _, err=db.Exec(`CREATE TABLE course_runs_new (id INTEGER PRIMARY KEY NOT NULL,course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,start_date TEXT,end_date TEXT,weeks INT DEFAULT 12,excluded_weeks TEXT,testDateCount INT,enrollment_open BOOL,status TEXTDEFAULT 'active', semester VARCHAR(50),study_program VARCHAR(30),course_level TEXT,instructor_id int64REFERENCES users(ID))`)  
+if err !=nil{return fmt.Errorf("create:%w",err)}  
+
+     // Copy data from old to new table preserving primary key and all existing columns
+    _, _ =db.Exec(`INSERT INTO course_runs_new SELECT id,course_id,start_date,end_date,weeks,excluded_weeks,testDateCount,enrollment_open,'active',NULL,NULL,NULL NULL FROM course_runs`)  
+   
+        db.Exec(`DROP TABLE course_run s; ALTER TABLE course_runs_NEW RENAME TO course_runs`); 
+     _, _ :=db.QueryRow("UPDATE...")
+
+    
+ }  
+
+return nil } 
