@@ -17,7 +17,9 @@
 </div>
 {% endif %}
 
-{% if registrations %}
+{% if not ctx.is_instructor %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% elif registrations %}
 <form method="post">
     {% csrf_token %}
     <table>
