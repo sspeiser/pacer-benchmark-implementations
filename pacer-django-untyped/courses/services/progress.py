@@ -197,6 +197,9 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs = 0
+        self.open_failures = None
+        self.days_since_last_attended = None
+        self.registered_ahead = False
 
     @property
     def units_percentage(self):
@@ -635,7 +638,9 @@ class ProgressCalculator:
         # Build lookups for test data
         # {user_id: {test_id: registration}}
         registration_lookup = {}
+        history_lookup = {}
         for reg in all_registrations:
+            history_lookup.setdefault(reg.user_id, {}).setdefault(reg.test_id, []).append(reg)
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
             # Keep the most recent registration for each test
@@ -701,6 +706,9 @@ class ProgressCalculator:
             tests_due = 0
             tests_failed = 0
             overdue_tests = 0
+            open_failures = None
+            days_since_last_attended = None
+            registered_ahead = False
             next_test_number = None
             next_test_title = None
 
@@ -710,17 +718,32 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
+                history = history_lookup.get(user.id, {}).get(test.id, [])
+                passed_any = any(
+                    hasattr(item, "result") and item.result and item.result.attended
+                    and item.result.passed is True for item in history
+                )
+                failed_sittings = sum(
+                    1 for item in history
+                    if hasattr(item, "result") and item.result and item.result.attended
+                    and item.result.passed is False
+                )
                 is_passed = (
                     reg and hasattr(reg, "result") and reg.result
                     and reg.result.attended and reg.result.passed is True
                 )
-                is_failed = (
-                    reg and hasattr(reg, "result") and reg.result
-                    and reg.result.attended and reg.result.passed is False
-                )
-
-                if is_failed:
-                    tests_failed += 1
+                tests_failed += failed_sittings
+                if any(item.test_date.scheduled_at > now for item in history):
+                    registered_ahead = True
+                attended_dates = [
+                    item.test_date.scheduled_at for item in history
+                    if hasattr(item, "result") and item.result and item.result.attended
+                ]
+                if attended_dates:
+                    latest_attended = max(attended_dates)
+                    elapsed = now - latest_attended
+                    if days_since_last_attended is None or elapsed.days < days_since_last_attended:
+                        days_since_last_attended = elapsed.days
 
                 # Completed and failed are course-level figures, independent of schedule.
                 if is_passed:
@@ -734,9 +757,10 @@ class ProgressCalculator:
                         overdue_tests += 1
 
                 # Track next unpassed test
-                if not is_passed and next_test_number is None:
+                if not passed_any and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    open_failures = failed_sittings
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -773,6 +797,9 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                 )
+            row.open_failures = open_failures
+            row.days_since_last_attended = days_since_last_attended
+            row.registered_ahead = registered_ahead
             row.course_runs = CourseRunEnrollment.objects.filter(
                 user=user, course_run__course=self.course,
                 course_run__status__in=["active", "completed"],
