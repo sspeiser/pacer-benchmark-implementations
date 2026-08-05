@@ -1,0 +1,26 @@
+
+from decimal import Decimal, ROUND_HALF_UP
+import django.db.models as models
+
+
+def convert_to_percentages(apps, schema_editor):
+    """Convert TestResult.from raw points to percentage values using divisor lookup. Migration is idempotent - safe on re-run."""
+
+    # Get connection for SQL execution  
+    conn = getattr(schema_editor.connection, 'cursor', lambda: None)() if hasattr(schema_editor,'connection') else None
+    
+from courses.models import CourseRun as CR
+
+
+# Build scale lookup dict by test ID and running_number from spec table
+scale_lookup_by_running_num = {}  
+
+for t in list(Test.objects.values_list('id','running_number').distinct()): # get each unique Test with its position number
+    run, rn = int(t['...']) 
+
+def get_divisor(runningNum):
+        return {1:60.
+
+Actually simplify - since we're using cursor.execute for SQL updates anyway, let me use direct SQL UPDATE per result row instead of iterating Python objects to avoid N+1 issues on large datasets and ensure each converted percentage is stored correctly according to spec formula exactly as computed in table examples from earlier shell query output:
+
+
