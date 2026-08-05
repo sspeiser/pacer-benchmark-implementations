@@ -670,6 +670,8 @@ class TestRegistration(models.Model):
     A user's registration for a test at a specific date.
 
     Separated from test results to allow registration without taking the test.
+    Walk-in registrations (made at or after the test's scheduled time) are
+    automatically flagged via the ``is_walk_in`` field.
     """
 
     user = models.ForeignKey(
@@ -684,6 +686,10 @@ class TestRegistration(models.Model):
         "TestDate", on_delete=models.CASCADE, related_name="registrations"
     )
     registered_at = models.DateTimeField(auto_now_add=True)
+    is_walk_in = models.BooleanField(
+        default=False,
+        help_text="True when the registration was made at or after the test's scheduled time.",
+    )
 
     class Meta:
         db_table = "test_registrations"
@@ -692,10 +698,28 @@ class TestRegistration(models.Model):
         indexes = [
             models.Index(fields=["user", "test"]),
             models.Index(fields=["test_date"]),
+            models.Index(fields=["is_walk_in"]),
         ]
 
     def __str__(self):
-        return f"{self.user.username} registered for {self.test.title}"
+        prefix = "Walk-in: " if self.is_walk_in else ""
+        return f"{prefix}{self.user.username} registered for {self.test.title}"
+
+    def save(self, *args, **kwargs):
+        """Auto-detect walk-in status on creation."""
+        inserting = self._state.adding
+        if inserting and self.test_date_id:
+            test_date = getattr(self, "test_date", None)
+            if test_date is None:
+                # Foreign key ID is set but object not loaded; fetch it.
+                try:
+                    test_date = TestDate.objects.get(pk=self.test_date_id)
+                except TestDate.DoesNotExist:
+                    pass
+            if test_date is not None:
+                registration_time = self.registered_at or timezone.now()
+                self.is_walk_in = registration_time >= test_date.scheduled_at
+        super().save(*args, **kwargs)
 
 
 class TestResult(models.Model):

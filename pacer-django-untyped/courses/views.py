@@ -702,7 +702,7 @@ def unregister_from_test(
     )
 
     # Check if there's already a result
-    if hasattr(registration, "result"):
+    if registration.result_id is not None:
         messages.error(request, "Cannot unregister - test result already recorded.")
         return redirect("courses:tests", slug=slug)
 
