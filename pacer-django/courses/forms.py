@@ -7,9 +7,11 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +74,47 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+
+    Validates the semester format unless the run is a demo run.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            'title', 'semester', 'study_program', 'course_level',
+            'instructor', 'status', 'start_date', 'end_date',
+            'weeks', 'excluded_weeks', 'test_date_count'
+        ]
+        widgets = {
+            'start_date': forms.DateInput(attrs={'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'type': 'date'}),
+            'excluded_weeks': forms.TextInput(attrs={'placeholder': 'e.g. 4,7'}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get('semester')
+        status = cleaned_data.get('status')
+
+        # Handle excluded_weeks conversion (string to list)
+        excluded_weeks = cleaned_data.get('excluded_weeks')
+        if isinstance(excluded_weeks, str):
+            if not excluded_weeks.strip():
+                cleaned_data['excluded_weeks'] = []
+            else:
+                try:
+                    cleaned_data['excluded_weeks'] = [
+                        int(w.strip()) for w in excluded_weeks.split(',') if w.strip()
+                    ]
+                except ValueError:
+                    self.add_error('excluded_weeks', "Excluded weeks must be a comma-separated list of integers.")
+
+        if status != 'demo' and semester:
+            if not re.match(r'^\d{4}-(SS|WS)$', semester):
+                self.add_error('semester', "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned_data
