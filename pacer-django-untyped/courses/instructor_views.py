@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -35,6 +35,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -777,6 +778,79 @@ def _build_schedule_grid(
 
     columns = ["Sprint", "Normal 1", "Normal 2", "Marathon 1", "Marathon 2", "Marathon 3"]
     return weeks, columns
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(request, slug, user_id, ctx=None):
+    assert ctx is not None
+    participant = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=ctx.course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    user = participant.user
+    calc = ProgressCalculator(ctx.course)
+    overview = calc.get_instructor_overview()
+    statistics = next((row for row in overview if row.user_id == user.id), None)
+    if statistics is None:
+        statistics = calc.get_instructor_overview()
+        statistics = next((row for row in statistics if row.user_id == user.id), None)
+
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=ctx.course
+        ).select_related("course_run").order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = list(
+        Unit.objects.filter(
+            course=ctx.course, progress_records__user=user,
+            progress_records__started_at__isnull=False,
+        ).select_related("course").prefetch_related(
+            Prefetch(
+                "progress_records",
+                queryset=UnitProgress.objects.filter(user=user),
+                to_attr="student_progress",
+            )
+        ).order_by("running_number")
+    )
+    finished_units = []
+    in_progress_units = []
+    for unit in unit_progress:
+        progress = unit.student_progress[0]
+        unit.student_progress_record = progress
+        if progress.finished_at:
+            finished_units.append(unit)
+        else:
+            in_progress_units.append(unit)
+
+    sittings = list(
+        TestRegistration.objects.filter(
+            user=user, test__course=ctx.course,
+            test_date__course_run__course=ctx.course,
+        ).select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    next_test = None
+    if statistics and statistics.next_test_number:
+        next_test = Test.objects.filter(
+            course=ctx.course, running_number=statistics.next_test_number
+        ).first()
+
+    return render(request, "courses/participant_detail.html", {
+        "course": ctx.course,
+        "ctx": ctx,
+        "student": user,
+        "participant": participant,
+        "statistics": statistics,
+        "enrollments": enrollments,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "sittings": sittings,
+        "next_test": next_test,
+        "active_tab": "manage_course_runs",
+    })
 
 
 @login_required
