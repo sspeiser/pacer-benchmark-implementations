@@ -1165,7 +1165,9 @@ def course_run_overview(
                 reg = user_registrations.get(test_obj.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # Per spec: Failed means attended AND graded as fail (passed must be explicitly False)
+                is_failed = (reg and hasattr(reg, "result") and reg.result 
+                            and reg.result.attended and reg.result.passed == False)
 
                 if is_failed:
                     tests_failed += 1
