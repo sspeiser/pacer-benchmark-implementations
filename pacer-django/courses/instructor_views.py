@@ -321,7 +321,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -1293,7 +1293,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -1303,10 +1303,14 @@ def course_run_enrollments(
     Shows participants enrolled in this run. Allows enrolling new participants
     (who are course participants but not yet in this run), removing existing ones,
     and moving participants to another run.
+
+    Non-instructor participants can see the roster but not the controls.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    can_modify_enrollments = ctx.is_instructor  # True for instructors and staff
 
     course_run = get_object_or_404(
         CourseRun.objects.prefetch_related("enrollments__user"),
@@ -1314,8 +1318,12 @@ def course_run_enrollments(
         course=course,
     )
 
-    # Handle POST: enroll, remove, or move
+    # Handle POST: enroll, remove, or move — only allowed for instructors/staff
     if request.method == "POST":
+        if not can_modify_enrollments:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
         # Remove participant from run
         remove_id = request.POST.get("remove_enrollment_id")
         if remove_id:
