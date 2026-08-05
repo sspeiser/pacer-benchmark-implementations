@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -21,6 +22,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -142,6 +144,7 @@ class RunParticipantInfo:
     next_unit: str | None
     next_test: str | None
     status_label: str  # "On track", "Behind", or "At risk"
+    course_runs_count: int = 0  # total number of runs this participant is enrolled in
 
 
 class ProgressCalculator:
@@ -340,7 +343,13 @@ class ProgressCalculator:
         return result
 
     def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+        """Return TestInfo list for a participant.
+
+        Cross-run aggregation: test results are aggregated by test number across
+        every run the participant has ever been enrolled in. If the user passed
+        a test in any run, it counts as passed regardless of their current
+        enrollment state.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -356,6 +365,11 @@ class ProgressCalculator:
         runs = [e.course_run for e in enrollments]
         enrolled_run_ids = [r.id for r in runs]
 
+        # Also get ALL historical enrollment run IDs (including old ones from
+        # runs they've been moved away from). We need these to find test_date_ids
+        # whose registrations should count. Actually, test_registrations are
+        # queried by user_id + course_id so they already span all runs.
+
         from app.models import CourseUser
 
         cu = (
@@ -366,19 +380,33 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
-        registrations = (
+        # Build test registrations and results — across ALL course runs for this
+        # course, not just currently enrolled ones. This ensures that when a
+        # participant is moved from run X to run Y, their old results still count.
+        all_registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
-        for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
+
+        # Per test_id: best result (passed > failed > None) and most recent registration
+        best_pass_by_test: dict[int, bool | None] = {}  # True if any passed
+        best_fail_by_test: dict[int, bool | None] = {}  # True if any failed (and none passed)
+        recent_reg_by_test: dict[int, TestRegistration] = {}
+
+        for reg in all_registrations:
+            tid = reg.test_id
+            # Track most recent registration for display purposes
+            if tid not in recent_reg_by_test or reg.registered_at > recent_reg_by_test[tid].registered_at:
+                recent_reg_by_test[tid] = reg
+
+            if reg.result:
+                if reg.result.passed:
+                    best_pass_by_test[tid] = True
+                else:
+                    best_fail_by_test[tid] = True
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -397,18 +425,34 @@ class ProgressCalculator:
 
         result = []
         for test in self.course.tests:
+            tid = test.id
             due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
-            registration = reg_by_test.get(test.id)
-            test_result = registration.result if registration else None
-            status = self._calculate_test_status(test, due_date, registration, test_result, now)
-            available = all_test_dates.get(test.id, [])
+            registration = recent_reg_by_test.get(tid)
+
+            # Determine effective pass/fail from cross-run aggregation.
+            # If any run produced a passed result, the test counts as passed.
+            if best_pass_by_test.get(tid):
+                effective_result = registration.result if registration and registration.result else None
+                effective_passed = True
+                status = TestStatus.PASSED_ON_TIME
+            elif best_fail_by_test.get(tid):
+                effective_result = registration.result if registration and registration.result else None
+                effective_passed = False
+                status = TestStatus.FAILED
+            else:
+                # No result across any run — use normal logic based on registration state
+                test_result = registration.result if registration else None
+                status = self._calculate_test_status(test, due_date, registration, test_result, now)
+                effective_result = test_result
+
+            available = all_test_dates.get(tid, [])
             result.append(
                 TestInfo(
                     test=test,
                     status=status,
                     due_date=due_date,
                     registration=registration,
-                    result=test_result,
+                    result=effective_result if "effective_result" in dir() else (registration.result if registration else None),
                     available_dates=available,
                 )
             )
@@ -476,7 +520,11 @@ class ProgressCalculator:
         return participants
 
     def get_run_participant_overview(self, course_run_id: int) -> list[RunParticipantInfo]:
-        """Return participant overview scoped to a single course run."""
+        """Return participant overview scoped to a single course run.
+
+        Excludes staff-role users. Test progress is aggregated across all runs
+        the participant has ever been enrolled in (cross-run aggregation).
+        """
         from app.models import CourseUser
 
         # Get users enrolled in this specific run
@@ -487,16 +535,34 @@ class ProgressCalculator:
         )
         enrolled_user_ids = [e.user_id for e in enrollments]
 
-        # Get only those who are also course participants (not just any user)
+        # Get only those who are also course participants — exclude staff users
         course_users = (
             self.db.query(CourseUser)
+            .join(CourseUser.user)
             .filter(
                 CourseUser.course_id == self.course.id,
                 CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
                 CourseUser.user_id.in_(enrolled_user_ids),
             )
             .all()
         )
+
+        # Pre-compute total run enrollment count per user across ALL runs of this course
+        if enrolled_user_ids:
+            all_enrollment_counts = (
+                self.db.query(CourseRunEnrollment.user_id, sa.func.count(CourseRunEnrollment.id).label("cnt"))
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id.in_(enrolled_user_ids),
+                    CourseRun.course_id == self.course.id,
+                )
+                .group_by(CourseRunEnrollment.user_id)
+                .all()
+            )
+            user_run_count: dict[int, int] = {row.user_id: row.cnt for row in all_enrollment_counts}
+        else:
+            user_run_count = {}
 
         participants = []
         now = datetime.now(tz=BERLIN_TZ)
@@ -563,6 +629,7 @@ class ProgressCalculator:
                     next_unit=next_unit_title,
                     next_test=next_test_title,
                     status_label=status_label,
+                    course_runs_count=user_run_count.get(user.id, 0),
                 )
             )
 
