@@ -898,10 +898,7 @@ def record_test_results(
     test_date_id,
     ctx = None,
 ):
-    """
-    Record or edit test results for all registrations on a test date.
-
-    """
+    """Record results and reconcile registrations for a test date."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -909,6 +906,57 @@ def record_test_results(
     test_date = get_object_or_404(
         TestDate, id=test_date_id, course_run__course=course
     )
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    def next_test(user):
+        passed_test_ids = set(
+            TestRegistration.objects.filter(
+                user=user, test__course=course, result__attended=True, result__passed=True
+            ).values_list("test_id", flat=True)
+        )
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+        return None
+
+    if request.method == "POST" and request.POST.get("action") == "add_participant":
+        participant = get_object_or_404(
+            CourseUser, id=request.POST.get("participant_id") or request.POST.get("user_id"),
+            course=course, is_participant=True,
+        ).user
+        test_id = request.POST.get("test_id")
+        test = get_object_or_404(Test, id=test_id, course=course) if test_id else next_test(participant)
+        if test is None:
+            messages.error(request, f"{participant.username} has passed every test; choose a test explicitly.")
+        elif TestRegistration.objects.filter(user=participant, test=test, test_date=test_date).exists():
+            messages.error(request, f"{participant.username} is already registered for {test.title} on this date.")
+        else:
+            TestRegistration.objects.create(user=participant, test=test, test_date=test_date)
+            messages.success(request, f"{participant.username} was registered for {test.title}.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if request.method == "POST" and request.POST.get("action") == "change_test":
+        reg = get_object_or_404(
+            TestRegistration.objects.select_related("user"),
+            id=request.POST.get("registration_id") or request.POST.get("reg_id"),
+            test_date=test_date, test__course=course,
+        )
+        test_id = request.POST.get("test_id")
+        test = get_object_or_404(Test, id=test_id, course=course) if test_id else next_test(reg.user)
+        if test is None:
+            messages.error(request, f"{reg.user.username} has passed every test; choose a test explicitly.")
+        elif TestRegistration.objects.filter(user=reg.user, test=test, test_date=test_date).exclude(id=reg.id).exists():
+            messages.error(request, f"{reg.user.username} is already registered for {test.title} on this date.")
+        else:
+            reg.test = test
+            reg.save(update_fields=["test"])
+            messages.success(request, f"{reg.user.username}'s registration was moved to {test.title}.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
 
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
@@ -923,56 +971,30 @@ def record_test_results(
             percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
-
             percentage = None
             if percentage_str:
                 try:
                     percentage = Decimal(percentage_str)
                 except InvalidOperation:
                     messages.error(request, "Scores must be numbers between 0 and 100.")
-                    return render(request, "courses/instructor/record_test_results.html", {
-                        "course": course, "ctx": ctx, "active_tab": "manage_course_runs",
-                        "test_date": test_date, "registrations": registrations,
-                    })
+                    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
                 if percentage < 0 or percentage > 100:
                     messages.error(request, "Scores must be between 0 and 100 percent.")
-                    return render(request, "courses/instructor/record_test_results.html", {
-                        "course": course, "ctx": ctx, "active_tab": "manage_course_runs",
-                        "test_date": test_date, "registrations": registrations,
-                    })
-
-            passed = None
-            if passed_str == "true":
-                passed = True
-            elif passed_str == "false":
-                passed = False
-
+                    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+            passed = True if passed_str == "true" else False if passed_str == "false" else None
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "percentage": percentage,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults={"attended": attended, "percentage": percentage, "passed": passed,
+                          "notes": notes, "recorded_by": request.user},
             )
-
         messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
 
-    return render(
-        request,
-        "courses/instructor/record_test_results.html",
-        {
-            "course": course,
-            "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "test_date": test_date,
-            "registrations": registrations,
-        },
-    )
+    for reg in registrations:
+        reg.next_test = next_test(reg.user)
+    for participant in participants:
+        participant.next_test = next_test(participant.user)
+    return render(request, "courses/instructor/record_test_results.html", {
+        "course": course, "ctx": ctx, "active_tab": "manage_course_runs", "test_date": test_date,
+        "registrations": registrations, "tests": tests, "participants": participants,
+    })
