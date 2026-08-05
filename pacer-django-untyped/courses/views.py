@@ -91,7 +91,8 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__attended=True,
+        result__passed=True
     ).count()
 
     # Log activity
@@ -477,7 +478,8 @@ def course_tests(
     for registration in all_registrations:
         if registration.test_id not in registrations_by_test:
             registrations_by_test[registration.test_id] = registration
-        if hasattr(registration, "result") and registration.result and registration.result.passed:
+        if (hasattr(registration, "result") and registration.result
+                and registration.result.attended and registration.result.passed):
             registrations_by_test[registration.test_id] = registration
     for test in tests:
         test.user_registrations = [registrations_by_test[test.id]] if test.id in registrations_by_test else []

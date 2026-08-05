@@ -78,7 +78,7 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "status-grey",
             TestStatus.OVERDUE: "status-red",
-            TestStatus.REGISTERED_NOT_GRADED: "status-pending",
+            TestStatus.REGISTERED_NOT_GRADED: "status-registered",
             TestStatus.PASSED_ON_TIME: "status-green",
             TestStatus.PASSED_LATE: "status-green",
             TestStatus.FAILED: "status-red",
@@ -90,7 +90,7 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "Not yet due",
             TestStatus.OVERDUE: "Overdue",
-            TestStatus.REGISTERED_NOT_GRADED: "Pending grade",
+            TestStatus.REGISTERED_NOT_GRADED: "Registered",
             TestStatus.PASSED_ON_TIME: "Passed",
             TestStatus.PASSED_LATE: "Passed (late)",
             TestStatus.FAILED: "Failed",
@@ -374,7 +374,8 @@ class ProgressCalculator:
         test_results_lookup = {}
         for reg in all_registrations:
             key = (reg.user_id, reg.test.after_unit_id)
-            if hasattr(reg, "result") and reg.result:
+            if (hasattr(reg, "result") and reg.result and reg.result.attended
+                    and reg.result.passed):
                 test_results_lookup[key] = reg.result.passed
 
         # Build schedules cache: key is (pace, tuple(run_ids))
@@ -643,7 +644,8 @@ class ProgressCalculator:
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
-            if hasattr(reg, "result") and reg.result and reg.result.passed:
+            if (hasattr(reg, "result") and reg.result and reg.result.attended
+                    and reg.result.passed):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
         # Build schedules cache
@@ -709,8 +711,10 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.passed is False
+                is_passed = (reg and hasattr(reg, "result") and reg.result
+                             and reg.result.attended and reg.result.passed)
+                is_failed = (reg and hasattr(reg, "result") and reg.result
+                             and reg.result.attended and reg.result.passed is False)
 
                 if is_failed:
                     tests_failed += 1
@@ -1014,7 +1018,8 @@ class ProgressCalculator:
             current = registrations_by_test.get(registration.test_id)
             if current is None or registration.registered_at > current.registered_at:
                 registrations_by_test[registration.test_id] = registration
-            if hasattr(registration, "result") and registration.result and registration.result.passed:
+            if (hasattr(registration, "result") and registration.result
+                    and registration.result.attended and registration.result.passed):
                 registrations_by_test[registration.test_id] = registration
 
         now = timezone.now()
@@ -1116,14 +1121,22 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
+            # Attendance is authoritative. An absent registration is a test
+            # that was not taken, regardless of any contradictory outcome.
+            if not result.attended:
+                if due_date and now >= due_date:
+                    return TestStatus.OVERDUE
+                return TestStatus.NOT_YET_DUE
+
+            # A result is resolved only when pass/fail has been recorded.
+            if result.passed is True:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
+            return TestStatus.REGISTERED_NOT_GRADED
 
         # Registered but not graded yet
         # Check if registration was on time
