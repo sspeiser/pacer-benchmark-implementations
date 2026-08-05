@@ -4,9 +4,14 @@
 
 {% block course_content %}
 <div class="flex flex-between mb">
-    <h1>Participant Overview</h1>
+    <h1>{% if run_overview %}{{ course_run.title }}{% else %}Participant Overview{% endif %}</h1>
     <a href="?format=csv" class="btn">Export CSV</a>
+    {% if run_overview %}
+    <span>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</span>
+    <span class="status">{% if course_run.status %}{{ course_run.get_status_display }}{% else %}Needs review{% endif %}</span>
+    {% endif %}
 </div>
+{% if run_overview %}<nav class="mb"><a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}">View schedule</a> <a href="{% url 'courses:test_dates' course.slug course_run.id %}">Test dates</a> <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Enrollments</a></nav>{% endif %}
 
 <div class="grid grid-2 mb-2">
     <div class="card">

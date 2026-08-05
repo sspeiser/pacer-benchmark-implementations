@@ -28,6 +28,7 @@ from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -624,6 +625,60 @@ def participant_overview(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(request, slug, course_run_id, ctx=None):
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    calc = ProgressCalculator(ctx.course)
+    participants = calc.get_instructor_overview(course_run=course_run)
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        writer = csv.writer(response)
+        writer.writerow(["Name", "Username", "Email", "Units Completed", "Units Due", "Tests Completed", "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status"])
+        for p in participants:
+            writer.writerow([p.display_name, p.username, p.email, p.units_completed, p.units_due, p.tests_completed, p.tests_due, p.tests_failed, p.next_unit_number or "", p.next_test_number or "", p.status.label])
+        return response
+    return render(request, "courses/participant_overview.html", {
+        "course": ctx.course, "ctx": ctx, "active_tab": "manage_course_runs",
+        "participants": participants, "course_run": course_run,
+        "run_overview": True,
+        "stats": {"total": len(participants), "green": sum(p.status.name == "GREEN" for p in participants), "yellow": sum(p.status.name == "YELLOW" for p in participants), "red": sum(p.status.name == "RED" for p in participants)},
+    })
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_enrollments(request, slug, course_run_id, ctx=None):
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if request.method == "POST":
+        course_user_id = request.POST.get("course_user_id")
+        if course_user_id:
+            course_user = get_object_or_404(CourseUser, id=course_user_id, course=ctx.course, is_participant=True)
+            _enrollment, created = CourseRunEnrollment.objects.get_or_create(user=course_user.user, course_run=course_run)
+            if created:
+                messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
+            else:
+                messages.info(request, f"{course_user.user.username} is already enrolled in {course_run.title}.")
+        else:
+            messages.error(request, "Select a participant to enroll.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+    enrollments = CourseRunEnrollment.objects.filter(course_run=course_run).select_related("user").order_by("user__username")
+    enrolled_ids = enrollments.values_list("user_id", flat=True)
+    available = CourseUser.objects.filter(course=ctx.course, is_participant=True).exclude(user_id__in=enrolled_ids).select_related("user").order_by("user__username")
+    return render(request, "courses/course_run_enrollments.html", {"course": ctx.course, "ctx": ctx, "course_run": course_run, "enrollments": enrollments, "available_participants": available, "active_tab": "manage_course_runs"})
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def remove_course_run_enrollment(request, slug, course_run_id, enrollment_id, ctx=None):
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    enrollment = get_object_or_404(CourseRunEnrollment, id=enrollment_id, course_run=course_run)
+    username = enrollment.user.username
+    enrollment.delete()
+    messages.success(request, f"Removed {username} from {course_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+
+
 class WeekScheduleCell:
     """A cell in the schedule grid showing what's due for a pace/run combination."""
 
@@ -697,7 +752,7 @@ def _build_schedule_grid(
         is_excluded = week_num in excluded_weeks_set
 
         cells = {}
-        for col_key, pace_name, run_offset in pace_configs:
+        for col_key, _pace_name, _run_offset in pace_configs:
             cells[col_key] = WeekScheduleCell(units=[], tests=[])
 
         weeks.append(
