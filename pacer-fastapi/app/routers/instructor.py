@@ -504,14 +504,18 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)"])
     for reg in registrations:
+        score_value: str = ""
+        if reg.result is not None and reg.result.score is not None:
+            score_value = str(reg.result.score)
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score_value,
             ]
         )
 
@@ -577,44 +581,68 @@ async def test_results_post(
         .all()
     )
 
+    # Parse and validate all scores before saving any changes
+    parsed: list[tuple[TestRegistration, bool, float | None, bool | None, str]] = []
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
-        passed_str = form.get(passed_key, "")
-        notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        raw_score = form.get(score_key, "")
+        score: float | None = None
+        if raw_score:
             try:
-                points = int(points_str)
-            except ValueError:
+                score = float(str(raw_score))
+            except (ValueError, TypeError):
                 pass
 
+        raw_passed = form.get(passed_key, "")
         passed: bool | None = None
-        if passed_str == "true":
+        if str(raw_passed) == "true":
             passed = True
-        elif passed_str == "false":
+        elif str(raw_passed) == "false":
             passed = False
 
+        raw_notes = form.get(notes_key, "")
+        notes = str(raw_notes)
+
+        parsed.append((reg, attended, score, passed, notes))
+
+    # Reject if any non-null score is outside 0–100
+    bad: list[int] = []
+    for _reg, _attended, sc, _passed, _notes in parsed:
+        if sc is not None and (sc < 0 or sc > 100):
+            bad.append(_reg.id)
+    if bad:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(
+            redirect, request,
+            "Score must be between 0 and 100. Please fix the out-of-range values and try again.",
+            "error",
+        )
+        return redirect
+
+    # All scores valid — save changes
+    for reg, attended, score_val, passed_val, notes_val in parsed:
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
+            reg.result.score = score_val
+            reg.result.passed = passed_val
+            reg.result.notes = notes_val
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
+                score=score_val,
+                passed=passed_val,
+                notes=notes_val,
                 recorded_at=datetime.utcnow(),
                 recorded_by_id=current_user.id,
             )
