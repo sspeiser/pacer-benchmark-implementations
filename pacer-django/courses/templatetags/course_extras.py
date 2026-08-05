@@ -11,3 +11,11 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def startswith(value, arg):
+    """Check if a string starts with another string."""
+    if value is None or arg is None:
+        return False
+    return str(value).startswith(str(arg))
