@@ -1,0 +1,66 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Overview – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$hasInstructor := index .Data "HasInstructor"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+{{$runID := $run.ID}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="grid grid-2 mb">
+    <div>
+        {{if $hasInstructor}}
+        <p><strong>Instructor:</strong> {{$instructorName}}</p>
+        {{else}}
+        <p><strong>Instructor:</strong> Needs review</p>
+        {{end}}
+        <p><span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></p>
+    </div>
+</div>
+
+<div class="flex flex-between mb" style="align-items:center;">
+    <div style="display:flex;gap:0.5rem;">
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn">View schedule</a>
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/testdates" class="btn">Test dates</a>
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments" class="btn">Enrollments</a>
+    </div>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Pace</th>
+            <th>Units Done</th>
+            <th>Tests Passed</th>
+            <th>Failed</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.Username}}</td>
+        <td>{{.Email}}</td>
+        <td>{{.Pace}}</td>
+        <td>{{.UnitsDone}}</td>
+        <td>{{.TestDone}}</td>
+        <td>{{.TestFailed}}</td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+{{end}}
