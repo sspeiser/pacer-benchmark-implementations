@@ -579,19 +579,28 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                score_float = float(score_str)
+                # Validate: must be in 0-100 range
+                if score_float < 0 or score_float > 100:
+                    redirect = RedirectResponse(
+                        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+                    )
+                    add_flash(redirect, request, f"Score for {reg.user.full_name} is out of range (must be 0-100). Input was '{score_str}'.",
+                        "error")
+                    return redirect
+                score = score_float
             except ValueError:
                 pass
 
@@ -603,7 +612,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +621,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
