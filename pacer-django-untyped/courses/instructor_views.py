@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -777,6 +777,66 @@ def _build_schedule_grid(
 
     columns = ["Sprint", "Normal 1", "Normal 2", "Marathon 1", "Marathon 2", "Marathon 3"]
     return weeks, columns
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(request, slug, user_id, ctx=None):
+    assert ctx is not None
+    course = ctx.course
+    participant = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course, user_id=user_id, is_participant=True,
+    )
+    user = participant.user
+
+    # Use the same calculator as the run overview so the headline figures stay
+    # consistent with the instructor's existing view.
+    overview = ProgressCalculator(course).get_instructor_overview()
+    stats = next((row for row in overview if row.user_id == user.id), None)
+    if stats is None:
+        stats = ProgressCalculator(course).get_instructor_overview(course_run=None)
+        stats = next((row for row in stats if row.user_id == user.id), None)
+
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course,
+        ).select_related("course_run").order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = list(
+        Unit.objects.filter(course=course, progress_records__user=user)
+        .select_related("course")
+        .prefetch_related(Prefetch(
+            "progress_records",
+            queryset=UnitProgress.objects.filter(user=user),
+            to_attr="student_progress_records",
+        ))
+        .order_by("running_number")
+    )
+    for unit in unit_progress:
+        records = unit.student_progress_records
+        unit.student_progress = records[0] if records else None
+
+    registrations = list(
+        TestRegistration.objects.filter(
+            user=user, test__course=course,
+        ).select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_test_ids = {
+        registration.test_id for registration in registrations
+        if getattr(registration, "result", None)
+        and registration.result.attended and registration.result.passed is True
+    }
+    next_test = next((test for test in tests if test.id not in passed_test_ids), None)
+
+    return render(request, "courses/participant_detail.html", {
+        "course": course, "ctx": ctx, "participant": participant,
+        "stats": stats, "enrollments": enrollments, "unit_progress": unit_progress,
+        "registrations": registrations, "next_test": next_test,
+        "active_tab": "participant_overview",
+    })
 
 
 @login_required
