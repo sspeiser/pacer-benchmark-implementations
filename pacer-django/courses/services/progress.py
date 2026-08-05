@@ -642,12 +642,22 @@ class ProgressCalculator:
             # Keep the most recent registration for each test
             existing = registration_lookup[reg.user_id].get(reg.test_id)
             # Aggregate by test number; a pass is retained over failures.
-            if existing is None or (
-                getattr(reg, "result", None) and reg.result.passed
-                and not (getattr(existing, "result", None) and existing.result.passed)
-            ) or (existing is not None and reg.test_date and existing.test_date and
-                  reg.test_date.scheduled_at > existing.test_date.scheduled_at and
-                  not (getattr(existing, "result", None) and existing.result.passed)):
+            def outcome_rank(item: TestRegistration | None) -> int:
+                if item is None or not getattr(item, "result", None):
+                    return 1
+                if not item.result.attended:
+                    return 0
+                if item.result.passed is True:
+                    return 3
+                if item.result.passed is False:
+                    return 2
+                return 1
+
+            if existing is None or outcome_rank(reg) > outcome_rank(existing) or (
+                outcome_rank(reg) == outcome_rank(existing)
+                and reg.test_date and existing.test_date
+                and reg.test_date.scheduled_at > existing.test_date.scheduled_at
+            ):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
         # Build schedules cache
@@ -713,8 +723,20 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed is True
+                )
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed is False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -1027,11 +1049,34 @@ class ProgressCalculator:
 
         for test in tests:
             registrations: list[TestRegistration] = getattr(test, "user_registrations", [])
-            # Results are course-wide: a pass in any run wins for this test
-            # number, otherwise retain a failure if one exists.
-            passed = next((r for r in registrations if getattr(r, "result", None) and r.result.passed), None)
-            failed = next((r for r in registrations if getattr(r, "result", None) and r.result.passed is False), None)
-            registration = passed or failed or (registrations[0] if registrations else None)
+            # Results are course-wide: attended outcomes are authoritative.
+            # An outcome recorded for an absence is treated as not taken.
+            passed = next(
+                (r for r in registrations
+                 if getattr(r, "result", None)
+                 and r.result.attended and r.result.passed is True),
+                None,
+            )
+            failed = next(
+                (r for r in registrations
+                 if getattr(r, "result", None)
+                 and r.result.attended and r.result.passed is False),
+                None,
+            )
+            attended_pending = next(
+                (r for r in registrations
+                 if getattr(r, "result", None)
+                 and r.result.attended and r.result.passed is None),
+                None,
+            )
+            registered_pending = next(
+                (r for r in registrations if not getattr(r, "result", None)),
+                None,
+            )
+            registration = (
+                passed or failed or attended_pending or registered_pending
+                or (registrations[0] if registrations else None)
+            )
             due_date = test_schedule.get(test.id)
 
             status = self._calculate_test_status(
@@ -1128,22 +1173,21 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
+        # A result is meaningful only when the participant attended.  This
+        # also prevents contradictory absent rows with a stray outcome from
+        # being reported as passed or failed.
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            if result.passed is True:
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered or attended but not graded yet: never overdue.
         return TestStatus.REGISTERED_NOT_GRADED
