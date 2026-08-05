@@ -292,7 +292,7 @@ public class ProgressService {
             ParticipantStatus status
     ) {}
 
-    /** Run-scoped participant overview row — shows next unit, next test, and failed count. */
+    /** Run-scoped participant overview row — shows next unit, next test, failed count, and course run count. */
     public record RunParticipantOverviewRow(
             User user,
             String pace,
@@ -302,6 +302,7 @@ public class ProgressService {
             int testsRegistered,
             int testsCompleted,
             int testsFailed,
+            int courseRuns,
             String nextUnit,
             String nextTest,
             ParticipantStatus status
@@ -323,6 +324,7 @@ public class ProgressService {
         List<RunParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+
             String pace = cu.getPace();
 
             // --- Unit progress (global across runs) ---
@@ -345,7 +347,7 @@ public class ProgressService {
                 }
             }
 
-            // --- Test registrations scoped to this run's test dates ---
+            // --- Test registrations scoped to this run's test dates (for registered count & next test) ---
             List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             List<TestRegistration> runRegistrations = new ArrayList<>();
             for (TestRegistration tr : allRegistrations) {
@@ -356,39 +358,82 @@ public class ProgressService {
 
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = 0;
-            int testCompleted = 0;
-            int testFailed = 0;
             for (TestRegistration tr : runRegistrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 registered++;
+            }
+
+            // --- Cross-run test results aggregated by test number (Requirement 2) ---
+            // Get all course runs this user is enrolled in, filter out demo
+            Set<Long> enrolledNonDemoRunIds = new HashSet<>();
+            enrolledNonDemoRunIds.add(run.getId()); // always include the current run
+            List<CourseRunEnrollment> userEnrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
+            for (CourseRunEnrollment cre : userEnrollments) {
+                CourseRun cr = cre.getCourseRun();
+                if (!"demo".equals(cr.getStatus())) {
+                    enrolledNonDemoRunIds.add(cr.getId());
+                }
+            }
+
+            // Build test date IDs for all enrolled non-demo runs (ID-based to avoid lazy loading)
+            Set<Long> enrolledTestDateIds = new HashSet<>(testDateIdsInRun);
+            for (Long rid : enrolledNonDemoRunIds) {
+                if (!rid.equals(run.getId())) {
+                    List<TestDate> tds = testDateRepository.findByCourseRunIdOrderByScheduledAt(rid);
+                    for (TestDate td : tds) enrolledTestDateIds.add(td.getId());
+                }
+            }
+
+            // Aggregate best result per test across enrolled non-demo runs
+            // passByTestNumber: testNumber -> true if passed, false if failed but not passed
+            Map<Integer, Boolean> passByTestNumber = new HashMap<>();
+            int crossRunTestCompleted = 0; // registrations with any result (for backward compat)
+            int crossRunTestFailed = 0;     // registrations with failed result
+
+            for (TestRegistration tr : allRegistrations) {
+                if (!enrolledTestDateIds.contains(tr.getTestDate().getId())) continue;
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    testCompleted++;
-                    if (Boolean.FALSE.equals(result.get().getPassed())) testFailed++;
+                    crossRunTestCompleted++; // counts registrations with results (original behavior)
+                    Boolean passed = result.get().getPassed();
+                    if (Boolean.FALSE.equals(passed)) {
+                        crossRunTestFailed++;
+                    }
+                    if (passed != null) {
+                        int testNum = tr.getTest().getRunningNumber();
+                        Boolean current = passByTestNumber.get(testNum);
+                        boolean isPassed = passed;
+                        if (current == null || (isPassed && !current)) {
+                            passByTestNumber.put(testNum, isPassed);
+                        }
+                    }
                 }
+            }
+
+            // Use cross-run aggregated counts (by test number) for multi-run,
+            // but fall back to per-registration counts for single-run (backward compat)
+            int testCompleted;
+            int testFailed;
+            if (enrolledNonDemoRunIds.size() > 1) {
+                // Multi-run: count by distinct test numbers
+                testCompleted = 0;
+                testFailed = 0;
+                for (Boolean passed : passByTestNumber.values()) {
+                    if (Boolean.TRUE.equals(passed)) testCompleted++;
+                    else testFailed++;
+                }
+            } else {
+                // Single-run: count by registrations (original behavior)
+                testCompleted = crossRunTestCompleted;
+                testFailed = crossRunTestFailed;
             }
 
             // Next test: first course test that has a test date in this run but the user hasn't completed yet
             String nextTest = "—";
-            // Build mapping: which test dates exist for each test in this run
-            Map<Long, TestDate> testDateByTestIdInRun = new HashMap<>();
-            for (TestRegistration tr : runRegistrations) {
-                testDateByTestIdInRun.putIfAbsent(tr.getTest().getId(), tr.getTestDate());
-            }
-            // Also check test dates that have no registrations yet but belong to this run
-            for (TestDate td : testDateRepository.findByCourseRunOrderByScheduledAt(run)) {
-                // Find which test this test date corresponds to — test dates don't reference a specific test directly
-                // They're generic dates; tests are matched by the after_unit relationship and running number.
-                // For simplicity, use the registration-based mapping above plus find unmatched tests.
-            }
-
-            // Simpler approach: next test is the first test (by running number) for which either:
-            // a) the user has no registration in this run, or
-            // b) their registration has no result yet
             for (Test test : tests) {
+                if (Boolean.TRUE.equals(passByTestNumber.get(test.getRunningNumber()))) continue;
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 if (reg == null) {
-                    // Check if this test has a test date in this run at all
                     boolean testHasDateInRun = hasTestDateForTestInRun(test, run, allRegistrations);
                     if (testHasDateInRun) {
                         nextTest = test.getTitle();
@@ -403,7 +448,7 @@ public class ProgressService {
                 }
             }
 
-            // --- Status computation (same logic as course-wide overview) ---
+            // --- Status computation ---
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
             for (Unit unit : units) {
@@ -429,8 +474,11 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
+            // Course runs count: number of non-demo runs the user is enrolled in (Requirement 5)
+            int courseRunCount = (int) courseRunEnrollmentRepository.countNonDemoByUserAndCourseId(user, course.getId());
+
             rows.add(new RunParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    registered, testCompleted, testFailed, nextUnit, nextTest, overall));
+                    registered, testCompleted, testFailed, courseRunCount, nextUnit, nextTest, overall));
         }
         return rows;
     }
