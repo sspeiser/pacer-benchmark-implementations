@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
 
@@ -23,6 +24,7 @@
     <thead>
         <tr>
             <th>Participant</th>
+            <th>Course runs</th>
             <th>Email</th>
             <th>Actions</th>
         </tr>
@@ -31,12 +33,27 @@
     {% for enrollment in enrolled_enrollments %}
         <tr>
             <td><strong>{{ enrollment.user.username }}</strong></td>
+            <td>{{ user_run_counts|get_item:enrollment.user_id }}</td>
             <td class="muted">{{ enrollment.user.email }}</td>
             <td>
                 <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
                     {% csrf_token %}
                     <button type="submit" class="btn-danger">Remove from run</button>
                 </form>
+                {% with move_opts=enrollment_move_options|get_item:enrollment.id %}
+                {% if move_opts %}
+                <form method="post" action="{% url 'courses:move_participant_to_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
+                    {% csrf_token %}
+                    <select name="target_run_id" id="id_target_run_{{ enrollment.id }}" required>
+                        <option value="">— Select run —</option>
+                        {% for run in move_opts %}
+                        <option value="{{ run.id }}">{{ run.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn-secondary">Move to another run</button>
+                </form>
+                {% endif %}
+                {% endwith %}
             </td>
         </tr>
     {% endfor %}
