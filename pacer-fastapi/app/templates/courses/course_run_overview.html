@@ -30,9 +30,10 @@
         <th>Email</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
+        <th>Total failures</th>
+        <th>Open failures</th>
+        <th>Days since attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -45,19 +46,64 @@
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
-            {% if p.failed_tests > 0 %}
-              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% if p.total_test_failures > 0 %}
+              <span class="status status-red">{{ p.total_test_failures }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit }}</td>
-          <td>{{ p.next_test }}</td>
+          <td>
+            {% if p.open_failures is not none and p.open_failures > 0 %}
+              <span class="status status-red">{{ p.open_failures }}</span>
+            {% elif p.open_failures is none %}
+              <span class="muted">—</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.days_since_last_attended is not none %}
+              {{ p.days_since_last_attended }} day{% if p.days_since_last_attended != 1 %}s{% endif %}
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.has_future_registration %}
+              <span class="status status-blue">Yes</span>
+            {% else %}
+              <span class="muted">No</span>
+            {% endif %}
+          </td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
+
+  {% if next_test_summary %}
+    <h2 class="mt">Next tests</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Participant</th>
+          {% for test_title in next_test_summary.test_titles %}
+            <th>{{ test_title }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in next_test_summary.entries %}
+          <tr>
+            <td>{{ entry.participant_name }}</td>
+            {% for attempt in entry.attempts %}
+              <td>{% if attempt is not none %}{{ attempt }}{% else %}<span class="muted">—</span>{% endif %}</td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}

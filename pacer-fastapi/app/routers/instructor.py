@@ -36,7 +36,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ProgressCalculator, TestStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -643,6 +643,44 @@ def course_run_overview(
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run)
 
+    # Build next-test summary: one column per course test (by running_number),
+    # marking each participant's status for their next upcoming tests.
+    test_titles = [t.title for t in ctx.course.tests]
+    entries = []
+    for p in participants:
+        attempts_row: list[str | None] = []
+        for i, test in enumerate(ctx.course.tests):
+            # Find the test info for this test
+            test_info_list = calc.get_test_progress_for_user(p.user_id)
+            ti = next((t for t in test_info_list if t.test.id == test.id), None)
+            if not ti:
+                attempts_row.append(None)
+                continue
+            is_passed = ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            if is_passed:
+                attempts_row.append(None)
+            else:
+                # Check if they have any previous failed sittings on this test
+                regs = (
+                    db.query(TestRegistration)
+                    .filter(
+                        TestRegistration.user_id == p.user_id,
+                        TestRegistration.test_id == test.id,
+                    )
+                    .all()
+                )
+                regs = [r for r in regs if r.test_date.course_run.status != "demo"]
+                has_failure = any(
+                    r.result and r.result.attended and r.result.passed is False
+                    for r in regs
+                )
+                if has_failure:
+                    attempts_row.append("2nd+ try")
+                else:
+                    attempts_row.append("Up next")
+        entries.append({"participant_name": p.full_name, "attempts": attempts_row})
+    next_test_summary = {"test_titles": test_titles, "entries": entries}
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
@@ -654,9 +692,10 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Total Failures",
+                "Open Failures",
+                "Days Since Attended",
+                "Registered Ahead",
                 "Status",
             ]
         )
@@ -669,9 +708,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_test_failures,
+                    p.open_failures if p.open_failures is not None else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "Yes" if p.has_future_registration else "No",
                     p.status.label,
                 ]
             )
@@ -685,7 +725,13 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update(
+        {
+            "course_run": course_run,
+            "participants": participants,
+            "next_test_summary": next_test_summary,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
