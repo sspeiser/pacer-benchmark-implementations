@@ -1,0 +1,108 @@
+# Course template for the Pacer platform
+# Import with: python manage.py import_course examples/course_template.yaml
+
+course:
+  title: Grundlagen der Programmierung
+  slug: grundlagen-der-programmierung
+  description: >
+    A foundational programming course covering variables, control flow, functions, data structures, and object-oriented programming.
+
+units:
+  - running_number: 1
+    title: Einführung und Setup
+    learning_goals:
+      - description: Understand the structure of a university program
+      - description: Set up development tools
+      - description: Write and run a first program
+    materials:
+      - title: Course introduction video
+        material_type: video
+        category: required
+        skill_level: basic
+      - title: Development environment setup guide
+        link: https://example.com/setup
+        material_type: text
+        category: required
+        skill_level: basic
+      - title: Recommended textbook chapter 1
+        material_type: book
+        category: optional
+        skill_level: basic
+      - title: Practice exercise
+        material_type: exercise
+        category: optional
+        skill_level: basic
+
+  - running_number: 2
+    title: Variablen und Datentypen
+    learning_goals:
+      - description: Work with variables and data types
+      - description: Understand operators
+      - description: Perform input/output
+    materials:
+      - title: Variables lecture video
+        material_type: video
+        category: required
+        skill_level: basic
+      - title: Data types article
+        material_type: article
+        category: optional
+        skill_level: basic
+      - title: Variable practice exercises
+        material_type: exercise
+        category: required
+        skill_level: intermediate
+
+  - running_number: 3
+    title: Steuerungsstrukturen
+    learning_goals:
+      - description: Write conditional statements
+      - description: Implement loops of different types
+      - description: Apply branching logic
+    materials:
+      - title: Conditionals video
+        material_type: video
+        category: required
+        skill_level: basic
+      - title: Loops tutorial text
+        material_type: text
+        category: required
+        skill_level: intermediate
+      - title: Control flow workbook
+        material_type: workbook
+        category: optional
+        skill_level: intermediate
+
+  - running_number: 4
+    title: Objektorientierte Programmierung
+    learning_goals:
+      - description: Understand the principles of object-oriented programming
+      - description: Create classes and objects
+      - description: Apply inheritance, polymorphism, encapsulation
+    materials:
+      - title: OOP basics video
+        material_type: video
+        category: required
+        skill_level: intermediate
+      - title: Classes deep-dive article
+        material_type: article
+        category: optional
+        skill_level: intermediate
+      - title: OOP workbook
+        material_type: workbook
+        category: required
+        skill_level: expert
+
+tests:
+  - running_number: 1
+    title: Quiz 1 - Grundlagen
+    description: Test basic knowledge of programming concepts
+    after_unit_number: 1
+  - running_number: 2
+    title: Quiz 2 - Variablen und Typen
+    description: Test knowledge of variables and data types
+    after_unit_number: 2
+  - running_number: 3
+    title: Praktische Prüfung - OOP
+    description: Programming exam on object-oriented programming
+    after_unit_number: 4

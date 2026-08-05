@@ -26,6 +26,12 @@ def log_activity(
                      ActivityLog.EntityType.UNIT, unit.id)
 
     Args:
+        user: The User instance performing the activity.
+        course: The Course where the activity occurs.
+        activity_type: An ActivityLog.ActivityType enum value describing the action.
+        entity_type: Optional entity type (e.g., ActivityLog.EntityType.UNIT).
+        entity_id: Optional ID of the related entity.
+        metadata: Optional dict with additional context about the activity.
 
     Returns:
         The created ActivityLog instance

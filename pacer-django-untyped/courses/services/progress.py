@@ -241,6 +241,7 @@ class ProgressCalculator:
         Initialize calculator for a specific course.
 
         Args:
+            course: The Course instance to calculate progress for.
         """
         self.course = course
         self._units = None
@@ -254,6 +255,9 @@ class ProgressCalculator:
         Get status for all units for a single user.
 
         Args:
+            user: The User instance to calculate statuses for.
+            pace: Optional pace level override ('marathon', 'normal', 'sprint').
+                  If not provided, the user's configured pace is used.
 
         Returns:
             List of UnitStatusResult ordered by unit number
@@ -1023,6 +1027,9 @@ class ProgressCalculator:
         Calculate the status for a single unit.
 
         Args:
+            progress: The UnitProgress instance for this user/unit (or None).
+            due_date: The calculated due datetime for this unit (or None if not yet scheduled).
+            now: The current datetime used as reference point.
 
         Returns:
             UnitStatus enum value
@@ -1055,6 +1062,9 @@ class ProgressCalculator:
         Get status for all tests for a single user.
 
         Args:
+            user: The User instance to calculate statuses for.
+            pace: Optional pace level override ('marathon', 'normal', 'sprint').
+                  If not provided, the user's configured pace is used.
 
         Returns:
             List of TestStatusResult ordered by test number
@@ -1164,6 +1174,9 @@ class ProgressCalculator:
         Calculate the status for a single test.
 
         Args:
+            registration: The TestRegistration instance (or None if not registered).
+            due_date: The calculated due datetime for this test (or None if not yet scheduled).
+            now: The current datetime used as reference point.
 
         Returns:
             TestStatus enum value
