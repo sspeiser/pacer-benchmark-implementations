@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$available := index .Data "AvailableToEnroll"}}
+{{$moveOptions := index .Data "MoveOptions"}}
 {{$slug := .Course.Slug}}
 {{$runID := $run.ID}}
 
@@ -27,14 +28,28 @@
             </tr>
         </thead>
         <tbody>
-        {{range $enrolled}}
+        {{$idx := -1}}
+        {{range $i, $ep := $enrolled}}
+        {{$idx = $i}}
+        {{$candidates := index $moveOptions $idx}}
         <tr>
-            <td>{{.Username}}</td>
-            <td>{{.Email}}</td>
+            <td>{{$ep.Username}}</td>
+            <td>{{$ep.Email}}</td>
             <td>
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/remove/{{.UserID}}" style="display:inline;">
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/remove/{{$ep.UserID}}" style="display:inline;">
                     <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
                 </form>
+                {{if $candidates.Runs}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/move" style="display:inline;margin-left:0.5rem;">
+                    <input type="hidden" name="user_id" value="{{$ep.UserID}}">
+                    <select name="target_run_id" required>
+                        {{range $candidates.Runs}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" style="font-size:0.8rem;">Move to another run</button>
+                </form>
+                {{end}}
             </td>
         </tr>
         {{end}}
