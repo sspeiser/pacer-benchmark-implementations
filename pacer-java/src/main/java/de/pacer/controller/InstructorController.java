@@ -512,6 +512,7 @@ public class InstructorController {
                                     @PathVariable Long id,
                                     @RequestParam Map<String, String> params,
                                     @AuthenticationPrincipal UserDetails principal,
+                                    Model model,
                                     RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
@@ -523,6 +524,42 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate all scores first – reject submission if any value is outside 0-100.
+        java.util.List<String> errors = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String scoreStr = params.get(prefix + "scorePercentage");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                try {
+                    double val = Double.parseDouble(scoreStr.trim());
+                    if (val < 0 || val > 100) {
+                        errors.add("Score for " + reg.getUser().getDisplayName()
+                                + " must be between 0 and 100 (got " + val + ").");
+                    }
+                } catch (NumberFormatException ex) {
+                    errors.add("Invalid score value for " + reg.getUser().getDisplayName() + ": " + scoreStr.trim());
+                }
+            }
+        }
+
+        if (!errors.isEmpty()) {
+            // Rebuild model and re-show form with error.
+            Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+            for (TestRegistration reg : registrations) {
+                testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+            }
+            model.addAttribute("ctx", ctx);
+            model.addAttribute("course", course);
+            model.addAttribute("testDate", testDate);
+            model.addAttribute("registrations", registrations);
+            model.addAttribute("results", resultByRegistrationId);
+            model.addAttribute("currentUser", user);
+            model.addAttribute("scoreErrors", errors);
+            return "courses/record_test_results";
+        }
+
+        // All valid – save results.
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,10 +572,10 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "scorePercentage");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    result.setScorePercentage(Double.parseDouble(scoreStr.trim()));
                 } catch (NumberFormatException ignored) {}
             }
 

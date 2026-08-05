@@ -18,8 +18,8 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    @Column(name = "points")
+    private Double scorePercentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +45,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getScorePercentage() { return scorePercentage; }
+    public void setScorePercentage(Double scorePercentage) { this.scorePercentage = scorePercentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
