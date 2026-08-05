@@ -1,0 +1,28 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div class="card">
+    <h2>Create course run</h2>
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+            <div style="margin-bottom: 1rem;">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.errors %}
+                    <div class="error" style="color: red; font-size: 0.8rem;">
+                        {{ field.errors|join:", " }}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+        {{ form.non_field_errors }}
+        <div class="flex" style="gap: 1rem; margin-top: 1rem;">
+            <button type="submit" class="btn-primary">Create</button>
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}

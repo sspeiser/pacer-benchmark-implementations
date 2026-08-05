@@ -8,6 +8,67 @@ in course management views.
 
 
 from django import forms
+import re
+from django.db import models
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title", "semester", "study_program", "course_level",
+            "instructor", "status", "start_date", "end_date",
+            "weeks", "excluded_weeks", "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.TextInput(attrs={"placeholder": "e.g., 1,3,5"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+
+        if course:
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            # Staff users OR Course instructors
+            instructors = User.objects.filter(
+                models.Q(is_staff=True) | 
+                models.Q(courseuser__course=course, courseuser__is_instructor=True)
+            ).distinct().order_by("username")
+            self.fields["instructor"].queryset = instructors
+
+        # Customize status choices to match required HTML option values (lowercase)
+        self.fields["status"].widget = forms.Select(choices=[
+            ("active", "Active"),
+            ("completed", "Completed"),
+            ("demo", "Demo"),
+        ])
+
+    def clean_excluded_weeks(self):
+        data = self.cleaned_data.get("excluded_weeks")
+        if not data:
+            return []
+        if isinstance(data, list):
+            return data
+        try:
+            # Convert comma-separated string to list of ints
+            return [int(x.strip()) for x in data.split(",") if x.strip()]
+        except ValueError:
+            raise forms.ValidationError("Excluded weeks must be a list of integers separated by commas.")
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        if status != "demo" and semester:
+            if not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
