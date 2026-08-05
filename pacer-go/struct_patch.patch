@@ -1,0 +1,22 @@
+type CourseRun struct {
+	ID             int64
+	CourseID       int64
+	Title          string
+	StartDate      string // stored as TEXT (YYYY-MM-DD)
+	EndDate        string
+	Weeks          int
+	ExcludedWeeks  ExcludedWeeks
+	TestDateCount  int
+	EnrollmentOpen bool
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   *int64
+	Status         string // Active, Completed, Demo (lowercase values)
+}
+
+// StartDateParsed parses the StartDate string into time.Time.
+
+
+EOFSTRUCTFILE  
+cat struct_patch.patch | head -20 && ls *.txt .patch  # check files exist in current dir  
