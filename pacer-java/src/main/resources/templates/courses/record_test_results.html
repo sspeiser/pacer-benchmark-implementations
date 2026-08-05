@@ -13,8 +13,8 @@
             <div>
                 <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
                    class="btn">Export CSV</a>
-                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${testDate.courseRun.id})}"
-                   class="btn">← Back</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${testDate.courseRun.id})}"
+                   class="btn">&larr; Back</a>
             </div>
         </div>
 
