@@ -286,6 +286,9 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testFailures,
+            String nextUnit,
+            String nextTest,
             ParticipantStatus status
     ) {}
 
@@ -324,10 +327,39 @@ public class ProgressService {
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
+            int failures = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                    else if (Boolean.FALSE.equals(result.get().getPassed())) failures++;
+                }
+            }
+
+            // Find next unit: first unit not yet completed, shown as "Unit N"
+            String nextUnitLabel = "—";
+            for (Unit unit : units) {
+                UnitProgress progress = progressByUnitId.get(unit.getId());
+                if (progress == null || progress.getFinishedAt() == null) {
+                    nextUnitLabel = "Unit " + unit.getRunningNumber();
+                    break;
+                }
+            }
+
+            // Find next test: first test not yet registered/resulted, shown as "Test N"
+            String nextTestLabel = "—";
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                if (reg == null) {
+                    nextTestLabel = "Test " + test.getRunningNumber();
+                    break;
+                }
+                Optional<TestResult> existing = testResultRepository.findByTestRegistration(reg);
+                if (existing.isEmpty()) {
+                    nextTestLabel = "Test " + test.getRunningNumber();
+                    break;
+                }
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -356,7 +388,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failures, nextUnitLabel, nextTestLabel, overall));
         }
         return rows;
     }

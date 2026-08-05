@@ -27,6 +27,9 @@
                     <th>Goals</th>
                     <th>Tests Registered</th>
                     <th>Tests Passed</th>
+                    <th>Failed</th>
+                    <th>Next unit</th>
+                    <th>Next test</th>
                     <th>Status</th>
                 </tr>
             </thead>
@@ -40,6 +43,9 @@
                     <td th:text="${row.goalsAchieved()} + ' / ' + ${row.totalGoals()}">0/0</td>
                     <td th:text="${row.testsRegistered()}">0</td>
                     <td th:text="${row.testsPassed()}">0</td>
+                    <td th:text="${row.testFailures()}">0</td>
+                    <td th:text="${row.nextUnit()}">–</td>
+                    <td th:text="${row.nextTest()}">–</td>
                     <td>
                         <span class="status" th:text="${row.status().label()}"
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
