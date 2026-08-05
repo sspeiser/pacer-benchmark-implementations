@@ -1,0 +1,9 @@
+## Routes to add to main router file after imports:
+### Create Course Run Form Page @router.get("/{slug}/instructor/courseruns/new/")  
+@router.post(...)  create run form handler
+
+    new_run =CourseRun( course_id = course.id, title=form["title"].strip(), semester=form["semester"] if ... and status!="demo" else None)
+    # Add validation for semester format when not demo
+   
+### Edit Course Run Page @/{course_run_id}/edit/ - similar GET handler then PUT with same fields
+    

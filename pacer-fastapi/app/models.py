@@ -188,6 +188,11 @@ class CourseRun(Base):
     excluded_weeks: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON string
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)  # e.g., 2026-WS
+    study_program: Mapped[str | None] = mapped_column(String(10), nullable=True)  # BIF or BWI
+    course_level: Mapped[str | None] = mapped_column(String(25), nullable=True)  # PRO-1, PRO-2 etc.
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="active", server_default="active")
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(

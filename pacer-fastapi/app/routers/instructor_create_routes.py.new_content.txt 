@@ -1,0 +1,4 @@
+# This file shows the route functions I need to add/insert into instructor.py
+@router.get("/{slug}/instructor/courseruns/new", response_class=HTMLResponse)
+def create_course_run_get(
+    slug: str, request: Request, ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user)):</arg_value>

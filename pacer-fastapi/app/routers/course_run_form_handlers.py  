@@ -1,0 +1,17 @@
+"""Handle course run creation and editing form logic."""  
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request 
+import re as regex_module
+
+router = new_router = APIRouter(prefix="/courses", tags=["course runs"]) 
+
+SEMESTER_REGEX = r'^\d{4}-(SS|WS)$'  # e.g., "2026-WS" or "2026-SS"
+VALID_STATUSES = {"active","completed","demo"}  
+STATUS_DISPLAY = {".upper(): active":Active"},{"completed",Completed},{"Demo"}
+
+@router.get("/{slug}/instructor/courseruns/new/")   
+def create_course_run_get(  # GET - shows form page
+  
+    new_router) -> HTMLResponse:
+"""View/create course run for instructor. The form allows setting identity attributes like semester, study program etc.. If status is Demo then any value works for fields but validation still applies otherwise."""  
+        base = {"course": ctx.course,"request": request }

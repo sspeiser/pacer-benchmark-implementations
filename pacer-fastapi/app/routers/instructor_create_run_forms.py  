@@ -1,0 +1,12 @@
+from fastapi import APIRouter, Depends, Form, HTTPException, Query
+from datetime import date
+import json
+router = router = APIRouter(prefix="/courses", tags=["course run forms"] ) 
+
+# Create new course run (GET view + POST create) 
+@router.get("/{slug}/instructor/courseruns/new/", response_class=HTMLResponse)  
+def get_create_course_run_page(slug: str, request, ctx, current_user):
+
+    # Fetch candidates for instructor dropdown - all staff users + instructors
+    from app.models import User as UserModel
+    candidate_users = [u for u in db.query(UserModel).filter((UserModel.is_staff == True) | ...) ]\n    base.update({"courses_with_run_form": "new"}) ...

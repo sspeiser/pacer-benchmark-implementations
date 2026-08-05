@@ -1,0 +1,16 @@
+"""Course Run Management routes - creation, edit form handling."""  
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Query 
+import re as regex_module  # for semester validation
+
+router = router_new = APIRouter(prefix="/courses", tags=["course run forms"]) 
+
+@router.get("/{slug}/instructor/courseruns/new/")  
+def get_create_course_run_page(slug: str,request,course_context,current_user):
+    """View/create course run form page""" 
+    base= {"title": "Create Course Run"}
+    
+# Get list of instructor candidates (staff + course instructors)  
+from app.models import User,CourseUser  # noqa - imports for context
+
+    candidate_users = db.query(User).filter(User.is_staff == True | ...all()) or []

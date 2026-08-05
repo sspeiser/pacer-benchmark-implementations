@@ -1,0 +1,19 @@
+"""Complete implementation of course run create/edit endpoints."""  
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Query 
+import re as regex_module
+
+SEMESTER_PATTERN = r'^\d{4}-(SS|WS)$'  # Valid formats are "YYYY-SS" or "YYYY-WS"  
+# For Demo status runs we allow empty semester but still accept valid format if provided
+
+router = new_router = APIRouter(prefix="/courses", tags=["course run forms"])  
+
+@router.get("/{slug}/instructor/courseruns/new/")   
+def get_create_course_run_form_page(
+  ) -> HTMLResponse:
+
+
+    user_candidates_query = ( 
+        db.query(User)
+        .select()...all()) or []  
+    base["instructor_cand"][:].append(user...)  

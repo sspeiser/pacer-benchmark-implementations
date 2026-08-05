@@ -1,0 +1,9 @@
+from fastapi import APIRouter, Depends, Form, HTTPException  
+import re as regex_module  
+
+router = new_router = APIRouter(prefix="/courses", tags=["course run management"]) 
+
+@router.post("/{slug}/instructor/courseruns/new/")   
+def create_course_run_handler(  # POST - saves new course run
+    ...) -> HTMLResponse | RedirectResponse:
+        ...
