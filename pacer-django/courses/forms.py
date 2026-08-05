@@ -7,9 +7,37 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+from django.core.exceptions import ValidationError
+
+from accounts.models import User
+
+from .models import CourseRun, CourseUser
+
+
+class CourseRunForm(forms.ModelForm):
+    class Meta:
+        model = CourseRun
+        fields = ["title", "semester", "study_program", "course_level", "instructor", "status", "start_date", "end_date", "weeks", "excluded_weeks", "test_date_count"]
+        widgets = {"start_date": forms.DateInput(attrs={"type": "date"}), "end_date": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args: object, course: object = None, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        course_user_ids = CourseUser.objects.filter(course=course, is_instructor=True).values_list("user_id", flat=True)
+        candidate_ids = set(User.objects.filter(is_staff=True).values_list("id", flat=True))
+        candidate_ids.update(course_user_ids)
+        self.fields["instructor"].queryset = User.objects.filter(id__in=candidate_ids).order_by("username")
+        self.fields["instructor"].label = "Instructor"
+
+    def clean_semester(self) -> str:
+        semester = self.cleaned_data.get("semester") or ""
+        status = self.cleaned_data.get("status")
+        if status != CourseRun.Status.DEMO and not re.fullmatch(r"\d{4}-(SS|WS)", semester):
+            raise ValidationError("Semester must look like 2026-WS or 2026-SS.")
+        return semester
 
 
 class CreateTestDatesForm(forms.Form):
