@@ -1268,7 +1268,7 @@ def record_test_results(
                         "percentage": percentage,
                         "passed": passed,
                         "notes": notes,
-                        "recorded_by": request.user,
+                        "recorded_by": get_authenticated_user(request),
                     },
                 )
             )
