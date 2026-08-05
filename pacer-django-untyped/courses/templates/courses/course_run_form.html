@@ -1,0 +1,41 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>{% if is_edit %}Edit{% else %}Create{% endif %} course run</h2>
+
+{% if messages %}
+<div class="messages">
+{% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+{% endfor %}
+</div>
+{% endif %}
+
+<div class="card" style="max-width: 600px;">
+    <form method="post">
+        {% csrf_token %}
+
+        {% for error in form.non_field_errors %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endfor %}
+
+        {% for field in form.visible_fields %}
+        <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+            <div style="color: var(--danger); font-size: 0.85rem; margin-top: 0.25rem;">
+                {% for error in field.errors %}{{ error }}{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <button type="submit" class="btn-primary">
+            {% if is_edit %}Update{% else %}Create{% endif %} course run
+        </button>
+    </form>
+</div>
+
+{% endblock %}
