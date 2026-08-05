@@ -95,20 +95,38 @@ urlpatterns = [
         instructor_views.change_participant_pace,
         name="change_participant_pace",
     ),
+    # Course run management URLs (new under courseruns/)
     path(
         "<slug:slug>/instructor/courseruns/",
-        instructor_views.manage_course_runs,
-        name="manage_course_runs",
+        instructor_views.course_runs_list,
+        name="course_runs_list",
     ),
+    path(
+        "<slug:slug>/instructor/courseruns/new/",
+        instructor_views.create_course_run,
+        name="create_course_run",
+    ),
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/",
+        instructor_views.edit_course_run,
+        name="edit_course_run",
+    ),
+    # Course run detail pages (test dates and schedule under courserun)
     path(
         "<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/",
         instructor_views.course_run_schedule,
         name="course_run_schedule",
     ),
     path(
-        "<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/",
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/",
         instructor_views.create_test_dates,
         name="create_test_dates",
+    ),
+    # Legacy URLs for backwards compatibility with existing code
+    path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/",
+        instructor_views.create_test_dates,
+        name="legacy_create_test_dates",
     ),
     path(
         "<slug:slug>/instructor/test-dates/<int:test_date_id>/export/",

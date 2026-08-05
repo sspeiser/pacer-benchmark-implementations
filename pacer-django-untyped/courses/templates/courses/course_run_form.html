@@ -1,0 +1,82 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    {% if is_edit %}
+        <h2>Edit course run</h2>
+    {% else %}
+        <h2>Create course run</h2>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+
+        {% if form.errors %}
+        <div class="alert alert-error">
+            <p>Please fix the errors below:</p>
+            <ul>
+                {% for field in form %}
+                    {% if field.errors %}
+                        <li><strong>{{ field.label }}:</strong> {{ field.errors|striptags }}</li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <table>
+            <tr>
+                <th>Title</th>
+                <td>{{ form.title }}</td>
+            </tr>
+            <tr>
+                <th>Semester</th>
+                <td>{{ form.semester }}<br><small>Format: YYYY-WS or YYYY-SS (e.g., 2026-WS)</small></td>
+            </tr>
+            <tr>
+                <th>Study program</th>
+                <td>{{ form.study_program }}</td>
+            </tr>
+            <tr>
+                <th>Course level</th>
+                <td>{{ form.course_level }}</td>
+            </tr>
+            <tr>
+                <th>Instructor</th>
+                <td>{{ form.instructor }}</td>
+            </tr>
+            <tr>
+                <th>Status</th>
+                <td>{{ form.status }}</td>
+            </tr>
+            <tr>
+                <th>Start date</th>
+                <td>{{ form.start_date }}</td>
+            </tr>
+            <tr>
+                <th>End date</th>
+                <td>{{ form.end_date }}</td>
+            </tr>
+            <tr>
+                <th>Weeks</th>
+                <td>{{ form.weeks }}</td>
+            </tr>
+            <tr>
+                <th>Excluded weeks</th>
+                <td>{{ form.excluded_weeks }}<br><small>Comma-separated week numbers (e.g., 3, 7, 14)</small></td>
+            </tr>
+            <tr>
+                <th>Test date count</th>
+                <td>{{ form.test_date_count }}</td>
+            </tr>
+        </table>
+
+        <div class="flex" style="gap: 0.5rem;">
+            <button type="submit" class="btn-primary">Save</button>
+            <a href="{% url 'courses:course_runs_list' course.slug %}" class="btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}
