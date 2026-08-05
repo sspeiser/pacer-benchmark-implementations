@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -585,9 +586,10 @@ class ProgressCalculator:
         )
 
         # Get participants — either all of them, or only those enrolled in the run
+        # Exclude staff users from overview (Requirement 6)
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True)
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
@@ -605,12 +607,13 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants (excluding Demo runs)
+        # Filter out Demo run enrollments per Requirement 6
         enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        ).select_related("course_run").exclude(course_run__status="demo").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (non-Demo only)
         user_runs_map: dict[int, list[CourseRun]] = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
@@ -636,16 +639,18 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_running_number: registration}} - key by running_number for cross-run aggregation
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            # For cross-run aggregation, use test.running_number as key
+            test_num = reg.test.running_number
+            existing = registration_lookup[reg.user_id].get(test_num)
+            # Keep the most recent/best result for each test number
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+                registration_lookup[reg.user_id][test_num] = reg
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -708,7 +713,8 @@ class ProgressCalculator:
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
+                # For cross-run aggregation, look up by running_number
+                reg = user_registrations.get(test.running_number)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
@@ -744,6 +750,9 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Count non-Demo course runs for this user
+            course_runs_count = len(runs)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -753,6 +762,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -783,12 +793,12 @@ class ProgressCalculator:
             return "normal"
 
     def _get_runs_for_user(self, user: User) -> list[CourseRun]:
-        """Get course runs the user is enrolled in, ordered by sequence."""
+        """Get course runs the user is enrolled in (non-Demo only), ordered by sequence."""
         from courses.models import CourseRunEnrollment
 
         enrollments = CourseRunEnrollment.objects.filter(
             user=user, course_run__course=self.course
-        ).select_related("course_run").order_by("sequence")
+        ).select_related("course_run").exclude(course_run__status="demo").order_by("sequence")
 
         return [e.course_run for e in enrollments]
 
@@ -1021,7 +1031,20 @@ class ProgressCalculator:
 
         for test in tests:
             registrations: list[TestRegistration] = getattr(test, "user_registrations", [])
-            registration = registrations[0] if registrations else None
+            
+            # For cross-run aggregation: pick the best registration for this test
+            # Prefer passed results over failed ones; if same status, prefer most recent
+            registration = None
+            if registrations:
+                # Sort by: pass/fail (pass first), then by date (most recent first)
+                def reg_sort_key(r):
+                    is_passed = r.result.passed if hasattr(r, "result") and r.result else False
+                    result_date = r.test_date.scheduled_at if r.test_date else None
+                    return (not is_passed, -result_date.timestamp() if result_date else 0)
+                
+                registrations_sorted = sorted(registrations, key=reg_sort_key)
+                registration = registrations_sorted[0]
+            
             due_date = test_schedule.get(test.id)
 
             status = self._calculate_test_status(
