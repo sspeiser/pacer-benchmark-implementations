@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -584,19 +585,29 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants — either all of them, or only those enrolled in the run
+        # Get participants — exclude staff users (they don't appear on overviews)
+        from accounts.models import User as UserModel
+        
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True).select_related("user")
+        
         if course_run is not None:
+            # For a specific run's overview:
+            # - If the run IS demo: show no participants (requirement 6)
+            # - Otherwise: show users enrolled in this non-demo run
+            if course_run.status == "demo":
+                # Demo runs don't contribute to progression figures
+                # Return empty list so no participants shown
+                return []
+            
+            # Show users enrolled in this non-demo run (including those also in demo runs)
             enrolled_user_ids = list(
-                CourseRunEnrollment.objects.filter(
-                    course_run=course_run
-                ).values_list("user_id", flat=True)
+                CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
             )
             participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
 
-        participants = participants_qs.select_related("user").order_by(
+        participants = participants_qs.order_by(
             "user__last_name", "user__first_name", "user__username"
         )
 
@@ -630,10 +641,13 @@ class ProgressCalculator:
         }
 
         # Batch load all test registrations with results
+        # Filter out registrations from Demo runs for progression figures
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        ).select_related("result", "test", "test_date", "test_date__course_run").exclude(
+            test_date__course_run__status="demo"
+        )
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -741,8 +755,9 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
-            # Get earliest course run (first in the list as it's sorted)
+            # Get earliest course run (first in the list as it's sorted) and count runs
             earliest_run_title = runs[0].title if runs else None
+            course_runs_count = len(runs)
 
             results.append(
                 ParticipantOverviewRow(
@@ -753,6 +768,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
