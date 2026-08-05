@@ -176,6 +176,9 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        open_failures=None,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +199,9 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
         self.course_runs = 0
 
     @property
@@ -632,20 +638,11 @@ class ProgressCalculator:
             test_date__course_run__status__in=["active", "completed"],
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # Keep every registration: attempts and attendance are historical data,
+        # while the latest passing result determines whether a test is complete.
         registration_lookup = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
-            if (hasattr(reg, "result") and reg.result and reg.result.attended
-                    and reg.result.passed is True):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            registration_lookup.setdefault(reg.user_id, {}).setdefault(reg.test_id, []).append(reg)
 
         # Build schedules cache
         schedule_cache = {}
@@ -703,24 +700,42 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            open_failures = None
+            last_attended = None
+            registered_ahead = False
 
             user_registrations = registration_lookup.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
-
-                is_passed = (
-                    reg and hasattr(reg, "result") and reg.result
+                registrations = user_registrations.get(test.id, [])
+                passed_results = [
+                    reg for reg in registrations
+                    if hasattr(reg, "result") and reg.result
                     and reg.result.attended and reg.result.passed is True
-                )
-                is_failed = (
-                    reg and hasattr(reg, "result") and reg.result
+                ]
+                failed_results = [
+                    reg for reg in registrations
+                    if hasattr(reg, "result") and reg.result
                     and reg.result.attended and reg.result.passed is False
-                )
+                ]
+                attended_regs = [
+                    reg for reg in registrations
+                    if hasattr(reg, "result") and reg.result and reg.result.attended
+                ]
+                tests_failed += len(failed_results)
+                for reg in attended_regs:
+                    if last_attended is None or reg.test_date.scheduled_at > last_attended:
+                        last_attended = reg.test_date.scheduled_at
+                if any(reg.test_date.scheduled_at > now for reg in registrations):
+                    registered_ahead = True
 
-                if is_failed:
-                    tests_failed += 1
+                is_passed = bool(passed_results)
+
+                if not is_passed and next_test_number is None:
+                    next_test_number = test.running_number
+                    next_test_title = test.title
+                    open_failures = len(failed_results)
 
                 # Completed and failed are course-level figures, independent of schedule.
                 if is_passed:
@@ -729,14 +744,14 @@ class ProgressCalculator:
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if not is_passed and not reg:
+                    if not is_passed and not registrations:
                         # Not registered and overdue
                         overdue_tests += 1
 
-                # Track next unpassed test
-                if not is_passed and next_test_number is None:
-                    next_test_number = test.running_number
-                    next_test_title = test.title
+            if last_attended is not None:
+                days_since_last_attended = max(0, (now - last_attended).days)
+            else:
+                days_since_last_attended = None
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -772,6 +787,9 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             row.course_runs = CourseRunEnrollment.objects.filter(
                 user=user, course_run__course=self.course,
