@@ -69,6 +69,15 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def active_instructor_runs(self):
+        if not self.course or not self.is_instructor:
+            return []
+        from .models import CourseRun
+        return CourseRun.objects.filter(
+            course=self.course, instructor_id=self.user_id, status=CourseRun.Status.ACTIVE
+        ).order_by("start_date", "id")
+
     @classmethod
     def from_request(cls, request, course_slug=None):
         """
