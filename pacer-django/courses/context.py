@@ -8,7 +8,7 @@ user permissions and course information for views.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
@@ -77,6 +77,18 @@ class CourseContext:
         if not self.course_user:
             return False
         return self.course_user.is_participant or self.course_user.is_instructor
+
+    @property
+    def instructor_runs(self) -> Any:
+        """Active runs assigned to the current instructor."""
+        if not self.course:
+            return []
+        from .models import CourseRun
+        if self.is_staff or self.is_superuser:
+            return CourseRun.objects.filter(course=self.course, status=CourseRun.Status.ACTIVE)
+        return CourseRun.objects.filter(
+            course=self.course, instructor_id=self.user_id, status=CourseRun.Status.ACTIVE
+        )
 
     @property
     def pace(self) -> str | None:

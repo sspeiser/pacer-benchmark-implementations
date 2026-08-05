@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,7 +553,7 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(self, course_run: CourseRun | None = None) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
 
@@ -576,9 +577,14 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Scope the roster to a run when requested.
+        enrollment_filter: dict[str, Any] = {"course_run__course": self.course}
+        if course_run is not None:
+            enrollment_filter["course_run"] = course_run
+        scoped_enrollments = CourseRunEnrollment.objects.filter(**enrollment_filter)
+        participant_ids = list(scoped_enrollments.values_list("user_id", flat=True))
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user_id__in=participant_ids
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -586,9 +592,9 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for these participants (or just the selected run).
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            **enrollment_filter, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
