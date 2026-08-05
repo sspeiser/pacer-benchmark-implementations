@@ -1154,11 +1154,14 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
             due_date = test_schedule.get(test.id)
             reg = user_registrations.get(test.id)
 
+            # A test counts as passed or failed only if attended=True
             is_passed = (
-                reg and hasattr(reg, "result") and reg.result and reg.result.passed
+                reg and hasattr(reg, "result") and reg.result
+                and reg.result.passed == True and reg.result.attended
             )
             is_failed = (
-                reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                reg and hasattr(reg, "result") and reg.result
+                and reg.result.passed == False and reg.result.attended
             )
 
             if is_failed:
@@ -1168,7 +1171,8 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 tests_due += 1
                 if is_passed:
                     tests_completed += 1
-                elif not reg:
+                elif not reg or (reg and hasattr(reg, "result") and reg.result and not reg.result.attended):
+                    # Not registered OR absent (attended=False) -> overdue
                     overdue_tests += 1
 
             if not is_passed and next_test_number is None:
