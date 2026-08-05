@@ -191,6 +191,10 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # Additional metrics used by the per-run instructor overview.
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -790,6 +794,79 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_course_run_overview(
+        self, course_run: CourseRun
+    ) -> tuple[list[ParticipantOverviewRow], list[dict[str, Any]]]:
+        """Return run-roster rows with test-attempt metrics from course history."""
+        from courses.models import CourseRun, Test, TestRegistration
+
+        rows = self.get_instructor_overview(course_run=course_run)
+        if not rows:
+            tests = Test.objects.filter(course=self.course).order_by("running_number")
+            return [], [
+                {"test": test, "up_next": 0, "second_try": 0} for test in tests
+            ]
+
+        user_ids = [row.user_id for row in rows]
+        registrations = (
+            TestRegistration.objects.filter(
+                test__course=self.course, user_id__in=user_ids
+            )
+            .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+            .select_related("test", "test_date", "result")
+        )
+        by_user: dict[int, list[TestRegistration]] = {}
+        for registration in registrations:
+            by_user.setdefault(registration.user_id, []).append(registration)
+
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        summary = {
+            test.id: {"test": test, "up_next": 0, "second_try": 0}
+            for test in tests
+        }
+        now = timezone.now()
+        for row in rows:
+            user_regs = by_user.get(row.user_id, [])
+            passed: set[int] = set()
+            failed_by_test: dict[int, int] = {}
+            attended_dates: list[datetime] = []
+            registered_ahead = False
+            for registration in user_regs:
+                result = getattr(registration, "result", None)
+                if registration.test_date.scheduled_at > now:
+                    registered_ahead = True
+                if result is not None and result.attended:
+                    attended_dates.append(registration.test_date.scheduled_at)
+                    if result.passed is True:
+                        passed.add(registration.test_id)
+                    elif result.passed is False:
+                        failed_by_test[registration.test_id] = (
+                            failed_by_test.get(registration.test_id, 0) + 1
+                        )
+
+            next_test = next((test for test in tests if test.id not in passed), None)
+            row.tests_failed = sum(failed_by_test.values())
+            row.open_failures = failed_by_test.get(next_test.id, 0) if next_test else None
+            row.registered_ahead = registered_ahead
+            if attended_dates:
+                last_attended = max(attended_dates)
+                row.days_since_last_attended = (
+                    timezone.localdate() - timezone.localtime(last_attended).date()
+                ).days
+            else:
+                row.days_since_last_attended = None
+            if next_test:
+                row.next_test_number = next_test.running_number
+                row.next_test_title = next_test.title
+                summary[next_test.id]["up_next"] += 1
+                if failed_by_test.get(next_test.id, 0):
+                    summary[next_test.id]["second_try"] += 1
+            else:
+                row.next_test_number = None
+                row.next_test_title = None
+
+        return rows, list(summary.values())
 
     def _get_user_pace(self, user: User) -> str:
         """Get the pace level for a user in this course."""
