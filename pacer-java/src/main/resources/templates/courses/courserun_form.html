@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Course run form</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+    <nav>
+        <a th:href="@{/courses}">Courses</a>
+        <span th:text="${course.title}">Course</span> &gt; 
+        <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}">Course runs</a> &gt;
+        <span th:text="${run.id == null ? 'Create' : 'Edit'}"></span>
+    </nav>
+
+    <h1 th:text="${run.id == null ? 'Create course run' : 'Edit course run'}"></h1>
+
+    <div th:if="${errorMessage}" class="flash-error" th:text="${errorMessage}"></div>
+    <div th:if="${successMessage}" class="flash-success" th:text="${successMessage}"></div>
+
+    <form th:action="${run.id == null} ? @{/courses/{slug}/instructor/courseruns/new(slug=${course.slug})} : @{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug}, id=${run.id})}" 
+          method="post" class="form">
+        <!-- I should fix the action for new vs edit -->
+        <div class="field">
+            <label>Title</label>
+            <input type="text" name="title" th:value="${run.title}" required>
+        </div>
+
+        <div class="field">
+            <label>Semester (YYYY-SS/WS)</label>
+            <input type="text" name="semester" th:value="${run.semester}" placeholder="2026-WS">
+        </div>
+
+        <div class="field">
+            <label>Study program</label>
+            <select name="study_program">
+                <option value="BIF" th:selected="${run.studyProgram == 'BIF'}">BIF</option>
+                <option value="BWI" th:selected="${run.studyProgram == 'BWI'}">BWI</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Course level</label>
+            <select name="course_level">
+                <option value="PRO-1" th:selected="${run.courseLevel == 'PRO-1'}">PRO-1</option>
+                <option value="PRO-2" th:selected="${run.courseLevel == 'PRO-2'}">PRO-2</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Instructor</label>
+            <select name="instructor">
+                <option th:each="ins : ${instructors}" 
+                        th:value="${ins.id}" 
+                        th:text="${ins.username}" 
+                        th:selected="${run.instructor != null && run.instructor.id == ins.id}"></option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Status</label>
+            <select name="status">
+                <option value="active" th:selected="${run.status == 'active'}">Active</option>
+                <option value="completed" th:selected="${run.status == 'completed'}">Completed</option>
+                <option value="demo" th:selected="${run.status == 'demo'}">Demo</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Start date</label>
+            <input type="date" name="start_date" th:value="${run.startDate}" required>
+        </div>
+
+        <div class="field">
+            <label>End date</label>
+            <input type="date" name="end_date" th:value="${run.endDate}" required>
+        </div>
+
+        <div class="field">
+            <label>Weeks</label>
+            <input type="number" name="weeks" th:value="${run.weeks}" required>
+        </div>
+
+        <div class="field">
+            <label>Excluded weeks (comma separated)</label>
+            <input type="text" name="excluded_weeks" th:value="${run.excludedWeeks}" placeholder="e.g. 2,5">
+        </div>
+
+        <div class="field">
+            <label>Test date count</label>
+            <input type="number" name="test_date_count" th:value="${run.testDateCount}" required>
+        </div>
+
+        <button type="submit" class="btn">Save</button>
+    </form>
+</body>
+</html>

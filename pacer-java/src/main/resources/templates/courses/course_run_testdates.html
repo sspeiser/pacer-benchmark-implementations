@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Test dates</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+    <nav>
+        <a th:href="@{/courses}">Courses</a>
+        <span th:text="${course.title}">Course</span> &gt; 
+        <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}">Course runs</a> &gt;
+        <span th:text="${run.title}">Run</span> &gt; Test dates
+    </nav>
+
+    <h1>Test dates for <span th:text="${run.title}">Run</span></h1>
+
+    <div class="actions">
+        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug}, id=${run.id})}" class="btn">Create test dates</a>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Date & Time</th>
+                <th>Registration Deadline</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr th:each="td : ${testDates}">
+                <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}"></td>
+                <td th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></td>
+                <td>
+                    <a th:href="@{/courses/{slug}/instructor/courseruns/{runId}/testdates/results(slug=${course.slug}, runId=${run.id}, dateId=${td.id})}" class="btn-sm">Record results</a>
+                    <a th:href="@{/courses/{slug}/instructor/courseruns/{runId}/testdates/export(slug=${course.slug}, runId=${run.id}, dateId=${td.id})}" class="btn-sm">Export CSV</a>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>

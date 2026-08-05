@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Course runs</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+    <nav>
+        <a th:href="@{/courses}">Courses</a>
+        <span th:text="${course.title}">Course</span> &gt; Course runs
+    </nav>
+
+    <h1>Course runs</h1>
+
+    <div class="actions">
+        <a th:href="@{/courses/{slug}/instructor/courseruns/new(slug=${course.slug})}" class="btn">Create course run</a>
+    </div>
+
+    <form method="get" class="filters">
+        <label>Status:
+            <select name="status">
+                <option value="all" th:selected="${statusFilter == 'all'}">All</option>
+                <option value="active" th:selected="${statusFilter == 'active'}">Active</option>
+                <option value="completed" th:selected="${statusFilter == 'completed'}">Completed</option>
+                <option value="demo" th:selected="${statusFilter == 'demo'}">Demo</option>
+            </select>
+        </label>
+        <label>Scope:
+            <select name="scope">
+                <option value="all-runs" th:selected="${scopeFilter == 'all-runs'}">All runs</option>
+                <option value="my-runs" th:selected="${scopeFilter == 'my-runs'}">My runs</option>
+            </select>
+        </label>
+        <button type="submit" class="btn">Filter</button>
+    </form>
+
+    <div th:if="${successMessage}" class="flash-success" th:text="${successMessage}"></div>
+    <div th:if="${errorMessage}" class="flash-error" th:text="${errorMessage}"></div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Semester</th>
+                <th>Study program</th>
+                <th>Course level</th>
+                <th>Title</th>
+                <th>Instructor</th>
+                <th>Status</th>
+                <th>Test dates</th>
+                <th>Enrolled</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr th:each="run : ${runs}">
+                <td th:text="${run.semester ?: 'Needs review'}"></td>
+                <td th:text="${run.studyProgram ?: 'Needs review'}"></td>
+                <td th:text="${run.courseLevel ?: 'Needs review'}"></td>
+                <td th:text="${run.title}"></td>
+                <td th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}"></td>
+                <td>
+                    <span th:class="'status status-' + ${run.status}" th:text="${#strings.capitalize(run.status)}"></span>
+                </td>
+                <td th:text="${testDateCounts[run.id]}"></td>
+                <td th:text="${enrollmentCounts[run.id]}"></td>
+                <td>
+                    <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug}, id=${run.id})}" class="btn-sm">Create test dates</a>
+                    <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug}, id=${run.id})}" class="btn-sm">Edit</a>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>
