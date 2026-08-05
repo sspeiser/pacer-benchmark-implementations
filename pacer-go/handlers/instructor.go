@@ -15,8 +15,34 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// instructorOrStaff returns true if the user is an instructor of the course
+// or a staff (superuser/staff) user.
+func instructorOrStaff(cu *models.CourseUser, user *models.User) bool {
+	if user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
+// requireInstructorForEnrollments checks that the current user is an instructor of the course
+// or a staff user. Returns course and courseUser or redirects with flash message explaining.
+func requireInstructorForEnrollments(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !instructorOrStaff(cu, user) {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, "/courses/"+slug, http.StatusSeeOther)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// requireInstructor checks that the current user is an instructor for the course
+// or a staff user. Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,11 +50,33 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !instructorOrStaff(cu, user) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
 	return course, cu
+}
+
+// loadCourseForEnrollmentPage loads a course and returns whether the current user
+// is an instructor or staff (can edit enrollments). A participant without instructor
+// status can view the page but cannot change anything.
+func loadCourseForEnrollmentPage(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	// Allow participants (participants, instructors, staff) to view
+	if cu != nil && (cu.IsParticipant && !cu.IsInstructor) {
+		return course, cu, false // participant can view but not edit
+	}
+	// Require instructor or staff for full access
+	if !instructorOrStaff(cu, user) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil, false
+	}
+	return course, cu, true // instructor/staff can view and edit
 }
 
 // loadActiveRunsForUser returns all active runs for a course where the given user is instructor.
@@ -110,11 +158,11 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			User       models.User
+			Pace       string
+			GrantedAt  time.Time
+			Status     string
+			UnitsDone  int
 			TotalUnits int
 		}
 
@@ -1304,8 +1352,8 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		for _, regID := range regIDs {
 			key := strconv.FormatInt(regID, 10)
 			attended := r.FormValue("attended_"+key) == "1"
-			passedStr := r.FormValue("passed_"+key)
-			notes := r.FormValue("notes_"+key)
+			passedStr := r.FormValue("passed_" + key)
+			notes := r.FormValue("notes_" + key)
 
 			percentage := percentages[regID]
 			var passed *bool
@@ -1372,15 +1420,15 @@ func boolToInt(b bool) int {
 
 // courseRunParticipantRow holds data for one participant on the run overview.
 type courseRunParticipantRow struct {
-	UserID       int64
-	Username     string
-	Email        string
-	Pace         string
-	Status       string
-	UnitsDone    int
-	CourseRuns   int // number of non-Demo runs this participant is enrolled in
-	TestDone     int // tests passed (aggregate across all enrollments, by test number)
-	TestFailed   int // tests failed (aggregate across all enrollments, by test number)
+	UserID     int64
+	Username   string
+	Email      string
+	Pace       string
+	Status     string
+	UnitsDone  int
+	CourseRuns int // number of non-Demo runs this participant is enrolled in
+	TestDone   int // tests passed (aggregate across all enrollments, by test number)
+	TestFailed int // tests failed (aggregate across all enrollments, by test number)
 }
 
 // CourseRunOverview shows the overview for a single course run listing exactly that run's enrolled participants.
@@ -1548,7 +1596,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, canEdit := loadCourseForEnrollmentPage(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1607,7 +1655,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		// Requirement 4: only offer runs the participant is NOT already enrolled in,
 		// and never the current run.
 		type EnrolledWithMove struct {
-			Ep        EnrolledParticipant
+			Ep       EnrolledParticipant
 			MoveRuns []CourseRunOption // candidate destination runs (excludes current + already enrolled)
 		}
 		var enrolledWithMove []EnrolledWithMove
@@ -1679,6 +1727,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Enrolled":          enrolledWithMove,
 				"AvailableToEnroll": available,
 				"ActiveRuns":        loadActiveRunsForUser(db, course.ID, user.ID),
+				"CanEdit":           canEdit,
 			},
 		})
 	}
@@ -1691,7 +1740,7 @@ func EnrollParticipantInRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorForEnrollments(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1763,7 +1812,7 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("user_id")
 		userID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorForEnrollments(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1801,7 +1850,7 @@ func MoveParticipantToRun(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("user_id")
 		userID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorForEnrollments(w, r, db, slug)
 		if course == nil {
 			return
 		}
