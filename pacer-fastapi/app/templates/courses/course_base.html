@@ -11,10 +11,14 @@
     {% if ctx.is_instructor %}
       <h4>Instructor</h4>
       <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path == '/courses/' + course.slug + '/instructor' %}active{% endif %}">Dashboard</a>
-      <a href="/courses/{{ course.slug }}/instructor/overview" class="{% if '/instructor/overview' in request.url.path %}active{% endif %}">Participant Overview</a>
-      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests' in request.url.path %}active{% endif %}">Access Requests</a>
+
+      {% for run in instructor_runs %}
+        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="{% if '/courseruns/' ~ run.id ~ '/overview' in request.url.path %}active{% endif %}">{{ run.title }}</a>
+      {% endfor %}
+
+      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if '/instructor/courseruns' in request.url.path %}active{% endif %}">Course runs</a>
+      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests' in request.url.path %}active{% endif %}">Access requests</a>
       <a href="/courses/{{ course.slug }}/instructor/participants" class="{% if '/instructor/participants' in request.url.path %}active{% endif %}">Participants</a>
-      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if '/instructor/courseruns' in request.url.path %}active{% endif %}">Course Runs</a>
     {% endif %}
   </nav>
 

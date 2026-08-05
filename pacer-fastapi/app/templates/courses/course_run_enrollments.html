@@ -1,0 +1,61 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>Enrollments – {{ course_run.title }}</h1>
+</div>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" >&larr; Back to course run</a></p>
+
+{% if enrollments %}
+  <h2>Enrolled participants</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Email</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in enrollments %}
+        <tr>
+          <td>{{ e.user.email }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this course run.</p>
+{% endif %}
+
+<h2>Add participant</h2>
+<div class="card">
+  <form method="post" style="max-width:400px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    {% if available_participants %}
+      <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id" required>
+          <option value="">Select a participant...</option>
+          {% for cu in available_participants %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary mt">Enroll participant</button>
+    {% else %}
+      <p class="muted">No participants available to enroll (all course participants are already enrolled).</p>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}
