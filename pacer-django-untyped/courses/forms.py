@@ -7,7 +7,34 @@ in course management views.
 
 
 
+import re
+
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    class Meta:
+        model = CourseRun
+        fields = ["title", "semester", "study_program", "course_level", "instructor", "status", "start_date", "end_date", "weeks", "excluded_weeks", "test_date_count"]
+        widgets = {"start_date": forms.DateInput(attrs={"type": "date"}), "end_date": forms.DateInput(attrs={"type": "date"}), "excluded_weeks": forms.TextInput()}
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        users = get_user_model().objects.filter(is_staff=True)
+        if course is not None:
+            users = users | get_user_model().objects.filter(course_users__course=course, course_users__is_instructor=True)
+        self.fields["instructor"].queryset = users.distinct().order_by("username")
+        for name in ("instructor", "semester", "study_program", "course_level"):
+            self.fields[name].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("status") != CourseRun.Status.DEMO and cleaned.get("semester") and not re.fullmatch(r"\d{4}-(SS|WS)", cleaned["semester"]):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
