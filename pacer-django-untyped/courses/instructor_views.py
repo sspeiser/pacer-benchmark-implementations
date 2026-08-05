@@ -949,7 +949,7 @@ def course_run_schedule(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def run_overview(
     request,
     slug,
@@ -1043,7 +1043,7 @@ def run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -1116,7 +1116,7 @@ def run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def run_enroll_participant(
     request, slug, course_run_id, ctx = None
 ):
@@ -1126,6 +1126,10 @@ def run_enroll_participant(
     POST: selects a course_user_id from the participants not yet enrolled.
     """
     assert ctx is not None
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
     if request.method != "POST":
@@ -1159,7 +1163,7 @@ def run_enroll_participant(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def run_remove_participant(
     request, slug, course_run_id, ctx = None
 ):
@@ -1169,6 +1173,10 @@ def run_remove_participant(
     POST: removes the CourseRunEnrollment record.
     """
     assert ctx is not None
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
     if request.method != "POST":
@@ -1191,7 +1199,7 @@ def run_remove_participant(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def run_move_participant(
     request, slug, course_run_id, ctx = None
 ):
@@ -1202,6 +1210,10 @@ def run_move_participant(
     Test results are preserved because they are not tied to enrollments.
     """
     assert ctx is not None
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
     course = ctx.course
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
