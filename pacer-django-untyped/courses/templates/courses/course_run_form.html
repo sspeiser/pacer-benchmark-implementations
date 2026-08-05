@@ -1,0 +1,19 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<section>
+    <h2>{{ heading }}</h2>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+            <p>
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {{ field.errors }}
+            </p>
+        {% endfor %}
+        <button type="submit">{% if course_run %}Update course run{% else %}Create course run{% endif %}</button>
+    </form>
+</section>
+{% endblock %}

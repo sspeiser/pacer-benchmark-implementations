@@ -8,6 +8,55 @@ in course management views.
 
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    study_program = forms.ChoiceField(
+        choices=[("", "---------"), ("BIF", "BIF"), ("BWI", "BWI")], required=False
+    )
+    course_level = forms.ChoiceField(
+        choices=[("", "---------"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")], required=False
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title", "semester", "study_program", "course_level", "instructor",
+            "status", "start_date", "end_date", "weeks", "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.TextInput(),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        user_model = get_user_model()
+        instructor_ids = course.course_users.filter(is_instructor=True).values_list("user_id", flat=True)
+        candidates = user_model.objects.filter(is_staff=True) | user_model.objects.filter(id__in=instructor_ids)
+        if self.instance and self.instance.instructor_id:
+            candidates = candidates | user_model.objects.filter(id=self.instance.instructor_id)
+        self.fields["instructor"].queryset = candidates.distinct().order_by("username")
+        self.fields["instructor"].required = False
+        self.fields["semester"].required = False
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+        if semester and status != CourseRun.Status.DEMO:
+            import re
+            if not re.fullmatch(r"\d{4}-(SS|WS)", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
