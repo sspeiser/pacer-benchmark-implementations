@@ -14,7 +14,9 @@
 {% endif %}
 
 <div class="flex flex-between mb">
+    {% if ctx.is_instructor %}
     <a href="{% url 'courses:course_run_create' course.slug %}" class="btn-primary">Create course run</a>
+    {% endif %}
 </div>
 
 <!-- Filters -->
@@ -61,8 +63,10 @@
             <td>{{ run.num_enrolled }}</td>
             <td>
                 <a href="{% url 'courses:course_run_overview' course.slug run.id %}">View</a>
+                {% if ctx.is_instructor %}
                 <a href="{% url 'courses:create_test_dates' course.slug run.id %}">Create test dates</a>
                 <a href="{% url 'courses:course_run_edit' course.slug run.id %}">Edit</a>
+                {% endif %}
             </td>
         </tr>
         {% empty %}

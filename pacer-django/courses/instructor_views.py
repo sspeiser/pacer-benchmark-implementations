@@ -18,7 +18,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -1183,8 +1183,11 @@ def course_run_overview(
 # ---------------------------------------------------------------------------
 
 
+ENROLLMENT_RESTRICTED_MSG = "Only instructors can change enrollments."
+
+
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1195,6 +1198,8 @@ def course_run_enrollments(
     Manage enrollments for a specific course run.
 
     Lists enrolled participants and allows enrolling/removing participants.
+    Only instructors (and staff) can perform enrollment changes; other
+    participants can view the roster but not modify it.
     """
     assert ctx is not None
     course = ctx.course
@@ -1211,12 +1216,14 @@ def course_run_enrollments(
     enrolled_user_ids = set(enrolled.values_list("user_id", flat=True))
 
     # Get all course participants not yet in this run (for enrollment select)
-    available_participants = (
-        CourseUser.objects.filter(course=course, is_participant=True)
-        .exclude(user_id__in=enrolled_user_ids)
-        .select_related("user")
-        .order_by("user__username")
-    )
+    available_participants: Any = []
+    if ctx.is_instructor:
+        available_participants = (
+            CourseUser.objects.filter(course=course, is_participant=True)
+            .exclude(user_id__in=enrolled_user_ids)
+            .select_related("user")
+            .order_by("user__username")
+        )
 
     # Build candidate runs for move operation: per user, runs they're NOT enrolled in
     all_course_runs = list(CourseRun.objects.filter(course=course).order_by("start_date"))
@@ -1235,12 +1242,13 @@ def course_run_enrollments(
 
     # Build move candidates per enrollment
     move_candidates: dict[int, list[CourseRun]] = {}
-    for enrollment in enrolled:
-        uid = enrollment.user_id
-        enrolled_rids = user_enrolled_runs.get(uid, set())
-        candidates = [r for r in all_course_runs if r.id not in enrolled_rids]
-        if candidates:  # Only include if there are candidates
-            move_candidates[enrollment.id] = candidates
+    if ctx.is_instructor:
+        for enrollment in enrolled:
+            uid = enrollment.user_id
+            enrolled_rids = user_enrolled_runs.get(uid, set())
+            candidates = [r for r in all_course_runs if r.id not in enrolled_rids]
+            if candidates:  # Only include if there are candidates
+                move_candidates[enrollment.id] = candidates
 
     return render(
         request,
@@ -1258,7 +1266,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def enroll_participant_in_run(
     request: HttpRequest,
     slug: str,
@@ -1269,6 +1277,7 @@ def enroll_participant_in_run(
     Enroll a participant in a specific course run.
 
     Expects POST with course_user_id. Creates CourseRunEnrollment.
+    Only instructors (and staff) may change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1276,6 +1285,12 @@ def enroll_participant_in_run(
 
     if request.method != "POST":
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_RESTRICTED_MSG)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1311,7 +1326,7 @@ def enroll_participant_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def remove_participant_from_run(
     request: HttpRequest,
     slug: str,
@@ -1322,7 +1337,8 @@ def remove_participant_from_run(
     """
     Remove a participant from a specific course run.
 
-    Deletes the CourseRunEnrollment.
+    Deletes the CourseRunEnrollment. Only instructors (and staff) may
+    change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1330,6 +1346,12 @@ def remove_participant_from_run(
 
     if request.method != "POST":
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_RESTRICTED_MSG)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1347,7 +1369,7 @@ def remove_participant_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def move_participant_between_runs(
     request: HttpRequest,
     slug: str,
@@ -1361,6 +1383,7 @@ def move_participant_between_runs(
     Removes the CourseRunEnrollment from the source run and creates one
     in the target run. All test results (TestRegistration/TestResult) are
     preserved because they reference Tests at the course level, not runs.
+    Only instructors (and staff) may change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -1368,6 +1391,12 @@ def move_participant_between_runs(
 
     if request.method != "POST":
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_RESTRICTED_MSG)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
