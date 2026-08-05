@@ -1491,3 +1491,66 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+@router.get("/{slug}/instructor/participants/{user_id}/detail/")
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Show a read-only detail page for a single participant."""
+    course = ctx.course
+    target_user = (
+        db.query(User)
+        .filter(User.id == user_id, User.is_staff == False)
+        .first()
+    )
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    cu_record = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == target_user.id,
+            CourseUser.course_id == course.id,
+        )
+        .first()
+    )
+    if not cu_record:
+        raise HTTPException(status_code=404, detail="Participant not in this course")
+
+    pace = cu_record.pace
+    calculator = ProgressCalculator(db, course)
+    participant_info = calculator._build_participant_info(target_user, pace)
+    unit_infos = calculator.get_unit_progress_for_user(target_user.id)
+    test_infos = calculator.get_test_progress_for_user(target_user.id)
+
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == target_user.id,
+            CourseRun.course_id == course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "participant": participant_info,
+            "unit_infos": unit_infos,
+            "test_infos": test_infos,
+            "enrollments": enrollments,
+        }
+    )
+    return _templates().TemplateResponse(
+        request, "participant/detail.html", base
+    )
+
