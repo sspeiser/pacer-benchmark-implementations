@@ -96,6 +96,16 @@ public class CourseController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    @ModelAttribute("instructorRuns")
+    public List<CourseRun> instructorRuns(@PathVariable(value = "slug", required = false) String slug,
+                                          @AuthenticationPrincipal UserDetails principal) {
+        if (slug == null || principal == null) return List.of();
+        User user = resolveUser(principal);
+        return courseRepository.findBySlug(slug)
+                .map(course -> courseRunRepository.findByCourseAndInstructorAndStatusOrderByStartDate(course, user, "active"))
+                .orElse(List.of());
+    }
+
     // =========================================================================
     // Course list
     // =========================================================================
