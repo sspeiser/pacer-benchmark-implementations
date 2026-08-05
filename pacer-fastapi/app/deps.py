@@ -42,6 +42,9 @@ class CourseContext:
         return self.course_user.pace if self.course_user else "normal"
 
 
+ENROLLMENT_DENIED = "Only instructors can change enrollments."
+
+
 def get_course_context(
     slug: str,
     request: Request,
