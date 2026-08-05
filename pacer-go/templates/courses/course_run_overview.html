@@ -39,6 +39,7 @@
     <thead>
         <tr>
             <th>Name</th>
+            <th>Course runs</th>
             <th>Email</th>
             <th>Pace</th>
             <th>Units Done</th>
@@ -51,6 +52,7 @@
     {{range $participants}}
     <tr>
         <td>{{.Username}}</td>
+        <td>{{.CourseRuns}}</td>
         <td>{{.Email}}</td>
         <td>{{.Pace}}</td>
         <td>{{.UnitsDone}}</td>

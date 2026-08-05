@@ -29,12 +29,22 @@
         <tbody>
         {{range $enrolled}}
         <tr>
-            <td>{{.Username}}</td>
-            <td>{{.Email}}</td>
+            <td>{{.Ep.Username}}</td>
+            <td>{{.Ep.Email}}</td>
             <td>
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/remove/{{.UserID}}" style="display:inline;">
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/remove/{{.Ep.UserID}}" style="display:inline;">
                     <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
                 </form>
+                {{if .MoveRuns}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/move/{{.Ep.UserID}}" style="display:inline;margin-left:0.5rem;">
+                    <select name="target_run_id" required>
+                        {{range .MoveRuns}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn">Move to another run</button>
+                </form>
+                {{end}}
             </td>
         </tr>
         {{end}}
