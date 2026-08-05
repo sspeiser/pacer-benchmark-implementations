@@ -184,12 +184,23 @@ class CourseRun(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    semester: Mapped[str | None] = mapped_column(String(20), default=None, nullable=True)  # e.g. "2026-WS"
+    study_program: Mapped[str | None] = mapped_column(String(10), default=None, nullable=True)  # BIF/BWI
+    course_level: Mapped[str | None] = mapped_column(String(10), default=None, nullable=True)  # PRO-1/PRO-2
+    instructor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), unique=False, nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(50), default="active", nullable=False)  # active/completed/demo
     weeks: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
     excluded_weeks: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON string
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+    instructor: Mapped[User | None] = relationship(
+        "User", foreign_keys=[instructor_id], backref="runs"
+    )  # type: ignore[misc]
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
