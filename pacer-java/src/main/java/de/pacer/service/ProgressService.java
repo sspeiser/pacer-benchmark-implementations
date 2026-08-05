@@ -278,6 +278,7 @@ public class ProgressService {
 
     public record ParticipantOverviewRow(
             User user,
+            int courseRuns,
             String pace,
             int unitsStarted,
             int unitsCompleted,
@@ -311,6 +312,9 @@ public class ProgressService {
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
             String pace = cu.getPace();
+
+            // Count how many course runs this user is enrolled in
+            long courseRunsCount = courseRunEnrollmentRepository.countByUserAndCourseId(user.getId(), course.getId());
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
             int started = 0, completed = 0;
@@ -323,7 +327,8 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            // For progression figures in overview, exclude demo runs (Requirement 6)
+            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0, failed = 0;
@@ -383,7 +388,7 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, (int) courseRunsCount, pace, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
