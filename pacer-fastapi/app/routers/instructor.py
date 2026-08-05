@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -504,7 +505,7 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
     for reg in registrations:
         writer.writerow(
             [
@@ -512,6 +513,7 @@ def export_test_date(
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                reg.result.percentage if reg.result and reg.result.percentage is not None else "",
             ]
         )
 
@@ -577,23 +579,28 @@ async def test_results_post(
         .all()
     )
 
+    percentages: dict[int, float | None] = {}
     for reg in registrations:
-        attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
-        passed_key = f"passed_{reg.id}"
-        notes_key = f"notes_{reg.id}"
+        percentage_str = str(form.get(f"percentage_{reg.id}", "")).strip()
+        if not percentage_str:
+            percentages[reg.id] = None
+            continue
+        try:
+            percentage = float(percentage_str)
+        except ValueError:
+            percentage = None
+        if percentage is None or not math.isfinite(percentage) or not 0 <= percentage <= 100:
+            redirect = RedirectResponse(
+                url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+            )
+            add_flash(redirect, request, "Percentage must be a number between 0 and 100. Results were not saved.", "error")
+            return redirect
+        percentages[reg.id] = percentage
 
-        attended = attended_key in form
-        points_str = form.get(points_key, "")
-        passed_str = form.get(passed_key, "")
-        notes = str(form.get(notes_key, ""))
-
-        points: int | None = None
-        if points_str:
-            try:
-                points = int(points_str)
-            except ValueError:
-                pass
+    for reg in registrations:
+        attended = f"attended_{reg.id}" in form
+        passed_str = form.get(f"passed_{reg.id}", "")
+        notes = str(form.get(f"notes_{reg.id}", ""))
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +610,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentages[reg.id]
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +619,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentages[reg.id],
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
