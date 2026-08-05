@@ -429,6 +429,32 @@ class CourseRun(models.Model):
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
     )
+    
+    # Identity attributes - semster/study program/course level/instructor for identifying each specific course run
+    status = models.CharField(max_length=10, choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")])
+    semester = models.CharField(
+        max_length=10, 
+        default=None,
+        help_text="Semester identifier (YYYY-QX) - leave blank for demo runs or until identity review complete",
+    ),
+    study_program = models.CharField(
+        max_length=4,
+        default=None,
+        choices=[("BIF", "Bachelor of Information Processing"), ("BWI", "Bachelor with International focus")],
+    ),
+    course_level = models.CharField(
+        max_length=8,
+        default=None,
+        choices=[("PRO-1", "Programming I"), ("PRO-2", "Programming II")],
+    ),
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=False,
+        default=None,  # Required at save time if course has instructors; otherwise any staff works
+        related_name="+",
+    )
 
     class Meta:
         db_table = "course_runs"

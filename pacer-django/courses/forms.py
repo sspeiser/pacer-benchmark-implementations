@@ -72,3 +72,31 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CreateCourseRunForm(forms.Form):
+    """Form for creating a new course run via the instructor dashboard."""
+    
+    title = forms.CharField(
+        label="Title", max_length=255,
+        help_text='e.g., "Spring 2026" or follow convention "<semester>_<study program>_<course level>"'
+    )
+    semester = forms.CharField(
+        label="Semester (YYYY-QX): e.g. 2024-WS", max_length=10, widget=forms.TextInput(attrs={'type': 'text'}), required=True
+    )
+    
+    study_program = forms.ChoiceField(label="Study Program", choices=[("BIF", "Bachelor of Information Processing"), ("BWI", "Bachelor with International focus")], initial=None)  # Will be validated by custom cleaning
+    
+    course_level = forms.ChoiceField(
+        label="Course Level", 
+        choices=[("PRO-1", "Programming I"), ("PRO-2", "Programming II")]
+    )
+    
+    instructor = forms.ChoiceField(label='Instructor', widget=forms.Select(attrs={'aria-required': 'true'}))  # Will be populated via custom method
+    
+    status = forms.ChoiceField(      
+        label="Status",       
+        choices=[("active", ""), ("completed", "Completed"), ("demo", "")],
+    )
+
+FORM_EOF && echo "Form added, checking lines"
