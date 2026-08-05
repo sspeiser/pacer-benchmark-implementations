@@ -643,7 +643,8 @@ class ProgressCalculator:
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
-            if hasattr(reg, "result") and reg.result and reg.result.passed:
+            if (hasattr(reg, "result") and reg.result and reg.result.attended
+                    and reg.result.passed is True):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
         # Build schedules cache
@@ -709,8 +710,14 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.passed is False
+                is_passed = (
+                    reg and hasattr(reg, "result") and reg.result
+                    and reg.result.attended and reg.result.passed is True
+                )
+                is_failed = (
+                    reg and hasattr(reg, "result") and reg.result
+                    and reg.result.attended and reg.result.passed is False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -1014,7 +1021,8 @@ class ProgressCalculator:
             current = registrations_by_test.get(registration.test_id)
             if current is None or registration.registered_at > current.registered_at:
                 registrations_by_test[registration.test_id] = registration
-            if hasattr(registration, "result") and registration.result and registration.result.passed:
+            if (hasattr(registration, "result") and registration.result
+                    and registration.result.attended and registration.result.passed is True):
                 registrations_by_test[registration.test_id] = registration
 
         now = timezone.now()
@@ -1116,13 +1124,21 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+            # Attendance is authoritative. An absent student did not take the test.
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # A result without a recorded decision is still awaiting grading.
+            if result.passed is None:
+                return TestStatus.REGISTERED_NOT_GRADED
+
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
             return TestStatus.FAILED
 
         # Registered but not graded yet
