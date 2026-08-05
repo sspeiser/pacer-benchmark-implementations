@@ -1,8 +1,9 @@
 {% extends 'courses/course_base.html' %}
 {% block course_content %}
 <h1>{{ heading }}</h1>
-<form method="post">{% csrf_token %}
+{% if messages %}{% for message in messages %}<div class="alert">{{ message }}</div>{% endfor %}{% endif %}
+{% if ctx.is_instructor %}<form method="post">{% csrf_token %}
 {{ form.as_p }}
 <button type="submit" class="btn-primary">Save</button>
-</form>
+</form>{% endif %}
 {% endblock %}

@@ -311,7 +311,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(
     request, slug, ctx = None
 ):
@@ -321,6 +321,9 @@ def manage_course_runs(
     Lists all course runs with test date counts and allows CSV export.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
 
     status = request.GET.get("status", "all")
     scope = request.GET.get("scope", "all")
@@ -360,8 +363,11 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def new_course_run(request, slug, ctx=None):
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return render(request, "courses/course_run_form.html", {"course": ctx.course, "ctx": ctx, "heading": "Create course run"})
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
         if form.is_valid():
@@ -376,9 +382,12 @@ def new_course_run(request, slug, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(request, slug, course_run_id, ctx=None):
     run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return render(request, "courses/course_run_form.html", {"course": ctx.course, "ctx": ctx, "heading": "Edit course run", "course_run": run})
     if request.method == "POST":
         form = CourseRunForm(request.POST, instance=run, course=ctx.course)
         if form.is_valid():
@@ -840,10 +849,13 @@ def course_run_schedule(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if not ctx.is_instructor and request.method == "POST":
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
     if request.method == "POST":
         if request.POST.get("target_run_id") and request.POST.get("enrollment_id"):
             enrollment = get_object_or_404(CourseRunEnrollment, id=request.POST["enrollment_id"], course_run=course_run)
@@ -865,15 +877,20 @@ def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
     other_runs = CourseRun.objects.filter(course=ctx.course).exclude(id=course_run.id).order_by("title")
     for enrollment in enrollments:
         enrollment.move_targets = other_runs.exclude(enrollments__user=enrollment.user).distinct()
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
     return render(request, "courses/course_run_enrollments.html", {"course": ctx.course, "ctx": ctx, "course_run": course_run, "enrollments": enrollments, "available_participants": available, "active_tab": "manage_course_runs"})
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_course_run_enrollment(request, slug, course_run_id, enrollment_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
     enrollment = get_object_or_404(CourseRunEnrollment, id=enrollment_id, course_run=course_run)
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
     if request.method == "POST":
         username = enrollment.user.username
         enrollment.delete()

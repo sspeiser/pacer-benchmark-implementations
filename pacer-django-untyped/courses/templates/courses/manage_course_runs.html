@@ -2,7 +2,8 @@
 {% block course_content %}
 <h1>Course runs</h1>
 {% if messages %}{% for message in messages %}<div class="alert">{{ message }}</div>{% endfor %}{% endif %}
-<a class="btn-primary" href="{% url 'courses:new_course_run' course.slug %}">Create course run</a>
+{% if messages %}{% for message in messages %}<div class="alert">{{ message }}</div>{% endfor %}{% endif %}
+{% if ctx.is_instructor %}<a class="btn-primary" href="{% url 'courses:new_course_run' course.slug %}">Create course run</a>{% endif %}
 <form method="get"><label>Status <select name="status"><option value="active">Active</option><option value="completed">Completed</option><option value="demo">Demo</option><option value="all" selected>All</option></select></label>
 <label>Scope <select name="scope"><option value="all">All runs</option><option value="mine"{% if scope_filter == 'mine' %} selected{% endif %}>My runs</option></select></label><button type="submit">Filter</button></form>
 <table><thead><tr><th>Semester</th><th>Study program</th><th>Course level</th><th>Title</th><th>Instructor</th><th>Status</th><th>Test dates</th><th>Enrolled</th><th>Actions</th></tr></thead><tbody>
@@ -12,6 +13,6 @@
 <td>{% if run.course_level %}{{ run.get_course_level_display }}{% else %}Needs review{% endif %}</td>
 <td>{{ run.title }}</td><td>{% if run.instructor %}{{ run.instructor.username }}{% else %}Needs review{% endif %}</td>
 <td><span class="status">{{ run.get_status_display }}</span></td><td>{{ run.num_test_dates }}</td><td>{{ run.num_enrolled }}</td>
-<td><a href="{% url 'courses:course_run_overview' course.slug run.id %}">View</a> <a href="{% url 'courses:test_dates' course.slug run.id %}">Create test dates</a> <a href="{% url 'courses:edit_course_run' course.slug run.id %}">Edit</a></td>
+<td><a href="{% url 'courses:course_run_overview' course.slug run.id %}">View</a>{% if ctx.is_instructor %} <a href="{% url 'courses:test_dates' course.slug run.id %}">Create test dates</a> <a href="{% url 'courses:edit_course_run' course.slug run.id %}">Edit</a>{% endif %}</td>
 </tr>{% empty %}<tr><td colspan="9">No course runs yet.</td></tr>{% endfor %}</tbody></table>
 {% endblock %}
