@@ -60,9 +60,30 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user)
 
 
+def can_manage(course_user: CourseUser | None, current_user: User) -> bool:
+    """Return True if the user is a course instructor or a staff user."""
+    if current_user.is_staff:
+        return True
+    return course_user is not None and course_user.is_instructor
+
+
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
 ) -> CourseContext:
-    if not ctx.is_instructor:
+    if not can_manage(ctx.course_user, current_user):
         raise HTTPException(status_code=403, detail="Instructor access required")
+    return ctx
+
+
+def require_instructor_or_show_message(
+    slug: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    """Like get_course_context but exposes can_manage on the context for templates."""
+    ctx = get_course_context(slug, request, db, current_user)
+    # Attach can_manage flag so templates can conditionally show controls
+    ctx._can_manage = can_manage(ctx.course_user, current_user)  # type: ignore[attr-defined]
     return ctx
