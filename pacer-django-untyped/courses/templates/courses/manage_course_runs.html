@@ -2,60 +2,85 @@
 
 {% block course_content %}
 
-<div>
-    <h2>Course Runs</h2>
-    {% for course_run in course_runs %}
-    <div class="card mb">
-        <h3>{{ course_run.title }}</h3>
-        <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
-        <p>{{ course_run.num_test_dates }} test date{% if course_run.num_test_dates != 1 %}s{% endif %}</p>
-
-        <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-            <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-            <a href="{% url 'admin:courses_courserun_change' course_run.id %}" class="btn-secondary">Edit</a>
-            <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
-        </div>
-
-        {% if course_run.test_dates.all %}
-        <h4>Test Dates</h4>
-        <table>
-            <thead>
-                <tr>
-                    <th>Date & Time</th>
-                    <th>Registration Deadline</th>
-                    <th>Registrations</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for test_date in course_run.test_dates.all %}
-                <tr>
-                    <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
-                    <td>
-                        {% if test_date.registration_deadline %}
-                            {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
-                        {% else %}
-                            <span class="muted">—</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ test_date.registrations.all|length }}</td>
-                    <td>
-                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
-                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% endif %}
-    </div>
-    {% empty %}
-    <p class="muted">No course runs yet.</p>
-    {% endfor %}
-    
-    <a href="{% url 'admin:courses_courserun_changelist' %}?course__id__exact={{ course.id }}">
-        View all runs for {{ course.title }}
-    </a>
+<div class="flex justify-between align-center mb">
+    <h2>Course runs</h2>
+    <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
 </div>
+
+<form method="get" class="flex gap-1 mb">
+    <div class="flex align-center gap-0.5">
+        <label for="status">Status:</label>
+        <select name="status" id="status" onchange="this.form.submit()">
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+            <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+            <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
+        </select>
+    </div>
+
+    <div class="flex align-center gap-0.5">
+        <label for="scope">Scope:</label>
+        <select name="scope" id="scope" onchange="this.form.submit()">
+            <option value="all" {% if scope_filter == 'all' %}selected{% endif %}>All runs</option>
+            <option value="my" {% if scope_filter == 'my' %}selected{% endif %}>My runs</option>
+        </select>
+    </div>
+</form>
+
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for run in course_runs %}
+        <tr>
+            <td>{% if run.semester %}{{ run.semester }}{% else %}<strong>Needs review</strong>{% endif %}</td>
+            <td>{% if run.study_program %}{{ run.get_study_program_display }}{% else %}<strong>Needs review</strong>{% endif %}</td>
+            <td>{% if run.course_level %}{{ run.get_course_level_display }}{% else %}<strong>Needs review</strong>{% endif %}</td>
+            <td>{{ run.title }}</td>
+            <td>{% if run.instructor %}{{ run.instructor.username }}{% else %}<strong>Needs review</strong>{% endif %}</td>
+            <td>
+                <span class="badge status-{{ run.status }}">
+                    {{ run.get_status_display }}
+                </span>
+            </td>
+            <td>{{ run.num_test_dates }}</td>
+            <td>{{ run.enrollments.count }}</td>
+            <td class="flex gap-0.5">
+                <a href="{% url 'courses:create_test_dates' course.slug run.id %}" title="Create test dates" class="btn-secondary btn-small">Create test dates</a>
+                <a href="{% url 'courses:edit_course_run' course.slug run.id %}" title="Edit" class="btn-secondary btn-small">Edit</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="9" class="muted">No course runs found matching the filters.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<style>
+    /* Status badge colors based on Domain: Unit States / Test States etc from AGENTS.md */
+    /* But for Course Run status, it's probably different? 
+       Actually, spec says "Status badge of Requirement 2" which is Active/Completed/Demo.
+       And the badge should be shown wherever listed.
+       Wait, constants in AGENTS.md are for Unit states and Test states.
+       For Course Run status, I'll use simple colors or check if there are standard ones.
+       Active: blue? Completed: green? Demo: grey? 
+    */
+    .status-active { background-color: #e3f2fd; color: #0d47a1; border: 1px solid #bbdefb; }
+    .status-completed { background-color: #e8f5e9; color: #1b5e20; border: 1px solid #c8e6c9; }
+    .status-demo { background-color: #f5f5f5; color: #616161; border: 1px solid #e0e0e0; }
+</style>
 
 {% endblock %}

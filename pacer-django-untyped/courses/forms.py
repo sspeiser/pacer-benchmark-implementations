@@ -8,6 +8,59 @@ in course management views.
 
 
 from django import forms
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "weeks": forms.NumberInput(attrs={"type": "number"}),
+            "test_date_count": forms.NumberInput(attrs={"type": "number"}),
+            "excluded_weeks": forms.TextInput(attrs={"placeholder": "e.g. 2, 4, 5"}),
+        }
+
+    def clean(self):
+        import re
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester") or ""
+        status = cleaned_data.get("status") or "active"
+
+        if status != "demo" and semester:
+            if not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        
+        return cleaned_data
+
+    def clean_excluded_weeks(self):
+        val = self.cleaned_data.get("excluded_weeks")
+        if not val:
+            return []
+        if isinstance(val, str):
+            try:
+                return [int(x.strip()) for x in val.split(",") if x.strip()]
+            except ValueError:
+                raise forms.ValidationError("Excluded weeks must be a list of integers.")
+        return val
 
 
 class CreateTestDatesForm(forms.Form):
