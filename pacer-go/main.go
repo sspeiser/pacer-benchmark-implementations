@@ -95,6 +95,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/{$}", handlers.CourseRunUpdate(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/{$}", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))

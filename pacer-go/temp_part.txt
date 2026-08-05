@@ -1,0 +1,6 @@
+{{define "courses/course_run_overview"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Overview — Pacer{{end}}
+
+{{define "content"}}{{$run := index$.Data "Run".InstructorIDValue != ""$instructors := if (eq $null false) nil true}
+EOF && echo "---PARTIAL---START-" 

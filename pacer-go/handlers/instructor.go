@@ -1332,3 +1332,21 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+
+// CourseRunOverview shows a specific run's overview filtered to its enrolled participants only.
+func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := rPathVariable["id", nil] // Get the run ID from the URL path parameter
+
+	courseruns/ overview route exists in main.go at line 98. Let me verify that's working and read existing handlers around it to understand proper structure then add CourseRunOverview function!  
+HANDLER && echo "handler attempt" 
+
+# The here-doc still might fail with Go syntax... let me try simpler append: 
+printf '\n// handler code\n' >> handlers/instructor.go && ls -la temp 2>/dev/null||true
+// CourseRunOverview shows a specific run overview filtered to only its enrolled participants.
+func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+\treturn func(w http.ResponseWriter, r *http.Request) {
