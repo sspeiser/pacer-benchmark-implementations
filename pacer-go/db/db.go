@@ -33,6 +33,9 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrateTestResultPercentages(database); err != nil {
 		return nil, fmt.Errorf("migrate test result percentages: %w", err)
 	}
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
@@ -43,6 +46,52 @@ func Open(path string) (*sql.DB, error) {
 
 // migrateTestResultPercentages converts the legacy points column exactly once.
 // The renamed column is also the migration marker, making this safe on every startup.
+// migrateCourseRunIdentity adds identity fields to databases created before course
+// runs became addressable entities.  The presence of status is the marker: only
+// rows already present when it is added need their status derived.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	columns := map[string]bool{}
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var def any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &def, &pk); err != nil {
+			return err
+		}
+		columns[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Identity values intentionally remain NULL for old runs: they cannot be
+	// reliably inferred from dates or enrolments.
+	for _, change := range []struct{ name, sql string }{
+		{"semester", `ALTER TABLE course_runs ADD COLUMN semester TEXT`},
+		{"study_program", `ALTER TABLE course_runs ADD COLUMN study_program TEXT`},
+		{"course_level", `ALTER TABLE course_runs ADD COLUMN course_level TEXT`},
+		{"instructor_id", `ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL`},
+	} {
+		if !columns[change.name] {
+			if _, err := database.Exec(change.sql); err != nil {
+				return err
+			}
+		}
+	}
+	if !columns["status"] {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+			return err
+		}
+		_, err := database.Exec(`UPDATE course_runs SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END`)
+		return err
+	}
+	return nil
+}
+
 func migrateTestResultPercentages(database *sql.DB) error {
 	rows, err := database.Query(`PRAGMA table_info(test_results)`)
 	if err != nil {

@@ -395,7 +395,7 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 }
 
 // ManageCourseRuns shows the course runs list.
-func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+func manageCourseRunsLegacy(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
