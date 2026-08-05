@@ -1,0 +1,9 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{$run := index .Data "Run"}}Enrollments – {{$run.Title}} – Pacer{{end}}
+{{define "content"}}
+{{$run := index .Data "Run"}}{{$slug := .Course.Slug}}{{$enrolled := index .Data "Enrolled"}}{{$available := index .Data "Available"}}
+<h1>Enrollments — {{$run.Title}}</h1>
+<p><a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">Back to course run</a></p>
+<div class="card mb"><h2>Enroll participant</h2><form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments"><select name="course_user_id">{{range $available}}<option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>{{end}}</select> <button type="submit" class="btn-primary">Enroll</button></form></div>
+{{if not $enrolled}}<p class="muted">No participants enrolled in this run.</p>{{else}}<table><thead><tr><th>Participant</th><th>Email</th><th></th></tr></thead><tbody>{{range $enrolled}}<tr><td>{{.Username}}</td><td>{{.Email}}</td><td><form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove"><button type="submit" class="btn-secondary">Remove from run</button></form></td></tr>{{end}}</tbody></table>{{end}}
+{{end}}

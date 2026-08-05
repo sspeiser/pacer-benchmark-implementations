@@ -82,7 +82,6 @@ func main() {
 
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
@@ -92,6 +91,10 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunNewForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/{$}", handlers.CourseRunCreate(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnroll(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/remove", handlers.CourseRunRemoveEnrollment(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/{$}", handlers.CourseRunUpdate(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
@@ -267,7 +270,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",
@@ -278,9 +281,9 @@ func parseTemplates() (*template.Template, error) {
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
 				"OVERDUE":               "Overdue",
-				"GREEN":                 "On Track",
-				"YELLOW":                "At Risk",
-				"RED":                   "Behind",
+				"GREEN":                 "On track",
+				"YELLOW":                "Behind",
+				"RED":                   "At risk",
 			}
 			if l, ok := labels[status]; ok {
 				return l
