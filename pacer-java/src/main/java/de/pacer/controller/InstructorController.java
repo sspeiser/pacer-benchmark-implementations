@@ -535,10 +535,15 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    double s = Double.parseDouble(scoreStr.trim());
+                    if (s < 0 || s > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage", "Score for " + reg.getUser().getDisplayName() + " must be between 0 and 100.");
+                    } else {
+                        result.setScore(s);
+                    }
                 } catch (NumberFormatException ignored) {}
             }
 
