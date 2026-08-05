@@ -247,13 +247,26 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        // Registration exists - check for result
         if (result != null) {
+            // If passed is explicitly set, respect it (for PASSED case)
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            
+            // For FAILED: must have BOTH attended AND failing result per Requirement 1
+            if (Boolean.FALSE.equals(result.getPassed()) && result.isAttended()) {
+                return TestStatus.FAILED;
+            }
+            
+            // If passed=false but NOT attended (absent), treat as "not taken" per Requirement 2
+            // Before due date → Not yet due, After due date → Overdue
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
         }
+        // No pass/fail decision recorded yet, or result exists but no passed value → Pending grade
         return TestStatus.REGISTERED;
     }
-
     // =========================================================================
     // Instructor overview
     // =========================================================================
@@ -352,7 +365,7 @@ public class ProgressService {
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
                 boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
                 if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+                else if (result != null && Boolean.FALSE.equals(result.getPassed()) && result.isAttended()) failedTestIds.add(testId);
 
                 TestResult existing = resultByTestId.get(testId);
                 boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
@@ -398,7 +411,7 @@ public class ProgressService {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 TestResult result = resultByTestId.get(test.getId());
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
-                if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                if (status == TestStatus.OVERDUE) testsOverdue++;
             }
 
             ParticipantStatus overall;
