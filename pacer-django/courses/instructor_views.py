@@ -471,7 +471,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -479,6 +479,10 @@ def course_run_enrollments(
     course = ctx.course
     assert course is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    if request.method == "POST" and not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
     if request.method == "POST":
         if "target_run_id" in request.POST:
             enrollment = get_object_or_404(
@@ -511,6 +515,9 @@ def course_run_enrollments(
             user=enrollment.user, course_run__course=course
         ).values_list("course_run_id", flat=True)
         enrollment.move_runs = [run for run in other_runs if run.id not in held]
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+
     return render(request, "courses/course_run_enrollments.html", {"course": course, "ctx": ctx, "active_tab": "manage_course_runs", "course_run": course_run, "enrolled": enrolled, "available": available, "other_runs": other_runs})
 
 
