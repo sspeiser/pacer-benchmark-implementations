@@ -11,11 +11,11 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percentage"] = past_reg.result.score_percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +790,32 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        validation_errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score_percentage = None
+            if score_str:
+                try:
+                    score_percentage = Decimal(score_str)
+                except InvalidOperation:
+                    validation_errors.append(
+                        f"Invalid score for {reg.user.username}: '{score_str}' is not a number."
+                    )
+                    continue
+
+                if score_percentage < 0 or score_percentage > 100:
+                    username = reg.user.get_full_name() or reg.user.username
+                    validation_errors.append(
+                        f"Score for {username} must be between 0 and 100. "
+                        f"'{score_str}' was rejected — stored value unchanged."
+                    )
+                    score_percentage = None
+                # Preserve already-stored value when new input is invalid
 
             passed = None
             if passed_str == "true":
@@ -808,15 +823,29 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            # If validation failed for this row, keep existing score_percentage
+            if score_percentage is None and reg.result:
+                score_percentage = reg.result.score_percentage
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score_percentage": score_percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
+            )
+
+        for err in validation_errors:
+            messages.error(request, err)
+
+        if validation_errors:
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
             )
 
         messages.success(request, "Test results saved successfully.")
