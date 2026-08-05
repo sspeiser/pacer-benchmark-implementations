@@ -26,7 +26,9 @@
             <th>Participant</th>
             <th>Course runs</th>
             <th>Email</th>
+            {% if ctx.is_instructor %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -35,6 +37,7 @@
             <td><strong>{{ enrollment.user.username }}</strong></td>
             <td>{{ user_run_counts|get_item:enrollment.user_id }}</td>
             <td class="muted">{{ enrollment.user.email }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
                     {% csrf_token %}
@@ -55,6 +58,7 @@
                 {% endif %}
                 {% endwith %}
             </td>
+            {% endif %}
         </tr>
     {% endfor %}
     </tbody>
@@ -65,6 +69,7 @@
 </div>
 {% endif %}
 
+{% if ctx.is_instructor %}
 <h3 class="mt">Enroll participant</h3>
 
 <div class="card" style="max-width: 600px;">
@@ -86,5 +91,6 @@
     <p class="muted">All participants are already enrolled in this run.</p>
     {% endif %}
 </div>
+{% endif %}
 
 {% endblock %}
