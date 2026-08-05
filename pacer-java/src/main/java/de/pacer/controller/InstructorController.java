@@ -463,15 +463,41 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Attended,Percentage Score,Passed,Notes,Registered At");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
-                    reg.getUser().getDisplayName(),
-                    reg.getUser().getEmail(),
-                    reg.getTest().getTitle(),
+            var resultOpt = testResultRepository.findByTestRegistration(reg);
+            TestResult res;
+            String attendedStr, pctStr, passedStr, notesStr;
+            if (resultOpt.isPresent()) {
+                res = resultOpt.get();
+                attendedStr = Boolean.toString(res.isAttended());
+                pctStr = res.getPercentage() != null ? Double.toString(res.getPercentage()) : "";
+                passedStr = res.getPassed() != null ? (res.getPassed() ? "Passed" : "Failed") : "";
+                notesStr = escapeCsv(res.getNotes());
+            } else {
+                attendedStr = "";
+                pctStr = "";
+                passedStr = "";
+                notesStr = "";
+            }
+
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
+                    escapeCsv(reg.getUser().getDisplayName()),
+                    escapeCsv(reg.getUser().getEmail()),
+                    escapeCsv(reg.getTest().getTitle()),
+                    attendedStr, pctStr, passedStr, notesStr,
                     reg.getRegisteredAt().format(fmt));
         }
+    }
+
+    /** Escape a CSV field value by quoting if it contains special characters. */
+    private String escapeCsv(String value) {
+        if (value == null || !value.contains(",") && !value.contains("\"") && !value.contains("\n")) {
+            return value != null ? value : "";
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
     // =========================================================================
@@ -512,6 +538,7 @@ public class InstructorController {
                                     @PathVariable Long id,
                                     @RequestParam Map<String, String> params,
                                     @AuthenticationPrincipal UserDetails principal,
+                                    Model model,
                                     RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
@@ -523,23 +550,77 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        boolean valid = true;
+        String validationError = null;
+        Map<Long, TestResult> existingResults = new HashMap<>();
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
             if (attendedStr == null) continue;
 
-            TestResult result = testResultRepository.findByTestRegistration(reg)
-                    .orElse(new TestResult());
+            TestResult existing = testResultRepository.findByTestRegistration(reg).orElse(null);
+            existingResults.put(reg.getId(), existing);
+
+            // Validate percentage input (0-100)
+            String pctStr = params.get(prefix + "percentage");
+            if (pctStr != null && !pctStr.isBlank()) {
+                try {
+                    Double pct = Double.parseDouble(pctStr.trim());
+                    if (pct < 0 || pct > 100) {
+                        valid = false;
+                        validationError = "Score must be between 0 and 100. Got " + pctStr.trim();
+                        break;
+                    }
+                } catch (NumberFormatException e) {
+                    valid = false;
+                    validationError = "Invalid score value: " + pctStr.trim();
+                    break;
+                }
+            }
+        }
+
+        if (!valid) {
+            Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+            for (TestRegistration reg : registrations) {
+                testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+            }
+            // Re-read params to repopulate form values
+            model.addAttribute("ctx", ctx);
+            model.addAttribute("course", course);
+            model.addAttribute("testDate", testDate);
+            model.addAttribute("registrations", registrations);
+            model.addAttribute("results", resultByRegistrationId);
+            model.addAttribute("currentUser", user);
+            model.addAttribute("formParams", params);
+            model.addAttribute("errorMessage", validationError);
+            return "courses/record_test_results";
+        }
+
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue;
+
+            TestResult result = existingResults.getOrDefault(reg.getId(), new TestResult());
             result.setTestRegistration(reg);
             result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String pctStr = params.get(prefix + "percentage");
+            if (pctStr != null && !pctStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    result.setPercentage(Double.parseDouble(pctStr.trim()));
+                } catch (NumberFormatException ignored) {
+                    // already validated above, but set null on parse failure
+                    result.setPercentage(null);
+                }
+            } else {
+                // If no score provided, keep existing value or clear it
+                if (existingResults.get(reg.getId()) == null) {
+                    result.setPercentage(null);
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
