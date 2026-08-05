@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -566,6 +568,8 @@ class ProgressCalculator:
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        Note: Staff-role users are excluded from this overview.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
@@ -578,17 +582,19 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, excluding staff-role users
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        ).select_related("user").exclude(
+            user__is_staff=True
+        ).order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
             return []
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants (excluding demo runs)
         enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
@@ -641,8 +647,8 @@ class ProgressCalculator:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
-            runs = user_runs_map.get(user.id, [])
+            # Get user specific runs (filter out demo runs for progression calculation)
+            runs = [r for r in user_runs_map.get(user.id, []) if r.status != "demo"]
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
@@ -724,8 +730,13 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
-            # Get earliest course run (first in the list as it's sorted)
-            earliest_run_title = runs[0].title if runs else None
+            # Get earliest course run (first in the list as it's sorted) - only non-demo runs
+            all_user_runs = user_runs_map.get(user.id, [])
+            non_demo_runs = [r for r in all_user_runs if r.status != "demo"]
+            earliest_run_title = non_demo_runs[0].title if non_demo_runs else None
+
+            # Count course runs (all runs, including demo)
+            course_runs_count = len(all_user_runs)
 
             results.append(
                 ParticipantOverviewRow(
@@ -736,6 +747,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
