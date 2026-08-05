@@ -19,6 +19,17 @@ from django.shortcuts import redirect
 
 from .context import CourseContext
 
+
+def _get_active_runs_for_user(user):
+    """Get all active course runs where the user is the instructor."""
+    from .models import CourseRun
+
+    return list(
+        CourseRun.objects.filter(instructor=user, status=CourseRun.Status.ACTIVE)
+        .select_related("course")
+        .order_by("course__title", "start_date")
+    )
+
 P = ParamSpec("P")
 R = TypeVar("R", bound=HttpResponse)
 
@@ -86,6 +97,11 @@ def with_course_context(
                 # request-access view for non-participants, so this sends
                 # them to a page that explains why and lets them ask for access.
                 return redirect("courses:detail", slug=slug)
+
+            # Populate active runs for instructors (for sidebar navigation)
+            if ctx.is_instructor or ctx.is_staff or ctx.is_superuser:
+                user = request.user  # type: ignore[assignment]
+                ctx._active_runs = _get_active_runs_for_user(user)  # type: ignore[attr-defined]
 
             kwargs["ctx"] = ctx
             return view_func(request, slug, *args, **kwargs)

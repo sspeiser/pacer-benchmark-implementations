@@ -85,6 +85,17 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def active_runs(self) -> list[CourseRun]:
+        """Get active course runs where user is the instructor (for sidebar navigation)."""
+        from .models import CourseRun
+
+        if not hasattr(self, '_active_runs'):
+            self._active_runs = []  # type: ignore[attr-defined]
+            return self._active_runs
+
+        return getattr(self, '_active_runs', [])
+
     @classmethod
     def from_request(
         cls, request: HttpRequest, course_slug: str | None = None
