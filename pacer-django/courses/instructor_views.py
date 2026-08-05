@@ -1164,8 +1164,12 @@ def course_run_overview(
                 due_date = test_sched.get(test_obj.id)
                 reg = user_registrations.get(test_obj.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # Passed means attended AND graded as passed (explicit True, not None)
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed == True
+                
+                # Failed means attended AND graded as failed (explicit False). 
+                # Absence is NOT failure. Ungraded is NOT failure.
+                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed == False
 
                 if is_failed:
                     tests_failed += 1
