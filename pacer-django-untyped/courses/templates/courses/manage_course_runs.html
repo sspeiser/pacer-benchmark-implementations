@@ -13,9 +13,11 @@
     </div>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <div class="flex" style="gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap;">
         <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
     </div>
+    {% endif %}
 
     <form method="get" class="flex" style="gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: flex-end;">
         <div>
@@ -48,7 +50,7 @@
                 <th>Status</th>
                 <th>Test dates</th>
                 <th>Enrolled</th>
-                <th>Actions</th>
+                {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -62,11 +64,13 @@
                 <td><span class="status {{ run.status_css }}">{{ run.get_status_display }}</span></td>
                 <td>{{ run.num_test_dates }}</td>
                 <td>{{ run.num_enrolled }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <a href="{% url 'courses:run_overview' course.slug run.id %}" class="btn">View</a>
                     <a href="{% url 'courses:create_test_dates' course.slug run.id %}" class="btn">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug run.id %}" class="btn">Edit</a>
                 </td>
+                {% endif %}
             </tr>
             {% endfor %}
         </tbody>
