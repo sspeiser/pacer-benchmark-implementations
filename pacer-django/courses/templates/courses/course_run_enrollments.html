@@ -15,10 +15,15 @@
     </div>
     {% endif %}
 
+    {% if not ctx.is_instructor %}
+    <div class="alert alert-info">Only instructors can change enrollments.</div>
+    {% endif %}
+
     <div class="flex mb" style="gap: 0.5rem;">
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
         {% csrf_token %}
@@ -29,6 +34,7 @@
         </select>
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
+    {% endif %}
 
     <table>
         <thead>
@@ -46,6 +52,7 @@
                 <td>{{ cu.user.email }}</td>
                 <td>{{ cu.course_runs_count }}</td>
                 <td>
+                    {% if ctx.is_instructor %}
                     {# Move form - show runs the user is not enrolled in #}
                     {% if cu.available_move_runs %}
                     <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id cu.id %}" class="inline">
@@ -65,6 +72,9 @@
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
+                    {% else %}
+                    <span class="muted small">No actions available</span>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
