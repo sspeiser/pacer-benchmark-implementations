@@ -25,6 +25,7 @@ const (
 	StatusFailed              = "FAILED"
 	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
 	StatusOverdue             = "OVERDUE"
+	StatusPendingGrade        = "PENDING_GRADE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -210,16 +211,47 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+
+	// Has a result record?
+	hasResult := result != nil
+
+	if hasResult {
+		// Absent - attendance is authoritative (Requirement 2: never failed, overdue after due date)
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
 			}
-			return StatusPassedOnTime
+			return StatusOverdue
 		}
-		return StatusFailed
+
+		// Has pass/fail decision recorded (graded)?
+		hasGrade := result.Passed != nil
+
+		if hasGrade {
+			// Passed test (unchanged behavior)
+			if *result.Passed {
+				if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+					return StatusPassedLate
+				}
+				return StatusPassedOnTime
+			}
+			// Failed only if attended AND failing result recorded (Requirement 1 & 2)
+			return StatusFailed
+		}
+
+		// Attended but no pass/fail decision yet - pending grade per Requirement 3
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusRegisteredNotGraded
+		}
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// No result at all - registered but no attendance recorded
+	// Per Requirement 3: registered but no grade → pending grade (never overdue after due date)
+	if dueDate == nil || now.Before(*dueDate) {
+		return StatusRegisteredNotGraded
+	}
+	return StatusPendingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
@@ -417,20 +449,26 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 	overdueTests := 0
 	for _, t := range tests {
 		due := t.DueDate
-		if due == nil {
+		if due == nil || now.Before(*due) {
 			continue
 		}
-		if now.Before(*due) {
-			continue
-		}
-		// Overdue if not registered with a passing result
+		// Overdue if never registered (Requirement 5)
 		if t.Registration == nil {
 			overdueTests++
 			continue
 		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
-			overdueTests++
+		// If registered but no result yet, it's pending grade, not overdue (Requirement 3)
+		if t.Result == nil {
+			continue
 		}
+		// If has result: check attendance to determine status
+		// Absent tests are treated as "not taken" - can be overdue but never failed (Requirement 2)
+		if !t.Result.Attended {
+			overdueTests++
+			continue
+		}
+		// Attended with a result: if passed, not overdue; if no pass/fail recorded, pending grade
+		// If attended and failing result, it's failed (not overdue) - counted separately
 	}
 
 	if overdueUnits >= 4 || overdueTests >= 2 {
