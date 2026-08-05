@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percentage"] = past_reg.result.score_percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -800,18 +800,50 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Surface scores that couldn't be reliably converted — out-of-range or from unmapped tests
+    scale_divisors: dict[int, int] = {1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30}
+    for reg in registrations:
+        result = getattr(reg, "result", None)
+        if result is None or result.score_percentage is None:
+            continue
+        pct = result.score_percentage
+        test_num = reg.test.running_number
+        divisor = scale_divisors.get(test_num)
+        # Flag out-of-range percentages (>100 or <0) as data-quality warnings
+        if pct < 0 or pct > 100:
+            messages.warning(
+                request,
+                f"Anomalous score on {reg.test.title}: "
+                f"{pct}% is outside the normal 0-100 range. This may have resulted from a "
+                f"historical score that was out of its declared scale.",
+            )
+        # Flag unmapped test numbers (no known divisor) — value is raw points, not a percentage
+        elif divisor is None:
+            messages.warning(
+                request,
+                f"Unconverted score on {reg.test.title}: "
+                f"test #{test_num} has no known grading scale. "
+                f"The stored value ({pct}) may still be in original points rather than a percentage.",
+            )
+
     if request.method == "POST":
+        errors: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_score_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
+            score_percentage: float | None = None
+            if percentage_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    score_percentage = float(percentage_str)
+                    if score_percentage < 0 or score_percentage > 100:
+                        errors.append(
+                            f"Invalid score for {reg.user.get_full_name() or reg.user.username}: "
+                            f"{percentage_str} is outside the valid range (0-100)."
+                        )
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,18 +851,25 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            if errors:
+                break
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score_percentage": score_percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
