@@ -5,9 +5,14 @@
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$existing := index .Data "ExistingDates"}}
+{{$canChange := index .Data "CanChange"}}
 
 <h1>Create Test Dates</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+{{if not $canChange}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{end}}
 
 {{if $existing}}
 <div class="card mb">
@@ -31,6 +36,7 @@
 </div>
 {{end}}
 
+{{if $canChange}}
 <div class="card">
     <h3>Generate New Test Dates</h3>
     <p class="muted small">
@@ -69,6 +75,7 @@
         <button type="submit" class="btn-primary">Generate {{$run.TestDateCount}} Test Dates</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>

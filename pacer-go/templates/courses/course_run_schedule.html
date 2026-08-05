@@ -5,9 +5,14 @@
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$weeks := index .Data "Weeks"}}
+{{$canChange := index .Data "CanChange"}}
 
 <h1>Week Schedule</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+{{if not $canChange}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{end}}
 
 <div class="card mb">
     <div class="grid grid-2">
@@ -50,6 +55,6 @@
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>
+    {{if $canChange}}<a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>{{end}}
 </div>
 {{end}}
