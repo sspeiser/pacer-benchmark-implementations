@@ -23,7 +23,7 @@ const (
 	StatusPassedOnTime         = "PASSED_ON_TIME"
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -203,23 +203,48 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+// Per spec: Failed means attended AND graded as fail. Absence is not failure.
+// Not-yet-graded is neither failure nor overdue.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
+		// Never registered: unchanged behaviour
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+
 	if result != nil {
+		// Attendance is authoritative (spec requirement 2).
+		// An absent student never "failed" — the test was not taken.
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+
+		// Student attended. Check for recorded pass/fail.
 		if result.Passed != nil && *result.Passed {
+			// Passed: unchanged behaviour (including late pass distinction)
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+
+		// Attended but pass/fail not yet recorded: pending grade.
+		// A score alone does not count as a pass/fail decision.
+		if result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+
+		// Attended, no pass/fail recorded → awaiting a grade (not failed, not overdue)
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Registered but no result at all → pending grade (awaiting recording)
+	return StatusPendingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.

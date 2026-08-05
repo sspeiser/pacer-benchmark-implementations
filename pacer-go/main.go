@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -264,8 +265,8 @@ func parseTemplates() (*template.Template, error) {
 				return "status-failed"
 			case "RED":
 				return "status-red"
-			case "REGISTERED_NOT_GRADED":
-				return "status-registered"
+			case "PENDING_GRADE":
+				return "status-grey"
 			default:
 				return "status-grey"
 			}
@@ -281,7 +282,7 @@ func parseTemplates() (*template.Template, error) {
 				"PASSED_ON_TIME":        "Passed",
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
-				"REGISTERED_NOT_GRADED": "Registered",
+				"PENDING_GRADE":         "Pending grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On track",
 				"YELLOW":                "At risk",
@@ -303,7 +304,18 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			value := reflect.ValueOf(v)
+			switch value.Kind() {
+			case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Chan, reflect.Interface, reflect.Func:
+				return value.IsNil()
+			default:
+				return false
+			}
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
