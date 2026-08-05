@@ -693,6 +693,75 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Participant detail ----
+
+@router.get("/{slug}/instructor/participant/{user_id}/", response_class=HTMLResponse)
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    target = db.get(User, user_id)
+    if not target or target.is_staff:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    # Verify this person is a participant of the course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == target.id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    pace = course_user.pace
+    calc = ProgressCalculator(db, ctx.course)
+    unit_infos = calc.get_unit_progress_for_user(target.id)
+    test_infos = calc.get_test_progress_for_user(target.id)
+
+    # Compute headline stats (Jinja2 {% set %} inside {% for %} doesn't persist scope)
+    from app.services.progress import TestStatus, UnitStatus
+    completed_units = sum(
+        1 for ui in unit_infos
+        if ui.status.value in ("completed", "completed_late")
+    )
+    passed_tests = sum(
+        1 for ti in test_infos
+        if ti.status.value in ("passed_on_time", "passed_late")
+    )
+
+    # Enrolled runs (non-demo) with enrollment info
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == target.id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "participant": target,
+        "pace": pace,
+        "unit_infos": unit_infos,
+        "test_infos": test_infos,
+        "enrollments": enrollments,
+    })
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
+
+
 # ---- Course-run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)

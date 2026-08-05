@@ -1,0 +1,100 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ participant.full_name }} – Participant Detail – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ participant.full_name }}</h1>
+<p class="muted">{{ participant.email }}</p>
+
+<!-- Headline statistics -->
+<div class="grid grid-4 mt">
+  <div class="card">
+    <h3>Units Completed</h3>
+    <p style="font-size:2rem;font-weight:700;color:var(--accent)">{{ completed_units }} / {{ unit_infos | length }}</p>
+  </div>
+  <div class="card">
+    <h3>Tests Passed</h3>
+    <p style="font-size:2rem;font-weight:700;color:var(--accent)">{{ passed_tests }} / {{ test_infos | length }}</p>
+  </div>
+  <div class="card">
+    <h3>Pace</h3>
+    <p style="font-size:2rem;font-weight:700;color:var(--accent)">{{ pace }}</p>
+  </div>
+</div>
+
+<!-- Enrolled course runs -->
+<h2 class="mt">Course Runs</h2>
+{% if enrollments %}
+  <ul>
+    {% for enrollment in enrollments %}
+      <li>{{ enrollment.course_run.title }} ({{ enrollment.course_run.status | capitalize }})</li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">Not enrolled in any course run.</p>
+{% endif %}
+
+<!-- Units -->
+<h2 class="mt">Units</h2>
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Title</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for ui in unit_infos %}
+      <tr>
+        <td>{{ ui.unit.running_number }}</td>
+        <td>{{ ui.unit.title }}</td>
+        <td><span class="{{ ui.status.css_class }}">{{ ui.status.label }}</span></td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Tests and registrations -->
+<h2 class="mt">Tests &amp; Registrations</h2>
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Test</th>
+      <th>Status</th>
+      <th>Attended</th>
+      <th>Percentage</th>
+      <th>Passed</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for ti in test_infos %}
+      <tr>
+        <td>{{ ti.test.running_number }}</td>
+        <td>{{ ti.test.title }}</td>
+        <td><span class="{{ ti.status.css_class }}">{{ ti.status.label }}</span></td>
+        <td>
+          {% if ti.result is not none and ti.result.attended %}Yes
+          {% elif ti.result is not none and not ti.result.attended %}No
+          {% elif ti.registration is not none %}Awaiting result
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          {% if ti.result is not none and ti.result.percentage is not none %}{{ ti.result.percentage }}
+          {% elif ti.registration is not none %}Awaiting result
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          {% if ti.result is not none and ti.result.passed is true %}
+            <span class="status status-passed">Yes</span>
+          {% elif ti.result is not none and ti.result.passed is false %}
+            <span class="status status-red">No</span>
+          {% elif ti.registration is not none %}Awaiting result
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
