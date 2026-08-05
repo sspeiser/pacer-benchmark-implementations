@@ -1,0 +1,11 @@
+==> courses/urls.py <==
+from django.urls import path
+
+from . import instructor_views, views
+
+app_name = 'courses'
+
+urlpatterns = [
+    # Course list
+    path('', views.course_list, name='list'),
+
