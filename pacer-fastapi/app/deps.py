@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    user_is_staff: bool = False
 
     @property
     def is_participant(self) -> bool:
@@ -34,8 +35,17 @@ class CourseContext:
         return self.course_user is not None and self.course_user.is_instructor
 
     @property
+    def is_staff(self) -> bool:
+        return self.user_is_staff
+
+    @property
     def has_course_access(self) -> bool:
-        return self.is_participant or self.is_instructor
+        return self.is_participant or self.is_instructor or self.is_staff
+
+    @property
+    def can_edit_enrollments(self) -> bool:
+        """Staff or course instructor may edit enrollments."""
+        return self.is_staff or self.is_instructor
 
     @property
     def pace(self) -> str:
@@ -57,12 +67,21 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, user_is_staff=current_user.is_staff)
+
+
+def require_instructor_or_staff(
+    ctx: CourseContext = Depends(get_course_context),
+) -> CourseContext:
+    """Require the user to be a course instructor or a staff user."""
+    if not (ctx.is_instructor or ctx.is_staff):
+        raise HTTPException(status_code=403, detail="Instructor access required")
+    return ctx
 
 
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
 ) -> CourseContext:
-    if not ctx.is_instructor:
+    if not (ctx.is_instructor or ctx.is_staff):
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
