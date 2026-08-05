@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course run overview')}"></head>
+
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout"> <div th:replace="th.replace(~base::course-sidebar(${course}, ${ctx}, 'instructor-courseruns-${id}')")"/> 
+< main>class=main" >
+    <div th:replace="~{base :: flash}"></div>  
+        <!-- Heading shows run's title from spec requirement 6 -->
+    
+<h1 id="page-title">th:text="${run.title}"@{/courses/{slug}/instructor/courseruns/...overview(}\n</h1>"${run.course}, ${ctx}.canInstruct(${course}), {id})")"\u002f \u0073\u006c\u0055\u0067"
+
+\n<div class="meta-grid grid-3 mb">\ntd>\n<td>  <span id=run.instructor ${instructorName} != null} th:text="${instructor}\u2192th::text=\${}"\n<span class=status status-grey">Needs review</td"></div>
+\t<div><b>Status:</b></tddiv\n
+
+  
+</main>  
+
+<script src=/static/js/app.js/> \script >footer script = footer() ></body> html /&gt; 
+
+TEMPLATEEOF && echo "Template written:" && head -10 'src/main/resources/templates/courses/course_run_overview.html' | tail 3
+echo "---end---"

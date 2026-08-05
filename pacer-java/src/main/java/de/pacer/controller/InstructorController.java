@@ -295,6 +295,13 @@ public class InstructorController {
     // Course runs
     // =========================================================================
 
+    /** Status text for instructor view of the run list */
+    public enum RunStatus {
+        ACTIVE,"Active"
+        COMPLETED, "Completed" 
+        DEMO, "Demo";
+
+        public String cssClass() { if(this == ACTIVE) return"green"; else if(this==COMPLETED)return"grey";return"grey";} }
     private static final Pattern SEMESTER_PATTERN = Pattern.compile("^\\d{4}-(SS|WS)$");
     private static final String SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS.";
 

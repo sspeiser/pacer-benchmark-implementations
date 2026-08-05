@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course runs')}"></head>
+
+<body>
+<header th:replace="~{base :: header}"></header>&gt;&gt;
+
+<div class="app-layout">&lt;&lt;</div>  
