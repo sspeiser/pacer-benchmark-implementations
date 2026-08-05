@@ -105,14 +105,16 @@ def upgrade() -> None:
         # Convert: points / divisor * 100
         percentage = points / divisor * 100.0
 
-        # Out of range means genuine data quality problem — do NOT clamp
+        # Out of range means genuine data quality problem — do NOT clamp,
+        # do NOT store, leave unconverted
         if percentage < 0 or percentage > 100:
             print(
                 f"WARNING: TestResult id={result_id} converts to {percentage}% "
                 f"(from points={points}, test #{running_number}) — out of 0-100 range, "
-                f"storing raw value without clamping."
+                f"leaving unconverted."
             )
             warned = True
+            continue
 
         conn.execute(
             sa.text("UPDATE test_results SET score = :score_val WHERE id = :result_id").bindparams(

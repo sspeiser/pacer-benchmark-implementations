@@ -281,13 +281,32 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
+            # Student has a recorded result (attended=yes/no + optional pass/fail)
+            if not result.attended:
+                # Absent — treat as "not taken", use due-date logic
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Student attended — check pass/fail
+            if result.passed is True:
+                # Passed
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            elif result.passed is False:
+                # Explicitly failed — attended AND graded as fail
+                return TestStatus.FAILED
+            else:
+                # attended but no pass/fail recorded — pending grade
+                return TestStatus.REGISTERED_NOT_GRADED
+
+        # No result recorded
         if registration:
+            # Registered but nothing recorded yet — pending grade
             return TestStatus.REGISTERED_NOT_GRADED
+
+        # Never registered — use due-date logic
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
