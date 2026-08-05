@@ -10,6 +10,36 @@ from __future__ import annotations
 from datetime import date
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun
+
+
+class CourseRunForm(forms.ModelForm):
+    semester = forms.CharField(required=False)
+
+    class Meta:
+        model = CourseRun
+        fields = ("title", "semester", "study_program", "course_level", "instructor", "status", "start_date", "end_date", "weeks", "excluded_weeks", "test_date_count")
+        widgets = {"start_date": forms.DateInput(attrs={"type": "date"}), "end_date": forms.DateInput(attrs={"type": "date"}), "excluded_weeks": forms.TextInput()}
+
+    def __init__(self, *args: object, course: object = None, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        user_model = get_user_model()
+        staff = user_model.objects.filter(is_staff=True)
+        instructors = user_model.objects.filter(course_users__course=course, course_users__is_instructor=True) if course else user_model.objects.none()
+        self.fields["instructor"].queryset = (staff | instructors).distinct()
+        self.fields["instructor"].label_from_instance = lambda user: user.username
+
+    def clean(self) -> dict[str, object]:
+        cleaned = super().clean()
+        if cleaned.get("status") != CourseRun.Status.DEMO and cleaned.get("semester"):
+            import re
+            if not re.fullmatch(r"\\d{4}-(SS|WS)", str(cleaned["semester"])):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        elif cleaned.get("status") != CourseRun.Status.DEMO and not cleaned.get("semester"):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):

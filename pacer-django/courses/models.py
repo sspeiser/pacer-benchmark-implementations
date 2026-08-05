@@ -396,6 +396,18 @@ class Test(models.Model):
 
 
 class CourseRun(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
     """
     A specific run (semester/session) of a course.
 
@@ -407,6 +419,11 @@ class CourseRun(models.Model):
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    semester = models.CharField(max_length=20, null=True, blank=True)
+    study_program = models.CharField(max_length=10, choices=StudyProgram.choices, null=True, blank=True)
+    course_level = models.CharField(max_length=10, choices=CourseLevel.choices, null=True, blank=True)
+    instructor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="supervised_course_runs")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     start_date = models.DateField()
     end_date = models.DateField()
 
