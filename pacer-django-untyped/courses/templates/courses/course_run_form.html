@@ -1,0 +1,36 @@
+{% extends 'courses/course_base.html' %}
+
+{% block title %}{% if is_create %}Create course run - {{ course.title }}{% else %}Edit course run - {{ course.title }}{% endif %}{% endblock %}
+
+{% block course_content %}
+
+<h1>{% if is_create %}Create course run{% else %}Edit course run{% endif %}</h1>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<form method="post" class="container-md">
+    {% csrf_token %}
+
+    {% for field in form %}
+    <div class="field">
+        {{ field.label_tag }}
+        {% if field.name == 'instructor' or field.name == 'study_program' or field.name == 'course_level' or field.name == 'status' %}
+            {{ field }}
+        {% else %}
+            {{ field }}
+        {% endif %}
+        {% if field.errors %}
+            <div class="alert alert-error mt">{{ field.errors.0 }}</div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <button type="submit" class="btn-primary">{% if is_create %}Create course run{% else %}Save changes{% endif %}</button>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+</form>
+
+{% endblock %}

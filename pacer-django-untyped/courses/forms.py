@@ -6,8 +6,113 @@ in course management views.
 """
 
 
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun
+
+User = get_user_model()
+
+
+SEMESTER_REGEX = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing a course run.
+    
+    Exposes identity attributes (semester, study program, course level,
+    instructor) plus the existing scheduling fields.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"class": "input-text"}),
+            "semester": forms.TextInput(attrs={"class": "input-text"}),
+            "study_program": forms.Select(attrs={"class": "select"}),
+            "course_level": forms.Select(attrs={"class": "select"}),
+            "instructor": forms.Select(attrs={"class": "select"}),
+            "status": forms.Select(attrs={"class": "select"}),
+            "start_date": forms.DateInput(attrs={"type": "date", "class": "input-date"}),
+            "end_date": forms.DateInput(attrs={"type": "date", "class": "input-date"}),
+            "weeks": forms.NumberInput(attrs={"type": "number", "class": "input-number"}),
+            "excluded_weeks": forms.TextInput(),
+            "test_date_count": forms.NumberInput(attrs={"type": "number", "class": "input-number"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+        self.course = course
+        self._setup_instructor_choices()
+
+    def _setup_instructor_choices(self):
+        """
+        Instructor candidates: every staff user + every course instructor.
+        The run's currently assigned instructor (if any) is always included.
+        """
+        # Start with staff users
+        candidates = User.objects.filter(is_staff=True).distinct()
+
+        # Add course instructors
+        if self.course:
+            course_instructor_ids = (
+                self.course.course_users
+                .filter(is_instructor=True)
+                .values_list("user_id", flat=True)
+            )
+            candidates = candidates.union(
+                User.objects.filter(id__in=course_instructor_ids).distinct()
+            )
+
+        current_instructor = getattr(self.instance, "instructor_id", None)
+        if current_instructor:
+            candidates = candidates | User.objects.filter(id=current_instructor)
+
+        sorted_candidates = (
+            candidates.order_by("username")
+            .distinct()
+            .values_list("id", "username")
+        )
+        self.fields["instructor"].queryset = (
+            User.objects.filter(id__in=[c[0] for c in sorted_candidates])
+            .order_by("username")
+        )
+
+    def clean_semester(self):
+        """Validate semester format (format enforced in form-level clean with status)."""
+        return self.cleaned_data.get("semester", "")
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester", "")
+        status = cleaned.get("status", "active")
+
+        # Demo runs are exempt from the semester format rule (Requirement 7)
+        if status != "demo":
+            if semester and not SEMESTER_REGEX.match(semester):
+                raise forms.ValidationError(
+                    {
+                        "semester": "Semester must look like 2026-WS or 2026-SS.",
+                    }
+                )
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
