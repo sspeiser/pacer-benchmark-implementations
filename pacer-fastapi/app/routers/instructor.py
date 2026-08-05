@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, get_course_context, get_current_user
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -32,6 +32,19 @@ from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
+
+
+INSTRUCTOR_ONLY_MSG = "Only instructors can change enrollments."
+
+
+def _not_authorized_redirect(
+    redirect_url: str,
+    request: Request,
+) -> RedirectResponse:
+    """Redirect with 'Only instructors can change enrollments.' flash message."""
+    redirect = RedirectResponse(url=redirect_url, status_code=302)
+    add_flash(redirect, request, INSTRUCTOR_ONLY_MSG, "error")
+    return redirect
 
 
 def _templates() -> Jinja2Templates:
@@ -75,7 +88,7 @@ def _instructor_base_ctx(
 def instructor_dashboard(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -114,7 +127,7 @@ def instructor_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -158,7 +171,7 @@ def instructor_overview(
 def manage_requests(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -180,12 +193,15 @@ async def approve_request(
     request: Request,
     pace: str = Form(default="normal"),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(f"/courses/{slug}/instructor/requests", request)
 
     access_req = db.get(CourseAccessRequest, request_id)
     if not access_req or access_req.course_id != ctx.course.id:
@@ -227,12 +243,15 @@ async def reject_request(
     request_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(f"/courses/{slug}/instructor/requests", request)
 
     access_req = db.get(CourseAccessRequest, request_id)
     if not access_req or access_req.course_id != ctx.course.id:
@@ -252,7 +271,7 @@ async def reject_request(
 def manage_participants(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -276,12 +295,15 @@ async def remove_participant(
     course_user_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(f"/courses/{slug}/instructor/participants", request)
 
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id:
@@ -307,12 +329,15 @@ async def change_pace(
     request: Request,
     pace: str = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(f"/courses/{slug}/instructor/participants", request)
 
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id:
@@ -399,7 +424,7 @@ def manage_course_runs(
     response: Response,
     status: str = "all",
     scope: str = "all",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -427,7 +452,7 @@ def manage_course_runs(
 def course_run_new_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -453,12 +478,15 @@ async def course_run_new_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(f"/courses/{slug}/instructor/courseruns/", request)
 
     status = status if status in RUN_STATUSES else "active"
 
@@ -497,7 +525,7 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -533,12 +561,15 @@ async def course_run_edit_post(
     excluded_weeks: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(f"/courses/{slug}/instructor/courseruns/", request)
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -577,7 +608,7 @@ def course_run_schedule_detail(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -604,7 +635,7 @@ def course_run_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -671,7 +702,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -745,12 +776,17 @@ async def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(
+            f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", request
+        )
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -810,12 +846,17 @@ async def course_run_remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(
+            f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", request
+        )
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -850,12 +891,17 @@ async def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(
+            f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", request
+        )
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -934,7 +980,7 @@ def create_test_dates_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -970,12 +1016,17 @@ async def create_test_dates_post(
     skip_date_2: str = Form(default=""),
     skip_date_3: str = Form(default=""),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(
+            f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/", request
+        )
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1051,7 +1102,7 @@ def export_test_date(
     test_date_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1096,7 +1147,7 @@ def test_results_get(
     test_date_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1122,12 +1173,17 @@ async def test_results_post(
     test_date_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not ctx.is_authorized:
+        return _not_authorized_redirect(
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", request
+        )
 
     test_date = db.get(TestDate, test_date_id)
     if not test_date or test_date.course_run.course_id != ctx.course.id:

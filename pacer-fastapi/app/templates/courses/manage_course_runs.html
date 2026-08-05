@@ -3,9 +3,14 @@
 {% block title %}Course runs – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not ctx.is_authorized %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
 <div class="flex flex-between mb">
   <h1>Course runs</h1>
+  {% if ctx.is_authorized %}
   <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% endif %}
 </div>
 
 <form method="get" class="flex mb" style="gap:1rem;align-items:flex-end">
@@ -40,7 +45,9 @@
         <th>Status</th>
         <th>Test dates</th>
         <th>Enrolled</th>
+        {% if ctx.is_authorized %}
         <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -60,6 +67,7 @@
           <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
           <td>{{ run.test_dates | length }}</td>
           <td>{{ non_demo_enrolled.count }}</td>
+          {% if ctx.is_authorized %}
           <td>
             <div class="flex" style="gap:0.5rem">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
@@ -67,6 +75,7 @@
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
             </div>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>

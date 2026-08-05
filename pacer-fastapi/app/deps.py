@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    current_user: User | None = None
 
     @property
     def is_participant(self) -> bool:
@@ -32,6 +33,13 @@ class CourseContext:
     @property
     def is_instructor(self) -> bool:
         return self.course_user is not None and self.course_user.is_instructor
+
+    @property
+    def is_authorized(self) -> bool:
+        """Staff users or course instructors can mutate enrollments/course runs."""
+        if self.current_user and self.current_user.is_staff:
+            return True
+        return self.is_instructor
 
     @property
     def has_course_access(self) -> bool:
@@ -57,7 +65,7 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, current_user=current_user)
 
 
 def require_instructor(
@@ -65,4 +73,16 @@ def require_instructor(
 ) -> CourseContext:
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
+    return ctx
+
+
+def require_instructor_or_staff(
+    slug: str = "",
+    ctx: CourseContext = Depends(get_course_context),
+) -> CourseContext:
+    """Require instructor status or staff role; refuse with enrollment message."""
+    if not ctx.is_authorized:
+        raise HTTPException(
+            status_code=403, detail="Only instructors can change enrollments."
+        )
     return ctx

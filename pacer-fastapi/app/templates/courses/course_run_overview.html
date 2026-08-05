@@ -5,7 +5,9 @@
 {% block content %}
 <div class="flex flex-between mb">
   <h1>{{ course_run.title }}</h1>
+  {% if ctx.is_authorized %}
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+  {% endif %}
 </div>
 
 <p class="mb">
@@ -17,8 +19,10 @@
 
 <div class="flex mb" style="gap:0.5rem">
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn">View schedule</a>
+  {% if ctx.is_authorized %}
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn">Enrollments</a>
+  {% endif %}
 </div>
 
 {% if participants %}

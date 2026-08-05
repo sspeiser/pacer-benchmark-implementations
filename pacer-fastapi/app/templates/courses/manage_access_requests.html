@@ -5,6 +5,10 @@
 {% block content %}
 <h1>Access Requests</h1>
 
+{% if not ctx.is_authorized %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 {% if access_requests %}
   <table>
     <thead>
@@ -12,8 +16,10 @@
         <th>User</th>
         <th>Email</th>
         <th>Requested</th>
+        {% if ctx.is_authorized %}
         <th>Approve with pace</th>
         <th></th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -22,6 +28,7 @@
           <td>{{ (req.user.first_name ~ " " ~ req.user.last_name).strip() }}</td>
           <td>{{ req.user.email }}</td>
           <td class="muted small">{{ req.requested_at | format_date }}</td>
+          {% if ctx.is_authorized %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/requests/{{ req.id }}/approve" class="flex">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -39,6 +46,7 @@
               <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Reject</button>
             </form>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>

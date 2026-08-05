@@ -11,10 +11,17 @@
       <p class="muted small">Test: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
+  {% if ctx.is_authorized %}
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
+  {% endif %}
 </div>
 
+{% if not ctx.is_authorized %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
 {% if registrations %}
+  {% if ctx.is_authorized %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
@@ -63,6 +70,7 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+  {% endif %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>

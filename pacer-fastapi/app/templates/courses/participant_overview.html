@@ -5,9 +5,11 @@
 {% block content %}
 <div class="flex flex-between mb">
   <h1>Participant Overview</h1>
+  {% if ctx.is_authorized %}
   <div class="flex">
     <a href="/courses/{{ course.slug }}/instructor/overview?format=csv" class="btn">Export CSV</a>
   </div>
+  {% endif %}
 </div>
 
 {% if participants %}
