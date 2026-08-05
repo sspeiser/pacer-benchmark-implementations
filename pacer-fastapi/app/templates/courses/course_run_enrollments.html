@@ -9,6 +9,12 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">← Back to course run overview</a></p>
 
+{% if not can_modify_enrollments %}
+  <div class="alert">
+    Only instructors can change enrollments.
+  </div>
+{% endif %}
+
 {% if enrollments %}
   <table class="mb">
     <thead>
@@ -16,7 +22,7 @@
         <th>Name</th>
         <th>Email</th>
         <th>Course runs</th>
-        <th>Actions</th>
+        {% if can_modify_enrollments %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -26,6 +32,7 @@
           <td>{{ enrollment.user.email }}</td>
           {# Course runs count - how many non-demo runs this user is enrolled in #}
           <td>{{ user_run_counts.get(enrollment.user.id, 0) }}</td>
+          {% if can_modify_enrollments %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/remove/" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -49,6 +56,7 @@
               </form>
             {% endif %}
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
@@ -57,6 +65,7 @@
   <p class="muted mb">No participants enrolled in this course run yet.</p>
 {% endif %}
 
+{% if can_modify_enrollments %}
 <h2>Enroll participant</h2>
 <div class="card" style="max-width:400px">
   {% if available_users %}
@@ -79,4 +88,5 @@
     <p class="muted">No participants available to enroll.</p>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}
