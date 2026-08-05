@@ -7,6 +7,11 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not can_change_enrollments %}
+<div class="alert alert-warning">
+  <strong>Note:</strong> Only instructors can change enrollments.
+</div>
+{% else %}
 <div class="field mt">
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -22,6 +27,7 @@
     </div>
   </form>
 </div>
+{% endif %}
 
 {% if enrolled_participants %}
   <table class="mt">
@@ -38,6 +44,7 @@
           <td>{{ e.user.full_name }} ({{ e.user.username }})</td>
           <td>{{ e.user.email }}</td>
           <td>
+            {% if can_change_enrollments %}
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;" name="Remove from run">Remove from run</button>
@@ -52,6 +59,7 @@
                 </select>
                 <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;">Move to another run</button>
               </form>
+            {% endif %}
             {% endif %}
           </td>
         </tr>

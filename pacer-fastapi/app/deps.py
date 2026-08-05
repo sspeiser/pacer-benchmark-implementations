@@ -60,6 +60,16 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user)
 
 
+def is_course_admin(
+    current_user: User = Depends(get_current_user),
+    ctx: CourseContext = Depends(get_course_context),
+) -> bool:
+    """Check if user is a staff user or an instructor of the course."""
+    if current_user.is_staff:
+        return True
+    return ctx.is_instructor
+
+
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
 ) -> CourseContext:

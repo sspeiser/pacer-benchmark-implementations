@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_current_user, require_instructor
+from app.deps import CourseContext, get_course_context, get_current_user, is_course_admin, require_instructor
 from app.models import (
     CourseAccessRequest,
     CourseRun,
@@ -382,13 +382,19 @@ def manage_course_runs(
     request: Request,
     response: Response,
     runs_scope: str = Query(default="all"),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+
+    can_admin = is_course_admin(current_user, ctx)
+
     # Support both 'status' and 'status_filter' query params
     status_filter = request.query_params.get("status") or request.query_params.get("status_filter", "all") or "all"
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["can_change_enrollments"] = can_admin
 
     # Build query for course runs with eager loading for accessed relationships
     from sqlalchemy.orm import joinedload, selectinload
@@ -465,11 +471,17 @@ def create_course_run_get(
     slug: str,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+
+    can_admin = is_course_admin(current_user, ctx)
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["can_change_enrollments"] = can_admin
 
     instructor_candidates = _get_instructor_candidates(db, ctx.course.id)
 
@@ -500,12 +512,19 @@ async def create_course_run_post(
     excluded_weeks_list: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not is_course_admin(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/new", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     # Validate status
     if status not in STATUSES:
@@ -582,11 +601,17 @@ def edit_course_run_get(
     run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+
+    can_admin = is_course_admin(current_user, ctx)
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["can_change_enrollments"] = can_admin
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -633,12 +658,19 @@ async def edit_course_run_post(
     excluded_weeks_list: str = Form(default=""),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not is_course_admin(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/edit/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1123,15 +1155,21 @@ def course_run_enrollments_get(
     run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    can_admin = is_course_admin(current_user, ctx)
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["can_change_enrollments"] = can_admin
 
     # Enrolled participants in this run (must be course participants)
     enrolled = (
@@ -1200,12 +1238,19 @@ async def course_run_enrollments_add(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not is_course_admin(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1252,12 +1297,19 @@ async def course_run_enrollment_remove(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not is_course_admin(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1287,12 +1339,19 @@ async def course_run_enrollment_move(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not is_course_admin(current_user, ctx):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, run_id)
     if not course_run or course_run.course_id != ctx.course.id:
