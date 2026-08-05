@@ -57,9 +57,10 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
+                    {# Check passed/failed only if attended (per spec requirement) #}
+                    {% if reg and reg.result and reg.result.passed is True and reg.result.attended %}
                         <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
+                    {% elif reg and reg.result and reg.result.passed is False and reg.result.attended %}
                         <span class="status status-failed">Failed</span>
                     {% elif reg %}
                         <span class="status status-registered">Registered</span>

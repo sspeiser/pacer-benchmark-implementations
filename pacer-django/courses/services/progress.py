@@ -716,8 +716,12 @@ class ProgressCalculator:
                 # For cross-run aggregation, look up by running_number
                 reg = user_registrations.get(test.running_number)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # A test counts as passed only if there's a result with passed=True AND attended=True
+                is_passed = (reg and hasattr(reg, "result") and reg.result 
+                             and reg.result.passed is True and reg.result.attended)
+                # A test counts as failed only if there's a result with passed=False AND attended=True
+                is_failed = (reg and hasattr(reg, "result") and reg.result 
+                             and reg.result.passed is False and reg.result.attended)
 
                 if is_failed:
                     tests_failed += 1
@@ -1144,14 +1148,21 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
+            
+            # Per spec requirement 2: attendance is authoritative
+            # If student was absent (attended=False), treat as not taken
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            
+            # Student attended - check pass/fail status
+            if result.passed is True:
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            elif result.passed is False:
+                return TestStatus.FAILED
 
         # Registered but not graded yet
         # Check if registration was on time
