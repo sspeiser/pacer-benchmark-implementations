@@ -36,12 +36,14 @@
         <thead>
             <tr>
                 <th>Name</th>
+                <th>Email</th>
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -50,8 +52,8 @@
             <tr>
                 <td>
                     <strong>{{ p.display_name }}</strong>
-                    <div class="muted small">{{ p.email }}</div>
                 </td>
+                <td>{{ p.email }}</td>
                 <td>{{ p.course_runs_count }}</td>
                 <td>
                     {{ p.units_completed }}/{{ p.units_due }}
@@ -62,28 +64,15 @@
                     <span class="muted small">({{ p.tests_percentage }}%)</span>
                 </td>
                 <td>
-                    {% if p.tests_failed > 0 %}
-                    <span class="status status-red">{{ p.tests_failed }}</span>
+                    {% if p.total_test_failures > 0 %}
+                    <span class="status status-red">{{ p.total_test_failures }}</span>
                     {% else %}
                     <span class="muted">0</span>
                     {% endif %}
                 </td>
-                <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
-                    {% else %}
-                    <span class="muted">—</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
-                    {% else %}
-                    <span class="muted">—</span>
-                    {% endif %}
-                </td>
+                <td>{% if p.open_test_failures is not None %}{{ p.open_test_failures }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{% if p.days_since_last_attended is not None %}{{ p.days_since_last_attended }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{% if p.registered_ahead %}✓{% endif %}</td>
                 <td>
                     <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
                 </td>
@@ -95,6 +84,22 @@
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
+
+    <h2>Next-test summary for this run</h2>
+    <table>
+        <thead><tr><th>Test</th><th>Up next</th><th>2nd+ try</th></tr></thead>
+        <tbody>
+        {% for row in next_test_summary %}
+            <tr>
+                <td>Test {{ row.test.running_number }}: {{ row.test.title }}</td>
+                <td>{{ row.up_next }}</td>
+                <td>{{ row.second_plus }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="3" class="muted">No tests in this course.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
 </section>
 
 {% endblock %}

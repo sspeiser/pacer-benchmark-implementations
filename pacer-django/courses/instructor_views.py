@@ -651,6 +651,15 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in tests:
+        next_rows = [p for p in participants if p.next_test_id == test.id]
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(next_rows),
+            "second_plus": sum(1 for p in next_rows if p.open_test_failures and p.open_test_failures > 0),
+        })
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -668,9 +677,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -685,9 +695,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_test_failures if p.open_test_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "✓" if p.registered_ahead else "",
                 p.status.label,
             ])
 
@@ -702,6 +713,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
