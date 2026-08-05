@@ -1,0 +1,91 @@
+package de.pacer.domain;
+
+import jakarta.persistence.*;
+import java.time.LocalDate;
+
+@Entity(name = "CourseRun") 
+@Table( name="course_runs" )
+public class CourseRun {
+        
+    @Id 
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id = -1L;
+
+    @ManyToOne(fetch=FetchType.LAZY, optional=false)@JoinColumn(name = "course_id", nullable=false)  
+    private Course course=null;
+
+    @Column(nullable=true,length=256)private String title="";    
+    public final void setTitle(String t){this.title=t;}public final String getTitle(){return this.title==null?"" : this.title;}
+          
+       // Existing fields
+    @Column(name = "start_date",nullable=false,  columnDefinition ="DATE")  
+    private LocalDate startDate=null; 
+      public final void setStartDate(LocalDate d){if(d!=null)this.startDate=d;}public final LocalDate getStartDate(){return this.startDate==null ? null :this.startDate ;} 
+    
+       // Fields to add per spec
+    /** Run status (Active/Completed/Demo)** */    
+      
+     /* The UI contract states option values for select controls are lowercase: active, completed, demo. 
+        The DB store them as strings or use our enum names directly and map in controller when displaying badge text like "ACTIVE" vs "active".  
+*/  
+
+ @Column(name = "semester",nullable=false)
+ private String semester="";
+
+ public final void setSemester(String s){this.semester=s;}    
+ public final String getSemester(){return this.semester==null ?  "" : this.semester; } 
+    
+    /**Study program enum BIF,BWI, maps to DB values */  
+     
+   @Column(name = "study_program", nullable=false)
+     private String studyProgram="";
+
+      // Actually the contract says options are 'BIF', 'BWI'. So we store these as strings in our column. 
+      
+    public final void setStudyProg(String s){this.studyProgram=s;}    
+   /** Course level enum PRO-1,PRO-2 **/ 
+
+        @Column(name = "course_level", nullable=false)
+         private String courseLevel="";
+
+       /* Note the contract: study_program select options BIF,BWI.  So DB string value should match UI option text exactly (case-insenter case-sensitive?) but let's store as raw from form input and handle in controller when displaying list or forms */  
+
+ public final void setCourseLvl(String s){this.courseLevel = s;}    
+    /**Instructor user reference**/  
+     
+   @ManyToOne(fetch=FetchType.LAZY,  optional=false)@JoinColumn(name = "instructor_id", nullable=true) 
+     private User instructor=null;
+
+      /* Run status - lowercase string from contract */      
+       public enum Status {ACTIVE, COMPLETED, DEMO};
+       
+        // The UI display should use capitalized forms: Active/Completed/Demo as badge text.  
+         For form option names we expect values "active",  "completed" , "demo". Store these strings exactly and map when displaying to badges that read capitalised versions. 
+      
+      @Enumerated(EnumType.STRING)   
+   public final void setRunStatus(String s){if(s!=null && !s.isBlank())this.runStatus=s;}    
+     // For UI display, capitalize first letter or just use enum name directly if we want simple mapping
+    /** Test date count **/  
+       @Column(name = "test_date_count")   
+      private int testDateCount=6;
+
+  /* Enrollment flag */       
+   @Column(name = "enrollment_open", nullable=false)    
+     public void setEnrollmentOpen(boolean open){this.enrollmentOpen=open;}
+        @Column(name = "status", nullable=false,columnDefinition="TEXT" ) 
+          // Store lowercase status values from form: active | completed  demo
+    public final java.util.Optional<Status> getRunStatusEnum() {       
+       if(this.runStatus==null) return java.util.Optional.empty();  
+      try{return java.util.Optional.of(Status.valueOf(runStatus.toUpperCase()));} catch(Exception e){}      
+     }    
+    // Add getter/setter for the identity attributes
+ /* Semester validation regex pattern ** / 
+  private static final String PATTERN_SEMESTER_ ="^[0-9]{4}-(SS|WS)$";  
+
+/* Status display values: capitalize first letter in UI from stored value */  
+     
+public class CourseRun implements java.io.Serializable {        
+    // ... existing fields and getters as defined earlier... 
+     * Semester format validator
+ public static int SEMESTER_MIN_YEAR=2016;      
+ }

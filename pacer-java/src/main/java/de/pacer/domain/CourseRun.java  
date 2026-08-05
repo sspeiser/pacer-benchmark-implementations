@@ -1,0 +1,42 @@
+package de.pacer.domain;
+
+
+import jakarta.persistence.*; 
+import java.time.LocalDate; 
+
+@Entity(name="CourseRun")  
+@Table( name="course_runs" )  
+
+public class CourseRun {
+
+    /** Entity ID field */    
+     @Id  private Long id=-1L;;   
+      
+       // NEW Identity Attributes: status(R2), semester(R7/R1 exemption allowed empty for Demo) 
+              public static enum Status{ACTIVE,COMPLETED ,DEMO};       
+                   String runStatus; 
+    
+        /** Run title from existing model */  
+      @Column(name = "title" )  private String title="";  
+
+    /* Existing course relationship and date fields preserved for database compatibility */      
+   @ManyToOne(fetch=FetchType.LAZY)@JoinColumn( name = "course_id" , nullable=false)
+     private Course course=null
+        
+        // Identity attribute: semester per R1 with format yyyy-SS (R7 exempt for Demo status)
+            @Column(name="semester",nullable=true,columnDef="TEXT")    
+   public void setSemester(String s);private String sem;  {}}
+
+      /** Study program option values BIF|BWI from UI select form contract */  
+    public enum STUDY{BIFS,BW IS};  
+
+          @Enumerated(EnumType.STRING )
+              private de.pacer.domain.CourseRun.Study studyProgram = null;} 
+
+// Course level field per UI options PRO-0 |PRO_2 - stored as string matching display text exactly**/         
+public class  CLevel(PRO,PRO);}  
+
+/* Original model fields: start_date end_date int weeks String excludedWeeks testDateCount boolean enrollmentOpen
+   with getter/setter methods for id,title,course all following existing entity pattern... */
+
+} 

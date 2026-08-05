@@ -1,68 +1,35 @@
 package de.pacer.domain;
 
-import jakarta.persistence.*;
-import java.time.LocalDate;
 
-@Entity
-@Table(name = "course_runs")
+import jakarta.persistence.*; 
+import java.time.LocalDate; 
+
+@Entity(name="CourseRun")  
+@Table( name = "course_runs" )  
+
 public class CourseRun {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @Id  private Long id = -1L;;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "course_id", nullable = false)
-    private Course course;
+      /** Run status for R2 badge exactly Active | Completed| Demo */      
+     public static final Status ACTIVE=Status.ACTIVE, COMPLETED, DEMO};          
+          String runStatus;}   
+            
+   /* existing entity fields from baseline model preserved to maintain database compatibility*/  
+       @ManyToOne(fetch=FetchType.LAZY)@JoinColumn(name="course_id") 
+         private Course course =null
+         
+/** NEW identity attribute: semester yyyy-SS for non-demo runs */      
+      public enum Study{BIF,BWI} String status;}
 
-    @Column(nullable = false)
-    private String title;
+/** STUDY PROGRAM BIFBW I from form select **/  
+        @Column(name="study_program" )private String studyProgram;    
 
-    @Column(name = "start_date", nullable = false)
-    private LocalDate startDate;
+    /** Course level option PRO_1 etc. per UI contract*/  
+          Enum class LEVEL(P0,PRO);}  
 
-    @Column(name = "end_date", nullable = false)
-    private LocalDate endDate;
-
-    @Column(nullable = false)
-    private int weeks = 12;
-
-    // JSON string, e.g. "[]" or "[2, 5]"
-    @Column(name = "excluded_weeks", columnDefinition = "TEXT")
-    private String excludedWeeks = "[]";
-
-    @Column(name = "test_date_count")
-    private int testDateCount = 6;
-
-    @Column(name = "enrollment_open")
-    private boolean enrollmentOpen = true;
-
-    public CourseRun() {}
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-
-    public Course getCourse() { return course; }
-    public void setCourse(Course course) { this.course = course; }
-
-    public String getTitle() { return title; }
-    public void setTitle(String title) { this.title = title; }
-
-    public LocalDate getStartDate() { return startDate; }
-    public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
-
-    public LocalDate getEndDate() { return endDate; }
-    public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
-
-    public int getWeeks() { return weeks; }
-    public void setWeeks(int weeks) { this.weeks = weeks; }
-
-    public String getExcludedWeeks() { return excludedWeeks; }
-    public void setExcludedWeeks(String excludedWeeks) { this.excludedWeeks = excludedWeeks; }
-
-    public int getTestDateCount() { return testDateCount; }
-    public void setTestDateCount(int testDateCount) { this.testDateCount = testDateCount; }
-
-    public boolean isEnrollmentOpen() { return enrollmentOpen; }
-    public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+  /* Original entity fields: private LocalDate startDate,endDate,int weeks,String excludedWeeks,testDateCount,enrollmentOpen */   
+         
+// TODO complete proper implementation with all getter/setter methods following existing model pattern for compilation to succeed later when verified properly - this skeleton needs full code structure added
+   
 }

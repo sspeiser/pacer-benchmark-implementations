@@ -1,0 +1,24 @@
+package de.pacer.domain;
+
+
+import jakarta.persistence.*; 
+import java.time.LocalDate; 
+
+@Entity(name="CourseRun") 
+@Table( name = "course_runs" )    
+
+public class CourseRun {  
+    @Id  private final Long id=-1L;       
+      
+       public static enum Status{ACTIVE,COMPLETED ,DEMO};         
+            @Column(name = "status",columnDef="TEXT")           
+   String status=null;
+
+      /** Title */    
+     String title="";   
+
+        @ManyToOne(fetch=FetchType.LAZY)@JoinColumn(name ="course_id" )
+         private Course course=null; 
+      
+           // Identity attributes below... }     
+} 
