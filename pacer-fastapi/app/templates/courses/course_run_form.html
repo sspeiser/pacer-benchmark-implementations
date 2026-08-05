@@ -1,0 +1,20 @@
+{% extends "courses/course_base.html" %}
+{% block title %}{{ 'Edit course run' if run else 'Create course run' }} – Pacer{% endblock %}
+{% block content %}
+<h1>{{ 'Edit course run' if run else 'Create course run' }}</h1>
+{% if form_error %}<div class="alert">{{ form_error }}</div>{% endif %}
+<form method="post" action="{{ form_action }}" class="card" style="max-width:650px">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<div class="field"><label for="title">Title</label><input id="title" name="title" required value="{{ run.title if run else '' }}"></div>
+<div class="field"><label for="semester">Semester</label><input id="semester" name="semester" value="{{ run.semester if run and run.semester else '' }}"></div>
+<div class="grid grid-2"><div class="field"><label>Study program<select name="study_program"><option value="">Needs review</option>{% for item in ['BIF', 'BWI'] %}<option value="{{ item }}" {% if run and run.study_program == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label></div>
+<div class="field"><label>Course level<select name="course_level"><option value="">Needs review</option>{% for item in ['PRO-1', 'PRO-2'] %}<option value="{{ item }}" {% if run and run.course_level == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label></div></div>
+<div class="field"><label>Instructor<select name="instructor"><option value="">Needs review</option>{% for user in instructors %}<option value="{{ user.id }}" {% if run and run.instructor_id == user.id %}selected{% endif %}>{{ user.username }}</option>{% endfor %}</select></label></div>
+<div class="field"><label>Status<select name="status">{% for value, label in [('active', 'Active'), ('completed', 'Completed'), ('demo', 'Demo')] %}<option value="{{ value }}" {% if (run and run.status == value) or (not run and value == 'active') %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></div>
+<div class="grid grid-2"><div class="field"><label>Start date<input type="date" name="start_date" required value="{{ run.start_date.isoformat() if run else '' }}"></label></div><div class="field"><label>End date<input type="date" name="end_date" required value="{{ run.end_date.isoformat() if run else '' }}"></label></div></div>
+<div class="grid grid-2"><div class="field"><label>Weeks<input type="number" name="weeks" value="{{ run.weeks if run else 12 }}"></label></div><div class="field"><label>Test date count<input type="number" name="test_date_count" value="{{ run.test_date_count if run else 6 }}"></label></div></div>
+<div class="field"><label>Excluded weeks<input name="excluded_weeks" value="{{ run.excluded_weeks.strip('[]') if run else '' }}"></label></div>
+<button class="btn btn-primary" type="submit">{{ 'Update course run' if run else 'Create course run' }}</button>
+</form>
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}
