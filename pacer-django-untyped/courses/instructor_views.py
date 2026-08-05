@@ -816,6 +816,66 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
 @login_required
 @with_course_context(require_instructor=True)
+def participant_detail(request, slug, user_id, ctx=None):
+    assert ctx is not None
+    course = ctx.course
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course, user_id=user_id, is_participant=True,
+    )
+    user = course_user.user
+    participant = next(
+        (item for item in ProgressCalculator(course).get_instructor_overview()
+         if item.user_id == user.id),
+        None,
+    )
+    if participant is None:
+        return get_object_or_404(CourseUser, id=-1)
+
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course,
+        ).select_related("course_run").order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = list(
+        Unit.objects.filter(
+            course=course, progress_records__user=user,
+        ).select_related("course").order_by("running_number").prefetch_related(
+            "progress_records"
+        )
+    )
+    progress_by_unit = {
+        progress.unit_id: progress
+        for progress in unit_progress
+        for progress in progress.progress_records.all()
+        if progress.user_id == user.id
+    }
+    units = []
+    for unit in unit_progress:
+        progress = progress_by_unit.get(unit.id)
+        if progress and progress.started_at:
+            unit.progress = progress
+            units.append(unit)
+
+    sittings = list(
+        TestRegistration.objects.filter(
+            user=user, test__course=course,
+            test_date__course_run__status__in=["active", "completed"],
+        ).select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    for sitting in sittings:
+        sitting.recorded_result = getattr(sitting, "result", None)
+
+    return render(request, "courses/participant_detail.html", {
+        "course": course, "ctx": ctx, "active_tab": "participant_overview",
+        "student": user, "participant": participant, "enrollments": enrollments,
+        "units": units, "sittings": sittings,
+    })
+
+
+@login_required
+@with_course_context(require_instructor=True)
 def course_run_schedule(
     request,
     slug,
