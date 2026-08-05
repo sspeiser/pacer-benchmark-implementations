@@ -577,6 +577,10 @@ async def test_results_post(
         .all()
     )
 
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+    )
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
         points_key = f"points_{reg.id}"
@@ -584,16 +588,20 @@ async def test_results_post(
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = form.get(points_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                val = float(percentage_str)
+                if 0 <= val <= 100:
+                    percentage = val
+                else:
+                    add_flash(redirect, request, f"Score for {reg.user.full_name} must be between 0 and 100.", "error")
             except ValueError:
-                pass
+                add_flash(redirect, request, f"Invalid score format for {reg.user.full_name}.", "error")
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +611,8 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            if percentage is not None:
+                reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +621,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -622,8 +631,5 @@ async def test_results_post(
 
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-    )
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect
