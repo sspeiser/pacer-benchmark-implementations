@@ -42,6 +42,15 @@ class CourseContext:
         return self.course_user.pace if self.course_user else "normal"
 
 
+def can_modify_enrollments(ctx: CourseContext, user: User | None = None) -> bool:
+    """Check if user is instructor of the course or a staff user."""
+    # Staff users can always modify enrollments
+    if user and user.is_staff:  # noqa: E712
+        return True
+    # Instructors of this course can modify enrollments
+    return ctx.is_instructor
+
+
 def get_course_context(
     slug: str,
     request: Request,
@@ -53,9 +62,7 @@ def get_course_context(
         raise HTTPException(status_code=404, detail="Course not found")
 
     course_user = (
-        db.query(CourseUser)
-        .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
-        .first()
+        db.query(CourseUser).filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id).first()
     )
     return CourseContext(course=course, course_user=course_user)
 
