@@ -1,0 +1,62 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
+
+{% block course_content %}
+<h1>Record Test Results</h1>
+
+<p class="muted mb">
+    {{ test_date.course_run.title }} &mdash; {{ test_date.scheduled_at|date:"d.m.Y H:i" }}
+</p>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+{% if registrations %}
+<form method="post">
+    {% csrf_token %}
+    <table>
+        <thead>
+            <tr>
+                <th>Student</th>
+                <th>Test</th>
+                <th>Attended</th>
+                <th>% Score (0-100)</th>
+                <th>Passed</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for reg in registrations %}
+            <tr>
+                <td>
+                    {{ reg.user.get_full_name|default:reg.user.username }}
+                </td>
+                <td>{{ reg.test.title }}</td>
+                <td>
+                    <input type="checkbox"
+                           name="reg_{{ reg.id }}_attended"
+                           {% if reg.result and reg.result.score_percentage is not None %}checked{% endif %}>
+                </td>
+                <td>
+                    <label for="{{ reg.id }}">Enter 0-100:</label><br>
+                    <input type="number"
+                           name="score_{{ reg.id }}"
+                           id="{{ reg.id }}_percentage_field"
+                           value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage|floatformat:2 }}{% endif %}"
+                           step="any"
+                           style="width: 5rem;">
+                </td>
+                <td>
+                    <select name="reg_{{ reg.id }}_scored">
+                        <option value="">—</option>
+                        <option value="true" {% if reg.result and reg.result.score_percentage is not None %}selected{% endif %}>Scored</option>
+                        <option value="false">{% if not (reg.result and reg.result.score_percentage is not None) %}Unscored — click above to save first{% else %}&mdash;{% endif %}</option>
+                    </select>
+
+                </td>
+                Notes: {% if reg.result %}<button type="button" onclick="showNotes({{reg.id}})">Show</button><div id="{{reg.id}}_notes">{%if not (reg.result and reg.result.notes is None) %}{{ reg.result.notes }}{% endif %}</div>{% else %}&mdash;{% endif %}<br>
+                <textarea name="score_notes" rows="1" style="width: 100%; min-width: max(6rem, 75%)">
