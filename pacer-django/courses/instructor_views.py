@@ -319,7 +319,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -333,6 +333,9 @@ def manage_course_runs(
     course = ctx.course
     assert course is not None
     user = get_authenticated_user(request)
+
+    if not ctx.is_instructor:
+        messages.info(request, "Only instructors can change enrollments.")
 
     status_filter = request.GET.get("status", "all")
     scope = request.GET.get("scope", "all")
@@ -471,7 +474,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -479,6 +482,14 @@ def course_run_enrollments(
     course = ctx.course
     assert course is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    if not ctx.is_instructor:
+        messages.info(request, "Only instructors can change enrollments.")
+        if request.method == "POST":
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
     if request.method == "POST":
         if "target_run_id" in request.POST:
             enrollment = get_object_or_404(
