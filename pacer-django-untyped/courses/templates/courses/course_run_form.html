@@ -1,0 +1,87 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>{% if mode == 'create' %}Create course run{% else %}Edit course run{% endif %}</h2>
+
+{% if form.errors %}
+<div class="alert alert-error">
+    <ul style="margin:0; padding-left:1.5rem;">
+        {% for field in form %}
+            {% for error in field.errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+        {% endfor %}
+        {% for error in form.non_field_errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<form method="post">
+    {% csrf_token %}
+    <table>
+        <tr>
+            <th><label for="{{ form.title.id_for_label }}">Title</label></th>
+            <td>{{ form.title }}</td>
+            <td class="muted">{{ form.title.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.semester.id_for_label }}">Semester</label></th>
+            <td>{{ form.semester }}</td>
+            <td class="muted">{{ form.semester.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.study_program.id_for_label }}">Study program</label></th>
+            <td>{{ form.study_program }}</td>
+            <td class="muted">{{ form.study_program.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.course_level.id_for_label }}">Course level</label></th>
+            <td>{{ form.course_level }}</td>
+            <td class="muted">{{ form.course_level.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.instructor.id_for_label }}">Instructor</label></th>
+            <td>{{ form.instructor }}</td>
+            <td class="muted">{{ form.instructor.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.status.id_for_label }}">Status</label></th>
+            <td>{{ form.status }}</td>
+            <td class="muted">{{ form.status.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.start_date.id_for_label }}">Start date</label></th>
+            <td>{{ form.start_date }}</td>
+            <td class="muted">{{ form.start_date.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.end_date.id_for_label }}">End date</label></th>
+            <td>{{ form.end_date }}</td>
+            <td class="muted">{{ form.end_date.errors | join:", " }}</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.weeks.id_for_label }}">Weeks</label></th>
+            <td>{{ form.weeks }}</td>
+            <td class="muted">Default: 12</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.excluded_weeks.id_for_label }}">Excluded weeks</label></th>
+            <td>{{ form.excluded_weeks }}</td>
+            <td class="muted">Comma-separated week numbers</td>
+        </tr>
+        <tr>
+            <th><label for="{{ form.test_date_count.id_for_label }}">Test date count</label></th>
+            <td>{{ form.test_date_count }}</td>
+            <td class="muted">Default: 6</td>
+        </tr>
+    </table>
+    <div class="mt">
+        <button type="submit" class="btn-primary">{% if mode == 'create' %}Create{% else %}Update{% endif %}</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary cancel">Cancel</a>
+    </div>
+</form>
+
+{% endblock %}

@@ -11,6 +11,16 @@
         </table>
         <button type="submit" class="btn btn-primary">Save Test Dates</button>
     </form>
+    {% if course_run_id %}
+    <div class="mt">
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run_id %}" class="btn-secondary">Back to test dates</a>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+    </div>
+    {% else %}
+    <div class="mt">
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+    </div>
+    {% endif %}
 </section>
 
 {% endblock %}
