@@ -10,6 +10,71 @@ from __future__ import annotations
 from datetime import date
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import CourseRun, CourseUser
+
+
+class CourseRunForm(forms.ModelForm):
+    """Create or update the identity and scheduling details of a course run."""
+
+    excluded_weeks = forms.CharField(required=False, help_text="Comma-separated week numbers")
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args: object, course: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        user_model = get_user_model()
+        instructor_ids = CourseUser.objects.filter(
+            course=course, is_instructor=True
+        ).values_list("user_id", flat=True)
+        self.fields["instructor"].queryset = user_model.objects.filter(
+            Q(is_staff=True) | Q(id__in=instructor_ids)
+        ).order_by("username")
+        if self.instance.instructor_id:
+            self.fields["instructor"].queryset = (
+                self.fields["instructor"].queryset | user_model.objects.filter(id=self.instance.instructor_id)
+            )
+        if self.instance.excluded_weeks:
+            self.initial["excluded_weeks"] = ", ".join(map(str, self.instance.excluded_weeks))
+
+    def clean(self) -> dict[str, object]:
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+        if semester and status != CourseRun.Status.DEMO:
+            import re
+            if not re.fullmatch(r"\d{4}-(SS|WS)", str(semester)):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        return cleaned_data
+
+    def clean_excluded_weeks(self) -> list[int]:
+        value = self.cleaned_data["excluded_weeks"].strip()
+        if not value:
+            return []
+        try:
+            return [int(number.strip()) for number in value.split(",")]
+        except ValueError as error:
+            raise forms.ValidationError("Enter comma-separated week numbers.") from error
 
 
 class CreateTestDatesForm(forms.Form):
