@@ -415,15 +415,54 @@ class CourseRun(models.Model):
         help_text="Number of test dates in this course run (default: 6)",
     )
 
-    # Enrollment settings
-    enrollment_open = models.BooleanField(
-        default=True, help_text="Whether participants can enroll in this run"
+    # Identity attributes (null initially for legacy migration)
+    semester = models.CharField(
+        max_length=10,
+        null=True,
+        blank=True,
+        help_text="e.g. '2026-WI' or '2026-WS'. Only required unless status is Demo.",
+    )
+
+    study_program = models.CharField(
+        max_length=3,
+        null=True,
+        blank=True,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        help_text="Study program identifier",
+    )
+
+    course_level = models.CharField(
+        max_length=10,
+        null=True,
+        blank=True,
+        choices=(("PRO-1", "Programming 1"), ("PRO-2", "Programming 2")),
+        help_text="Course level identifier",
+    )
+
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="course_runs",
+        help_text="Assigned instructor for this run (optional, staff or course instructor)",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        null=False,
+        blank=False,
+        default="active",
+        choices=[("ACTIVE", "Active"), ("COMPLETED", "Completed"), ("DEMO", "Demo")],
+        help_text="Run status: Active, Completed, or Demo",
     )
 
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
-        indexes = [
+        ’’ Order by semester desc (newest first), then study program ascending, 
+course level ascending. Unset semesters sort last.
+ordering = ["-semester", "study_program"]
+indexes = [
             models.Index(fields=["course", "start_date"]),
         ]
 
