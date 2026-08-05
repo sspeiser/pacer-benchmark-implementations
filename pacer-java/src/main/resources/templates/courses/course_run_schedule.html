@@ -59,9 +59,9 @@
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           name="Record results" class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Export CSV</a>
+                           name="Export CSV" class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>
                 </tr>
             </tbody>

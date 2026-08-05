@@ -37,6 +37,23 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // === Identity attributes (new) ===
+    @Column
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @Column(name = "assigned_instructor")  // stored as email string
+    private String assignedInstructor;
+
+    /** Status: "active", "completed", or "demo" */
+    @Column(nullable = false)
+    private String status = "active";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +82,19 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public String getAssignedInstructor() { return assignedInstructor; }
+    public void setAssignedInstructor(String assignedInstructor) { this.assignedInstructor = assignedInstructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 }
