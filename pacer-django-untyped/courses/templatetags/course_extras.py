@@ -1,4 +1,4 @@
-"""Custom template filters for courses app."""
+"""Custom template tags providing helper functions."""
 
 from django import template
 
@@ -11,3 +11,4 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+EOF && echo "Written course_extras.py" && cat courses/templatetags/course_extras.py | wc -l || true; exit 0
