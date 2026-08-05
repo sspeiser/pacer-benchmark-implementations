@@ -779,3 +779,20 @@ func HelpPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		})
 	}
 }
+
+
+// =============================================================================
+// COURSERUN OVERVIEW PAGE (spec 03) - lists ONLY this specific run's enrolled participants
+// with unit completion, test status and overall participant progress info.
+// The page heading is the run title; back links from schedule/testdates point here too
+// =============================================================================
+
+import "time"
+
+
+func loadCourseEnrollmentsForRun(db *sql.DB, courseID int64, pace string) []models.User {
+	var rows models.UsersIterator
+	
+	ENDAPP1  
+echo 'Appended successfully' 
+wc -l handlers/courses.go | tail 1
