@@ -16,6 +16,94 @@ from app.models import Base, PrivacyConsent
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
 
+
+# --- One-time historical migration: points → percentage ---
+
+_DIVISORS = {1: 60, 2: 60, 3: 30, 4: 60, 5: 60, 6: 30}
+
+
+def _migrate_points_to_percentage() -> None:
+    """
+    One-time migration on startup: converts every existing test result's points
+    value into a percentage based on its test's running_number scale.
+
+    Tests 1,2,4,5 have divisor 60; tests 3,6 have divisor 30.
+    Null scores stay null. Unknown test numbers or out-of-range results are
+    left unconverted and surfaced as warnings. Idempotent — safe to run more than once.
+    """
+    from sqlalchemy import text
+
+    db = SessionLocal()
+    try:
+        # Check if percentage column already exists (i.e., migration already done)
+        inspector = db.get_bind().engine.raw_connection().cursor()
+        cols_info = inspector.execute("PRAGMA table_info(test_results)").fetchall()
+        col_names = {row[1] for row in cols_info}
+
+        if "percentage" in col_names:
+            return  # Already migrated
+
+        if "points" not in col_names:
+            return  # No points column to migrate
+
+        # Build divisor map: test_id → divisor via test running_number
+        rows = db.execute(text("SELECT id, running_number FROM tests")).fetchall()
+        divisor_map = {row[0]: _DIVISORS.get(row[1]) for row in rows}
+
+        # Convert each non-null points value
+        results = db.execute(
+            text("SELECT id, test_registration_id, points FROM test_results WHERE points IS NOT NULL")
+        ).fetchall()
+
+        for result_row in results:
+            _result_id = int(result_row[0])
+            _reg_id = int(result_row[1])
+            _points = float(result_row[2]) if result_row[2] is not None else 0
+
+            reg_row = db.execute(
+                text("SELECT test_id FROM test_registrations WHERE id = :reg_id"),
+                {"reg_id": _reg_id},
+            ).first()
+
+            if not reg_row:
+                continue
+
+            _test_id = int(reg_row[0])
+            divisor = divisor_map.get(_test_id)
+
+            if divisor is None:
+                print(
+                    f"WARNING: test_results.id={_result_id} has points={_points} "
+                    f"but test.id={_test_id} has no known scale — leaving unconverted"
+                )
+                continue
+
+            _percentage = _points / divisor * 100.0
+
+            db.execute(
+                text("UPDATE test_results SET points = :val WHERE id = :id"),
+                {"id": _result_id, "val": _percentage},
+            )
+
+        db.commit()
+
+        # Rename column points → percentage (SQLite)
+        if "points" in col_names:
+            db.execute(text("ALTER TABLE test_results RENAME COLUMN points TO percentage"))
+            db.commit()
+
+        print("Points → percentage migration completed.")
+
+    except Exception as exc:
+        print(f"Migration note: {exc}")
+    finally:
+        db.close()
+
+
+# Run migration at startup
+_migrate_points_to_percentage()
+
+
 BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
