@@ -5,10 +5,9 @@ This module provides the CourseContext class which centralizes
 user permissions and course information for views.
 """
 
-
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 
 class CourseContext:
@@ -68,6 +67,43 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def instructor_runs(self):
+        """
+        Get Active course runs where the user is an instructor.
+
+        Returns a list of CourseRun objects for runs with status='active'
+        where this user is assigned as the instructor.
+        Only works when course is set (i.e., context was built from a course_slug).
+        """
+        if not self.course:
+            return []
+
+        if self.is_staff or self.is_superuser:
+            # Staff can see all active runs
+            return (
+                CourseRun.objects.filter(
+                    course=self.course,
+                    status=CourseRun.Status.ACTIVE,
+                )
+                .select_related("instructor")
+                .order_by("start_date")
+            )
+
+        user_id = self.user_id
+        if not user_id:
+            return []
+
+        return (
+            CourseRun.objects.filter(
+                course=self.course,
+                status=CourseRun.Status.ACTIVE,
+                instructor_id=user_id,
+            )
+            .select_related("instructor")
+            .order_by("start_date")
+        )
 
     @classmethod
     def from_request(cls, request, course_slug=None):
