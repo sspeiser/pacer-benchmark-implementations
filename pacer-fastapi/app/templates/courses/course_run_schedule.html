@@ -1,6 +1,6 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Schedule – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Schedule – {{ course_run.course.title if course_run else course.title }} – Pacer{% endblock %}
 
 {% block content %}
 <h1>Course Run Schedule</h1>
@@ -26,7 +26,7 @@
       <p><strong>{{ excluded_weeks | join(", ") if excluded_weeks else "None" }}</strong></p>
     </div>
   </div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+  <p><a href="/courses/{{ course_run.course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
 
 {% else %}
   <!-- Participant view: enrollments -->

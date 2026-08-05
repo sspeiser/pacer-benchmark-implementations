@@ -1,6 +1,6 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Test Results – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Test Results – {{ course_run.course.title }} – Pacer{% endblock %}
 
 {% block content %}
 <div class="flex flex-between mb">
@@ -11,7 +11,7 @@
       <p class="muted small">Test: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
-  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
+  <a href="/courseruns/{{ course_run.id }}/testdates/export/{{ test_date.id }}" class="btn">Export CSV</a>
 </div>
 
 {% if registrations %}
@@ -60,11 +60,11 @@
 
     <div class="flex mt">
       <button type="submit" class="btn btn-primary">Save Results</button>
-      <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
+      <a href="/courses/{{ course_run.course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
     </div>
   </form>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+  <p><a href="/courses/{{ course_run.course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
 {% endif %}
 {% endblock %}
