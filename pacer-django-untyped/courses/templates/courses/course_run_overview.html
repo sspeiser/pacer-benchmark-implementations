@@ -4,8 +4,8 @@
 <p>Instructor: {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}
 <span class="status">{{ course_run.get_status_display|default:'Needs review' }}</span></p>
 <nav class="mb"><a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}">View schedule</a> <a href="{% url 'courses:test_dates' course.slug course_run.id %}">Test dates</a> <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Enrollments</a></nav>
-{% if participants %}<table><thead><tr><th>Name</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next Unit</th><th>Next Test</th><th>Status</th></tr></thead><tbody>
-{% for p in participants %}<tr><td>{{ p.display_name }}</td><td>{{ p.email }}</td><td>{{ p.units_completed }}/{{ p.units_due }} ({{ p.units_percentage }}%)</td><td>{{ p.tests_completed }}/{{ p.tests_due }} ({{ p.tests_percentage }}%)</td><td>{{ p.tests_failed }}</td><td>{% if p.next_unit_number %}Unit {{ p.next_unit_number }}{% else %}—{% endif %}</td><td>{% if p.next_test_number %}Test {{ p.next_test_number }}{% else %}—{% endif %}</td><td><span class="status {{ p.status.css_class }}">{{ p.status.label }}</span></td></tr>{% endfor %}
+{% if participants %}<table><thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next Unit</th><th>Next Test</th><th>Status</th></tr></thead><tbody>
+{% for p in participants %}<tr><td>{{ p.display_name }}</td><td>{{ p.course_runs }}</td><td>{{ p.email }}</td><td>{{ p.units_completed }}/{{ p.units_due }} ({{ p.units_percentage }}%)</td><td>{{ p.tests_completed }}/{{ p.tests_due }} ({{ p.tests_percentage }}%)</td><td>{{ p.tests_failed }}</td><td>{% if p.next_unit_number %}Unit {{ p.next_unit_number }}{% else %}—{% endif %}</td><td>{% if p.next_test_number %}Test {{ p.next_test_number }}{% else %}—{% endif %}</td><td><span class="status {{ p.status.css_class }}">{{ p.status.label }}</span></td></tr>{% endfor %}
 </tbody></table>{% else %}<p>No participants enrolled in this course run.</p>{% endif %}
 <a href="?format=csv">Export CSV</a>
 {% endblock %}

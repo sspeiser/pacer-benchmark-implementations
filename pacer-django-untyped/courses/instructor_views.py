@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -325,7 +325,17 @@ def manage_course_runs(
     status = request.GET.get("status", "all")
     scope = request.GET.get("scope", "all")
     course_runs = CourseRun.objects.filter(course=ctx.course).select_related("instructor").annotate(
-        num_test_dates=Count("test_dates", distinct=True), num_enrolled=Count("enrollments", distinct=True)
+        num_test_dates=Count("test_dates", distinct=True),
+        num_enrolled=Count(
+            "enrollments",
+            filter=Q(
+                enrollments__user__is_staff=False,
+                enrollments__user__course_users__course=ctx.course,
+                enrollments__user__course_users__is_participant=True,
+                status__in=["active", "completed"],
+            ),
+            distinct=True,
+        )
     )
     if status in {"active", "completed", "demo"}:
         course_runs = course_runs.filter(status=status)
@@ -781,9 +791,9 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = f'attachment; filename="{course_run.title}_participant_overview.csv"'
         writer = csv.writer(response)
-        writer.writerow(["Name", "Username", "Email", "Pace", "Units Completed", "Units Due", "Tests Completed", "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status"])
+        writer.writerow(["Name", "Username", "Email", "Pace", "Course Runs", "Units Completed", "Units Due", "Tests Completed", "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status"])
         for p in participants:
-            writer.writerow([p.display_name, p.username, p.email, p.pace, p.units_completed, p.units_due, p.tests_completed, p.tests_due, p.tests_failed, p.next_unit_number or "", p.next_test_number or "", p.status.label])
+            writer.writerow([p.display_name, p.username, p.email, p.pace, p.course_runs, p.units_completed, p.units_due, p.tests_completed, p.tests_due, p.tests_failed, p.next_unit_number or "", p.next_test_number or "", p.status.label])
         return response
 
     return render(request, "courses/course_run_overview.html", {
@@ -834,14 +844,27 @@ def course_run_schedule(
 def manage_course_run_enrollments(request, slug, course_run_id, ctx=None):
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
-    if request.method == "POST" and request.POST.get("course_user_id"):
-        course_user = get_object_or_404(CourseUser, id=request.POST["course_user_id"], course=ctx.course, is_participant=True)
-        CourseRunEnrollment.objects.get_or_create(user=course_user.user, course_run=course_run)
-        messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
-        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+    if request.method == "POST":
+        if request.POST.get("target_run_id") and request.POST.get("enrollment_id"):
+            enrollment = get_object_or_404(CourseRunEnrollment, id=request.POST["enrollment_id"], course_run=course_run)
+            target = get_object_or_404(CourseRun, id=request.POST["target_run_id"], course=ctx.course)
+            if not CourseRunEnrollment.objects.filter(user=enrollment.user, course_run=target).exists():
+                username = enrollment.user.username
+                enrollment.delete()
+                CourseRunEnrollment.objects.create(user_id=enrollment.user_id, course_run=target)
+                messages.success(request, f"Moved {username} to {target.title}.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+        if request.POST.get("course_user_id"):
+            course_user = get_object_or_404(CourseUser, id=request.POST["course_user_id"], course=ctx.course, is_participant=True)
+            CourseRunEnrollment.objects.get_or_create(user=course_user.user, course_run=course_run)
+            messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
     enrollments = list(course_run.enrollments.select_related("user").order_by("user__username"))
     enrolled_ids = [enrollment.user_id for enrollment in enrollments]
-    available = CourseUser.objects.filter(course=ctx.course, is_participant=True).exclude(user_id__in=enrolled_ids).select_related("user").order_by("user__username")
+    available = CourseUser.objects.filter(course=ctx.course, is_participant=True, user__is_staff=False).exclude(user_id__in=enrolled_ids).select_related("user").order_by("user__username")
+    other_runs = CourseRun.objects.filter(course=ctx.course).exclude(id=course_run.id).order_by("title")
+    for enrollment in enrollments:
+        enrollment.move_targets = other_runs.exclude(enrollments__user=enrollment.user).distinct()
     return render(request, "courses/course_run_enrollments.html", {"course": ctx.course, "ctx": ctx, "course_run": course_run, "enrollments": enrollments, "available_participants": available, "active_tab": "manage_course_runs"})
 
 
