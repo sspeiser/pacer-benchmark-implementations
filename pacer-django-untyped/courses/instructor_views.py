@@ -530,6 +530,25 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Per-test summary: up-next count and 2nd+-try count across this run's participants
+    participant_user_ids = [p.user_id for p in participants]
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    test_summaries = []
+    for test in tests:
+        up_next = sum(1 for p in participants if p.next_test_number == test.running_number)
+        # Count how many participants have 2+ registrations for this test (on 2nd+ try)
+        retry_count = TestRegistration.objects.filter(
+            test=test,
+            user_id__in=participant_user_ids,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        ).values("user_id").annotate(count=Count("id")).filter(count__gte=2).count()
+        test_summaries.append({
+            "test": test,
+            "up_next": up_next,
+            "retry": retry_count,
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -546,6 +565,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "test_summaries": test_summaries,
         },
     )
 
