@@ -7,41 +7,37 @@
 {{$testDates := index .Data "TestDates"}}
 {{$slug := .Course.Slug}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates — {{$run.Title}}</h1>
+
+{{if not $testDates}}
+<div class="alert alert-info">No test dates for this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testDates}}
+    <tr>
+        <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+        <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+        <td>{{.RegistrationCount}}</td>
+        <td>
+            <a href="/courses/{{$slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record results</a>
+            <a href="/courses/{{$slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
 
 <div class="card mb">
-    <h3>Test dates</h3>
-    {{if not $testDates}}
-    <div class="alert alert-info">No test dates for this run yet.</div>
-    {{else}}
-    <table>
-        <thead>
-            <tr>
-                <th>Date &amp; Time</th>
-                <th>Registration Deadline</th>
-                <th>Registrations</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range $testDates}}
-        <tr>
-            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
-            <td>{{.RegistrationCount}}</td>
-            <td>
-                <a href="/courses/{{$slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record results</a>
-                <a href="/courses/{{$slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
-            </td>
-        </tr>
-        {{end}}
-        </tbody>
-    </table>
-    {{end}}
-</div>
-
-<div class="card">
     <h3>Generate new test dates</h3>
     <p class="muted small">
         This creates test dates starting from the first date, spaced by the interval.
@@ -81,7 +77,7 @@
 </div>
 
 <div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">← Back to course run</a>
     <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
-    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">Schedule</a>
 </div>
 {{end}}
