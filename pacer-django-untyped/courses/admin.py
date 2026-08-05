@@ -228,7 +228,7 @@ class TestRegistrationAdmin(admin.ModelAdmin):
 
 @admin.register(TestResult)
 class TestResultAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'get_test', 'attended', 'points', 'passed', 'recorded_at', 'recorded_by')
+    list_display = ('get_user', 'get_test', 'attended', 'percentage_score', 'passed', 'recorded_at', 'recorded_by')
     list_filter = ('attended', 'passed', 'recorded_at')
     search_fields = ('test_registration__user__username', 'test_registration__test__title')
     autocomplete_fields = ['test_registration', 'recorded_by']
