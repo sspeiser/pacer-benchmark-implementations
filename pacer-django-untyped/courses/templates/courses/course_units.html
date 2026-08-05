@@ -57,14 +57,12 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
-                        <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
-                        <span class="status status-failed">Failed</span>
-                    {% elif reg %}
-                        <span class="status status-registered">Registered</span>
-                    {% elif test_s %}
+                    {% if test_s %}
                         <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                        {% if reg and reg.result %}
+                            {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
+                            {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                        {% endif %}
                     {% else %}
                         <span class="status status-pending">—</span>
                     {% endif %}
