@@ -324,3 +324,17 @@ class PrivacyConsent(Base):
     ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
 
     user: Mapped[User] = relationship("User", back_populates="privacy_consent")
+
+
+class CourseRunEnrollment(Base):
+    __tablename__ = "course_run_enrollments"
+    __table_args__ = (UniqueConstraint("user_id", "course_run_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    course_run_id: Mapped[int] = mapped_column(ForeignKey("course_runs.id"), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    enrolled_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship("User")  
+    course_run: Mapping["CourseRun", back_populates="enrollments"
