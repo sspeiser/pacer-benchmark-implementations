@@ -1560,8 +1560,7 @@ func RunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tre.user_id = ? AND t.course_id = ? AND tr.passed = 1`,
 				p.User.ID, course.ID).Scan(&p.TestsDone)
 
-			// Count failed tests - tests where the user has a result but never passed
-			// (i.e., they have results for this test number but no pass result exists)
+			// Count failed tests — only attended-and-graded-as-fail, not absent or ungraded
 			db.QueryRow(`
 				SELECT COUNT(DISTINCT t.running_number) FROM tests t
 				WHERE t.course_id = ?
@@ -1569,7 +1568,7 @@ func RunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				    SELECT DISTINCT tr2.running_number FROM test_results tr3
 				    JOIN test_registrations tre2 ON tre2.id = tr3.test_registration_id
 				    JOIN tests tr2 ON tr2.id = tre2.test_id
-				    WHERE tre2.user_id = ? AND tr3.passed = 0
+				    WHERE tre2.user_id = ? AND tr3.passed = 0 AND tr3.attended = 1
 				  )
 				  AND t.running_number NOT IN (
 				    SELECT DISTINCT tr4.running_number FROM test_results tr5
