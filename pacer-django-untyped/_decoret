@@ -1,0 +1,12 @@
+from functools import wraps  
+
+class AccessDenied(Exception):
+    """Raised without instructor role when accessing manage pages. Used to render page with no controls + message."""
+
+def decorator(view_func, require_instructor=False):
+    @wraps(view_func)
+    def wrapper(request,**kwargs ):    
+        ctx = CourseContext.from_request( request,*args ) 
+
+_END_  
+ls -la /tmp/decor* && tail -n 10 _toredecorators.txt || echo "missing" && cat courses/decorators.py | head
