@@ -1066,7 +1066,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 // CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove controls.
+// enroll/remove controls. Non-instructors can view the page but see no controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1074,15 +1074,23 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
-
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
 			http.NotFound(w, r)
 			return
+		}
+
+		// Determine if this user can change enrollments (instructor of the course or staff)
+		canChangeEnrollments := false
+		if user.IsStaff {
+			canChangeEnrollments = true
+		} else if cu != nil && cu.IsInstructor {
+			canChangeEnrollments = true
 		}
 
 		// Load all non-demo runs for this course (available as move destinations).
@@ -1161,9 +1169,10 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        run,
-				"Enrolled":   enrolled,
-				"Candidates": candidates,
+				"Run":                run,
+				"Enrolled":           enrolled,
+				"Candidates":         candidates,
+				"CanChangeEnrollments": canChangeEnrollments,
 			},
 		})
 	}
@@ -1174,9 +1183,24 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		user := MustGetUser(r)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Check permission: instructor of the course or staff
+		canChangeEnrollments := false
+		if user.IsStaff {
+			canChangeEnrollments = true
+		} else if cu != nil && cu.IsInstructor {
+			canChangeEnrollments = true
+		}
+		if !canChangeEnrollments {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1231,9 +1255,24 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		user := MustGetUser(r)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Check permission: instructor of the course or staff
+		canChangeEnrollments := false
+		if user.IsStaff {
+			canChangeEnrollments = true
+		} else if cu != nil && cu.IsInstructor {
+			canChangeEnrollments = true
+		}
+		if !canChangeEnrollments {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1264,9 +1303,24 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		user := MustGetUser(r)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Check permission: instructor of the course or staff
+		canChangeEnrollments := false
+		if user.IsStaff {
+			canChangeEnrollments = true
+		} else if cu != nil && cu.IsInstructor {
+			canChangeEnrollments = true
+		}
+		if !canChangeEnrollments {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1287,7 +1341,7 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 
 		// Verify target run exists and is non-demo.
 		var targetTitle string
-		err := db.QueryRow(`SELECT title FROM course_runs WHERE id = ?`, targetRunID).Scan(&targetTitle)
+		err = db.QueryRow(`SELECT title FROM course_runs WHERE id = ?`, targetRunID).Scan(&targetTitle)
 		if err != nil {
 			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid destination run."})
 			http.Redirect(w, r, backURL, http.StatusSeeOther)
@@ -1809,3 +1863,6 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+
+
