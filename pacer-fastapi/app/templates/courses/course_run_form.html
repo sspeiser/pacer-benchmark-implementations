@@ -1,0 +1,14 @@
+{% extends "courses/course_base.html" %}
+{% block title %}{{ 'Edit' if course_run else 'Create' }} course run{% endblock %}
+{% block content %}<h1>{{ 'Edit' if course_run else 'Create' }} course run</h1>
+<form method="post" class="card" style="max-width:700px"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<div class="field"><label>Title</label><input name="title" type="text" required value="{{ course_run.title if course_run else '' }}"></div>
+<div class="field"><label>Semester</label><input name="semester" type="text" value="{{ course_run.semester if course_run and course_run.semester else '' }}"></div>
+<div class="field"><label>Study program</label><select name="study_program"><option value="">—</option>{% for x in ['BIF','BWI'] %}<option value="{{x}}" {% if course_run and course_run.study_program==x %}selected{% endif %}>{{x}}</option>{% endfor %}</select></div>
+<div class="field"><label>Course level</label><select name="course_level"><option value="">—</option>{% for x in ['PRO-1','PRO-2'] %}<option value="{{x}}" {% if course_run and course_run.course_level==x %}selected{% endif %}>{{x}}</option>{% endfor %}</select></div>
+<div class="field"><label>Instructor</label><select name="instructor"><option value="">—</option>{% for u in instructors %}<option value="{{u.id}}" {% if course_run and course_run.instructor_id==u.id %}selected{% endif %}>{{u.username}}</option>{% endfor %}</select></div>
+<div class="field"><label>Status</label><select name="status">{% for x in [('active','Active'),('completed','Completed'),('demo','Demo')] %}<option value="{{x[0]}}" {% if (course_run.status if course_run else 'active')==x[0] %}selected{% endif %}>{{x[1]}}</option>{% endfor %}</select></div>
+<div class="grid grid-2"><div class="field"><label>Start date</label><input name="start_date" type="date" required value="{{ course_run.start_date if course_run else '' }}"></div><div class="field"><label>End date</label><input name="end_date" type="date" required value="{{ course_run.end_date if course_run else '' }}"></div></div>
+<div class="grid grid-2"><div class="field"><label>Weeks</label><input name="weeks" type="number" value="{{ course_run.weeks if course_run else 12 }}"></div><div class="field"><label>Test date count</label><input name="test_date_count" type="number" value="{{ course_run.test_date_count if course_run else 6 }}"></div></div>
+<div class="field"><label>Excluded weeks</label><input name="excluded_weeks" type="text" placeholder="e.g. 4, 8"></div>
+<button class="btn btn-primary" type="submit">Save</button></form>{% endblock %}
