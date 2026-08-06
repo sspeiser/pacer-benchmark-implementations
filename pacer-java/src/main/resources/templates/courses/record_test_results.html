@@ -32,7 +32,7 @@
                         <th>Email</th>
                         <th>Test</th>
                         <th>Attended</th>
-                        <th>Points</th>
+                        <th>Score (%)</th>
                         <th>Passed</th>
                         <th>Notes</th>
                     </tr>
@@ -49,9 +49,9 @@
                                    style="width: auto;"/>
                         </td>
                         <td style="width: 80px;">
-                            <input type="number"
+                            <input type="number" step="0.01"
                                    th:name="|reg_${reg.id}_points|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].points : ''}"
+                                   th:value="${results[reg.id] != null ? results[reg.id].percentage : ''}"
                                    min="0" max="100" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>

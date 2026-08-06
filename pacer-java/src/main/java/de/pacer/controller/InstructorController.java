@@ -538,7 +538,14 @@ public class InstructorController {
             String pointsStr = params.get(prefix + "points");
             if (pointsStr != null && !pointsStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    Double pct = Double.parseDouble(pointsStr.trim());
+                    if (pct < 0 || pct > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Invalid scores: the score for " + reg.getUser().getDisplayName() + 
+                                " (" + reg.getTest().getTitle() + ") is outside the valid range 0-100 and was not saved.");
+                    } else {
+                        result.setPercentage(pct);
+                    }
                 } catch (NumberFormatException ignored) {}
             }
 

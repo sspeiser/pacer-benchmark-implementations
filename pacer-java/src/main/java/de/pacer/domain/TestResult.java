@@ -18,8 +18,10 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    // Stored as percentage (0-100), not as points. Column name stays 'points' for DB compatibility
+    // but the semantic meaning is now a percentage value.
+    @Column(name = "points")
+    private Double percentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +47,16 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    // Getter for percentage - used by Thymeleaf templates
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
+
+    // Keep backward-compatible getter/setter for points (same as percentage) for any code
+    // that might still reference "points" 
+    public Double getPoints() { return percentage; }
+    
+    @Deprecated
+    public void setPoints(Double points) { this.percentage = points; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
