@@ -7,9 +7,13 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$canChange := index .Data "CanChangeEnrollments"}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
+{{if not $canChange}}
+<p class="alert">Only instructors can change enrollments.</p>
+{{else}}
 <div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -69,6 +73,7 @@
     </table>
     {{end}}
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
