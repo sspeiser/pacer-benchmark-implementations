@@ -299,10 +299,23 @@ public class ProgressService {
             String nextUnit,
             String nextTest,
             ParticipantStatus status,
-            int courseRuns
+            int courseRuns,
+            int totalTestFailures,
+            Integer openTestFailures,
+            Integer daysSinceLastAttended,
+            boolean registeredAhead,
+            Long nextTestId
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+        return getInstructorOverview(course, participants, false);
+    }
+
+    public List<ParticipantOverviewRow> getInstructorRunOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+        return getInstructorOverview(course, participants, true);
+    }
+
+    private List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants, boolean richFailures) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
@@ -336,16 +349,24 @@ public class ProgressService {
 
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            Map<Long, TestResult> resultByTestId = new HashMap<>();
+            Map<Long, List<TestResult>> resultsByTestId = new HashMap<>();
             for (TestRegistration tr : registrations) {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
-                testResultRepository.findByTestRegistration(tr).ifPresent(r -> resultByTestId.putIfAbsent(tr.getTest().getId(), r));
+                testResultRepository.findByTestRegistration(tr).ifPresent(r ->
+                        resultsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(r));
             }
+            Map<Long, TestResult> resultByTestId = new HashMap<>();
+            resultsByTestId.forEach((id, results) -> results.stream()
+                    .filter(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed()))
+                    .findFirst().ifPresent(r -> resultByTestId.put(id, r)));
             int registered = registrationByTestId.size();
             int passed = (int) resultByTestId.values().stream()
                     .filter(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).count();
-            int failed = (int) resultByTestId.values().stream()
-                    .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count();
+            int failed = richFailures
+                    ? (int) resultsByTestId.values().stream().flatMap(Collection::stream)
+                        .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count()
+                    : (int) resultByTestId.values().stream()
+                        .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -359,16 +380,27 @@ public class ProgressService {
 
             // Next test: the first (by running number) not yet passed; "—" if all passed.
             String nextTest = "—";
+            Long nextTestId = null;
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                boolean passedThis = resultByTestId.containsKey(test.getId())
-                        && resultByTestId.get(test.getId()).isAttended()
-                        && Boolean.TRUE.equals(resultByTestId.get(test.getId()).getPassed());
-                if (!passedThis) {
+                if (!resultByTestId.containsKey(test.getId())) {
                     nextTest = test.getTitle();
+                    nextTestId = test.getId();
                     break;
                 }
             }
+
+            int totalFailures = failed;
+            Integer openFailures = null;
+            if (nextTestId != null) {
+                openFailures = (int) resultsByTestId.getOrDefault(nextTestId, List.of()).stream()
+                        .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count();
+            }
+            LocalDateTime lastAttended = registrations.stream()
+                    .map(tr -> testResultRepository.findByTestRegistration(tr)
+                            .filter(TestResult::isAttended).map(r -> tr.getTestDate().getScheduledAt()).orElse(null))
+                    .filter(Objects::nonNull).max(LocalDateTime::compareTo).orElse(null);
+            Integer daysSince = lastAttended == null ? null : (int) Duration.between(lastAttended, now).toDays();
+            boolean registeredAhead = registrations.stream().anyMatch(tr -> tr.getTestDate().getScheduledAt().isAfter(now));
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
@@ -398,7 +430,8 @@ public class ProgressService {
             int courseRuns = (int) courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
                     .filter(e -> !"demo".equalsIgnoreCase(e.getCourseRun().getStatus())).count();
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRuns));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRuns,
+                    totalFailures, openFailures, daysSince, registeredAhead, nextTestId));
         }
         return rows;
     }

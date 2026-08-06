@@ -659,20 +659,28 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorRunOverview(course, participants);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, int[]> nextTestSummary = new LinkedHashMap<>();
+        for (Test test : tests) nextTestSummary.put(test.getId(), new int[]{0, 0});
+        for (ProgressService.ParticipantOverviewRow row : rows) {
+            if (row.nextTestId() != null) {
+                int[] counts = nextTestSummary.get(row.nextTestId());
+                if (counts != null) { counts[0]++; if (row.openTestFailures() != null && row.openTestFailures() > 0) counts[1]++; }
+            }
+        }
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test Failures");
             for (ProgressService.ParticipantOverviewRow row : rows) {
                 writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(), row.totalTestFailures());
             }
             return null;
         }
@@ -681,6 +689,8 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("tests", tests);
+        model.addAttribute("nextTestSummary", nextTestSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
