@@ -47,9 +47,11 @@
     </thead>
     <tbody>
     {% for p in participants %}
-        <tr>
-            <td>
-                <strong>{{ p.display_name }}</strong>
+        <tr data-user-id="{{ p.user_id }}">
+            <td data-sort-value="{{ p.username }}">
+                <a href="{% url 'courses:student_detail' course.slug p.user_id %}">
+                    <strong>{{ p.display_name }}</strong>
+                </a>
                 <div class="muted small">{{ p.email }}</div>
             </td>
             <td>{{ p.pace|title }}</td>
