@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percent"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -785,6 +785,7 @@ def record_test_results(
 
     GET: Shows form pre-filled with existing results.
     POST: Creates or updates TestResult for each registration.
+          Scores are stored as percentages (0-100).
     """
     assert ctx is not None
     course = ctx.course
@@ -804,14 +805,22 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
+            score: float | None = None
+            if score_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    parsed = float(score_str)
+                    if 0 <= parsed <= 100:
+                        score = parsed
+                    else:
+                        messages.error(
+                            request,
+                            f'Score must be between 0 and 100. '
+                            f'{score_str} is outside that range.',
+                        )
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,7 +832,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
