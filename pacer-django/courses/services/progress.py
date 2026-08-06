@@ -1114,7 +1114,36 @@ class ProgressCalculator:
 
         return schedule
 
-    def _calculate_test_status(
+    def get_next_not_yet_passed_test(self, user: User) -> Test | None:
+        """
+        Find the lowest-numbered test for which the user has no passing result.
+
+        A passing result requires attendance and a recorded pass.
+        """
+        from courses.models import Test, TestRegistration
+
+        tests = Test.objects.filter(course=self.course).order_by("running_number")
+        registrations = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("result").prefetch_related("test")
+
+        # Build map of {test_id: registration}
+        reg_map: dict[int, TestRegistration] = {r.test_id: r for r in registrations}
+
+        for test in tests:
+            reg = reg_map.get(test.id)
+            is_passed = False
+            if reg and hasattr(reg, "result") and reg.result:
+                result = reg.result
+                if result.attended and result.passed is True:
+                    is_passed = True
+
+            if not is_passed:
+                return test
+
+        return None
+
+
         self,
         registration: TestRegistration | None,
         due_date: datetime | None,
