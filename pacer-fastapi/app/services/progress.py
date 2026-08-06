@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -128,6 +129,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    course_runs: int = 0
 
 
 class ProgressCalculator:
@@ -353,17 +355,30 @@ class ProgressCalculator:
         unit_schedule = self._build_schedule(pace, runs)
 
         # Build test registrations and results
+        # Results belong to registrations (and therefore retain their original
+        # run when an enrollment is moved).  Collapse them by course test
+        # number, rather than by run or registration.  Demo runs are deliberately
+        # not part of progression.
         registrations = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            # Prefer a recorded result, then the most recent registration.
+            current = reg_by_test.get(reg.test_id)
+            if current is None or (reg.result is not None and current.result is None) or (
+                (reg.result is not None) == (current.result is not None)
+                and reg.registered_at > current.registered_at
+            ):
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -406,7 +421,12 @@ class ProgressCalculator:
         from app.models import CourseUser
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,  # noqa: E712
+                CourseRun.status != "demo",
+            )
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
@@ -425,13 +445,28 @@ class ProgressCalculator:
             ).all()} if self.course.units else {}
             units = [UnitInfo(u, self._calculate_unit_status(progresses.get(u.id), schedule.get(u.id), now), schedule.get(u.id), progresses.get(u.id)) for u in self.course.units]
             dates = self.db.query(TestDate).filter(TestDate.course_run_id == course_run.id).all()
-            date_ids = [d.id for d in dates]
-            regs = self.db.query(TestRegistration).filter(
-                TestRegistration.user_id == user.id,
-                TestRegistration.test_date_id.in_(date_ids),
-            ).all() if date_ids else []
-            reg_by_test = {r.test_id: r for r in regs}
-            tests = [TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, dates) for t in self.course.tests]
+            # The overview uses the same cross-run test progress as the Tests page.
+            regs = (
+                self.db.query(TestRegistration)
+                .join(TestRegistration.test)
+                .join(TestRegistration.test_date)
+                .join(TestDate.course_run)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    Test.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                ).all()
+            )
+            reg_by_test: dict[int, TestRegistration] = {}
+            for r in regs:
+                old = reg_by_test.get(r.test_id)
+                if old is None or (r.result is not None and old.result is None) or ((r.result is not None) == (old.result is not None) and r.registered_at > old.registered_at):
+                    reg_by_test[r.test_id] = r
+            tests = []
+            for t in self.course.tests:
+                registration = reg_by_test.get(t.id)
+                test_result = registration.result if registration else None
+                tests.append(TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, registration, test_result, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, registration, test_result, dates))
             overdue_units = sum(u.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) for u in units)
             overdue_tests = sum(t.status == TestStatus.OVERDUE for t in tests)
             failed = sum(t.status == TestStatus.FAILED for t in tests)
