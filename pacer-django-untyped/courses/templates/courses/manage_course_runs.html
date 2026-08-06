@@ -4,7 +4,7 @@
 <section>
     <h1>Course runs</h1>
     {% if messages %}<div class="messages">{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
-    <p><a class="btn-primary" href="{% url 'courses:create_course_run' course.slug %}">Create course run</a></p>
+    {% if ctx.is_instructor %}<p><a class="btn-primary" href="{% url 'courses:create_course_run' course.slug %}">Create course run</a></p>{% endif %}
     <form method="get">
         <label>Status
             <select name="status">
@@ -34,7 +34,7 @@
             <td>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</td>
             <td><span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></td>
             <td>{{ course_run.num_test_dates }}</td><td>{{ course_run.num_enrolled }}</td>
-            <td><a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">View</a> <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}">Create test dates</a> <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}">Edit</a></td>
+            <td><a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">View</a>{% if ctx.is_instructor %} <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}">Create test dates</a> <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}">Edit</a>{% endif %}</td>
         </tr>
         {% empty %}<tr><td colspan="9">No course runs yet.</td></tr>{% endfor %}
         </tbody>
