@@ -223,6 +223,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
+                // Keep the established neutral label; it represents a pending grade.
                 case REGISTERED -> "Registered";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
@@ -247,11 +248,19 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // Attendance is authoritative.  An absent student did not take the test,
+        // even if an inconsistent outcome was recorded against the registration.
+        if (result != null && !result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        return TestStatus.REGISTERED;
+
+        // A result without a pass/fail decision is still outstanding instructor
+        // work, irrespective of the test date (a score alone is not a decision).
+        if (result == null || result.getPassed() == null) return TestStatus.REGISTERED;
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        return TestStatus.FAILED;
     }
 
     // =========================================================================
@@ -333,8 +342,10 @@ public class ProgressService {
                 testResultRepository.findByTestRegistration(tr).ifPresent(r -> resultByTestId.putIfAbsent(tr.getTest().getId(), r));
             }
             int registered = registrationByTestId.size();
-            int passed = (int) resultByTestId.values().stream().filter(r -> Boolean.TRUE.equals(r.getPassed())).count();
-            int failed = (int) resultByTestId.values().stream().filter(r -> Boolean.FALSE.equals(r.getPassed())).count();
+            int passed = (int) resultByTestId.values().stream()
+                    .filter(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).count();
+            int failed = (int) resultByTestId.values().stream()
+                    .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -351,6 +362,7 @@ public class ProgressService {
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 boolean passedThis = resultByTestId.containsKey(test.getId())
+                        && resultByTestId.get(test.getId()).isAttended()
                         && Boolean.TRUE.equals(resultByTestId.get(test.getId()).getPassed());
                 if (!passedThis) {
                     nextTest = test.getTitle();
