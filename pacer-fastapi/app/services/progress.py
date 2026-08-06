@@ -422,6 +422,19 @@ class ProgressCalculator:
 
         return result
 
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Return the lowest-numbered test for which a participant has no passing result."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # We only care about whether they passed. 
+        # A passing result is one where the participant attended and was graded as having passed.
+        # The easiest way is to use get_test_progress_for_user which already summarizes status.
+        test_infos = self.get_test_progress_for_user(user_id)
+        for ti in test_infos:
+            if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                return ti.test
+        return None
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
