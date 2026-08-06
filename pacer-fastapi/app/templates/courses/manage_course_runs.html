@@ -3,9 +3,15 @@
 {% block title %}Course runs – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not is_authorized %}
+  <div class="alert">Only instructors can change enrollments.</div>
+{% endif %}
+
 <div class="flex flex-between mb">
   <h1>Course runs</h1>
-  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% if is_authorized %}
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% endif %}
 </div>
 
 <form method="get" class="flex mb" style="gap:1rem;align-items:flex-end">
@@ -58,7 +64,9 @@
             <div class="flex" style="gap:0.5rem">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/" class="btn" style="font-size:0.8rem">Create test dates</a>
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
+              {% if is_authorized %}
+                <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
+              {% endif %}
             </div>
           </td>
         </tr>

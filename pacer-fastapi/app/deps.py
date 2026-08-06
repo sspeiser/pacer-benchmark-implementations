@@ -34,6 +34,10 @@ class CourseContext:
         return self.course_user is not None and self.course_user.is_instructor
 
     @property
+    def is_authorized_instructor(self, current_user: User) -> bool:
+        return current_user.is_staff or self.is_instructor
+
+    @property
     def has_course_access(self) -> bool:
         return self.is_participant or self.is_instructor
 
@@ -62,7 +66,8 @@ def get_course_context(
 
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
 ) -> CourseContext:
-    if not ctx.is_instructor:
-        raise HTTPException(status_code=403, detail="Instructor access required")
+    if not (current_user.is_staff or ctx.is_instructor):
+        raise HTTPException(status_code=403, detail="Only instructors can change enrollments.")
     return ctx
