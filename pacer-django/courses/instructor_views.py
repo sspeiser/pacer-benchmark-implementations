@@ -249,7 +249,10 @@ def manage_participants(
 @login_required
 @with_course_context(require_instructor=True)
 def remove_participant(
-    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
     """
     Remove a participant from the course.
@@ -287,7 +290,10 @@ def remove_participant(
 @login_required
 @with_course_context(require_instructor=True)
 def change_participant_pace(
-    request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
     """
     Change a participant's pace level.
@@ -407,7 +413,10 @@ def create_course_run(
 @login_required
 @with_course_context(require_instructor=True)
 def edit_course_run(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse | HttpResponseRedirect:
     """Edit an existing course run through an in-application form."""
     assert ctx is not None
@@ -442,7 +451,10 @@ def edit_course_run(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_test_dates(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse:
     """
     Show a run's test dates, reached through the run's own address.
@@ -477,7 +489,10 @@ def course_run_test_dates(
 @login_required
 @with_course_context(require_instructor=True)
 def create_test_dates(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Generate test dates for a course run.
@@ -538,25 +553,29 @@ def export_test_date_registrations(
     course = ctx.course
     assert course is not None
 
-    test_date = get_object_or_404(
-        TestDate, id=test_date_id, course_run__course=course
-    )
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
 
     # Get all registrations for this test date
-    registrations = TestRegistration.objects.filter(
-        test_date=test_date
-    ).select_related("user", "test", "test_date").order_by("user__username")
+    registrations = (
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "test_date")
+        .order_by("user__username")
+    )
 
     # Get all user IDs to fetch their past registrations
     user_ids = [reg.user_id for reg in registrations]
-    
+
     # Fetch all past registrations for all users in a single query to avoid N+1
-    past_registrations_qs = TestRegistration.objects.filter(
-        user_id__in=user_ids,
-        test__course=course,
-        test_date__scheduled_at__lt=test_date.scheduled_at,
-    ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
-    
+    past_registrations_qs = (
+        TestRegistration.objects.filter(
+            user_id__in=user_ids,
+            test__course=course,
+            test_date__scheduled_at__lt=test_date.scheduled_at,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("user_id", "test_date__scheduled_at")
+    )
+
     # Group past registrations by user_id
     past_registrations_by_user: dict[int, list[TestRegistration]] = {}
     for past_reg in past_registrations_qs:
@@ -566,31 +585,35 @@ def export_test_date_registrations(
 
     # Create CSV response
     response = HttpResponse(content_type="text/csv")
-    filename = f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    filename = (
+        f"test_date_{test_date.scheduled_at.strftime('%Y%m%d_%H%M')}_registrations.csv"
+    )
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
     writer = csv.writer(response)
-    
+
     # Write header
-    writer.writerow([
-        "User ID",
-        "Username",
-        "Email",
-        "First Name",
-        "Last Name",
-        "Test Date",
-        "Test Number",
-        "Test Title",
-        "History (JSON)",
-    ])
+    writer.writerow(
+        [
+            "User ID",
+            "Username",
+            "Email",
+            "First Name",
+            "Last Name",
+            "Test Date",
+            "Test Number",
+            "Test Title",
+            "History (JSON)",
+        ]
+    )
 
     # Write data rows
     for reg in registrations:
         user = reg.user
-        
+
         # Get user's test history from prefetched data
         past_registrations = past_registrations_by_user.get(user.id, [])
-        
+
         history = []
         for past_reg in past_registrations:
             history_entry = {
@@ -603,20 +626,22 @@ def export_test_date_registrations(
                 history_entry["passed"] = past_reg.result.passed
                 history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
-        
+
         history_json = json.dumps(history)
-        
-        writer.writerow([
-            user.id,
-            user.username,
-            user.email,
-            user.first_name,
-            user.last_name,
-            test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
-            reg.test.running_number,
-            reg.test.title,
-            history_json,
-        ])
+
+        writer.writerow(
+            [
+                user.id,
+                user.username,
+                user.email,
+                user.first_name,
+                user.last_name,
+                test_date.scheduled_at.strftime("%Y-%m-%d %H:%M"),
+                reg.test.running_number,
+                reg.test.title,
+                history_json,
+            ]
+        )
 
     return response
 
@@ -624,7 +649,10 @@ def export_test_date_registrations(
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_overview(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse:
     """
     Overview of exactly the participants enrolled in one course run.
@@ -652,36 +680,40 @@ def course_run_overview(
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow([
-            "Name",
-            "Course runs",
-            "Units Completed",
-            "Units Due",
-            "Units %",
-            "Tests Completed",
-            "Tests Due",
-            "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
-            "Status",
-        ])
+        writer.writerow(
+            [
+                "Name",
+                "Course runs",
+                "Units Completed",
+                "Units Due",
+                "Units %",
+                "Tests Completed",
+                "Tests Due",
+                "Tests %",
+                "Tests Failed",
+                "Next Unit",
+                "Next Test",
+                "Status",
+            ]
+        )
 
         for p in participants:
-            writer.writerow([
-                p.display_name,
-                p.course_runs_count,
-                p.units_completed,
-                p.units_due,
-                f"{p.units_percentage}%",
-                p.tests_completed,
-                p.tests_due,
-                f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
-                p.status.label,
-            ])
+            writer.writerow(
+                [
+                    p.display_name,
+                    p.course_runs_count,
+                    p.units_completed,
+                    p.units_due,
+                    f"{p.units_percentage}%",
+                    p.tests_completed,
+                    p.tests_due,
+                    f"{p.tests_percentage}%",
+                    p.tests_failed,
+                    f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                    f"Test {p.next_test_number}" if p.next_test_number else "",
+                    p.status.label,
+                ]
+            )
 
         return response
 
@@ -701,7 +733,10 @@ def course_run_overview(
 @login_required
 @with_course_context()
 def course_run_enrollments(
-    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Manage the participants enrolled in one course run.
@@ -767,26 +802,36 @@ def course_run_enrollments(
     enrolled = []
     # Get all course runs for move targets (excluding current run)
     other_course_runs = [r for r in all_course_runs if r.id != course_run.id]
-    
-    for cu in CourseUser.objects.filter(
-        course=course, is_participant=True, user_id__in=enrolled_user_ids
-    ).select_related("user").order_by("user__username"):
+
+    for cu in (
+        CourseUser.objects.filter(
+            course=course, is_participant=True, user_id__in=enrolled_user_ids
+        )
+        .select_related("user")
+        .order_by("user__username")
+    ):
         # Count non-Demo runs this user is enrolled in (for display)
-        course_runs_count = CourseRunEnrollment.objects.filter(
-            user=cu.user, course_run__course=course
-        ).exclude(course_run__status="demo").count()
-        
+        course_runs_count = (
+            CourseRunEnrollment.objects.filter(user=cu.user, course_run__course=course)
+            .exclude(course_run__status="demo")
+            .count()
+        )
+
         # Add count to the object for template access
         cu.course_runs_count = course_runs_count
-        
+
         # Get runs this user is already enrolled in (for move target filtering)
         user_enrolled_run_ids = set(
-            CourseRunEnrollment.objects.filter(user=cu.user).values_list("course_run_id", flat=True)
+            CourseRunEnrollment.objects.filter(user=cu.user).values_list(
+                "course_run_id", flat=True
+            )
         )
-        
+
         # Available moves: other runs the user is NOT enrolled in, excluding current run
-        cu.available_move_runs = [r for r in other_course_runs if r.id not in user_enrolled_run_ids]
-        
+        cu.available_move_runs = [
+            r for r in other_course_runs if r.id not in user_enrolled_run_ids
+        ]
+
         enrolled.append(cu)
 
     available = (
@@ -842,9 +887,7 @@ def remove_from_run(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
 
-    course_user = get_object_or_404(
-        CourseUser, id=course_user_id, course=course
-    )
+    course_user = get_object_or_404(CourseUser, id=course_user_id, course=course)
 
     enrollment = CourseRunEnrollment.objects.filter(
         user=course_user.user, course_run=course_run
@@ -970,46 +1013,50 @@ def participant_overview(
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow([
-            "Name",
-            "Username",
-            "Email",
-            "Pace",
-            "Earliest Course Run",
-            "Units Completed",
-            "Units Due",
-            "Units %",
-            "Tests Completed",
-            "Tests Due",
-            "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
-            "Overdue Units",
-            "Overdue Tests",
-            "Status",
-        ])
+        writer.writerow(
+            [
+                "Name",
+                "Username",
+                "Email",
+                "Pace",
+                "Earliest Course Run",
+                "Units Completed",
+                "Units Due",
+                "Units %",
+                "Tests Completed",
+                "Tests Due",
+                "Tests %",
+                "Tests Failed",
+                "Next Unit",
+                "Next Test",
+                "Overdue Units",
+                "Overdue Tests",
+                "Status",
+            ]
+        )
 
         for p in participants:
-            writer.writerow([
-                p.display_name,
-                p.username,
-                p.email,
-                p.pace,
-                p.earliest_course_run or "",
-                p.units_completed,
-                p.units_due,
-                f"{p.units_percentage}%",
-                p.tests_completed,
-                p.tests_due,
-                f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
-                p.overdue_units,
-                p.overdue_tests,
-                p.status.label,
-            ])
+            writer.writerow(
+                [
+                    p.display_name,
+                    p.username,
+                    p.email,
+                    p.pace,
+                    p.earliest_course_run or "",
+                    p.units_completed,
+                    p.units_due,
+                    f"{p.units_percentage}%",
+                    p.tests_completed,
+                    p.tests_due,
+                    f"{p.tests_percentage}%",
+                    p.tests_failed,
+                    f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                    f"Test {p.next_test_number}" if p.next_test_number else "",
+                    p.overdue_units,
+                    p.overdue_tests,
+                    p.status.label,
+                ]
+            )
 
         return response
 
@@ -1087,7 +1134,9 @@ def _build_schedule_grid(
     excluded_weeks_set = set(template_run.excluded_weeks or [])
 
     # Build list of non-excluded calendar weeks (1-indexed)
-    non_excluded_weeks = [w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set]
+    non_excluded_weeks = [
+        w for w in range(1, weeks_per_run + 1) if w not in excluded_weeks_set
+    ]
     actual_weeks_per_run = len(non_excluded_weeks)
 
     # Calculate Sunday of first week
@@ -1149,10 +1198,14 @@ def _build_schedule_grid(
                 weeks_per_unit = total_actual_weeks / total_units
                 if pace_name == "marathon":
                     # Marathon: use ceiling, unit 1 due week 2, unit 2 due week 3, etc.
-                    logical_week = min(math.ceil((i + 1) * weeks_per_unit), total_actual_weeks)
+                    logical_week = min(
+                        math.ceil((i + 1) * weeks_per_unit), total_actual_weeks
+                    )
                 else:
                     # Sprint/Normal: use floor
-                    logical_week = min(math.floor(i * weeks_per_unit) + 1, total_actual_weeks)
+                    logical_week = min(
+                        math.floor(i * weeks_per_unit) + 1, total_actual_weeks
+                    )
                 logical_week_idx = logical_week - 1  # Convert to 0-indexed
 
                 if logical_week_idx < len(week_mapping):
@@ -1179,7 +1232,14 @@ def _build_schedule_grid(
                             row.cells[col_key].tests.append(test)
                             break
 
-    columns = ["Sprint", "Normal 1", "Normal 2", "Marathon 1", "Marathon 2", "Marathon 3"]
+    columns = [
+        "Sprint",
+        "Normal 1",
+        "Normal 2",
+        "Marathon 1",
+        "Marathon 2",
+        "Marathon 3",
+    ]
     return weeks, columns
 
 
@@ -1222,6 +1282,8 @@ def course_run_schedule(
 
 @login_required
 @with_course_context(require_instructor=True)
+@login_required
+@with_course_context(require_instructor=True)
 def record_test_results(
     request: HttpRequest,
     slug: str,
@@ -1232,11 +1294,16 @@ def record_test_results(
     Record or edit test results for all registrations on a test date.
 
     GET: Shows form pre-filled with existing results.
-    POST: Creates or updates TestResult for each registration.
+    POST: Handles multiple actions:
+        - add_walkin: Register a walk-in participant
+        - change_test: Change a registration's test  
+        - (no action/default): Save grade changes
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    calc = ProgressCalculator(course)
 
     test_date = get_object_or_404(
         TestDate, id=test_date_id, course_run__course=course
@@ -1248,7 +1315,242 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Get all participants in the course for walk-in selection
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    # Get all tests for this course for walk-in and change-test selection
+    tests = list(
+        Test.objects.filter(course=course)
+        .order_by("running_number")
+    )
+
     if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        # Handle add_walkin action
+        if action == "add_walkin":
+            user_id = request.POST.get("user_id")
+            test_id = request.POST.get("test_id")
+
+            if not user_id:
+                messages.error(request, "No participant selected.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            try:
+                user_id_int = int(user_id)
+
+                # Get the participant (CourseUser with is_participant=True)
+                course_user = CourseUser.objects.filter(
+                    id=user_id_int, course=course, is_participant=True
+                ).select_related("user").first()
+
+                if not course_user:
+                    messages.error(request, "Participant not found.")
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
+                # Determine which test to use (Requirement 4)
+                selected_test_id = None
+                if test_id and test_id.strip():
+                    try:
+                        selected_test_id = int(test_id)
+                    except ValueError:
+                        pass
+
+                test = None
+                if selected_test_id:
+                    # Use the specified test
+                    test = Test.objects.filter(id=selected_test_id, course=course).first()
+                else:
+                    # Default to next not-yet-passed test (Requirement 4)
+                    from courses.models import TestRegistration
+                    
+                    for t in tests:
+                        reg = TestRegistration.objects.filter(
+                            user=course_user.user, test=t, test_date=test_date
+                        ).first()
+                        
+                        is_passed = False
+                        if reg and hasattr(reg, "result") and reg.result:
+                            is_passed = (
+                                reg.result.passed is True and 
+                                reg.result.attended
+                            )
+                        
+                        if not is_passed:
+                            test = t
+                            break
+
+                if not test:
+                    messages.warning(
+                        request,
+                        f"{course_user.user.username} has no next not-yet-passed test."
+                    )
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
+                # Check for duplicate registration (Requirement 9)
+                existing = TestRegistration.objects.filter(
+                    user=course_user.user, test=test, test_date=test_date
+                ).exists()
+
+                if existing:
+                    messages.warning(
+                        request,
+                        f"{course_user.user.username} is already registered for {test.title} on this date."
+                    )
+                else:
+                    # Create the registration (no score/pass/fail - Requirement 6)
+                    TestRegistration.objects.create(
+                        user=course_user.user, test=test, test_date=test_date
+                    )
+                    messages.success(
+                        request,
+                        f"{course_user.user.username} registered for {test.title}."
+                    )
+            except (ValueError, TypeError):
+                messages.error(request, "Invalid selection.")
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # Handle change_test action
+        if action == "change_test":
+            registration_id = request.POST.get("registration_id")
+            new_test_id = request.POST.get("new_test_id")
+
+            if not registration_id:
+                messages.error(request, "No registration selected.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            try:
+                registration_id_int = int(registration_id)
+
+                # Get the existing registration for this test date
+                registration = TestRegistration.objects.filter(
+                    id=registration_id_int, test_date=test_date
+                ).select_related("test").first()
+
+                if not registration:
+                    messages.error(request, "Registration not found.")
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
+                # Determine which test to use (Requirement 4)
+                selected_test = None
+                if new_test_id and new_test_id.strip():
+                    try:
+                        new_test_id_int = int(new_test_id)
+                        selected_test = Test.objects.filter(
+                            id=new_test_id_int, course=course
+                        ).first()
+                    except ValueError:
+                        pass
+
+                if not selected_test:
+                    # Default to next not-yet-passed test for this user (Requirement 4)
+                    from courses.models import TestRegistration as TR
+                    
+                    user_registrations = list(
+                        TR.objects.filter(user=registration.user, test__course=course)
+                        .select_related("result", "test")
+                    )
+                    
+                    for t in tests:
+                        # Check if this test is already registered for by this user
+                        reg = next(
+                            (r for r in user_registrations if r.test_id == t.id), 
+                            None
+                        )
+                        
+                        is_passed = False
+                        if reg and hasattr(reg, "result") and reg.result:
+                            is_passed = (
+                                reg.result.passed is True and 
+                                reg.result.attended
+                            )
+                        
+                        # Skip if this would be a duplicate or same test
+                        if t.id == registration.test_id:
+                            continue
+                            
+                        if not is_passed:
+                            selected_test = t
+                            break
+
+                if not selected_test:
+                    messages.error(
+                        request, 
+                        "No valid test selected."
+                    )
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
+                # Check for duplicate (Requirement 9) - can't register for same test/date twice
+                if selected_test.id != registration.test_id:
+                    existing = TestRegistration.objects.filter(
+                        user=registration.user, 
+                        test=selected_test, 
+                        test_date=test_date
+                    ).exists()
+
+                    if existing:
+                        messages.warning(
+                            request,
+                            f"{registration.user.username} is already registered for {selected_test.title} on this date."
+                        )
+                        return redirect(
+                            "courses:record_test_results",
+                            slug=slug,
+                            test_date_id=test_date_id,
+                        )
+
+                    # Update the registration's test (Requirement 6 - doesn't affect score/pass/fail)
+                    old_title = registration.test.title
+                    registration.test_id = selected_test.id
+                    registration.save()
+
+                    messages.success(
+                        request,
+                        f"Registration moved from {old_title} to {selected_test.title}."
+                    )
+            except (ValueError, TypeError):
+                messages.error(request, "Invalid selection.")
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # Handle save_results action - process grades (default when no specific action)
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 
@@ -1319,6 +1621,7 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # GET request - render the form with context for all features
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1328,5 +1631,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "tests": tests,
+            "calc": calc,
         },
     )

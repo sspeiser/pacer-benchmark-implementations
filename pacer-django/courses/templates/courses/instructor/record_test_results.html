@@ -17,14 +17,47 @@
 </div>
 {% endif %}
 
+{# Section for adding walk-in participants #}
+<section class="mb">
+    <h2>Add Participant (Walk-in)</h2>
+    <form method="post" action="{% url 'courses:record_test_results' course.slug test_date_id=test_date.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_walkin">
+        <div class="grid-2">
+            <div>
+                <label for="user_id">Participant</label>
+                <select name="user_id" id="user_id" required>
+                    <option value="">Select a participant...</option>
+                    {% for cu in participants %}
+                    <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="test_id">Test</label>
+                <select name="test_id" id="test_id">
+                    {# No pre-selected default - instructor can choose any test #}
+                    <option value="">Any test...</option>
+                    {% for test in tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn-secondary">Add participant</button>
+    </form>
+</section>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+    
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change Test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -38,6 +71,20 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    {# Inline form for changing test - uses separate POST #}
+                    <form method="post" action="{% url 'courses:record_test_results' course.slug test_date_id=test_date.id %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                        <select name="new_test_id">
+                            {% for test in tests %}
+                            <option value="{{ test.id }}" {% if test.id == reg.test_id %}selected{% endif %}>{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-mini">Change</button>
+                    </form>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -66,6 +113,7 @@
             {% endfor %}
         </tbody>
     </table>
+    
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
@@ -73,6 +121,35 @@
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
+
+{# Still show the add participant form even when there are no registrations #}
+<form method="post" action="{% url 'courses:record_test_results' course.slug test_date_id=test_date.id %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_walkin">
+    <div class="grid-2">
+        <div>
+            <label for="user_id_empty">Participant</label>
+            <select name="user_id" id="user_id_empty" required>
+                <option value="">Select a participant...</option>
+                {% for cu in participants %}
+                <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="test_id_empty">Test</label>
+            <select name="test_id" id="test_id_empty">
+                {# No pre-selected default - instructor can choose any test #}
+                <option value="">Any test...</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    <button type="submit" class="btn-secondary">Add participant</button>
+</form>
+
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
