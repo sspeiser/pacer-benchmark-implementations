@@ -428,4 +428,34 @@ public class ProgressService {
         }
         return rows;
     }
+
+    // =========================================================================
+    // Next not-yet-passed test for a user in a course
+    // =========================================================================
+
+    /**
+     * Returns the lowest-numbered test in the course for which the user has no recorded passing result.
+     * A passing result is one where attended=true AND passed=true.
+     * Returns null if the user has passed every test.
+     */
+    public Test findNextNotYetPassedTest(User user, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Set<Long> passedTestIds = new HashSet<>();
+
+        // Collect all tests where the user has a passing result (attended=true AND passed=true)
+        for (TestRegistration tr : testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId())) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null && Boolean.TRUE.equals(result.getPassed()) && result.isAttended()) {
+                passedTestIds.add(tr.getTest().getId());
+            }
+        }
+
+        // Return the first test that is not in the passed set
+        for (Test test : tests) {
+            if (!passedTestIds.contains(test.getId())) {
+                return test;
+            }
+        }
+        return null;
+    }
 }
