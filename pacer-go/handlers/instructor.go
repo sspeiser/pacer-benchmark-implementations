@@ -24,7 +24,7 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
@@ -1012,8 +1012,14 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
+// canManageEnrollments reports whether the current user may mutate a course
+// run's roster. Staff users have the same course-wide access as instructors.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
 // CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove controls.
+// enroll/remove controls to course instructors and staff.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1021,10 +1027,12 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
+		canManage := canManageEnrollments(user, cu)
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1099,6 +1107,13 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":  canManage,
+				"AccessMessage": func() string {
+					if !canManage {
+						return "Only instructors can change enrollments."
+					}
+					return ""
+				}(),
 			},
 		})
 	}
@@ -1109,9 +1124,16 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		user := MustGetUser(r)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1166,8 +1188,15 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 		r.ParseForm()
@@ -1196,9 +1225,16 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		user := MustGetUser(r)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 

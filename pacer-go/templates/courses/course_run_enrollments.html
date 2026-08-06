@@ -10,7 +10,9 @@
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
-<div class="card mb">
+{{if index .Data "AccessMessage"}}<div class="alert alert-info">{{index .Data "AccessMessage"}}</div>{{end}}
+
+{{if index .Data "CanManage"}}<div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
     <p class="muted">All course participants are already enrolled in this run.</p>
@@ -27,7 +29,7 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
     {{end}}
-</div>
+</div>{{end}}
 
 <div class="card">
     <h3>Enrolled participants</h3>
@@ -48,7 +50,7 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
+                {{if index $.Data "CanManage"}}<form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
                 {{if .MoveRuns}}
@@ -58,7 +60,7 @@
                     </select>
                     <button type="submit" class="btn-secondary">Move to another run</button>
                 </form>
-                {{end}}
+                {{end}}{{end}}
             </td>
         </tr>
         {{end}}
