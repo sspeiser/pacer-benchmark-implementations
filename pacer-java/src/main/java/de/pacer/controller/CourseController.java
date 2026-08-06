@@ -668,11 +668,18 @@ public class CourseController {
         return null;
     }
 
-    /** Rank a test result for comparison: 2 = passed, 1 = failed, 0 = no result/attended only. */
+    /** Rank a test result for comparison: higher = better.
+     * Attended + passed > attended + failed > attended only > no result > absent.
+     * Attendance is authoritative (requirement 2): an absent record with a pass/fail is
+     * treated as "not taken".
+     */
     private static int rankResult(TestResult result) {
         if (result == null) return 0;
-        if (Boolean.TRUE.equals(result.getPassed())) return 2;
-        if (Boolean.FALSE.equals(result.getPassed())) return 1;
-        return 0;
+        // Absent: attendance overrides everything; treat as not-taken (lowest priority)
+        if (!result.isAttended()) return -1;
+        if (Boolean.TRUE.equals(result.getPassed())) return 3;
+        if (Boolean.FALSE.equals(result.getPassed())) return 2;
+        // Attended but no pass/fail recorded
+        return 1;
     }
 }

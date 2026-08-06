@@ -212,12 +212,12 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED, PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -227,6 +227,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -251,9 +252,19 @@ public class ProgressService {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Absence is authoritative: a student who didn't attend did not take the test.
+            // Attendance overrides any stray pass/fail value (requirement 2).
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+            // Attended: check for pass/fail result
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail recorded → pending grade (requirement 3)
+            return TestStatus.PENDING_GRADE;
         }
+        // Registered but no result recorded at all
         return TestStatus.REGISTERED;
     }
 
@@ -366,25 +377,21 @@ public class ProgressService {
             List<TestRegistration> allRegistrations =
                     testRegistrationRepository.findByUserAndCourseId(user, course.getId());
 
-            // Aggregate by test: for each test, find the registration with the best result
+            // Aggregate by test: for each test, find the registration with the best result.
+            // Ranking: attended+passed > attended+failed > attended (no grade) > no result > absent.
             Map<Long, TestRegistration> bestByTestId = new LinkedHashMap<>();
             for (TestRegistration tr : allRegistrations) {
                 Long testId = tr.getTest().getId();
                 if (!bestByTestId.containsKey(testId)) {
                     bestByTestId.put(testId, tr);
                 } else {
-                    // Prefer: PASSED > FAILED > no result
                     TestRegistration existing = bestByTestId.get(testId);
                     Optional<TestResult> existingResult = testResultRepository.findByTestRegistration(existing);
                     Optional<TestResult> thisResult = testResultRepository.findByTestRegistration(tr);
-                    if (existingResult.isEmpty() && thisResult.isPresent()) {
+                    int existingRank = rankForAggregation(existingResult.orElse(null));
+                    int thisRank = rankForAggregation(thisResult.orElse(null));
+                    if (thisRank > existingRank) {
                         bestByTestId.put(testId, tr);
-                    } else if (existingResult.isPresent() && thisResult.isPresent()) {
-                        // If existing is failed and this one is passed, replace
-                        if (Boolean.FALSE.equals(existingResult.get().getPassed()) &&
-                            Boolean.TRUE.equals(thisResult.get().getPassed())) {
-                            bestByTestId.put(testId, tr);
-                        }
                     }
                 }
             }
@@ -395,7 +402,9 @@ public class ProgressService {
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
                     testCompleted++;
-                    if (Boolean.FALSE.equals(result.get().getPassed())) testFailed++;
+                    // Count as failed only when attended AND graded as fail (requirement 1 & 6)
+                    TestResult r = result.get();
+                    if (r.isAttended() && Boolean.FALSE.equals(r.getPassed())) testFailed++;
                 }
             }
 
@@ -516,5 +525,16 @@ public class ProgressService {
                     goalsAchieved, totalGoals, registered, passed, overall));
         }
         return rows;
+    }
+
+    /** Rank a test result for aggregation across runs: higher = better.
+     * Attended + passed > attended + failed > attended (no grade) > no result > absent.
+     */
+    private static int rankForAggregation(TestResult result) {
+        if (result == null) return 0;
+        if (!result.isAttended()) return -1;
+        if (Boolean.TRUE.equals(result.getPassed())) return 3;
+        if (Boolean.FALSE.equals(result.getPassed())) return 2;
+        return 1; // attended, no pass/fail
     }
 }
