@@ -62,7 +62,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -72,7 +72,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-registered",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -83,7 +83,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -155,8 +155,10 @@ class ProgressCalculator:
     ) -> dict[int, TestResult]:
         """Return best TestResult per test running_number across ALL runs.
 
-        A pass from any run wins over a fail. Among passes (or among fails),
-        the most recently recorded result is kept.
+        Attendance is authoritative: an attended result always beats a
+        non-attended one (requirement 2). Among attended results, a pass
+        wins over a fail. Among same-outcome results, the most recently
+        recorded result is kept.
         """
         regs = (
             self.db.query(TestRegistration)
@@ -178,12 +180,22 @@ class ProgressCalculator:
             existing = best.get(rn)
             if existing is None:
                 best[rn] = reg.result
-            elif reg.result.passed and not existing.passed:
-                # Pass beats fail
+            elif reg.result.attended and not existing.attended:
+                # Attended beats non-attended (requirement 2)
                 best[rn] = reg.result
-            elif reg.result.recorded_at > existing.recorded_at:
-                # Same outcome, keep latest
-                best[rn] = reg.result
+            elif not reg.result.attended and existing.attended:
+                # Keep attended result; skip non-attended
+                pass
+            elif reg.result.attended and existing.attended:
+                # Both attended: prefer pass > fail, then most recent
+                if reg.result.passed and not existing.passed:
+                    best[rn] = reg.result
+                elif reg.result.recorded_at > existing.recorded_at:
+                    best[rn] = reg.result
+            else:
+                # Both not attended: keep most recent
+                if reg.result.recorded_at > existing.recorded_at:
+                    best[rn] = reg.result
 
         return best
 
@@ -356,14 +368,41 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Determine the "effective" result: only use a TestResult if the
+        # student attended. An absent (or non-attended) record is treated as
+        # "not taken" — attendance is authoritative per requirement 2.
+        effective_result: TestResult | None = None
+        has_registration = registration is not None
+
+        if result and result.attended:
+            effective_result = result
+        elif result and not result.attended:
+            # Absent / not attended: treat as "not taken" entirely.
+            # Attendance is authoritative — the test was not sat, so it
+            # should be treated like a test the student never registered for.
+            # It can become overdue but never pending-grade or failed.
+            effective_result = None
+            has_registration = False
+
+        if effective_result is not None:
+            if effective_result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            elif effective_result.passed is False:
+                # Attended AND graded as fail — the only case that is "Failed"
+                return TestStatus.FAILED
+            else:
+                # Attended but no pass/fail recorded → awaiting grade
+                return TestStatus.PENDING_GRADE
+
+        # No attended result with a pass/fail decision.
+        # If registered (but no absence record), the test is awaiting a grade.
+        # Per requirement 3: registered/attended with no pass/fail is NEVER overdue.
+        if has_registration:
+            return TestStatus.PENDING_GRADE
+
+        # Not registered or explicitly absent: normal due-date logic.
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
