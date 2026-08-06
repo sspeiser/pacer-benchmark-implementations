@@ -1,6 +1,6 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}{{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+{% block title %}{{ course_run.title }} - {{ course.title }} - Pacer{% endblock %}
 
 {% block content %}
 <div class="flex flex-between mb">
@@ -34,6 +34,7 @@
   <thead>
     <tr>
       <th>Name</th>
+      <th>Course runs</th>
       <th>Email</th>
       <th>Units</th>
       <th>Tests</th>
@@ -47,12 +48,13 @@
     {% for p in participants %}
     <tr>
       <td>{{ p.user.full_name }}</td>
+      <td>{{ p.course_runs_count }}</td>
       <td>{{ p.user.email }}</td>
       <td>{{ p.completed_units }} / {{ p.total_units }}</td>
       <td>{{ p.passed_tests + p.failed_tests }} / {{ p.total_tests }}</td>
       <td>{{ p.failed_tests }}</td>
-      <td>{% if p.next_unit %}<a href="/courses/{{ course.slug }}/units/{{ p.next_unit }}">{{ p.next_unit }}</a>{% else %}—{% endif %}</td>
-      <td>{% if p.next_test %}<a href="/courses/{{ course.slug }}/tests">{{ p.next_test }}</a>{% else %}—{% endif %}</td>
+      <td>{% if p.next_unit %}<a href="/courses/{{ course.slug }}/units/{{ p.next_unit }}">{{ p.next_unit }}</a>{% else %}-{% endif %}</td>
+      <td>{% if p.next_test %}<a href="/courses/{{ course.slug }}/tests">{{ p.next_test }}</a>{% else %}-{% endif %}</td>
       <td><span class="status status-{{ p.status_value }}">{{ p.status_label }}</span></td>
     </tr>
     {% endfor %}

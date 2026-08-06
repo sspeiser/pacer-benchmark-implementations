@@ -273,21 +273,26 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
-    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
-        """Return UnitInfo list for a participant."""
+    def get_unit_progress_for_user(self, user_id: int, exclude_run_ids: set[int] | None = None) -> list[UnitInfo]:
+        """Return UnitInfo list for a participant.
+
+        :param exclude_run_ids: optional; if provided, enrollments in these runs are excluded
+                                from the progress calculations.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
-        # Get enrollments and their runs
-        enrollments = (
+        # Get enrollments and their runs (optionally excluding certain run IDs).
+        enrollment_query = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
             )
-            .order_by(CourseRunEnrollment.sequence)
-            .all()
         )
+        if exclude_run_ids:
+            enrollment_query = enrollment_query.filter(~CourseRunEnrollment.course_run_id.in_(exclude_run_ids))
+        enrollments = enrollment_query.order_by(CourseRunEnrollment.sequence).all()
         runs = [e.course_run for e in enrollments]
 
         # Get the user's pace from CourseUser
@@ -322,20 +327,26 @@ class ProgressCalculator:
 
         return result
 
-    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+    def get_test_progress_for_user(self, user_id: int, exclude_run_ids: set[int] | None = None) -> list[TestInfo]:
+        """Return TestInfo list for a participant.
+
+        :param exclude_run_ids: optional; if provided, enrollments in these runs are excluded
+                                from the progress calculations.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
-        enrollments = (
+        # Get enrollments and their runs (optionally excluding certain run IDs).
+        enrollment_query = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
             )
-            .order_by(CourseRunEnrollment.sequence)
-            .all()
         )
+        if exclude_run_ids:
+            enrollment_query = enrollment_query.filter(~CourseRunEnrollment.course_run_id.in_(exclude_run_ids))
+        enrollments = enrollment_query.order_by(CourseRunEnrollment.sequence).all()
         runs = [e.course_run for e in enrollments]
         enrolled_run_ids = [r.id for r in runs]
 
