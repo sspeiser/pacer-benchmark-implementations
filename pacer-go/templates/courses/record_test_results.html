@@ -5,6 +5,10 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
+{{$nextNotPassedMap := index .Data "NextNotPassedMap"}}
+{{$nextNotPassedMapForRegs := index .Data "NextNotPassedMapForRegs"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -13,15 +17,48 @@
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
 
+<!-- Add participant form -->
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-walk-in" style="margin-bottom:1rem;">
+    <div style="display:flex;gap:0.5rem;align-items:end;">
+        <div>
+            <label for="add_participant" class="small muted">Add participant</label><br>
+            {{if len $participants}}
+            <select id="add_participant" name="add_participant" style="width:auto;" onchange="updateAddTestDefault(this)">
+                {{range $participants}}
+                {{$ndefault := ""}}
+                {{if $nextNotPassedMap}}
+                    {{$ndefault = index $nextNotPassedMap (printf "%d" .ID)}}
+                {{end}}
+                <option value="{{.ID}}" data-default-test="{{$ndefault}}">{{.Username}}</option>
+                {{end}}
+            </select>
+            {{else}}
+            <input type="hidden" name="add_participant" value="">
+            <span class="small muted">No available participants</span>
+            {{end}}
+        </div>
+        <div>
+            <span class="small muted">&nbsp;</span><br>
+            <select id="add_test" name="add_test" style="width:auto;">
+                {{range $tests}}
+                <option value="{{.ID}}">{{.RunningNumber}}: {{.Title}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </div>
+</form>
+
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
-    <table>
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/" id="grade-form">
+    <table id="results-table">
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -31,12 +68,21 @@
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
-        <tr>
+        {{$defaultNext := ""}}
+        {{if index $.Data "NextNotPassedMapForRegs"}}
+            {{$defaultNext = index (index $.Data "NextNotPassedMapForRegs") $regID}}
+        {{end}}
+        <tr id="row-{{$regID}}" data-reg-id="{{$regID}}" data-default-next="{{$defaultNext}}">
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td class="current-test-cell" data-reg-id="{{$regID}}">{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>
+                <div id="ct-slot-{{$regID}}" style="display:inline-flex;gap:0.25rem;">
+                    <!-- Populated by JS - NO FORM here -->
+                </div>
+            </td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
@@ -66,9 +112,108 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
+<!-- Hidden test option data -->
+<div id="test-opts-data" style="display:none;">
+{{range $tests}}<data value="{{.ID}}" text="{{.RunningNumber}}: {{.Title}}"></data>{{end}}
+</div>
 {{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+(function() {
+    var SUFFIX = "/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results";
+    
+    // Build test options from hidden data
+    var optEls = document.querySelectorAll('#test-opts-data data');
+    var tests = [];
+    for (var i = 0; i < optEls.length; i++) {
+        tests.push({ value: optEls[i].getAttribute('value'), text: optEls[i].getAttribute('text') });
+    }
+    
+    // For each registration row, create change-test controls via JS injection
+    document.querySelectorAll('tr[data-reg-id]').forEach(function(row) {
+        var regId = row.getAttribute('data-reg-id');
+        var defaultNext = row.getAttribute('data-default-next');
+        var slot = document.getElementById('ct-slot-' + regId);
+        
+        if (!slot) return;
+        
+        // Create select element (NOT inside any form)
+        var selectEl = document.createElement('select');
+        selectEl.style.width = 'auto';
+        tests.forEach(function(t) {
+            var opt = document.createElement('option');
+            opt.value = t.value;
+            opt.textContent = t.text;
+            if (t.value === defaultNext) opt.selected = true;
+            selectEl.appendChild(opt);
+        });
+        
+        // Create button that submits change-test via fetch (not form submit)
+        var btn = document.createElement('button');
+        // Set type to 'submit' - but we'll intercept it via preventDefault
+        // Actually set to regular and handle click:
+        btn.type = 'button';
+        btn.className = 'btn-small';
+        btn.textContent = 'Change test';
+        
+        var finalSelectEl = selectEl;  // capture for closure
+        btn.addEventListener('click', function() {
+            console.log('Changing test for reg ' + regId + ' to ' + finalSelectEl.value);
+            
+            // Build form data manually
+            var url = SUFFIX + '/change-test';
+            var params = 'change_reg_id=' + encodeURIComponent(regId) + 
+                         '&change_test_id=' + encodeURIComponent(finalSelectEl.value);
+            
+            // Use fetch with proper error handling and then reload
+            fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: params
+            })
+            .then(function(response) {
+                // Regardless of response status, reload the page to show updates
+                window.location.href = SUFFIX + '/';
+            })
+            .catch(function(err) {
+                console.error('Change test error:', err);
+                window.location.reload();
+            });
+        });
+        
+        slot.appendChild(selectEl);
+        slot.appendChild(btn);
+    });
+})();
+
+function updateAddTestDefault(participantSelect) {
+    var testSelect = document.getElementById('add_test');
+    if (!participantSelect || !testSelect) return;
+    
+    var selectedOpt = participantSelect.options[participantSelect.selectedIndex];
+    if (!selectedOpt) return;
+    var defaultTestId = selectedOpt.getAttribute('data-default-test');
+    
+    if (defaultTestId) {
+        for (var i = 0; i < testSelect.options.length; i++) {
+            if (testSelect.options[i].value === defaultTestId) {
+                testSelect.selectedIndex = i;
+                break;
+            }
+        }
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var sel = document.getElementById('add_participant');
+    if (sel) updateAddTestDefault(sel);
+});
+</script>
 {{end}}
