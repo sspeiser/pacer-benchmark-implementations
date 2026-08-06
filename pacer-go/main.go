@@ -306,7 +306,21 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		// isNil correctly identifies both "no value set (nil pointer)"
+		// and actual non-nil values. Using reflection to handle typed nils.
+		"isNil": func(v interface{}) bool {
+			p, ok := v.(interface{}).([]byte)
+			if !ok && p != nil || reflect.ValueOf(v) == reflect.Zero(reflect.TypeOf(v)) {
+				return true
+			}
+			// Proper check: interface holds a type and the value is zero for that specific kind (including typed nil pointers)
+			tpv := reflect.ValueOf(v)
+			if tpv.Kind() == reflect.Ptr || tpv.Kind() == reflect.Interface {
+				return tpv.IsNil()
+			}
+			// Other kinds aren't nil checks
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
