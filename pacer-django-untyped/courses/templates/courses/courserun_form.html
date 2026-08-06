@@ -1,0 +1,117 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>{{ form_title }}</h2>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    
+    <!-- Preserve filter parameters as hidden fields -->
+    <input type="hidden" name="status" value="{{ status_filter|default:'' }}">
+    <input type="hidden" name="scope" value="{{ scope|default:'' }}">
+
+    {% if form.non_field_errors %}
+        <div class="text-danger">
+            {{ form.non_field_errors }}
+        </div>
+    {% endif %}
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.title.label }}</label>
+        {{ form.title }}
+        {% if form.title.errors %}<div class="text-danger mt-1">{{ form.title.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.semester.label }}</label>
+        {{ form.semester }}
+        {% if form.semester.help_text %}<small class="text-muted d-block">{{ form.semester.help_text }}</small>{% endif %}
+        {% if form.semester.errors %}<div class="text-danger mt-1">{{ form.semester.errors.0 }}</div>{% endif %}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.study_program.label }}</label>
+        {{ form.study_program }}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.course_level.label }}</label>
+        {{ form.course_level }}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.instructor.label }}</label>
+        {{ form.instructor }}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.status.label }}</label>
+        {{ form.status }}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.start_date.label }}</label>
+        {{ form.start_date }}
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.end_date.label }}</label>
+        {{ form.end_date }}
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-sm-4">
+            <label class="form-label">{{ form.weeks.label }}</label>
+            {{ form.weeks }}
+        </div>
+        <div class="col-sm-8">
+            <label class="form-label">{{ form.excluded_weeks.label }}</label>
+            {{ form.excluded_weeks }}
+            {% if form.excluded_weeks.help_text %}<small class="text-muted d-block">{{ form.excluded_weeks.help_text }}</small>{% endif %}
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">{{ form.test_date_count.label }}</label>
+        {{ form.test_date_count }}
+    </div>
+
+    <button type="submit" class="btn-primary">Save</button>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}{% if status_filter %}?status={{ status_filter }}{% endif %}" class="btn-secondary">Cancel</a>
+</form>
+
+<script>
+function validateSemester() {
+    var sem = document.getElementById('id_semester').value.trim();
+    if (sem === '') return true;  // empty is OK
+    
+    // Check demo status first
+    var statusEl = document.getElementById('id_status');
+    var statusVal = '';
+    for (var i = 0; i < statusEl.options.length; i++) {
+        if (statusEl.options[i].selected) {
+            statusVal = statusEl.options[i].value;
+            break;
+        }
+    }
+    
+    // Demo runs allow any semester format
+    if (statusVal === 'demo') return true;
+    
+    var pattern = /^\d{4}-(SS|WS)$/;
+    if (!pattern.test(sem)) {
+        alert("Semester must look like 2026-WS or 2026-SS.");
+        return false;
+    }
+    return true;
+}
+document.querySelector('form').addEventListener('submit', function(e) {
+    if (!validateSemester()) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+});
+</script>
+
+{% endblock %}
