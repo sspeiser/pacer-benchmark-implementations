@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="en">
-<head th:replace="~{base :: head('Test dates')}"></head>
+<head th:replace="~{base :: head('Test dates — ' + ${run.title})}"></head>
 <body>
 <header th:replace="~{base :: header}"></header>
 
@@ -9,8 +9,8 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
-            <h1>Test dates – <span th:text="${run.title}">Run</span></h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Back</a>
+            <h1>Test dates — <span th:text="${run.title}">Run</span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug}, id=${run.id})}" class="btn-link">Back to course run</a>
         </div>
 
         <div th:if="${testDates.isEmpty()}" class="card muted mb">No test dates yet for this run.</div>

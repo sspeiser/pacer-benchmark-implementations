@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/springsecurity6">
+<head th:replace="~{base :: head(title=${run.title + ' — Overview'})}"></head>
+<body>
+    <header th:replace="~{base :: header}"></header>
+    <div th:replace="~{base :: flash}"></div>
+
+    <main class="app-main">
+        <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'run-overview')}"></div>
+        <div class="content">
+            <h1 th:text="${run.title}">Run Title</h1>
+            <p>
+                Instructor: <span th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}"></span> |
+                Status: <span class="status"
+                           th:classappend="${run.status == 'completed'} ? 'status-completed' : (${run.status == 'demo'} ? 'status-grey' : 'status-green')"
+                           th:text="${run.statusLabel}">Active</span>
+            </p>
+
+            <div class="actions">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug}, id=${run.id})}" class="btn">View schedule</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug}, id=${run.id})}" class="btn">Test dates</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/enrollments(slug=${course.slug}, id=${run.id})}" class="btn">Enrollments</a>
+            </div>
+
+            <h2>Participants</h2>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Participant</th>
+                        <th>Pace</th>
+                        <th>Units (S/C)</th>
+                        <th>Goals</th>
+                        <th>Tests (R/P/F)</th>
+                        <th>Next Unit</th>
+                        <th>Next Test</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="row : ${rows}">
+                        <td>
+                            <span th:text="${row.user.username}"></span> 
+                            (<span th:text="${row.user.email}"></span>)
+                        </td>
+                        <td th:text="${row.pace}"></td>
+                        <td th:text="${row.unitsStarted + '/' + row.unitsCompleted}"></td>
+                        <td th:text="${row.goalsAchieved + '/' + row.totalGoals}"></td>
+                        <td>
+                            <span th:text="${row.testsRegistered}"></span> / 
+                            <span th:text="${row.testsPassed}"></span> / 
+                            <span th:text="${row.testsFailed}"></span>
+                        </td>
+                        <td th:text="${row.nextUnit}"></td>
+                        <td th:text="${row.nextTest}"></td>
+                        <td><span th:class="'badge status-' + ${row.status.cssClass()}" th:text="${row.status.label()}"></span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+    <footer th:replace="~{base :: footer}"></footer>
+</body>
+</html>

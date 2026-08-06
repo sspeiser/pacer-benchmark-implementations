@@ -286,6 +286,9 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
+            String nextUnit,
+            String nextTest,
             ParticipantStatus status
     ) {}
 
@@ -324,21 +327,47 @@ public class ProgressService {
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
+            int failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                }
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
+            String nextUnit = "None";
             for (Unit unit : units) {
-                UnitStatus status = calculateUnitStatus(progressByUnitId.get(unit.getId()), unitSchedule.get(unit.getId()), now);
-                if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
+                UnitProgress progress = progressByUnitId.get(unit.getId());
+                if (progress == null || progress.getFinishedAt() == null) {
+                    nextUnit = unit.getTitle();
+                    UnitStatus status = calculateUnitStatus(progress, unitSchedule.get(unit.getId()), now);
+                    if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
+                    break;
+                }
             }
 
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
+            String nextTest = "None";
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+
+                if (result == null || !Boolean.TRUE.equals(result.getPassed())) {
+                    nextTest = test.getTitle();
+                    TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+                    if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                    // We only count the first overdue/failed for "nextTest", but we still need to 
+                    // calculate all overdues for the overall status. Wait, I should keep iterating.
+                }
+            }
+
+            // Re-calculate tests overdues correctly without breaking nextTest's first encounter
+            testsOverdue = 0;
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
@@ -356,7 +385,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
     }

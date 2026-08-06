@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/springsecurity6">
+<head th:replace="~{base :: head(title='Enrollments — ' + ${run.title})}"></head>
+<body>
+    <header th:replace="~{base :: header}"></header>
+    <div th:replace="~{base :: flash}"></div>
+
+    <main class="app-main">
+        <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'run-enrollments')}"></div>
+        <div class="content">
+            <h1>Enrollments — <span th:text="${run.title}"></span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug}, id=${run.id})}" class="btn-link">Back to course run</a>
+
+            <div class="enrollment-form card">
+                <h3>Enroll participant</h3>
+                <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enroll(slug=${course.slug}, id=${run.id})}" method="post">
+                    <select name="course_user_id" required>
+                        <option value="" disabled selected>Select participant...</option>
+                        <option th:each="cu : ${candidates}" 
+                                th:value="${cu.id}" 
+                                th:text="${cu.user.username + ' (' + cu.user.email + ')'}"></option>
+                    </select>
+                    <button type="submit" class="btn">Enroll</button>
+                </form>
+            </div>
+
+            <h2>Current Enrollments</h2>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Participant</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="cu : ${participantsInRun}">
+                        <td>
+                            <span th:text="${cu.user.username}"></span> 
+                            (<span th:text="${cu.user.email}"></span>)
+                        </td>
+                        <td class="text-right">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/remove-enrollment(slug=${course.slug}, id=${run.id})}" method="post">
+                                <input type="hidden" name="course_user_id" th:value="${cu.id}">
+                                <button type="submit" class="btn btn-small">Remove from run</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+    <footer th:replace="~{base :: footer}"></footer>
+</body>
+</html>
