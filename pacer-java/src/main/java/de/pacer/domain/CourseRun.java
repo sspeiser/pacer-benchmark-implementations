@@ -37,6 +37,27 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes (new)
+    
+    // Semester like "2026-SS" or "2026-WS" – may be null for runs needing review
+    private String semester;
+
+    // Study program: BIF, BWI (extensible)
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    // Course level: PRO-1, PRO-2 (extensible)
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    // Assigned instructor (may be null for runs needing review)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    // Status: active, completed, demo (stored lowercase, displayed as Active/Completed/Demo)
+    private String status = "active";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +86,20 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    // Identity attribute getters/setters
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 }
