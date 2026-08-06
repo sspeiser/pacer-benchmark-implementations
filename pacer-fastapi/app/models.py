@@ -189,6 +189,13 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity-bearing fields (added in spec 002)
+    semester: Mapped[str | None] = mapped_column(String(9), nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="active", nullable=False)
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
@@ -196,9 +203,25 @@ class CourseRun(Base):
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+    instructor: Mapped[User | None] = relationship("User", foreign_keys=[instructor_id])
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"
+
+    @property
+    def status_display(self) -> str:
+        """Display name for the status badge."""
+        return self.status.capitalize() if self.status else "Active"
+
+    @property
+    def needs_review(self) -> bool:
+        """True if any identity attribute is unset."""
+        return not all([
+            self.semester,
+            self.study_program,
+            self.course_level,
+            self.instructor_id,
+        ])
 
 
 class CourseRunEnrollment(Base):
