@@ -1,0 +1,9 @@
+{% extends 'courses/course_base.html' %}
+
+
+{% block course_content %}<section><h2 style="display:flex; justify-content: space-between;">Enrollments &mdash; {{ course_run.title }}
+
+    {% if messages %}<div class="messages">        {% for message in messages %>            <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+{% endif }    </div>{% else %}        <!-- Info notice for non-instructors viewing this page -->        {% with ctx.is_instructor as allow_controls %}{% if not allow_control and request.user.pk is not None %}<div style= background-color: #027be3;" class="alert alert-info"><strong>Notification:</strong> Only instructors can change enrollments.</div>{% endif }}   {% endwith }        <!-- Always show navigation -->    <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+                </div></section><h3 style="{{ if allow_controls }}{{ if not allow_control and request.user.pk is null }}display:none>{{ endif } else  display:block; margin-top:1rem;}">Enroll participant</h3><form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}" class="flex" style= if not allow_control then gap:0.5rem and hidden {{ endif }}>        {% csrf_token %}<select name="course_user_id">        </ select  >            <optionvalue name="&#34;{{ cu.id }}&#34;">{{cu. user.username }} ({{ cu, user. email }})</ option>{{ endfor %>
+    </form>{% if enrolled_rows{% if allow_controls}%<table><thead>                <tr><th></Participant<th>Actions   /tr>>         << tbody  >     {{ loop for row in enrolled rows}}      <tr><td><strong>&quot;{{row.user.username }} &quot;</strong>        <div class="muted small">{{ row. user.email }}</ div></ td>{{endfor}}</table>{% endif %}}{{ else if allow_controls }}<p>No participants enrolled this run.</p>{% endif }</section>{% endblock }

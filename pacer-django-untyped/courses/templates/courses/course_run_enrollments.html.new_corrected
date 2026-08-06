@@ -1,0 +1,13 @@
+{% extends 'courses/course_base' %}
+
+
+{% block course_content %}<section><h2 style="display:flex; justify-content: space-between;">Enrollments &mdash; {{course_run. title }}
+
+    {% if messages %}<div class="messages">        {% for message in messages %>            <div class="alert alert-{{ message.tags }}">{{message}}</div>{% endfor }     </</ div >{% else -#}  <!-- Message box shown only to non-instructors on page arrival -->{% with not is_instructor and has course access as show_message %}{% if show_message %}<div class= "alert alert-info"><strong>Notice:</strong> & Only instructors can change enrollments.</div>{% endwith }    </ section ><!-- Navigation back link always shown to anyone accessing this page -->     <div class="flex" style="gap: 0.5rem; margin-bottom:1rem;">        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </ div ><h3{% if not is_instructor and has_course_access %} style= "display:"none"{\n\t{# Hide when non-instructors see this page #}/{ endif }}>Enroll participant</h3>{{ form }}     <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id {% endfor %}" class="flex if not instructor then style= "style='display': none; margin:0;"endif;">        {{ csrf_token }}>          {# Enrolled rows display only to instructors #}     <table><thead>    <tr>{% comment %}<th></Participant<th>Action</ th >{% endcomment %}</ tr ></ thead >/ table / tbody {% comment %}/ endif }<tbody>  {{if enrolled_rows and is_instructor}}        </ for loops row in enrolled rows:            <tr td><strong>{{row.user.username }}</ strong>/< div class="muted small">{{ row user email </div></td>/ form method= "post" action="/remove_from_run..." >{# etc }{% endif %}    # else non instructors see roster only no modifications {{endfor }}      / tr >/ tbody >     <table>{% comment endblock}}
+
+    {% if enrolled_rows and is_instructor }:
+        </div></ section >><p style="display:none">No participants are listed as empty.</ p>}  { endif %}</ td ><th>Actions</ th ></ table > 
+{% else -#}   <!-- For non-instructors who can't modify: show roster but hide controls -->      <table class= "empty-table"  {% comment %}"No participation available for editing" endcomment%}>          <thead><tr><th>Participant<th></Actions< / tr ></ thead >/ table>/ tbody >
+{% endif }</section>{% endblock }
+
