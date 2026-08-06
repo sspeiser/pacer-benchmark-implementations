@@ -523,6 +523,36 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate all percentage values before saving anything, so an invalid
+        // entry never partially overwrites existing results.
+        Map<Long, Double> percentageByRegistrationId = new HashMap<>();
+        List<String> errors = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue;
+
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                try {
+                    double value = Double.parseDouble(percentageStr.trim());
+                    if (value < 0 || value > 100) {
+                        errors.add(reg.getUser().getDisplayName() + ": percentage must be between 0 and 100.");
+                    } else {
+                        percentageByRegistrationId.put(reg.getId(), value);
+                    }
+                } catch (NumberFormatException e) {
+                    errors.add(reg.getUser().getDisplayName() + ": percentage must be a number.");
+                }
+            }
+        }
+
+        if (!errors.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage", String.join(" ", errors));
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +565,9 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                result.setPercentage(percentageByRegistrationId.get(reg.getId()));
             }
 
             String passedStr = params.get(prefix + "passed");
