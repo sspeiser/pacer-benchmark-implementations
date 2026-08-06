@@ -183,6 +183,7 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    course_runs_count: int
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
@@ -559,21 +560,23 @@ class ProgressCalculator:
         """
         Get comprehensive overview data for participants.
 
-        Returns data for the instructor overview table including:
-        - Unit and test completion counts and percentages
-        - Failed test count
-        - Earliest course run enrolled
-        - Next unit and test
-        - Overall status (green/yellow/red)
+        Participants are filtered per Requirement 6:
+        - Staff-role users (is_staff=True) never appear on any overview.
+        - Only enrollments in non-DEMO runs count toward progression figures;
+          a participant whose only registrations lie in DEMO runs does not
+          contribute to Active/Completed run overviews or counts.
 
         Args:
             course_run: If given, restrict the roster to exactly the
-                participants enrolled in that run. If None, include every
-                participant of the course.
+                participants enrolled in that run (with at least one non-DEMO
+                enrollment).  If None, include every participant of the
+                course who has at least one non-DEMO enrollment.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from collections import Counter
+        
         from courses.models import (
             CourseRun,
             CourseRunEnrollment,
@@ -584,17 +587,31 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants — either all of them, or only those enrolled in the run
+        # --- Determine real users: those with at least one non-DEMO enrollment ---
+        real_user_ids: set[int] = set()
+        for e in CourseRunEnrollment.objects.filter(
+            course_run__course=self.course,
+        ).select_related("course_run").exclude(user__is_staff=True):
+            if e.course_run.status != CourseRun.Status.DEMO:
+                real_user_ids.add(e.user_id)
+
+        # --- Build the participant roster ---
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True)  # R6: never show staff
+
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
                     course_run=course_run
                 ).values_list("user_id", flat=True)
             )
-            participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
+            # R6 guard: remove users whose only enrollments are all DEMO
+            active_participants_here = [uid for uid in enrolled_user_ids if uid in real_user_ids]
+            participants_qs = participants_qs.filter(user_id__in=active_participants_here)
+        else:
+            # Course-wide overview: include every participant with at least one real enrollment
+            participants_qs = participants_qs.filter(user_id__in=real_user_ids)
 
         participants = participants_qs.select_related("user").order_by(
             "user__last_name", "user__first_name", "user__username"
@@ -635,17 +652,27 @@ class ProgressCalculator:
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
-        registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # Build lookups for test data.
+        # For cross-run aggregation (Requirement 2), we need to check ALL registrations
+        # per user+test to determine if the user ever passed that test.
+        registration_lookup: dict[int, dict[int, TestRegistration]] = {}  # latest reg per (user,test)
+        passed_lookup: dict[int, set[int]] = {}  # {user_id: set of test_ids ever passed}
+        
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            uid = reg.user_id
+            tid = reg.test_id
+            
+            # Latest registration lookup
+            if uid not in registration_lookup:
+                registration_lookup[uid] = {}
+            existing = registration_lookup[uid].get(tid)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+                registration_lookup[uid][tid] = reg
+            
+            # Track passed status across all runs (Requirement 2)
+            if hasattr(reg, "result") and reg.result is not None and reg.result.passed is True:
+                passed_lookup.setdefault(uid, set()).add(tid)
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -696,7 +723,9 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats — aggregated by test number across ALL runs (Requirement 2).
+            # For each test_id we collected in registration_lookup all registrations; now check if
+            # *any* shows pass for this specific test id.
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -710,23 +739,32 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
-
-                if is_failed:
+                # Requirement 2: cross-run aggregation. A test is "passed" if ANY registration
+                # (across any run) shows result.passed == True.
+                user_tid_set = passed_lookup.get(user.id, set())
+                is_ever_passed = test.id in user_tid_set
+                
+                # Check if there's a failed record (any registration with passed=False).
+                has_failed_record = False
+                for rid, r in registration_lookup.get(user.id, {}).items():
+                    if rid == test.id and hasattr(r, "result") and r.result and r.result.passed is False:
+                        has_failed_record = True
+                        break
+                
+                # Count failed only when not ever passed AND there's a graded fail record
+                if has_failed_record and not is_ever_passed:
                     tests_failed += 1
 
-                # Count due tests
+                # Count due tests (based on due date)
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
+                    if is_ever_passed:
                         tests_completed += 1
-                    elif not reg:
-                        # Not registered and overdue
+                    elif reg is None:
                         overdue_tests += 1
 
                 # Track next unpassed test
-                if not is_passed and next_test_number is None:
+                if not is_ever_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
@@ -758,6 +796,7 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    course_runs_count=course_runs_counts.get(user.id, 0),
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,

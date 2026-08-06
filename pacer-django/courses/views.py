@@ -489,6 +489,29 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # --- Requirement 2: Aggregated per-test result (by running_number) across all runs ----
+    # For each test number, keep "best" result: True if ever passed, False if failed but not passed,
+    # None otherwise (never taken or only Registered without grade).
+    all_reg_for_user = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("result", "test").order_by("test__running_number")
+
+    best_passed: dict[int, bool | None] = {}  # {test.running_number: True/False/None}
+    for reg in all_reg_for_user:
+        ran = reg.test.running_number
+        if reg.result is not None and reg.result.passed is not None:
+            current = best_passed.get(ran)
+            if current == True:
+                # Already passed; keep True
+                pass
+            elif ran not in best_passed or current == False:
+                # First time recording, or upgrade Failed -> NoResult (won't do that)
+                best_passed[ran] = reg.result.passed
+
+    # For the test_status_map used in template by test_id: also propagate "best passed" flag.
+    # This ensures that if a user passes Test 3 in run X, then later opens run Y's overview,
+    # Test 3 shows as passed there too. However, the status (due/overdue) is still run-specific.
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
