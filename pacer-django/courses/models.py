@@ -721,6 +721,11 @@ class TestRegistration(models.Model):
     def __str__(self) -> str:
         return f"{self.user.username} registered for {self.test.title}"
 
+    @property
+    def has_result(self) -> bool:
+        """Check if a TestResult has been recorded (safe with select_related)."""
+        return hasattr(self, "result") and bool(self.result)
+
 
 class TestResult(models.Model):
     """
