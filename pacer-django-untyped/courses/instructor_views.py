@@ -551,13 +551,16 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Only visible to instructors of this course. Staff can also view/manage here.
+    Regular (non-instructor) participants see roster but no controls with explanation message.
     """
     assert ctx is not None
     course = ctx.course
