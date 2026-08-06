@@ -566,8 +566,11 @@ async def enroll_in_run(
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
-    if not ctx.is_participant:
-        raise HTTPException(status_code=403)
+    # Enrollment changes are limited to instructors only.
+    if not ctx.is_instructor:
+        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -631,8 +634,18 @@ async def unenroll_from_run(
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
-    if not enrollment or enrollment.user_id != current_user.id:
-        raise HTTPException(status_code=404)
+    if not ctx.is_instructor:
+        redirect = RedirectResponse(url=f"/courses/{slug}/tests", status_code=302)
+        add_flash(
+            redirect,
+            request,
+            "Only instructors can change enrollments.",
+            "error",
+        )
+        return redirect
+    
+    if not enrollment:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
 
     # Check no test registrations for this run's test dates
     test_date_ids = [td.id for td in enrollment.course_run.test_dates]
