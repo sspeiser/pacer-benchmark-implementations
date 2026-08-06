@@ -15,8 +15,8 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// requireInstructor checks that the current user is an instructor for the course
+// or a staff user. Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,7 +24,7 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
@@ -1012,8 +1012,26 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
-// CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove controls.
+const enrollmentChangeMessage = "Only instructors can change enrollments."
+
+// requireEnrollmentManager permits enrollment mutations for course instructors
+// and staff, independently of which run is being changed.
+func requireEnrollmentManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
+		http.Error(w, enrollmentChangeMessage, http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// CourseRunEnrollments lists a run's enrolled participants. Participants can
+// view the roster, but only instructors and staff receive mutation controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1021,8 +1039,14 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		canManage := user.IsStaff || (cu != nil && cu.IsInstructor)
+		if !canManage && (cu == nil || !cu.IsParticipant) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 
@@ -1099,6 +1123,13 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":  canManage,
+				"EnrollmentNotice": func() string {
+					if !canManage {
+						return enrollmentChangeMessage
+					}
+					return ""
+				}(),
 			},
 		})
 	}
@@ -1110,7 +1141,7 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1166,7 +1197,7 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1197,7 +1228,7 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug)
 		if course == nil {
 			return
 		}
