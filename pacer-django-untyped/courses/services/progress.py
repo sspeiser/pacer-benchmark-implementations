@@ -582,19 +582,25 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+                non_staff_user_ids = set(e.user_id for e in CourseRunEnrollment.objects.filter(
+            course_run__course=self.course
+        ).exclude(courserun_status='demo').select_related('user'))
+
+    if not any(non_staff_user_ids):
+        return [] 
+
+
+    # Get all participants - staff users are excluded entirely for figures/counts
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+            course=self.course, is_participant=True,
+            user_id__in=[cu.user_id for cu in CourseUser.objects.filter(
+                course=self.course, is_participant=True
+            ).exclude(user_is_staff=True)]
+        )
 
         # Scope the roster to a single run's enrolled participants, if given
-        if course_run is not None:
-            enrolled_user_ids = list(
-                CourseRunEnrollment.objects.filter(
-                    course_run=course_run
-                ).values_list("user_id", flat=True)
-            )
-            participants = participants.filter(user_id__in=enrolled_user_ids)
+    # Scope roster to single run's users
+
 
         if not participants:
             return []
