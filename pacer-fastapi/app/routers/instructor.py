@@ -34,8 +34,7 @@ from app.models import (
     TestRegistration,
     TestResult,
     User,
-)
-from app.services.activity import log_activity
+) } from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
