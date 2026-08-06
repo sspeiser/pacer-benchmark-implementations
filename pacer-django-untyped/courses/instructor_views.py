@@ -36,6 +36,7 @@ from .models import (
     Unit,
 )
 from .services import ProgressCalculator
+from .services.test_management import get_next_not_yet_passed_test
 
 
 @login_required
@@ -1314,5 +1315,9 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
-        },
+            "participants": CourseUser.objects.filter(
+                course=course, is_participant=True
+            ).select_related("user").order_by("user__username"),
+            "tests": Test.objects.filter(course=course).order_by("running_number"),
+        }
     )
