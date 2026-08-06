@@ -1046,13 +1046,15 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    can_manage_enrollments = ctx.is_instructor or current_user.is_staff
 
     # All enrollments in this run.
     all_enrolled_in_run = (
@@ -1102,6 +1104,7 @@ def course_run_enrollments_get(
         "enrolled": enrolled,
         "candidates": candidates,
         "other_run_titles": other_run_titles_map,
+        "can_manage_enrollments": can_manage_enrollments,
     })
     return _templates().TemplateResponse(
         request, "courses/course_run_enrollments.html", base
@@ -1167,7 +1170,7 @@ async def unenroll_from_course_run(
     request: Request,
     user_id: int = Form(...),  # noqa: A002
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1177,6 +1180,14 @@ async def unenroll_from_course_run(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Authorization check: only instructors and staff can manage enrollments.
+    if not (ctx.is_instructor or current_user.is_staff):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     enrollment = (
         db.query(CourseRunEnrollment)
@@ -1207,12 +1218,24 @@ async def move_to_another_run(
     target_run_id: int = Form(...),  # noqa: A002
     user_id: int = Form(...),  # noqa: A002
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Authorization check: only instructors and staff can manage enrollments.
+    if not (ctx.is_instructor or current_user.is_staff):
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     target_run = db.get(CourseRun, target_run_id)
     if not target_run or target_run.course_id != ctx.course.id:
