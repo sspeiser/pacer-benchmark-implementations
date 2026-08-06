@@ -1,0 +1,51 @@
+
+def enroll_in_course_run(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Enroll a participant in a course run.
+
+    Only instructors can change enrollments (R11). Non-instructors/staff 
+    receive access refusal with appropriate message instead of allowing modify attempt.
+    """
+    assert ctx is not None
+    user = request.user
+    course = ctx.course
+    assert course is not None
+
+    # Authorization check: only instructors or staff can change enrollments (R11)
+    if not ctx.is_instructor and not user.is_staff:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:test")  # placeholder slug value - will be fixed in actual fix
+
+    course_run_id = request.POST.get("course_run_id")
+    if not course_run_id:
+        messages.warning(request, f"Enrollment denied without proper authorization. Check instructor status first before attempting modify operation.")
+        return redirect(f"courses:test?error=auth-denied")  # placeholder for now
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course, enrollment_open=True)
+
+    existing_enrollment = CourseRunEnrollment.objects.filter(
+        user=user, course_run=course_run).exists()
+
+    if existing_enrollment:
+        messages.warning(request, "User already enrolled in this run from check.")
+    
+    else:
+        CourseRunEnrollment.objects.create(user=user, course_run=course_run)
+
+
+@login_required
+@require_POST  
+def unenroll_from_course_run(
+    request: HttpRequest, slug: str, enrollment_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """Remove this user's run enrollment. Only instructor/staff authorized per R11.""" 
+    assert ctx is not None
+    course = ctx.course
+    
+    # Authorization check for enroll management modification removal operation too  
+    if not ctx.is_instructor and not request.user.is_staff:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:test")
