@@ -5,6 +5,7 @@ import io
 import json
 import re
 from datetime import date, datetime, timedelta
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
@@ -433,14 +434,40 @@ def course_run_overview(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
     participants = ProgressCalculator(db, ctx.course).get_participant_overview_for_run(course_run)
+    # Build the run-wide distribution from each participant's cross-run next
+    # test, while keeping the participant table itself a compact view.
+    summary: dict[int, dict[str, int | Test]] = {
+        test.id: {"test": test, "up_next": 0, "second_try": 0}
+        for test in ctx.course.tests
+    }
+    history_run_ids = [
+        run.id for run in ctx.course.course_runs if run.status != "demo"
+    ]
+    for participant in participants:
+        history = db.query(TestRegistration).join(TestRegistration.test_date).join(TestDate.course_run).filter(
+            TestRegistration.user_id == participant.user_id,
+            TestDate.course_run_id.in_(history_run_ids),
+        ).all() if history_run_ids else []
+        if participant.next_test_id is not None and participant.next_test_id in summary:
+            entry = summary[participant.next_test_id]
+            entry["up_next"] = cast(int, entry["up_next"]) + 1
+            if any(
+                r.test_id == participant.next_test_id
+                and r.result
+                and r.result.attended
+                and r.result.passed is False
+                for r in history
+            ):
+                entry["second_try"] = cast(int, entry["second_try"]) + 1
+    next_test_summary = list(summary.values())
     if format == "csv":
         output = io.StringIO(); writer = csv.writer(output)
-        writer.writerow(["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Status"])
+        writer.writerow(["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"])
         for p in participants:
-            writer.writerow([p.full_name, p.email, p.completed_units, p.total_units, p.passed_tests, p.total_tests, p.failed_tests, p.status.value])
+            writer.writerow([p.full_name, p.email, p.completed_units, p.total_units, p.passed_tests, p.total_tests, p.total_test_failures, p.open_failures if p.open_failures is not None else "", p.days_since_last_attended if p.days_since_last_attended is not None else "", "✓" if p.registered_ahead else "", p.status.value])
         return StreamingResponse(io.BytesIO(output.getvalue().encode()), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={slug}-run-{course_run_id}-overview.csv"})
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "next_test_summary": next_test_summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 

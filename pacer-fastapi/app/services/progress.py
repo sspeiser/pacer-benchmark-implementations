@@ -130,6 +130,11 @@ class ParticipantInfo:
     course_runs: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    next_test_id: int | None = None
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
 
 class ProgressCalculator:
@@ -453,25 +458,65 @@ class ProgressCalculator:
             all_dates = self.db.query(TestDate).filter(TestDate.course_run_id.in_(run_ids)).all() if run_ids else []
             date_ids = [d.id for d in all_dates]
             regs = self.db.query(TestRegistration).filter(TestRegistration.user_id == user.id, TestRegistration.test_date_id.in_(date_ids)).all() if date_ids else []
+            # Registrations and results from every non-demo run are the student's
+            # history, even when the participant is currently in this run.
+            failed_history = [
+                r for r in regs if r.result and r.result.attended and r.result.passed is False
+            ]
+            attended_history = [
+                r for r in regs if r.result and r.result.attended
+            ]
+            # ``regs`` is restricted to all non-demo runs above, so these are
+            # deliberately counts of sittings rather than distinct tests.
+            total_failures = len(failed_history)
+            last_attended = max(
+                (r.test_date.scheduled_at for r in attended_history), default=None
+            )
+            now_naive = now.replace(tzinfo=None)
+            days_since = (
+                (now_naive.date() - last_attended.date()).days
+                if last_attended is not None else None
+            )
+            registered_ahead = any(
+                r.test_date.scheduled_at > now_naive for r in regs
+            )
             reg_by_test: dict[int, TestRegistration] = {}
             for r in regs:
                 old = reg_by_test.get(r.test_id)
                 if old is None or (r.result and r.result.passed) or r.registered_at > old.registered_at:
                     reg_by_test[r.test_id] = r
-            tests = [TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, dates) for t in self.course.tests]
+            tests: list[TestInfo] = []
+            for t in self.course.tests:
+                registration = reg_by_test.get(t.id)
+                test_result = registration.result if registration else None
+                due_date = schedule.get(t.after_unit_id) if t.after_unit_id else None
+                tests.append(TestInfo(
+                    t, self._calculate_test_status(t, due_date, registration, test_result, now),
+                    due_date, registration, test_result, dates,
+                ))
             overdue_units = sum(u.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) for u in units)
             overdue_tests = sum(t.status == TestStatus.OVERDUE for t in tests)
-            failed = sum(t.status == TestStatus.FAILED for t in tests)
             completed = sum(u.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE) for u in units)
             passed = sum(t.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE) for t in tests)
             status = ParticipantStatus.RED if overdue_units >= 4 or overdue_tests >= 2 else ParticipantStatus.YELLOW if overdue_units >= 2 or overdue_tests >= 1 else ParticipantStatus.GREEN
             next_u = next((u.unit.title for u in units if u.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)), "—")
-            next_t = next((t.test.title for t in tests if t.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)), "—")
+            next_test_info = next((t for t in tests if t.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)), None)
+            next_t = next_test_info.test.title if next_test_info else "—"
+            next_test_id = next_test_info.test.id if next_test_info else None
+            open_failures = (
+                sum(1 for r in failed_history if r.test_id == next_test_id)
+                if next_test_id is not None else None
+            )
             run_count = self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(
                 CourseRunEnrollment.user_id == user.id, CourseRun.course_id == self.course.id,
                 CourseRun.status != "demo",
             ).count()
-            result.append(ParticipantInfo(user.id, user.email, user.full_name, pace, overdue_units, overdue_tests, status, completed, len(units), passed, len(tests), failed, run_count, next_u, next_t))
+            result.append(ParticipantInfo(
+                user.id, user.email, user.full_name, pace, overdue_units, overdue_tests,
+                status, completed, len(units), passed, len(tests), total_failures,
+                run_count, next_u, next_t, next_test_id, total_failures, open_failures,
+                days_since, registered_ahead,
+            ))
         return result
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
