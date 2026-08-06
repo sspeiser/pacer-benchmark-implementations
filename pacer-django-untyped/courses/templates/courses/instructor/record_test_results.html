@@ -15,14 +15,50 @@
     {% endfor %}
 {% endif %}
 
+{# Add participant form #}
+<div class="card">
+    <h3>Add walk-in participant</h3>
+    <form method="post" onsubmit="return confirm('Register this participant for the selected test?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_registration">
+        <table>
+            <tr>
+                <th>Participant</th>
+                <td>
+                    <select name="add_user_id" required>
+                        <option value="">Select participant...</option>
+                        {% for cu in course_participants %}
+                            <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <th>Test</th>
+                <td>
+                    <select name="add_test_id">
+                        <option value="">Auto-select next not-yet-passed test...</option>
+                        {% for test in tests %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+        </table>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>New Test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -36,6 +72,17 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    {# Change test form - each row has its own submit with unique name #}
+                    <input type="hidden" name="change_reg_id_{{ reg.id }}" value="{{ reg.id }}">
+                    <select name="new_test_id_{{ reg.id }}" style="width: 120px;">
+                        <option value="">Auto-select next not-yet-passed test...</option>
+                        {% for test in tests %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_action_{{ reg.id }}" value="{{ reg.id }}" onclick="return confirm('Change this registration to the selected test?')">Change</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -65,7 +112,7 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="save_action" value="1" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
