@@ -14,6 +14,81 @@ var schemaSQL string
 
 var DB *sql.DB
 
+// migrateTestResultPercentages converts the old points scale exactly once.
+func migrateTestResultPercentages(database *sql.DB) error {
+	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`); err != nil {
+		return err
+	}
+	var applied int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE name = 'test-result-percentages'`).Scan(&applied); err != nil {
+		return err
+	}
+	if applied != 0 {
+		return nil
+	}
+
+	rows, err := database.Query(`PRAGMA table_info(test_results)`)
+	if err != nil {
+		return err
+	}
+	legacy := false
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "points" {
+			legacy = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if !legacy {
+		_, err = database.Exec(`INSERT INTO schema_migrations(name) VALUES ('test-result-percentages')`)
+		return err
+	}
+
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(`ALTER TABLE test_results RENAME COLUMN points TO percentage`); err != nil {
+		return err
+	}
+	// Unknown test numbers are intentionally not updated.
+	if _, err = tx.Exec(`UPDATE test_results SET percentage = percentage * 100.0 / CASE t.running_number WHEN 1 THEN 60 WHEN 2 THEN 60 WHEN 3 THEN 30 WHEN 4 THEN 60 WHEN 5 THEN 60 WHEN 6 THEN 30 END
+		FROM test_registrations tr JOIN tests t ON t.id = tr.test_id
+		WHERE tr.id = test_results.test_registration_id AND t.running_number BETWEEN 1 AND 6 AND percentage IS NOT NULL`); err != nil {
+		return err
+	}
+
+	warnRows, err := tx.Query(`SELECT r.id, t.running_number, r.percentage FROM test_results r JOIN test_registrations tr ON tr.id=r.test_registration_id JOIN tests t ON t.id=tr.test_id WHERE r.percentage IS NOT NULL AND (t.running_number NOT BETWEEN 1 AND 6 OR r.percentage < 0 OR r.percentage > 100)`)
+	if err != nil {
+		return err
+	}
+	for warnRows.Next() {
+		var id int64
+		var number int
+		var value float64
+		if err := warnRows.Scan(&id, &number, &value); err != nil {
+			warnRows.Close()
+			return err
+		}
+		log.Printf("WARNING: test result %d needs review (test number %d, percentage %g)", id, number, value)
+	}
+	warnRows.Close()
+	if _, err = tx.Exec(`INSERT INTO schema_migrations(name) VALUES ('test-result-percentages')`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // Open initializes the SQLite database connection with pragmas and schema.
 func Open(path string) (*sql.DB, error) {
 	// Pragmas are passed via the DSN so that every pooled connection gets
@@ -26,9 +101,14 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("open db: %w", err)
 	}
 
-	// Apply schema
+	// Apply schema, then migrate the legacy points column. The migration is
+	// deliberately run at startup so it also handles databases created by
+	// earlier versions of the application.
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+	if err := migrateTestResultPercentages(database); err != nil {
+		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
