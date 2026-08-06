@@ -1,0 +1,5 @@
+# Write patches to instructor views that compute derived metrics inline at render time. This keeps services/progress simple while enabling display layer computation!
+# Patch course_run_overview view function after getting participants list, add metric computations in Python code before template rendering and CSV writing
+
+from datetime import date as DATE_CLASS  # Need standard python classes available from start  
+PATCHEOF && cat courses/instructor_views.py.new.tmp | head -10 

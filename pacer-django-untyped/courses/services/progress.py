@@ -169,14 +169,17 @@ class ParticipantOverviewRow:
         units_due,
         tests_completed,
         tests_due,
-        tests_failed,
-        next_unit_number,
-        next_unit_title,
-        next_test_number,
-        next_test_title,
-        overdue_units,
-        overdue_tests,
-        status,
+        test_failures_total,
+        open_failures_next_test,
+        days_since_last_attended,
+        registered_ahead,
+        next_unit_number=None,
+        next_unit_title=None,
+        next_test_number=None,
+        next_test_title=None,
+        overdue_units=0,
+        overdue_tests=0,
+        status="GREEN",
     ):
         self.user_id = user_id
         self.username = username
@@ -190,13 +193,20 @@ class ParticipantOverviewRow:
         self.units_due = units_due
         self.tests_completed = tests_completed
         self.tests_due = tests_due
-        self.tests_failed = tests_failed
-        self.next_unit_number = next_unit_number
-        self.next_unit_title = next_unit_title
-        self.next_test_number = next_test_number
+        # New columns for run overview (drop next unit/test per spec)
+        self.test_failures_total = test_failures_total if test_failures_total is not None else 0
+        self.open_failures_next_test = open_failures_next_test
+        self.days_since_last_attended = days_since_last_attended
+        # For registered ahead: use checkmark or empty, store as boolean/None indicator
+        self.registered_ahead = registered_ahead if registered_ahead is not None else False
+        next_unit_number = next_unit_number or 0
+        next_unit_title = next_unit_title or ""
+        self.next_test_number = next_test_number or None
         self.next_test_title = next_test_title
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
+        # For backward compatability but spec says dropped, so just keep for reference
+        self.tests_failed = test_failures_total  # renamed from original failed count
         self.status = status
 
     @property
@@ -717,7 +727,8 @@ class ProgressCalculator:
                 reg = user_registrations.get(test.id)
 
                 result = reg.result if reg and hasattr(reg, "result") and reg.result else None
-                # A test is passed/failed only when the student attended it and a
+                            # Determine overall status
+            # Red: 4+ units or 2+ tests overdue
                 # pass/fail decision was actually recorded. An absence or an
                 # ungraded test is neither.
                 is_passed = bool(result and result.attended and result.passed is True)
@@ -1137,3 +1148,4 @@ class ProgressCalculator:
 
         # Registered or attended, but no pass/fail recorded yet. Never overdue.
         return TestStatus.REGISTERED_NOT_GRADED
+            # Total failed sitings across entire history (all runs, excluding demo results)
