@@ -520,7 +520,7 @@ class ProgressCalculator:
                 CourseRun.status != "demo",
             ).count()
             result.append(ParticipantInfo(
-                user.id, user.email, user.full_name, pace, overdue_units, overdue_tests,
+                user.id, user.email, user.username, pace, overdue_units, overdue_tests,
                 status, completed, len(units), passed, len(tests), failed, run_count,
                 next_u, next_t, next_test_obj.id if next_test_obj else None,
                 open_failures, days_since_attended, registered_ahead,
@@ -575,7 +575,7 @@ class ProgressCalculator:
                 ParticipantInfo(
                     user_id=user.id,
                     email=user.email,
-                    full_name=user.full_name,
+                    full_name=user.username,
                     pace=cu.pace,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
