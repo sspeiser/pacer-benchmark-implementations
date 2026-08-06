@@ -9,6 +9,11 @@
   <h1>Create course run</h1>
 {% endif %}
 
+{% if not is_authorized %}
+  <p class="alert alert-warning">Only instructors can change enrollments.</p>
+{% endif %}
+
+{% if is_authorized %}
 <div class="card" style="max-width:640px">
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -93,9 +98,12 @@
     </div>
 
     <div class="flex mt">
-      <button type="submit" class="btn btn-primary">{% if mode == 'edit' %}Save course run{% else %}Create course run{% endif %}</button>
+      {% if is_authorized %}
+        <button type="submit" class="btn btn-primary">{% if mode == 'edit' %}Save course run{% else %}Create course run{% endif %}</button>
+      {% endif %}
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
     </div>
   </form>
 </div>
+{% endif %}
 {% endblock %}

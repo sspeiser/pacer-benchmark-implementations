@@ -5,6 +5,10 @@
 {% block content %}
 <h1>Test dates — {{ course_run.title }}</h1>
 
+{% if not is_authorized %}
+  <p class="alert alert-warning">Only instructors can change enrollments.</p>
+{% endif %}
+
 {% if existing_dates %}
   <h2>Existing test dates</h2>
   <table>
@@ -36,6 +40,7 @@
   </table>
 {% endif %}
 
+{% if is_authorized %}
 <div class="card mt" style="max-width:600px">
   <h2>Generate new test dates</h2>
   <form method="post">
@@ -82,6 +87,7 @@
     <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
 </div>
+{% endif %}
 
 <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 {% endblock %}

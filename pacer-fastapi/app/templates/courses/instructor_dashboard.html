@@ -4,6 +4,9 @@
 
 {% block content %}
 <h1>Instructor Dashboard</h1>
+{% if not is_authorized %}
+  <p class="alert alert-warning">Only instructors can change enrollments.</p>
+{% endif %}
 <h2 class="muted" style="font-weight:400">{{ course.title }}</h2>
 
 <div class="grid grid-2 mt">
@@ -42,8 +45,10 @@
 <div class="mt">
   <h2>Quick Actions</h2>
   <div class="flex">
-    <a href="/courses/{{ course.slug }}/instructor/overview?format=csv" class="btn">Export Overview CSV</a>
-    <a href="/courses/{{ course.slug }}/instructor/requests" class="btn">Review Requests</a>
+    {% if is_authorized %}
+      <a href="/courses/{{ course.slug }}/instructor/overview?format=csv" class="btn">Export Overview CSV</a>
+      <a href="/courses/{{ course.slug }}/instructor/requests" class="btn">Review Requests</a>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
