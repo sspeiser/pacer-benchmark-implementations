@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            long courseRunCount,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -310,6 +311,8 @@ public class ProgressService {
         List<ParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+            // Staff accounts are never progression participants.
+            if (user.isStaff()) continue;
             String pace = cu.getPace();
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
@@ -323,16 +326,27 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            // Results belong to the participant's course history, not to the run
+            // currently being viewed. Demo-run registrations are deliberately not
+            // progression data.
+            List<TestRegistration> registrations = testRegistrationRepository.findProgressionByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
-            int passed = 0, failed = 0;
+            Map<Integer, Boolean> outcomeByTestNumber = new HashMap<>();
             for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                int number = tr.getTest().getRunningNumber();
+                // A pass takes precedence over an earlier/later failed attempt.
+                if (result != null && result.getPassed() != null
+                        && (Boolean.TRUE.equals(result.getPassed()) || !outcomeByTestNumber.containsKey(number))) {
+                    outcomeByTestNumber.put(number, result.getPassed());
+                    registrationByTestId.put(tr.getTest().getId(), tr);
+                } else if (!registrationByTestId.containsKey(tr.getTest().getId())) {
+                    registrationByTestId.put(tr.getTest().getId(), tr);
+                }
             }
+            int registered = (int) registrations.stream().map(tr -> tr.getTest().getRunningNumber()).distinct().count();
+            int passed = (int) outcomeByTestNumber.values().stream().filter(Boolean.TRUE::equals).count();
+            int failed = (int) outcomeByTestNumber.values().stream().filter(Boolean.FALSE::equals).count();
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
@@ -369,7 +383,8 @@ public class ProgressService {
                         return result == null || !Boolean.TRUE.equals(result.getPassed());
                     }).map(Test::getTitle).findFirst().orElse("—");
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            long courseRunCount = courseRunEnrollmentRepository.countNonDemoByUserAndCourseId(user, course.getId());
+            rows.add(new ParticipantOverviewRow(user, pace, courseRunCount, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;

@@ -430,10 +430,23 @@ public class CourseController {
         }
 
         // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        // A result is course progress, so combine attempts from all non-demo runs.
+        List<TestRegistration> registrations = testRegistrationRepository.findProgressionByUserAndCourseId(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Integer, TestRegistration> registrationByTestNumber = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            TestRegistration current = registrationByTestNumber.get(tr.getTest().getRunningNumber());
+            TestResult candidateResult = testResultRepository.findByTestRegistration(tr).orElse(null);
+            TestResult currentResult = current == null ? null : testResultRepository.findByTestRegistration(current).orElse(null);
+            // Passing any attempt means the numbered test is passed.
+            if (current == null || (candidateResult != null && Boolean.TRUE.equals(candidateResult.getPassed())
+                    && (currentResult == null || !Boolean.TRUE.equals(currentResult.getPassed())))) {
+                registrationByTestNumber.put(tr.getTest().getRunningNumber(), tr);
+            }
+        }
+        for (Test test : tests) {
+            TestRegistration registration = registrationByTestNumber.get(test.getRunningNumber());
+            if (registration != null) registrationByTestId.put(test.getId(), registration);
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
