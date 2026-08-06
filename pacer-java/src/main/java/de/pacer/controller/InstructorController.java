@@ -645,9 +645,30 @@ public class InstructorController {
         return "courses/course_run_schedule";
     }
 
-    // =========================================================================
-    // Course-run overview (participants scoped to one run)
-    // =========================================================================
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User instructor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructor, course);
+        requireAccess(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, student, cu);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", instructor);
+        return "courses/student_detail";
+    }
 
     private CourseRun resolveRun(Long id, Course course) {
         return courseRunRepository.findWithCourseById(id)

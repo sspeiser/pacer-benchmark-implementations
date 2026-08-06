@@ -316,7 +316,30 @@ public class ProgressService {
             ParticipantStatus status
     ) {}
 
+    public record UnitProgressItem(
+            Unit unit,
+            boolean finished,
+            LocalDateTime finishDate
+    ) {}
+
+    public record TestSitting(
+            TestRegistration registration,
+            TestResult result
+    ) {}
+
+    public record StudentDetail(
+            User user,
+            String pace,
+            ParticipantOverviewRow stats,
+            List<CourseRunEnrollment> enrollments,
+            List<UnitProgressItem> unitProgress,
+            List<TestSitting> testHistory,
+            Optional<Test> nextTest,
+            ParticipantStatus overallStatus
+    ) {}
+
     public record TestSummaryRow(
+
             Test test,
             int upNext,
             int secondOrLaterTry
@@ -490,5 +513,51 @@ public class ProgressService {
             summary.add(new TestSummaryRow(test, upNext, secondOrLaterTry));
         }
         return summary;
+    }
+
+    public StudentDetail getStudentDetail(Course course, User user, de.pacer.domain.CourseUser cu) {
+        // 1. Statistics (reuse the overview logic for this single student)
+        List<ParticipantOverviewRow> statsRows = getInstructorOverview(course, List.of(cu));
+        ParticipantOverviewRow stats = statsRows.isEmpty() ? null : statsRows.get(0);
+
+        // 2. Course runs' enrollments (Requirement 4)
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
+        enrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+
+        // 3. Unit progress (Requirement 5)
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+        Map<Long, UnitProgress> upMap = new HashMap<>();
+        for (UnitProgress up : unitProgresses) upMap.put(up.getUnit().getId(), up);
+
+        List<Unit> allUnits = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<UnitProgressItem> progressItems = new ArrayList<>();
+        for (Unit unit : allUnits) {
+            UnitProgress up = upMap.get(unit.getId());
+            if (up == null || up.getStartedAt() == null) continue; // Only show started/finished
+
+            boolean finished = up.getFinishedAt() != null;
+            progressItems.add(new UnitProgressItem(unit, finished, up.getFinishedAt()));
+        }
+
+        // 4. Test history (Requirement 6)
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+        registrations.sort(Comparator.comparing(tr -> tr.getTestDate().getScheduledAt()));
+        List<TestSitting> sittings = new ArrayList<>();
+        for (TestRegistration tr : registrations) {
+            sittings.add(new TestSitting(tr, testResultRepository.findByTestRegistration(tr).orElse(null)));
+        }
+
+        Optional<Test> nextTest = findNextNotYetPassedTest(user, course);
+
+        return new StudentDetail(
+                user,
+                cu != null ? cu.getPace() : "normal",
+                stats,
+                enrollments,
+                progressItems,
+                sittings,
+                nextTest,
+                stats != null ? stats.status() : ParticipantStatus.GREEN
+        );
     }
 }
