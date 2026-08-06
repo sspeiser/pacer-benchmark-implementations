@@ -1,10 +1,14 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Create Test Dates – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Test dates – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Create Test Dates</h1>
-<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+<div class="flex flex-between mb">
+  <div>
+    <h1>Test dates</h1>
+    <p class="muted">{{ course_run.title }}</p>
+  </div>
+</div>
 
 {% if existing_dates %}
   <h2>Existing Test Dates</h2>
@@ -27,8 +31,8 @@
           <td>{{ td.registrations | length }}</td>
           <td>
             <div class="flex">
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">CSV</a>
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem" aria-label="Export CSV for {{ td.scheduled_at | format_datetime }}">Export CSV</a>
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem" aria-label="Record results for {{ td.scheduled_at | format_datetime }}">Record results</a>
             </div>
           </td>
         </tr>
