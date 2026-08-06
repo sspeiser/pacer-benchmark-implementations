@@ -926,20 +926,32 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 }
 
 // runOverviewParticipant is one row of a run's overview participant table.
-type runOverviewParticipant struct {
-	User        models.User
-	RunCount    int
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+// testResultInfo holds aggregated data for a participant's test results across all runs.
+type TestResultInfo struct {
+	UserID          int64
+	TotalFailures   int              // Total failed sittings across all tests ever
+	NextTestID      *int64           // The ID (or lowest-numbered) next not-yet-passed test, nil if none passed at least once each test
+	OpenFailures    int              // Failed sit count specifically on the Next Test, 0 or placeholder if no next test exists
+	LastAttendedAt  *time.Time       // Most recent attended test date across all runs (NULL for never attended)
+	HasFutureReg    bool             // Whether any registration is scheduled in future
 }
 
+type runOverviewParticipant struct {
+	User           models.User
+	RunCount       int
+	UnitsDone      int
+	TotalUnits     int
+	TestsDone      int
+	TotalTests     int
+	TestFailures   int              // Total failed sittings across all tests ever (replaces the old "Failed" meaning)
+	OpenFailures   string            // Failed sit count on next test, or placeholder if no next test exists
+	DaysSinceLast  *int               // Days since last attended any test (or nil for never/placeholder), whole-day number when set
+	RegisteredAhead bool              // Whether they have a registration scheduled in future 
+	NextUnit       string            // The unit title on their current progress, deprecated but kept briefly during migration
+	NextTest        string             // Deprecated - we still need it internally to determine open failures
+	StatusLabel     string
+	StatusClass     string
+}
 // CourseRunOverview shows the participants enrolled in one run with their
 // per-participant progress figures, scoped to that run's roster.
 func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {

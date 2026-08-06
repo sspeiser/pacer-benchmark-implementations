@@ -1,0 +1,1 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}} overview.go html
