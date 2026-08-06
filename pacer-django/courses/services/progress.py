@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int  # Number of distinct runs this participant is enrolled in (excluding demo)
     units_completed: int
     units_due: int
     tests_completed: int
