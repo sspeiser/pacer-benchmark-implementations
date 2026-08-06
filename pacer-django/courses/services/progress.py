@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING, Any
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from courses.models import CourseRun
+
 if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
@@ -177,6 +179,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -245,7 +248,7 @@ class ProgressCalculator:
         Returns:
             List of UnitStatusResult ordered by unit number
         """
-        from courses.models import TestRegistration, Unit, UnitProgress
+        from courses.models import CourseRun, TestRegistration, Unit, UnitProgress
 
         # Get pace if not provided
         if pace is None:
@@ -264,7 +267,12 @@ class ProgressCalculator:
             Prefetch(
                 "tests_after__registrations",
                 queryset=TestRegistration.objects.filter(
-                    user=user, test_date__course_run__course=self.course
+                    user=user,
+                    test_date__course_run__course=self.course,
+                    test_date__course_run__status__in=[
+                        CourseRun.Status.ACTIVE,
+                        CourseRun.Status.COMPLETED,
+                    ],
                 ).select_related("result"),
                 to_attr="user_registrations",
             ),
@@ -317,7 +325,11 @@ class ProgressCalculator:
 
         # Get all enrollments for this course, ordered by user and sequence
         all_enrollments = (
-            CourseRunEnrollment.objects.filter(course_run__course=self.course)
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course,
+                course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+                user__is_staff=False,
+            )
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
         )
@@ -361,6 +373,10 @@ class ProgressCalculator:
             test__course=self.course,
             user_id__in=participant_ids,
             test_date__course_run__course=self.course,
+            test_date__course_run__status__in=[
+                CourseRun.Status.ACTIVE,
+                CourseRun.Status.COMPLETED,
+            ],
         ).select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup: dict[tuple[int, int], bool | None] = {}
@@ -578,7 +594,7 @@ class ProgressCalculator:
 
         # Get all participants
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -588,7 +604,9 @@ class ProgressCalculator:
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course,
+            course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+            user_id__in=participant_ids,
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
@@ -614,6 +632,10 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+            test_date__course_run__status__in=[
+                CourseRun.Status.ACTIVE,
+                CourseRun.Status.COMPLETED,
+            ],
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -734,6 +756,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -977,7 +1000,7 @@ class ProgressCalculator:
         Returns:
             List of TestStatusResult ordered by test number
         """
-        from courses.models import Test, TestRegistration
+        from courses.models import CourseRun, Test, TestRegistration
 
         # Get pace if not provided
         if pace is None:
@@ -990,9 +1013,13 @@ class ProgressCalculator:
         tests = Test.objects.filter(course=self.course).prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=[
+                        CourseRun.Status.ACTIVE,
+                        CourseRun.Status.COMPLETED,
+                    ],
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         ).order_by("running_number")
