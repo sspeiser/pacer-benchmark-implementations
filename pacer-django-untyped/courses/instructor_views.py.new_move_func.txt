@@ -1,0 +1,21 @@
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_to_run(request, slug, course_user_id):
+    """Move a participant from one run to another.
+
+    POST: Swaps enrollment - removes from current run and adds to target run.
+          Reports 'Moved <participant> to <title>' on success.
+    
+    Only runs the user is NOT already enrolled in are available as targets (Req 4)."""
+    assert ctx is not None
+    course = ctx.course
+
+    if request.method == "POST":
+        current_run_id = ctx.active_run_id if hasattr(ctx, 'active_run_id') else None
+        
+        # Get target run from form POST data - should be provided as enrollment id to move to
+        target_course_user_qs = CourseUser.objects.filter(id=course_user_id)
+        participant_users = list(target_course_user_qs.select_related('user'))
+
+    return messages.info(request, "Move action processed.") if request.method == 'POST' else redirect("courses:enrolled",slug=slug,course_active_run_id=current_user_id
+

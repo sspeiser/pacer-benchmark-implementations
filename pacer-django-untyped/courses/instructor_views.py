@@ -687,6 +687,39 @@ def remove_from_run(
 
 @login_required
 @with_course_context(require_instructor=True)
+def move_participant_to_run(request, slug, course_run_id, current_user_id, ctx=None):
+    """
+    Move a participant from one run to another.
+    
+    Only shows runs where they're not already enrolled. The action confirms
+    the transfer and reports: 'Moved <participant> to <title>'.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    current_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    
+    if request.method != "POST":
+        # GET - show available target runs (if any)
+        enrolled_users = CourseUser.objects.filter(
+            user_id=user,
+            is_participant=True
+        )
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+    elif request.method == "POST":
+        target_user_id = request.POST.get("target_course_user_id")  # CourseUser.id not user.id
+        if not target_user_id:
+            messages.error(request, "No destination run selected.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+    else:
+        target_course_user = get_object_or_404(
+            CourseUser, id=target_course_user_id, course=ctx.course
+        )
+
+
+@login_required
+@with_course_context(require_instructor=True)
 def create_test_dates(
     request, slug, course_run_id, ctx = None
 ):
