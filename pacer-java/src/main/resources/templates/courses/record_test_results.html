@@ -20,6 +20,34 @@
 
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
+        <!-- Add participant section -->
+        <div th:unless="${registrations.isEmpty()}" class="card mb">
+            <h3>Add walk-in participant</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/register-walkin/(slug=${course.slug},id=${testDate.id})}" method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                
+                <div class="flex gap">
+                    <select name="user_id" required>
+                        <option value="">Select participant</option>
+                        <optgroup label="Participants" th:if="${participants != null}">
+                            <option th:each="cu : ${participants}" 
+                                    th:value="${cu.user.id}"
+                                    th:text="${cu.user.username}">Username</option>
+                        </optgroup>
+                    </select>
+                    
+                    <select name="test_id">
+                        <option value="">Default to next not-yet-passed test</option>
+                        <option th:each="t : ${tests}" 
+                                th:value="${t.id}"
+                                th:text="${t.title}">Test Title</option>
+                    </select>
+                    
+                    <button type="submit" class="btn">Add participant</button>
+                </div>
+            </form>
+        </div>
+
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
               method="post">
@@ -31,6 +59,7 @@
                         <th>Name</th>
                         <th>Email</th>
                         <th>Test</th>
+                        <th>Change Test</th>
                         <th>Attended</th>
                         <th>Percentage</th>
                         <th>Passed</th>
@@ -41,7 +70,26 @@
                     <tr th:each="reg : ${registrations}">
                         <td th:text="${reg.user.displayName}">–</td>
                         <td th:text="${reg.user.email}">–</td>
+                        
+                        <!-- Current test column -->
                         <td th:text="${reg.test.title}">–</td>
+                        
+                        <!-- Change test controls (separate from grid save) -->
+                        <td>
+                            <form th:action="@{/courses/{slug}/instructor/registrations/{id}/change-test/(slug=${course.slug},id=${reg.id})}" method="post" style="display:inline;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="test_id" style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                    <option value="">Default to next not-yet-passed test</option>
+                                    <option th:each="t : ${tests}" 
+                                            th:value="${t.id}"
+                                            th:text="${t.title}"
+                                            th:selected="${reg.test.id == t.id}">Test Title</option>
+                                </select>
+                                <button type="submit" class="btn btn-sm">Change test</button>
+                            </form>
+                        </td>
+                        
+                        <!-- Grid cells for grading -->
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
