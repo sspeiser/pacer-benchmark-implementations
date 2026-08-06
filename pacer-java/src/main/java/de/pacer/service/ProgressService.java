@@ -287,6 +287,17 @@ public class ProgressService {
             int testsRegistered,
             int testsPassed,
             ParticipantStatus status
+    ) {}\n\n    public record RunParticipantOverviewRow(
+            User user,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int testsRegistered,
+            int testsPassed,
+            int failedTests,
+            String nextUnit,
+            String nextTest,
+            ParticipantStatus status
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
