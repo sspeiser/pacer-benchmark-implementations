@@ -38,9 +38,10 @@
             <th data-sort="number">Course Runs</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
-            <th data-sort="number">Failed</th>
-            <th data-sort="string">Next Unit</th>
-            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Test failures</th>
+            <th data-sort="string">Open failures</th>
+            <th data-sort="string">Days since last attended</th>
+            <th data-sort="string">Registered ahead</th>
             <th data-sort="number">Status</th>
         </tr>
     </thead>
@@ -66,27 +67,32 @@
                 <br><span class="status status-red">{{ p.overdue_tests }} overdue</span>
                 {% endif %}
             </td>
-            <td>
-                {% if p.tests_failed > 0 %}
-                <span class="status status-red">{{ p.tests_failed }}</span>
+            <td data-sort-value="{{ p.total_test_failures }}">
+                {% if p.total_test_failures > 0 %}
+                <span class="status status-red">{{ p.total_test_failures }}</span>
                 {% else %}
                 <span class="muted">0</span>
                 {% endif %}
             </td>
-            <td>
-                {% if p.next_unit_number %}
-                Unit {{ p.next_unit_number }}
-                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+            <td data-sort-value="{% if p.next_test_number %}{{ p.open_failures|default:0 }}{% else %}999{% endif %}">
+                {% if p.next_test_number is None %}
+                —
+                {% elif p.open_failures == 0 %}
+                0
                 {% else %}
-                <span class="muted">—</span>
+                {{ p.open_failures }}
                 {% endif %}
             </td>
-            <td>
-                {% if p.next_test_number %}
-                Test {{ p.next_test_number }}
-                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+            <td data-sort-value="{% if p.days_since_last_attended %}{{ p.days_since_last_attended }}{% else %}999{% endif %}">
+                {% if p.days_since_last_attended is None %}
+                —
                 {% else %}
-                <span class="muted">—</span>
+                {{ p.days_since_last_attended }} days
+                {% endif %}
+            </td>
+            <td data-sort-value="{% if p.registered_ahead %}1{% else %}0{% endif %}">
+                {% if p.registered_ahead %}
+                ✓
                 {% endif %}
             </td>
             <td data-sort-value="{{ p.status.name }}">
@@ -96,40 +102,77 @@
     {% endfor %}
     </tbody>
 </table>
+
+<div style="margin-top: 1rem;">
+    <h3>Next Test Summary</h3>
+    <div style="overflow-x: auto;">
+    <table id="test-summary-table">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th data-sort="number">Up next</th>
+                <th data-sort="number">2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ts in test_summary %}
+            <tr>
+                <td>Test {{ ts.test_number }}: {{ ts.test_title }}</td>
+                <td data-sort-value="{{ ts.up_next }}">{{ ts.up_next }}</td>
+                <td data-sort-value="{{ ts.second_try }}">{{ ts.second_try }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
 </div>
 
 <script>
-// Simple table sorting
+// Simple table sorting for main table and summary table
 document.addEventListener('DOMContentLoaded', function() {
-    const table = document.getElementById('overview-table');
-    const headers = table.querySelectorAll('th[data-sort]');
+    const tables = document.querySelectorAll('#overview-table, #test-summary-table');
 
-    headers.forEach((header, index) => {
-        header.style.cursor = 'pointer';
-        header.addEventListener('click', () => {
-            const tbody = table.querySelector('tbody');
-            const rows = Array.from(tbody.querySelectorAll('tr'));
-            const sortType = header.dataset.sort;
-            const isAsc = header.classList.contains('sort-asc');
+    tables.forEach(table => {
+        const headers = table.querySelectorAll('th[data-sort]');
 
-            // Remove sort classes from all headers
-            headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+        headers.forEach((header, index) => {
+            header.style.cursor = 'pointer';
+            header.addEventListener('click', () => {
+                const tbody = table.querySelector('tbody');
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                const sortType = header.dataset.sort;
+                const isAsc = header.classList.contains('sort-asc');
 
-            rows.sort((a, b) => {
-                let aVal = a.children[index].dataset.sortValue || a.children[index].textContent.trim();
-                let bVal = b.children[index].dataset.sortValue || b.children[index].textContent.trim();
+                // Remove sort classes from all headers in this table
+                headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
 
-                if (sortType === 'number') {
-                    aVal = parseFloat(aVal) || 0;
-                    bVal = parseFloat(bVal) || 0;
-                    return isAsc ? bVal - aVal : aVal - bVal;
-                }
+                rows.sort((a, b) => {
+                    let aVal = a.children[index].dataset.sortValue || a.children[index].textContent.trim();
+                    let bVal = b.children[index].dataset.sortValue || b.children[index].textContent.trim();
 
-                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+                    if (sortType === 'number') {
+                        // Handle non-numeric placeholders like "—" or text
+                        const isANumeric = !isNaN(parseFloat(aVal.replace(/[^0-9.-]+/g,"")));
+                        const isBNumeric = !isNaN(parseFloat(bVal.replace(/[^0-9.-]+/g,"")));
+
+                        if (!isANumeric && !isBNumeric) {
+                            return 0; // Both non-numeric, don't sort
+                        }
+                        if (!isANumeric) return isAsc ? -1 : 1; // Non-numeric sorts first
+                        if (!isBNumeric) return isAsc ? 1 : -1;
+
+                        aVal = parseFloat(aVal.replace(/[^0-9.-]+/g,"")) || 0;
+                        bVal = parseFloat(bVal.replace(/[^0-9.-]+/g,"")) || 0;
+                        return isAsc ? bVal - aVal : aVal - bVal;
+                    }
+
+                    return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+                });
+
+                header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
+                rows.forEach(row => tbody.appendChild(row));
             });
-
-            header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
-            rows.forEach(row => tbody.appendChild(row));
         });
     });
 });
@@ -139,6 +182,7 @@ document.addEventListener('DOMContentLoaded', function() {
 th[data-sort]:hover { background: var(--border); }
 th.sort-asc::after { content: ' \2191'; }
 th.sort-desc::after { content: ' \2193'; }
+#test-summary-table th:first-child { width: 40%; }
 </style>
 
 {% else %}

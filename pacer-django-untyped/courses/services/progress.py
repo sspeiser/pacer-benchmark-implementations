@@ -186,7 +186,10 @@ class ParticipantOverviewRow:
         units_due,
         tests_completed,
         tests_due,
-        tests_failed,
+        total_test_failures,
+        open_failures,
+        days_since_last_attended,
+        registered_ahead,
         next_unit_number,
         next_unit_title,
         next_test_number,
@@ -207,7 +210,10 @@ class ParticipantOverviewRow:
         self.units_due = units_due
         self.tests_completed = tests_completed
         self.tests_due = tests_due
-        self.tests_failed = tests_failed
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
         self.next_unit_number = next_unit_number
         self.next_unit_title = next_unit_title
         self.next_test_number = next_test_number
@@ -799,7 +805,10 @@ class ProgressCalculator:
                     units_due=units_due,
                     tests_completed=tests_completed,
                     tests_due=tests_due,
-                    tests_failed=tests_failed,
+                    total_test_failures=tests_failed,  # Keep old behavior for this view
+                    open_failures=None,  # Not used in course-wide overview
+                    days_since_last_attended=None,  # Not used in course-wide overview
+                    registered_ahead=False,  # Not used in course-wide overview
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
