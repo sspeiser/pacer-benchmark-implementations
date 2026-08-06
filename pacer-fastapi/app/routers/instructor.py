@@ -692,7 +692,7 @@ def course_run_overview(
         raise HTTPException(status_code=404)
 
     calc = ProgressCalculator(db, ctx.course)
-    participants = calc.get_run_participant_overview(course_run)
+    participants, summary = calc.get_run_participant_overview(course_run)
 
     if format == "csv":
         output = io.StringIO()
@@ -701,13 +701,15 @@ def course_run_overview(
             [
                 "Name",
                 "Email",
+                "Course Runs",
                 "Completed Units",
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test Failures",
+                "Open Failures",
+                "Days Since Last Attended",
+                "Registered Ahead",
                 "Status",
             ]
         )
@@ -716,13 +718,15 @@ def course_run_overview(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
                     p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.open_failures if p.open_failures is not None else "",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                    "Yes" if p.has_future_registration else "",
                     p.status.label,
                 ]
             )
@@ -736,7 +740,7 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "summary": summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
