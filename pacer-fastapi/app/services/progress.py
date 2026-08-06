@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,8 +13,6 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -154,6 +152,59 @@ class TestSummaryRow:
     up_next_count: int  # How many participants have this as their next test
     second_plus_try_count: int  # Of those, how many have failed it before
 
+
+
+
+# Dataclasses for student detail page
+@dataclass
+class CourseRunInfo:
+    """Information about a course run the user is enrolled in."""
+
+    course_run: CourseRun
+    sequence: int  # The user's sequence in this run
+    status: str  # active, completed, demo
+
+
+@dataclass
+class StudentDetailStats:
+    """Statistics for the student detail page (same as run overview)."""
+
+    course_runs: int  # Number of runs enrolled in
+    pace: str
+    units_completed: int
+    units_total: int
+    tests_passed: int
+    tests_total: int
+    test_failures: int  # Total failed sittings across all tests and runs
+    open_failures: int | None  # Failed sittings of next test, or None if no next test
+    days_since_last_attended: int | None  # Days since last attended a test, or None if never
+    registered_ahead: bool  # Has registration for future test date
+    next_test: str  # Title of the next test, or "—" if none
+    overall_status: ParticipantStatus
+
+
+@dataclass
+class UnitProgressDetail:
+    """Unit progress detail for a specific unit."""
+
+    unit_number: int
+    title: str
+    status: str  # 'finished' or 'in progress'
+    finish_date: date | None = None
+
+
+@dataclass
+class TestSittingInfo:
+    """Test sitting information for the test history table."""
+
+    test_number: int
+    test_title: str
+    test_date: datetime
+    attendance: bool  # True if attended, False if not
+    score: float | None  # Percentage as recorded, or None if no result
+    passed: bool | None  # True/False if graded, None if awaiting result
+    note: str = ""
+    is_awaiting_result: bool = False  # No registration or no result yet
 
 class ProgressCalculator:
     def __init__(self, db: Session, course: Course) -> None:
@@ -454,7 +505,6 @@ class ProgressCalculator:
         A test that was failed twice counts as two; a test that was failed then passed
         still counts those failures.
         """
-        from app.models import CourseUser, TestResult
 
         # Get all registrations for this user's tests with results
         registrations = (
@@ -480,7 +530,6 @@ class ProgressCalculator:
         This matches the existing "next test" logic used elsewhere in Pacer.
         Returns None if the user has passed every test.
         """
-        from app.models import CourseUser, TestResult
 
         # Get tests the user has PASSED (attended and passed=True)
         registrations = (
@@ -839,3 +888,202 @@ class ProgressCalculator:
         )
 
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
+
+    # Methods for student detail page (Requirements 2-6)
+
+    def get_course_runs_for_user(self, user_id: int) -> list[CourseRunInfo]:
+        """Return all course runs the user is enrolled in."""
+
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+        result = []
+        for enrollment in enrollments:
+            course_run = enrollment.course_run
+            result.append(
+                CourseRunInfo(
+                    course_run=course_run,
+                    sequence=enrollment.sequence,
+                    status=course_run.status,
+                )
+            )
+        return result
+
+    def get_student_detail_stats(self, user_id: int) -> StudentDetailStats:
+        """Return statistics for the student detail page."""
+        from app.models import CourseUser
+
+        # Get pace from CourseUser
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        pace = cu.pace if cu else "normal"
+
+        # Get unit and test progress
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        test_infos = self.get_test_progress_for_user(user_id)
+
+        # Calculate statistics
+        course_runs = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
+        units_completed = sum(
+            1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        )
+        units_total = len(unit_infos)
+
+        tests_passed = sum(
+            1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        )
+        tests_total = len(test_infos)
+
+        # Get next test for calculating open failures and overall status
+        next_test = self._get_next_test_for_user(user_id)
+
+        total_failed_sittings = self._count_total_failed_sittings(user_id)
+        open_failures = self._count_open_failures(user_id, next_test)
+        last_attended_days = self._get_days_since_last_attended(user_id)
+        has_reg_ahead = self._has_registration_ahead(user_id)
+
+        # Calculate overall status based on overdue units and tests
+        overdue_units = sum(
+            1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            overall_status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            overall_status = ParticipantStatus.YELLOW
+        else:
+            overall_status = ParticipantStatus.GREEN
+
+        next_test_title = "—"
+        if next_test:
+            next_test_title = next_test.title
+
+        return StudentDetailStats(
+            course_runs=course_runs,
+            pace=pace,
+            units_completed=units_completed,
+            units_total=units_total,
+            tests_passed=tests_passed,
+            tests_total=tests_total,
+            test_failures=total_failed_sittings,
+            open_failures=open_failures,
+            days_since_last_attended=last_attended_days,
+            registered_ahead=has_reg_ahead,
+            next_test=next_test_title,
+            overall_status=overall_status,
+        )
+
+    def get_unit_progress_details(self, user_id: int) -> tuple[list[UnitProgressDetail], list[UnitProgressDetail]]:
+        """Return (finished_units, in_progress_units) for the student detail page.
+
+        Finished units have a finish_date; in-progress are started but not finished.
+        """
+        unit_infos = self.get_unit_progress_for_user(user_id)
+
+        finished: list[UnitProgressDetail] = []
+        in_progress: list[UnitProgressDetail] = []
+
+        for ui in unit_infos:
+            if ui.progress and ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                # Finished unit - include finish date
+                finished.append(
+                    UnitProgressDetail(
+                        unit_number=ui.unit.running_number,
+                        title=ui.unit.title,
+                        status="finished",
+                        finish_date=ui.progress.finished_at.date() if ui.progress.finished_at else None,
+                    )
+                )
+            elif ui.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND):
+                # In progress unit (started but not finished) - includes BEHIND units too
+                in_progress.append(
+                    UnitProgressDetail(
+                        unit_number=ui.unit.running_number,
+                        title=ui.unit.title,
+                        status="in progress",
+                    )
+                )
+
+        return finished, in_progress
+
+    def get_test_history(self, user_id: int) -> list[TestSittingInfo]:
+        """Return all test registrations (sittings) for the student detail page.
+
+        Each registration shows the test date and recorded result if available.
+        """
+
+        # Get all registrations for this user's tests in this course
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .order_by(TestRegistration.registered_at)
+            .all()
+        )
+
+        # Filter out demo runs for display purposes (but keep in stats)
+        registrations = [
+            reg for reg in registrations if reg.test_date.course_run.status != "demo"
+        ]
+
+        result = []
+        for reg in registrations:
+            test = reg.test
+            test_date = reg.test_date
+
+            # Determine the display date - use scheduled_at from TestDate
+            sitting_date = test_date.scheduled_at if test_date else reg.registered_at
+
+            attendance = False
+            score = None
+            passed = None
+            note = ""
+            is_awaiting_result = False
+
+            if reg.result:
+                attendance = reg.result.attended
+                score = reg.result.percentage
+                passed = reg.result.passed
+                note = reg.result.notes or ""
+            else:
+                # No result recorded yet - awaiting a result
+                is_awaiting_result = True
+
+            result.append(
+                TestSittingInfo(
+                    test_number=test.running_number,
+                    test_title=test.title,
+                    test_date=sitting_date,
+                    attendance=attendance,
+                    score=score,
+                    passed=passed,
+                    note=note,
+                    is_awaiting_result=is_awaiting_result,
+                )
+            )
+
+        return result
+

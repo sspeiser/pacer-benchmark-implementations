@@ -17,7 +17,6 @@ from app.database import get_db
 from app.deps import (
     CourseContext,
     can_manage_course,
-    get_course_context,
     get_current_user,
     require_course_access,
     require_instructor,
@@ -35,8 +34,9 @@ from app.models import (
     TestResult,
     User,
 )
-from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import (
+    ProgressCalculator,
+)
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -697,6 +697,68 @@ def course_run_overview(
         "test_summaries": test_summaries,
     })
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/participant/{user_id}/")
+def student_detail(
+    slug: str,
+    course_run_id: int,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a student in a course run."""
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Verify the user is enrolled in this course run (or any run of this course)
+    from app.models import CourseUser
+
+    cu = db.query(CourseUser).filter(
+        CourseUser.user_id == user_id,
+        CourseUser.course_id == ctx.course.id,
+    ).first()
+    if not cu:
+        raise HTTPException(status_code=404)
+
+    # Get student data using ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Statistics (same as run overview)
+    stats = calc.get_student_detail_stats(user_id)
+
+    # Course runs the student is enrolled in
+    course_runs_info = calc.get_course_runs_for_user(user_id)
+
+    # Unit progress - finished and in-progress units
+    finished_units, in_progress_units = calc.get_unit_progress_details(user_id)
+
+    # Test history (sittings)
+    test_sitings = calc.get_test_history(user_id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    
+    # Get student user for name and email display
+    student = db.get(User, user_id)
+    
+    base.update({
+        "course_run": course_run,
+        "student_name": student.full_name if student else "",
+        "email": student.email if student else "",
+        "stats": stats,
+        "course_runs_info": course_runs_info,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_sitings": test_sitings,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course-run enrollments ----
