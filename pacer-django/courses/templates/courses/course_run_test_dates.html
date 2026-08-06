@@ -42,8 +42,10 @@
                 </td>
                 <td>{{ test_date.registrations.all|length }}</td>
                 <td>
+                    {% if ctx.is_instructor %}
                     <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
                     <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
@@ -52,6 +54,7 @@
         </tbody>
     </table>
 
+    {% if ctx.is_instructor %}
     <h3>Generate test dates</h3>
     <form method="post" action="{% url 'courses:create_test_dates' course.slug course_run.id %}">
         {% csrf_token %}
@@ -60,6 +63,9 @@
         </table>
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
+    {% else %}
+    <div class="alert alert-info">Only instructors can manage test dates.</div>
+    {% endif %}
 </section>
 
 {% endblock %}

@@ -319,7 +319,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -375,7 +375,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -385,6 +385,9 @@ def create_course_run(
     assert course is not None
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can manage course runs.")
+            return redirect("courses:manage_course_runs", slug=slug)
         form = CourseRunForm(request.POST, course=course)
         if form.is_valid():
             course_run = form.save(commit=False)
@@ -409,7 +412,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -421,6 +424,9 @@ def edit_course_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can manage course runs.")
+            return redirect("courses:manage_course_runs", slug=slug)
         form = CourseRunForm(request.POST, instance=course_run, course=course)
         if form.is_valid():
             form.save()
@@ -444,7 +450,7 @@ def edit_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_test_dates(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -626,7 +632,7 @@ def export_test_date_registrations(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -705,7 +711,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -722,6 +728,10 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
         course_user_id = request.POST.get("course_user_id")
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
@@ -799,7 +809,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -823,6 +833,10 @@ def move_to_run(
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_user = get_object_or_404(CourseUser, id=course_user_id, course=course)
 
@@ -851,7 +865,7 @@ def move_to_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request: HttpRequest,
     slug: str,
@@ -870,6 +884,10 @@ def remove_from_run(
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_user = get_object_or_404(
         CourseUser, id=course_user_id, course=course
@@ -1138,7 +1156,7 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_schedule(
     request: HttpRequest,
     slug: str,
