@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        num_runs,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.num_runs = num_runs
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -585,14 +587,15 @@ class ProgressCalculator:
         # Get all participants
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        ).select_related("user").exclude(user__is_staff=True).order_by("user__last_name", "user__first_name", "user__username")
 
         # Scope the roster to a single run's enrolled participants, if given
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
                     course_run=course_run
-                ).values_list("user_id", flat=True)
+                ).exclude(course_run__status="demo")
+                .values_list("user_id", flat=True)
             )
             participants = participants.filter(user_id__in=enrolled_user_ids)
 
@@ -629,7 +632,9 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        ).select_related("result", "test", "test_date").exclude(
+            test_date__course_run__status="demo"
+        )
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -749,6 +754,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    num_runs=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

@@ -45,6 +45,7 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.course_run_enrollments, name='course_run_enrollments'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/add/', instructor_views.enroll_in_run, name='enroll_in_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/<int:course_user_id>/remove/', instructor_views.remove_from_run, name='remove_from_run'),
+    path('<slug:slug>/instructor/courseruns/<int:source_run_id>/move/', instructor_views.move_participant_run, name='move_participant_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='course_run_test_dates'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
