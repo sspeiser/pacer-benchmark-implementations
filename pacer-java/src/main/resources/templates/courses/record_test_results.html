@@ -18,11 +18,40 @@
             </div>
         </div>
 
+        <!-- Add walk-in participant form -->
+        <div class="card mb" id="add-participant-section">
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" id="add-participant-form">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="flex flex-nowrap gap" style="align-items: end;">
+                    <div>
+                        <label for="participant-select">Participant</label>
+                        <select id="participant-select" name="participant_id" style="width:auto; padding:0.25rem;">
+                            <option value="">— choose participant —</option>
+                            <option th:each="p : ${participants}"
+                                    th:value="${p.user.id}"
+                                    th:text="${p.user.username}">username</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="add-test-select">Test</label>
+                        <select id="add-test-select" name="test_id" style="width:auto; padding:0.25rem;">
+                            <option value="">— default (next not-yet-passed) —</option>
+                            <option th:each="t : ${tests}"
+                                    th:value="${t.id}"
+                                    th:text="${t.title}">Test title</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="add-participant-btn">Add participant</button>
+                </div>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" id="results-form">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -56,7 +85,7 @@
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
-                                <option value="">–</option>
+                                <option value="">—</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
                                 <option value="false"
@@ -77,10 +106,71 @@
                 <button type="submit" class="btn btn-primary">Save Results</button>
             </div>
         </form>
+
+        <!-- Per-registration change-test controls -->
+        <div th:if="${!registrations.isEmpty()}" style="margin-top: 1rem;">
+            <h3>Change test for a registration</h3>
+            <div th:each="reg : ${registrations}" class="flex flex-nowrap gap mb" style="align-items: center;">
+                <span th:text="${reg.user.username}">username</span>
+                <!-- Change test select - defaults to participant's next not-yet-passed -->
+                <select th:id="|change-test-select-${reg.id}|"
+                        style="width:auto; padding:0.25rem;">
+                    <option th:each="t : ${tests}"
+                            th:value="${t.id}"
+                            th:text="${t.title}"
+                            th:selected="${nextNotYetPassed.getOrDefault(reg.user.id, 0L) == t.id}">Test title</option>
+                </select>
+                <button type="button"
+                        class="btn btn-small"
+                        th:attrappend="onclick='changeRegistrationTest(${reg.id})'">Change test</button>
+            </div>
+        </div>
     </main>
 </div>
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+
+<!-- Script for changing a registration's test -->
+<script>
+var changeTestConfig = {
+    courseSlug: /*[[${course.slug}]]*/ 'default',
+    testDateId: /*[[${testDate.id}]]*/ 0,
+    csrfName: '_csrf'
+};
+
+function changeRegistrationTest(registrationId) {
+    var selectElement = document.getElementById('change-test-select-' + registrationId);
+    if (!selectElement) return;
+    
+    // Get CSRF token from any hidden input with _csrf name
+    var csrfInput = document.querySelector('input[type="hidden"][name="_csrf"]');
+    if (!csrfInput) {
+        alert('Security token not found. Please reload the page.');
+        return;
+    }
+
+    // Create and submit a form to change the test
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/courses/' + changeTestConfig.courseSlug + '/instructor/test-dates/' + changeTestConfig.testDateId + '/change-test';
+    
+    function addHidden(name, value) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    }
+    
+    addHidden('registration_id', registrationId);
+    addHidden('_csrf', csrfInput.value);
+    // Always send test_id from the select
+    addHidden('test_id', selectElement.value);
+    
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 </body>
 </html>
