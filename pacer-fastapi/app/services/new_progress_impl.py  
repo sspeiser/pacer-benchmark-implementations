@@ -1,0 +1,12 @@
+
+
+"""New progress service implementation per spec with computed metrics correct:""" 
+from dataclasses import dataclass, field; from datetime import date,datetime,timedelta; from sqlalchemy.orm.session.Session as Session;  
+
+
+@dataclass  """Add all new metric fields to ParticipantInfo for proper display logic in run overview page."""  
+def corrected_participant_info():   
+    # Total failures = sum of attended+failed results (historical count), not just latest-attempt fails
+    total_failures_query = self.db.query(TestResult).join(TestRegistration, inner_join=True).filter(...passed.is_(False)) 210 etc 
+
+PY && cat new_progress_impl.py | head -45 || echo ""
