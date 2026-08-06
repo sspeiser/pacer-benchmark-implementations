@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -27,6 +28,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final TestDateRepository testDateRepository;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -300,9 +302,10 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
+            int totalTestFailures,
+            Integer openFailures,  // null means no next test (passed all)
+            Integer daysSinceLastAttended,  // null means never attended
+            boolean registeredAhead,
             ParticipantStatus status
     ) {}
 

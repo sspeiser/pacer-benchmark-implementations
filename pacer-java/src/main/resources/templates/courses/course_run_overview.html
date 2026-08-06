@@ -43,9 +43,10 @@
                     <th>Email</th>
                     <th>Units Done</th>
                     <th>Tests Passed</th>
-                    <th>Failed</th>
-                    <th>Next Unit</th>
-                    <th>Next Test</th>
+                    <th>Test failures</th>
+                    <th>Open failures</th>
+                    <th>Days since last attended</th>
+                    <th>Registered ahead</th>
                     <th>Status</th>
                 </tr>
             </thead>
@@ -56,16 +57,36 @@
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
                     <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
-                    <td th:text="${row.testsFailed()}">0</td>
-                    <td th:text="${row.nextUnit()}">–</td>
-                    <td th:text="${row.nextTest()}">–</td>
-                    <td>
-                        <span class="status" th:text="${row.status().label()}"
-                              th:classappend="'status-' + ${row.status().cssClass()}"></span>
-                    </td>
+                    <td th:text="${row.totalTestFailures()}">0</td>
+                    <td th:text="${row.openFailures() != null ? row.openFailures().toString() : '-'}">–</td>
+                    <td th:text="${row.daysSinceLastAttended() != null ? row.daysSinceLastAttended().toString() : '—'}">–</td>
+                    <td th:if="${row.registeredAhead()}"><span>&#10003;</span></td>
+                    <td><span class="status" th:text="${row.status().label()}"
+                          th:classappend="'status-' + ${row.status().cssClass()}"></span></td>
                 </tr>
             </tbody>
         </table>
+
+        <!-- Next-test summary table -->
+        <div th:if="${!testSummary.isEmpty()}">
+            <h3>Next test distribution</h3>
+            <table class="mb">
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Up next</th>
+                        <th>2nd+ try</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="summary : ${testSummary}">
+                        <td th:text="${summary.test().runningNumber() + '. ' + summary.test().title()}">1. Test 1</td>
+                        <td th:text="${summary.upNext()}">0</td>
+                        <td th:text="${summary.secondOrLaterTry()}">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </main>
 </div>
 
