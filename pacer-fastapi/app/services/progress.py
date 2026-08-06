@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,13 +266,17 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Attendance is authoritative. An absent result is a test not taken,
+        # even if an inconsistent outcome was recorded.
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if result.passed is False:
+                return TestStatus.FAILED
+            return TestStatus.REGISTERED_NOT_GRADED
+        if registration and result is None:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
@@ -370,14 +374,14 @@ class ProgressCalculator:
             # Aggregate by test number. A pass wins over a failure from another run;
             # otherwise retain the most recently recorded attempt.
             current = reg_by_test.get(reg.test_id)
-            if current is None or (reg.result and reg.result.passed) or reg.registered_at > current.registered_at:
+            if current is None or (reg.result and reg.result.attended and reg.result.passed is True) or reg.registered_at > current.registered_at:
                 reg_by_test[reg.test_id] = reg
         # Results from a former non-demo enrollment remain part of the history;
         # only demo-run registrations are excluded above.
         reg_by_test = {}
         for reg in registrations:
             current = reg_by_test.get(reg.test_id)
-            if current is None or (reg.result and reg.result.passed) or reg.registered_at > current.registered_at:
+            if current is None or (reg.result and reg.result.attended and reg.result.passed is True) or reg.registered_at > current.registered_at:
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -452,7 +456,7 @@ class ProgressCalculator:
             reg_by_test: dict[int, TestRegistration] = {}
             for r in regs:
                 old = reg_by_test.get(r.test_id)
-                if old is None or (r.result and r.result.passed) or r.registered_at > old.registered_at:
+                if old is None or (r.result and r.result.attended and r.result.passed is True) or r.registered_at > old.registered_at:
                     reg_by_test[r.test_id] = r
             tests = [TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, dates) for t in self.course.tests]
             overdue_units = sum(u.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) for u in units)
@@ -505,6 +509,7 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -526,6 +531,7 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=failed_tests,
                     course_runs=self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(CourseRunEnrollment.user_id == user.id, CourseRun.course_id == self.course.id, CourseRun.status != "demo").count(),
                 )
             )
