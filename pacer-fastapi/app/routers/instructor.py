@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    can_manage_enrollments,
+    get_course_context,
+    get_current_user,
+    require_instructor,
+    require_instructor_or_staff,
+)
 from app.models import (
     Course,
     CourseAccessRequest,

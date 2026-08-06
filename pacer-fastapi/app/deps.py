@@ -66,3 +66,31 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def require_instructor_or_staff(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> tuple[CourseContext, User]:
+    """Require the user to be either an instructor of the course or a staff user.
+
+    Returns (ctx, current_user) for convenience in handlers that need both.
+    """
+    if not ctx.is_instructor and not current_user.is_staff:
+        raise HTTPException(
+            status_code=403,
+            detail="Only instructors can change enrollments.",
+        )
+    return ctx, current_user
+
+
+def can_manage_enrollments(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> bool:
+    """Check if the user is an instructor of the course or a staff user.
+
+    Returns True if the user can manage enrollments (enroll, move, remove
+    participants).
+    """
+    return ctx.is_instructor or current_user.is_staff
