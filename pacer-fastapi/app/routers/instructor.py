@@ -643,6 +643,9 @@ def course_run_overview(
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run)
 
+    # Compute next-test summary for the run
+    test_summaries = calc.get_next_test_summary(course_run)
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
@@ -685,7 +688,7 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "test_summaries": test_summaries})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
