@@ -89,6 +89,15 @@ public class InstructorController {
         }
     }
 
+    private boolean canManageEnrollments(CourseContext ctx) {
+        return ctx.canInstruct();
+    }
+
+    private String enrollmentChangeDenied(String slug, Long runId, RedirectAttributes ra) {
+        ra.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments/";
+    }
+
     // Available to the shared instructor navigation on every instructor page.
     @ModelAttribute("instructorRuns")
     public List<CourseRun> instructorRuns(@PathVariable(name = "slug", required = false) String slug,
@@ -315,7 +324,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         List<CourseRun> runs = courseRunRepository.findForManagementByCourse(course);
         if (!"all".equals(status)) {
@@ -345,6 +353,7 @@ public class InstructorController {
         model.addAttribute("currentUser", user);
         model.addAttribute("selectedStatus", status);
         model.addAttribute("selectedScope", scope);
+        model.addAttribute("canManageEnrollments", canManageEnrollments(ctx));
         return "courses/manage_course_runs";
     }
 
@@ -353,10 +362,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
         CourseRun run = new CourseRun();
         run.setStatus("active");
         model.addAttribute("ctx", ctx); model.addAttribute("course", course); model.addAttribute("run", run);
+        model.addAttribute("canManageEnrollments", canManageEnrollments(ctx));
         model.addAttribute("instructors", instructorCandidates(course, null));
         return "courses/course_run_form";
     }
@@ -369,9 +378,10 @@ public class InstructorController {
 
     @GetMapping("/courseruns/{id}/edit")
     public String editCourseRun(@PathVariable String slug, @PathVariable Long id, @AuthenticationPrincipal UserDetails principal, Model model) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
         CourseRun run = runForCourse(id, course);
         model.addAttribute("ctx", ctx); model.addAttribute("course", course); model.addAttribute("run", run);
+        model.addAttribute("canManageEnrollments", canManageEnrollments(ctx));
         model.addAttribute("instructors", instructorCandidates(course, run.getInstructor()));
         return "courses/course_run_form";
     }
@@ -383,7 +393,11 @@ public class InstructorController {
     }
 
     private String saveCourseRun(String slug, Long id, Map<String, String> form, UserDetails principal, RedirectAttributes ra, Model model) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!canManageEnrollments(ctx)) {
+            ra.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/";
+        }
         String status = form.getOrDefault("status", "active");
         String semester = blankToNull(form.get("semester"));
         if (!"demo".equals(status) && semester != null && !semester.matches("^\\d{4}-(SS|WS)$")) {
@@ -391,6 +405,7 @@ public class InstructorController {
             CourseRun failed = id == null ? new CourseRun() : runForCourse(id, course);
             populateRun(failed, form, course);
             model.addAttribute("ctx", ctx); model.addAttribute("course", course); model.addAttribute("run", failed);
+            model.addAttribute("canManageEnrollments", canManageEnrollments(ctx));
             model.addAttribute("instructors", instructorCandidates(course, failed.getInstructor()));
             return "courses/course_run_form";
         }
@@ -485,7 +500,7 @@ public class InstructorController {
 
     @GetMapping("/courseruns/{id}/enrollments/")
     public String enrollments(@PathVariable String slug, @PathVariable Long id, @AuthenticationPrincipal UserDetails principal, Model model) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
         CourseRun run = runForCourse(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
         Set<Long> ids = new HashSet<>(); for (CourseRunEnrollment enrollment : enrollments) ids.add(enrollment.getUser().getId());
@@ -502,13 +517,15 @@ public class InstructorController {
         model.addAttribute("ctx", ctx); model.addAttribute("course", course); model.addAttribute("run", run); model.addAttribute("enrollments", enrollments);
         model.addAttribute("moveCandidates", moveCandidates);
         model.addAttribute("availableParticipants", courseUserRepository.findParticipantsByCourse(course).stream().filter(cu -> !ids.contains(cu.getUser().getId())).toList());
+        model.addAttribute("canManageEnrollments", canManageEnrollments(ctx));
         return "courses/course_run_enrollments";
     }
 
     @PostMapping("/courseruns/{id}/enrollments/")
     public String enrollInRun(@PathVariable String slug, @PathVariable Long id, @RequestParam("course_user_id") Long courseUserId,
                               @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!canManageEnrollments(ctx)) return enrollmentChangeDenied(slug, id, ra);
         CourseRun run = runForCourse(id, course);
         CourseUser participant = courseUserRepository.findWithUserAndCourseById(courseUserId).filter(cu -> cu.getCourse().getId().equals(course.getId()) && cu.isParticipant()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (courseRunEnrollmentRepository.findByUserAndCourseRun(participant.getUser(), run).isEmpty()) {
@@ -521,7 +538,8 @@ public class InstructorController {
     @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/remove")
     public String removeFromRun(@PathVariable String slug, @PathVariable Long id, @PathVariable Long enrollmentId,
                                 @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!canManageEnrollments(ctx)) return enrollmentChangeDenied(slug, id, ra);
         CourseRun run = runForCourse(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithDetailsById(enrollmentId).filter(e -> e.getCourseRun().getId().equals(run.getId())).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         String username = enrollment.getUser().getUsername(); courseRunEnrollmentRepository.delete(enrollment);
@@ -534,7 +552,8 @@ public class InstructorController {
     public String moveToRun(@PathVariable String slug, @PathVariable Long id, @PathVariable Long enrollmentId,
                             @RequestParam("target_run_id") Long targetRunId,
                             @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!canManageEnrollments(ctx)) return enrollmentChangeDenied(slug, id, ra);
         CourseRun source = runForCourse(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithDetailsById(enrollmentId)
                 .filter(e -> e.getCourseRun().getId().equals(source.getId()))
