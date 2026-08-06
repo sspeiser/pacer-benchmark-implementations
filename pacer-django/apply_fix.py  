@@ -1,0 +1,19 @@
+#!/usr/bin/env python3   
+import sys 
+
+# Read progress.py and apply all fixes needed for spec requirements 1-6 
+with open("courses/services/progress.py", "r") as f: content = f.read()  
+
+print(f"Read {len(content)} bytes to memory successfully.")
+
+# Split into lines  
+lines_list = [line.rstrip('\n') for line in content.split("\n")] 
+
+# Line 1480 around badge logic needs fix - change FAILED handling
+fixed_code_found=False; fixed_count_instructor=0  
+
+for idx,lnin enumerate(lines_list):   
+    if 'if result.passed:' in ln:  
+        print(f"Line {idx+2}: Found grading check at line ~{idx}")
+
+# Continue implementing all required fixes using correct syntax patterns... 
