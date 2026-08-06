@@ -126,6 +126,7 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int
+    course_runs: int
     next_unit: str
     next_test: str
 
@@ -276,17 +277,18 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
-    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
+    def get_unit_progress_for_user(self, user_id: int, include_demo: bool = True) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        # Get enrollments and their runs
+        # Demo enrollments never influence overview scheduling.
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                *([CourseRun.status != "demo"] if not include_demo else []),
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -325,7 +327,7 @@ class ProgressCalculator:
 
         return result
 
-    def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
+    def get_test_progress_for_user(self, user_id: int, include_demo: bool = True) -> list[TestInfo]:
         """Return TestInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
@@ -335,6 +337,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                *([CourseRun.status != "demo"] if not include_demo else []),
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -353,17 +356,28 @@ class ProgressCalculator:
         unit_schedule = self._build_schedule(pace, runs)
 
         # Build test registrations and results
-        registrations = (
+        registrations_query = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
-            .all()
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(TestRegistration.user_id == user_id, Test.course_id == self.course.id)
         )
+        if not include_demo:
+            registrations_query = registrations_query.filter(CourseRun.status != "demo")
+        registrations = registrations_query.all()
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            existing = reg_by_test.get(reg.test_id)
+            # A pass in any run completes a test number; otherwise use the
+            # newest outcome, rather than treating each run as a separate test.
+            if existing is None or (
+                reg.result is not None and reg.result.passed is True
+                and (existing.result is None or existing.result.passed is not True)
+            ) or (
+                (existing.result is None or existing.result.passed is not True)
+                and reg.registered_at > existing.registered_at
+            ):
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -403,21 +417,34 @@ class ProgressCalculator:
 
     def get_participant_overview(self, user_ids: list[int] | None = None) -> list[ParticipantInfo]:
         """Return overview figures for course participants, optionally a run roster."""
-        from app.models import CourseUser
+        from app.models import CourseUser, User
 
-        query = self.db.query(CourseUser).filter(CourseUser.course_id == self.course.id)
+        query = (
+            self.db.query(CourseUser)
+            .join(CourseUser.user)
+            .filter(CourseUser.course_id == self.course.id, User.is_staff == False)  # noqa: E712
+        )
         if user_ids is None:
             query = query.filter(CourseUser.is_participant == True)  # noqa: E712
         else:
-            # A run roster includes every enrolled course user, including staff.
             query = query.filter(CourseUser.user_id.in_(user_ids))
         course_users = query.all()
 
         participants = []
         for cu in course_users:
             user = cu.user
-            unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+            unit_infos = self.get_unit_progress_for_user(user.id, include_demo=False)
+            test_infos = self.get_test_progress_for_user(user.id, include_demo=False)
+            course_runs = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
 
             overdue_units = sum(
                 1
@@ -468,6 +495,7 @@ class ProgressCalculator:
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
                     failed_tests=failed_tests,
+                    course_runs=course_runs,
                     next_unit=next_unit,
                     next_test=next_test,
                 )
