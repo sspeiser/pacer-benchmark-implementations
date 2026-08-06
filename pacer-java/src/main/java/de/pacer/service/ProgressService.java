@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -298,6 +299,80 @@ public class ProgressService {
             String nextTest,
             ParticipantStatus status
     ) {}
+
+    public record RunParticipantOverviewRow(
+            ParticipantOverviewRow overview,
+            int totalTestFailures,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead,
+            Long nextTestId
+    ) {}
+
+    public record NextTestSummaryRow(Test test, int upNext, int secondOrLaterTry) {}
+
+    public record RunOverview(List<RunParticipantOverviewRow> rows, List<NextTestSummaryRow> nextTestSummary) {}
+
+    /**
+     * Metrics for a run's participants. Test attempts are deliberately drawn from
+     * the full non-demo course history, rather than only from this run.
+     */
+    public RunOverview getRunOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, ParticipantOverviewRow> overviewByUserId = getInstructorOverview(course, participants).stream()
+                .collect(Collectors.toMap(row -> row.user().getId(), row -> row));
+        LocalDateTime now = LocalDateTime.now();
+        List<RunParticipantOverviewRow> rows = new ArrayList<>();
+
+        for (de.pacer.domain.CourseUser participant : participants) {
+            User user = participant.getUser();
+            ParticipantOverviewRow overview = overviewByUserId.get(user.getId());
+            if (overview == null) continue;
+
+            List<TestRegistration> registrations = testRegistrationRepository
+                    .findProgressionByUserAndCourseId(user, course.getId());
+            Set<Long> passedTestIds = new HashSet<>();
+            Map<Long, Integer> failuresByTestId = new HashMap<>();
+            int totalFailures = 0;
+            LocalDateTime lastAttended = null;
+            boolean registeredAhead = false;
+
+            for (TestRegistration registration : registrations) {
+                if (registration.getTestDate().getScheduledAt().isAfter(now)) registeredAhead = true;
+                TestResult result = testResultRepository.findByTestRegistration(registration).orElse(null);
+                if (result == null || !result.isAttended()) continue;
+
+                LocalDateTime sitting = registration.getTestDate().getScheduledAt();
+                if (lastAttended == null || sitting.isAfter(lastAttended)) lastAttended = sitting;
+                if (Boolean.TRUE.equals(result.getPassed())) passedTestIds.add(registration.getTest().getId());
+                if (Boolean.FALSE.equals(result.getPassed())) {
+                    totalFailures++;
+                    failuresByTestId.merge(registration.getTest().getId(), 1, Integer::sum);
+                }
+            }
+
+            Test nextTest = tests.stream().filter(test -> !passedTestIds.contains(test.getId())).findFirst().orElse(null);
+            Integer openFailures = nextTest == null ? null : failuresByTestId.getOrDefault(nextTest.getId(), 0);
+            Long daysSinceLastAttended = lastAttended == null ? null
+                    : Math.max(0, ChronoUnit.DAYS.between(lastAttended, now));
+            rows.add(new RunParticipantOverviewRow(overview, totalFailures, openFailures,
+                    daysSinceLastAttended, registeredAhead, nextTest == null ? null : nextTest.getId()));
+        }
+
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+        for (Test test : tests) {
+            int upNext = 0;
+            int secondOrLater = 0;
+            for (RunParticipantOverviewRow row : rows) {
+                if (test.getId().equals(row.nextTestId())) {
+                    upNext++;
+                    if (row.openFailures() != null && row.openFailures() > 0) secondOrLater++;
+                }
+            }
+            summary.add(new NextTestSummaryRow(test, upNext, secondOrLater));
+        }
+        return new RunOverview(rows, summary);
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
