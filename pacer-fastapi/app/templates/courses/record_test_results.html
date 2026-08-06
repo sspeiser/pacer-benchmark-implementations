@@ -14,57 +14,114 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Registration grid #}
 {% if registrations %}
+  <table class="mt">
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Email</th>
+        <th>Test</th>
+        <th>Attended</th>
+        <th>Percentage</th>
+        <th>Passed</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for reg in registrations %}
+        <tr>
+          <td>{{ reg.user.username or reg.user.email }}</td>
+          <td>{{ reg.user.email }}</td>
+          <td><strong>{{ reg.test.title if reg.test else '—' }}</strong></td>
+          <td style="text-align:center">
+            {# Change test control #}
+            <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-registration/{{ reg.id }}/" style="display:inline; margin-right:0.5rem;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <select name="new_test_id" onchange="this.form.submit()" style="font-size:0.8rem;padding:0.25rem;width:auto;display:inline;margin-right:0.25rem;">
+                {% for t in tests %}
+                  <option value="{{ t.id }}" {% if reg.test and t.id == reg.test.id %}selected{% endif %}>{{ t.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-primary" style="font-size:0.8rem;padding:0.25rem 0.5rem">Change test</button>
+            </form>
+          </td>
+          <td style="text-align:center">
+            <input type="checkbox" name="attended_{{ reg.id }}"
+              {% if reg.result and reg.result.attended %}checked{% endif %}>
+          </td>
+          <td>
+            <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
+              value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
+            <span class="muted small">%</span>
+          </td>
+          <td>
+            <select name="passed_{{ reg.id }}" style="width:100px">
+              <option value="">—</option>
+              <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
+              <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+            </select>
+          </td>
+          <td>
+            <input type="text" name="notes_{{ reg.id }}"
+              value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {# Save results form #}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <table>
-      <thead>
-        <tr>
-          <th>Participant</th>
-          <th>Email</th>
-          <th>Attended</th>
-          <th>Percentage</th>
-          <th>Passed</th>
-          <th>Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for reg in registrations %}
-          <tr>
-            <td>{{ reg.user.full_name }}</td>
-            <td>{{ reg.user.email }}</td>
-            <td style="text-align:center">
-              <input type="checkbox" name="attended_{{ reg.id }}"
-                {% if reg.result and reg.result.attended %}checked{% endif %}>
-            </td>
-            <td>
-              <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
-                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
-              <span class="muted small">%</span>
-            </td>
-            <td>
-              <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
-                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
-                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
-              </select>
-            </td>
-            <td>
-              <input type="text" name="notes_{{ reg.id }}"
-                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-
     <div class="flex mt">
       <button type="submit" class="btn btn-primary">Save Results</button>
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
-{% else %}
-  <div class="alert alert-info">No participants registered for this test date.</div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+
+{% endif %} {# if registrations #}
+
+{# Add participant section (always show if we have participants and tests) #}
+{% if participants and tests %}
+  <h2>Add participant</h2>
+  <div class="card" style="max-width:500px">
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-registration/">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="field">
+        <label for="user_id_add">Participant</label>
+        <select id="user_id_add" name="user_id" required>
+          <option value="">Select a participant...</option>
+          {% for p in participants %}
+            <option value="{{ p.id }}">{{ p.username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="test_id_add">Test</label>
+        <select id="test_id_add" name="new_test_id">
+          <option value="0">— Use next not-yet-passed test —</option>
+          {% for t in tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </form>
+  </div>
+{% endif %} {# if participants and tests #}
+
+{# No registrations case - show message #}
+{% if not registrations %}
+  {% if participants and tests %}
+    {# Add form already shown above #}
+  {% else %}
+    <div class="alert alert-info">No participants in this course to register for this test date.</div>
+    <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+  {% endif %}
 {% endif %}
+
 {% endblock %}
