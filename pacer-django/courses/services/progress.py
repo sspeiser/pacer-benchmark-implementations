@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db.models import Prefetch
 from django.utils import timezone
+from accounts.models import User
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -178,6 +179,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -342,8 +344,9 @@ class ProgressCalculator:
         # Get pace levels for all participants
         course_users = CourseUser.objects.filter(
             course=self.course, user_id__in=participant_ids, is_participant=True
-        )
+        ).select_related("user")
         pace_by_user: dict[int, str] = {cu.user_id: cu.pace for cu in course_users}
+        staff_user_ids = {cu.user.id for cu in course_users if cu.user.is_staff}
 
         # Load all units
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -378,6 +381,9 @@ class ProgressCalculator:
         results: dict[int, list[UnitStatusResult]] = {}
         
         for user_id in participant_ids:
+            if user_id in staff_user_ids:
+                continue
+
             pace = pace_by_user.get(user_id, "normal")
             runs = user_runs_map.get(user_id, [])
 
@@ -656,6 +662,10 @@ class ProgressCalculator:
 
         for participant in participants:
             user = participant.user
+
+            if user.is_staff:
+                continue
+
             pace = participant.pace or "normal"
 
             # Get user specific runs
@@ -743,6 +753,7 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            course_runs_count = len(runs)
 
             results.append(
                 ParticipantOverviewRow(
@@ -753,6 +764,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

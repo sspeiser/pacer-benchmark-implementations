@@ -37,6 +37,7 @@
             <th data-sort="string">Name</th>
             <th data-sort="string">Pace</th>
             <th data-sort="string">Course Run</th>
+            <th data-sort="number">Runs Count</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
             <th data-sort="number">Failed</th>
@@ -54,6 +55,7 @@
             </td>
             <td>{{ p.pace|title }}</td>
             <td class="muted">{{ p.earliest_course_run|default:"—" }}</td>
+            <td>{{ p.course_runs_count }}</td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}
                 <span class="muted small">({{ p.units_percentage }}%)</span>
