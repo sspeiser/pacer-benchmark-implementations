@@ -210,16 +210,29 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
+
+	// Attendance is authoritative. An absent student did not take the test,
+	// even if an inconsistent pass/fail value was recorded with the absence.
+	if result != nil && !result.Attended {
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
 		}
-		return StatusFailed
+		return StatusOverdue
 	}
-	return StatusRegisteredNotGraded
+
+	// A registration (or attendance) without an explicit grading decision is
+	// awaiting a grade. A score alone is not a pass/fail decision.
+	if result == nil || result.Passed == nil {
+		return StatusRegisteredNotGraded
+	}
+
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
