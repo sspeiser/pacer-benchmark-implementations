@@ -11,7 +11,7 @@
 <table>
 <thead><tr><th>Semester</th><th>Study program</th><th>Course level</th><th>Title</th><th>Instructor</th><th>Status</th><th>Test dates</th><th>Enrolled</th><th>Actions</th></tr></thead>
 <tbody>{% for run in course_runs %}<tr>
-<td>{{ run.semester or "Needs review" }}</td><td>{{ run.study_program or "Needs review" }}</td><td>{{ run.course_level or "Needs review" }}</td><td>{{ run.title }}</td><td>{{ run.instructor.username if run.instructor else "Needs review" }}</td><td><span class="badge status-{{ run.status }}">{{ run.status | title }}</span></td><td>{{ run.test_dates | length }}</td><td>{{ run.enrollments | length }}</td>
+<td>{{ run.semester or "Needs review" }}</td><td>{{ run.study_program or "Needs review" }}</td><td>{{ run.course_level or "Needs review" }}</td><td>{{ run.title }}</td><td>{{ run.instructor.username if run.instructor else "Needs review" }}</td><td><span class="badge status-{{ run.status }}">{{ run.status | title }}</span></td><td>{{ run.test_dates | length }}</td><td>{{ enrolled_counts.get(run.id, 0) }}</td>
 <td><a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/">View</a> <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/">Create test dates</a> <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/">Edit</a></td>
 </tr>{% else %}<tr><td colspan="9" class="muted">No course runs yet.</td></tr>{% endfor %}</tbody></table>
 {% endblock %}
