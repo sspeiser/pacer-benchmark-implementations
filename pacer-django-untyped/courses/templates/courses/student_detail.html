@@ -1,0 +1,191 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Student Detail{% endblock %}
+
+{% block course_content %}
+<main>
+    <h1>{{ student_user.username }}</h1>
+    <p class="muted">
+        {{ student_user.email }} &middot; Pace: {{ pace|title }}
+    </p>
+
+    <section>
+        <h2>Statistics</h2>
+        <dl class="stats-grid">
+            <div class="stat-pair">
+                <dt>Course runs</dt>
+                <dd>{{ stats.course_runs_count }}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Units completed</dt>
+                <dd>{{ stats.units_completed }} / {{ stats.units_due }}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Tests completed</dt>
+                <dd>{{ stats.tests_completed }} / {{ stats.tests_due }}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Test failures</dt>
+                <dd>{{ stats.total_test_failures }}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Open failures</dt>
+                <dd>{% if stats.open_failures is None %}—{% else %}{{ stats.open_failures }}{% endif %}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Days since last attended</dt>
+                <dd>{% if stats.days_since_last_attended is None %}—{% else %}{{ stats.days_since_last_attended }}{% endif %}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Registered ahead</dt>
+                <dd>{% if stats.has_future_registration %}Yes{% else %}No{% endif %}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Next test</dt>
+                <dd>{% if stats.next_test_number %}Test {{ stats.next_test_number }}: {{ stats.next_test_title }}{% else %}None{% endif %}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Pace</dt>
+                <dd>{{ pace|title }}</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Status</dt>
+                <dd><span class="status {{ stats.status.css_class }}">{{ stats.status.label }}</span></dd>
+            </div>
+        </dl>
+    </section>
+
+    <section>
+        <h2>Course runs</h2>
+        {% if student_runs %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Dates</th>
+                    <th>Status</th>
+                    <th>Sequence</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for run in student_runs %}
+                <tr>
+                    <td>{{ run.title }}</td>
+                    <td>{{ run.start_date }} — {{ run.end_date }}</td>
+                    <td>{{ run.status }}</td>
+                    <td>{{ run.sequence }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="muted">No course runs enrolled.</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Unit progress</h2>
+        {% if finished_units or in_progress_units %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Unit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+            <!-- Finished units first -->
+            {% for progress in finished_units %}
+                <tr>
+                    <td>{{ progress.unit.running_number }}: {{ progress.unit.title }}</td>
+                    <td>finished — {{ progress.finished_at|date:"Y-m-d" }}</td>
+                </tr>
+            {% endfor %}
+            <!-- In-progress units next -->
+            {% for progress in in_progress_units %}
+                <tr>
+                    <td>{{ progress.unit.running_number }}: {{ progress.unit.title }}</td>
+                    <td>in progress</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="muted">No unit progress recorded.</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Test history</h2>
+        {% if test_sittings %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Date</th>
+                    <th>Attended</th>
+                    <th>Score (%)</th>
+                    <th>Pass/Fail</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for sitting in test_sittings %}
+                <tr>
+                    <td>{{ sitting.test_number }}: {{ sitting.test_title }}</td>
+                    <td>{{ sitting.test_date|date:"Y-m-d H:i" }}</td>
+                    {% if sitting.has_result %}
+                        <td>{% if sitting.attended %}yes{% else %}no{% endif %}</td>
+                        <td>{% if sitting.score_percentage is not None %}{{ sitting.score_percentage }}{% else %}—{% endif %}</td>
+                        <td>{% if sitting.passed %}passed{% elif sitting.passed isFalse %}failed{% else %}—{% endif %}</td>
+                        <td>{{ sitting.notes|default:"—" }}</td>
+                    {% else %}
+                        <td>awaiting</td>
+                        <td>awaiting</td>
+                        <td>awaiting</td>
+                        <td></td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="muted">No test registrations recorded.</p>
+        {% endif %}
+    </section>
+</main>
+
+<style>
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+}
+.stat-pair {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem;
+    background: var(--surface);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+}
+.stat-pair dt {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+}
+.stat-pair dd {
+    font-weight: 600;
+    margin: 0;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th, td {
+    text-align: left;
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--border);
+}
+</style>
+{% endblock %}

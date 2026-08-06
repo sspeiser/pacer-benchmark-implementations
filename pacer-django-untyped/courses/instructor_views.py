@@ -1501,3 +1501,136 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single participant.
+
+    Shows the student's statistics, course runs, unit progress, and test history
+    across their entire history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth.models import User
+
+    # Get the student user - must be a participant of this course
+    student_user = get_object_or_404(
+        User,
+        id=user_id,
+        course_users__course=course,
+        course_users__is_participant=True,
+    )
+
+    # Get pace info
+    course_user = CourseUser.objects.get(
+        user=student_user, course=course, is_participant=True
+    )
+    pace = course_user.pace or "normal"
+
+    # Get statistics from ProgressCalculator (same as used in overview)
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    student_stats = None
+    for p in all_overview:
+        if p.user_id == student_user.id:
+            student_stats = p
+            break
+
+    if student_stats is None:
+        # Student not in overview (staff user or excluded)
+        return redirect("courses:participant_overview", slug=slug)
+
+    # Get course runs the student is enrolled in
+    student_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    student_runs = [
+        {
+            "title": e.course_run.title,
+            "start_date": e.course_run.start_date,
+            "end_date": e.course_run.end_date,
+            "status": e.course_run.get_status_display(),
+            "sequence": e.sequence,
+        }
+        for e in student_enrollments
+    ]
+
+    # Get unit progress - all units the student has touched
+    from courses.models import Unit, UnitProgress
+
+    finished_units = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course, finished_at__isnull=False
+        )
+        .select_related("unit")
+        .order_by("-finished_at")
+    )
+
+    in_progress_units = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course,
+            started_at__isnull=False, finished_at__isnull=True
+        )
+        .select_related("unit")
+        .order_by("started_at")
+    )
+
+    # Get test history - all registrations across the course
+    from django.utils import timezone
+    now = timezone.now()
+
+    student_registrations = TestRegistration.objects.filter(
+        user=student_user, test__course=course
+    ).exclude(
+        test_date__course_run__status=CourseRun.Status.DEMO
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+
+    # Build test sittings with result info
+    from courses.models import TestResult
+    test_sittings = []
+    for reg in student_registrations:
+        sitting = {
+            "registration_id": reg.id,
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        try:
+            result = reg.result
+            sitting["has_result"] = True
+            sitting["attended"] = result.attended
+            sitting["score_percentage"] = result.score_percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        except TestResult.DoesNotExist:
+            sitting["has_result"] = False
+        test_sittings.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student_user": student_user,
+            "pace": pace,
+            "stats": student_stats,
+            "student_runs": student_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+        },
+    )
