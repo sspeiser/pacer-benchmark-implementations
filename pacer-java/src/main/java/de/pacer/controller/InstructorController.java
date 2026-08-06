@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -686,6 +689,60 @@ public class InstructorController {
         model.addAttribute("nextTestSummary", nextTestSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    public record StudentRun(CourseRun run, int sequence) {}
+    public record StudentUnit(Unit unit, LocalDateTime finishedAt, boolean finished) {}
+    public record StudentTest(TestRegistration registration, TestResult result) {}
+
+    @GetMapping("/participants/{userId}")
+    @Transactional(readOnly = true)
+    public String participantDetail(@PathVariable String slug,
+                                    @PathVariable Long userId,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model) {
+        User instructor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructor, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        CourseUser courseUser = courseUserRepository.findByUserAndCourse(student, course)
+                .filter(CourseUser::isParticipant)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<ProgressService.ParticipantOverviewRow> overview =
+                progressService.getInstructorOverview(course, List.of(courseUser), true);
+        if (overview.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        ProgressService.ParticipantOverviewRow stats = overview.get(0);
+
+        List<StudentRun> runs = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentRun(e.getCourseRun(), e.getSequence())).toList();
+
+        List<StudentUnit> units = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .filter(p -> p.getStartedAt() != null)
+                .sorted(Comparator.comparing(p -> p.getUnit().getRunningNumber()))
+                .map(p -> new StudentUnit(p.getUnit(), p.getFinishedAt(), p.getFinishedAt() != null)).toList();
+
+        List<StudentTest> testHistory = testRegistrationRepository.findByUserAndCourseId(student, course.getId()).stream()
+                .sorted(Comparator.comparing(r -> r.getTestDate().getScheduledAt()))
+                .map(r -> new StudentTest(r, testResultRepository.findByTestRegistration(r).orElse(null))).toList();
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("stats", stats);
+        model.addAttribute("runs", runs);
+        model.addAttribute("units", units);
+        model.addAttribute("testHistory", testHistory);
+        model.addAttribute("currentUser", instructor);
+        return "courses/participant_detail";
     }
 
     // =========================================================================

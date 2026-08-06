@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student detail')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-overview')}"></div>
+    <main class="app-main">
+        <h1 th:text="${student.username}">Student</h1>
+        <p><span th:text="${student.email}">email</span> · Pace: <span th:text="${stats.pace()}">normal</span></p>
+
+        <section aria-labelledby="statistics-heading">
+            <h2 id="statistics-heading">Statistics</h2>
+            <dl>
+                <div><dt>Course runs</dt><dd th:text="${stats.courseRuns()}">0</dd></div>
+                <div><dt>Units</dt><dd th:text="${stats.unitsCompleted() + ' / ' + stats.totalUnits()}">0 / 0</dd></div>
+                <div><dt>Tests</dt><dd th:text="${stats.testsPassed() + ' / ' + stats.testsRegistered()}">0 / 0</dd></div>
+                <div><dt>Test failures</dt><dd th:text="${stats.totalTestFailures()}">0</dd></div>
+                <div><dt>Open failures</dt><dd th:text="${stats.openFailures()}">0</dd></div>
+                <div><dt>Days since last attended</dt><dd th:text="${stats.daysSinceLastAttended()}">—</dd></div>
+                <div><dt>Registered ahead</dt><dd th:text="${stats.registeredAhead()} ? 'Yes' : 'No'">No</dd></div>
+                <div><dt>Next test</dt><dd th:text="${stats.nextTest()}">—</dd></div>
+                <div><dt>Pace</dt><dd th:text="${stats.pace()}">normal</dd></div>
+                <div><dt>Overall status</dt><dd th:text="${stats.status().label()}">On track</dd></div>
+            </dl>
+        </section>
+
+        <section aria-labelledby="runs-heading">
+            <h2 id="runs-heading">Course runs</h2>
+            <div th:if="${runs.isEmpty()}" class="muted">No course runs.</div>
+            <ul th:unless="${runs.isEmpty()}">
+                <li th:each="item : ${runs}">
+                    <strong th:text="${item.run().title}">Run</strong>
+                    <span th:text="${' (' + item.run().startDate + ' – ' + item.run().endDate + ')'}">dates</span>
+                    — <span th:text="${item.run().statusLabel}">Active</span>,
+                    sequence <span th:text="${item.sequence()}">1</span>
+                </li>
+            </ul>
+        </section>
+
+        <section aria-labelledby="units-heading">
+            <h2 id="units-heading">Unit progress</h2>
+            <table>
+                <thead><tr><th>Unit</th><th>Status</th></tr></thead>
+                <tbody>
+                <tr th:each="item : ${units}">
+                    <td th:text="${item.unit().runningNumber + '. ' + item.unit().title}">Unit</td>
+                    <td th:if="${item.finished}">finished — <span th:text="${item.finishedAt}">date</span></td>
+                    <td th:unless="${item.finished}">in progress</td>
+                </tr>
+                <tr th:if="${units.isEmpty()}"><td colspan="2">No units started.</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section aria-labelledby="tests-heading">
+            <h2 id="tests-heading">Test history</h2>
+            <table>
+                <thead><tr><th>Test</th><th>Test date</th><th>Attendance</th><th>Score (%)</th><th>Pass/fail</th><th>Note</th></tr></thead>
+                <tbody>
+                <tr th:each="item : ${testHistory}">
+                    <td th:text="${item.registration().test.runningNumber + '. ' + item.registration().test.title}">Test</td>
+                    <td th:text="${item.registration().testDate.scheduledAt}">date</td>
+                    <td th:if="${item.result != null}" th:text="${item.result.attended} ? 'yes' : 'no'">yes</td>
+                    <td th:unless="${item.result != null}">awaiting a result</td>
+                    <td th:text="${item.result != null && item.result.percentage != null ? item.result.percentage + '%' : '—'}">—</td>
+                    <td th:if="${item.result != null}" th:text="${item.result.passed == null ? '—' : (item.result.passed ? 'passed' : 'failed')}">—</td>
+                    <td th:unless="${item.result != null}">awaiting a result</td>
+                    <td th:text="${item.result != null ? item.result.notes : '—'}">—</td>
+                </tr>
+                <tr th:if="${testHistory.isEmpty()}"><td colspan="6">No test registrations.</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+</div>
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
