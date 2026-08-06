@@ -791,7 +791,33 @@ class ProgressCalculator:
 
         return results
 
-    def _get_user_pace(self, user: User) -> str:
+    def get_next_unpassed_test(self, user: User) -> Test | None:
+        """
+        Get the lowest-numbered test for which a participant has no passing result.
+
+        A passing result requires attendance and being graded as passed.
+        """
+        from courses.models import Test, TestRegistration
+
+        tests = Test.objects.filter(course=self.course).order_by("running_number")
+        registrations = (
+            TestRegistration.objects.filter(user=user, test__course=self.course)
+            .select_related("result", "test")
+        )
+
+        # Map test_id to registration for easy lookup
+        reg_map: dict[int, TestRegistration] = {r.test_id: r for r in registrations}
+
+        for test in tests:
+            reg = reg_map.get(test.id)
+            result = reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+            is_passed = result is not None and result.attended and result.passed is True
+
+            if not is_passed:
+                return test
+
+        return None
+
         """Get the pace level for a user in this course."""
         from courses.models import CourseUser
 
