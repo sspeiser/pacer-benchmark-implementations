@@ -287,6 +287,7 @@ public class ProgressService {
             int testsRegistered,
             int testsPassed,
             int testsFailed,
+            int courseRuns,
             String nextUnit,
             String nextTest,
             ParticipantStatus status
