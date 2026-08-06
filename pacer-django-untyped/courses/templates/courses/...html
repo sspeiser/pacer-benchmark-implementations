@@ -1,0 +1,8 @@
+{% extends 'courses.course_base.html' %}
+
+{# Enrollment management restricted to instructors. Students see roster without controls #}{% block course_content with is_instructor flag checked for each action form visibility :
+
+
+<h2>Enrollments</h2><!-- messages if any --><div>{messages}</p></div>/section/>
+<!-- Instructor-only controls below -->{% endif %} 
+EOFHTML && cat courses/templates/courses/course_run_enroll .html | sed -n '1,50' || true; ls template file size
