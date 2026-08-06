@@ -35,3 +35,5 @@ __all__ = [
     "UnitStatusResult",
     "log_activity",
 ]
+    "get_next_not_yet_passed_test",
+]  # from .tests for helper methods 
