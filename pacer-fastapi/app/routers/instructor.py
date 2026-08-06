@@ -699,6 +699,135 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/students/{user_id}/")
+def student_detail(
+    slug: str,
+    course_run_id: int,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Show a read-only detail page for a student.
+
+    Displays the student's whole history in the course across all runs they're enrolled in.
+    """
+    # Verify the course run exists and belongs to this course
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Get the user/student
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Gather all data for the student detail page
+    course_runs_info = calc.get_student_course_runs(user_id)
+    finished_units, in_progress_units = calc.get_student_unit_progress(user_id)
+    test_history = calc.get_student_test_history(user_id)
+
+    # Get pace from CourseUser
+    cu = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+        )
+        .first()
+    )
+    pace = cu.pace if cu else "normal"
+
+    # Get unit and test progress info for statistics
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    test_infos = calc.get_test_progress_for_user(user_id)
+
+    from app.services.progress import (
+        ParticipantStatus,
+        UnitStatus,
+        TestStatus,
+    )
+
+    # Calculate statistics
+    course_run_count = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .count()
+    )
+
+    overdue_units = sum(
+        1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+    )
+    overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+    completed_units = sum(
+        1
+        for ui in unit_infos
+        if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    )
+    passed_tests = sum(
+        1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+    )
+    failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+
+    # Next test title
+    next_test_title = next(
+        (
+            ti.test.title
+            for ti in test_infos
+            if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        ),
+        None,
+    )
+
+    # Calculate overall status
+    if overdue_units >= 4 or overdue_tests >= 2:
+        overall_status = ParticipantStatus.RED
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        overall_status = ParticipantStatus.YELLOW
+    else:
+        overall_status = ParticipantStatus.GREEN
+
+    # Use helper methods from ProgressCalculator for days since last attended and registration ahead
+    next_test = calc._get_next_test_for_user(user_id)
+    last_attended_days_ago = calc._get_days_since_last_attended(user_id)
+    has_registration_ahead = calc._has_registration_ahead(user_id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "course_run": course_run,  # Context run we came from
+        "student": student,
+        "pace": pace,
+        "course_runs_info": course_runs_info,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_history": test_history,
+        # Statistics
+        "course_run_count": course_run_count,
+        "completed_units": completed_units,
+        "total_units": len(unit_infos),
+        "passed_tests": passed_tests,
+        "total_tests": len(test_infos),
+        "failed_tests": failed_tests,
+        "next_test_title": next_test_title,
+        "overall_status": overall_status.value,
+        "last_attended_days_ago": last_attended_days_ago,
+        "has_registration_ahead": has_registration_ahead,
+    })
+
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course-run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)

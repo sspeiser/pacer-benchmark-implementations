@@ -13,6 +13,7 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
+    CourseUser,
     LearningGoal,
     LearningGoalProgress,
     Test,
@@ -153,6 +154,44 @@ class TestSummaryRow:
     test: Test
     up_next_count: int  # How many participants have this as their next test
     second_plus_try_count: int  # Of those, how many have failed it before
+
+
+@dataclass
+class CourseRunInfo:
+    """Info about a course run for the student detail page."""
+
+    course_run: CourseRun
+    status: str  # active, completed, demo
+    sequence: int
+
+
+@dataclass
+class UnitProgressRow:
+    """A row in the unit progress table for the student detail page.
+
+    Shows finished or in-progress units.
+    """
+
+    number: int  # Running number of the unit
+    title: str
+    status: str  # "finished" or "in progress"
+    finish_date: datetime | None = None
+
+
+@dataclass
+class TestSittingRow:
+    """A row in the test history table for the student detail page.
+
+    Shows one test registration (sitting) with its result if available.
+    """
+
+    test_number: int  # Running number of the test
+    test_title: str
+    test_date: datetime | None  # When the test was scheduled
+    attended: bool | None = None  # True/False, or None if awaiting result
+    score: float | None = None  # Percentage, or None if awaiting result
+    passed: bool | None = None  # True/False/None if awaiting result
+    note: str = ""
 
 
 class ProgressCalculator:
@@ -839,3 +878,174 @@ class ProgressCalculator:
         )
 
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
+
+    # ---- Methods for student detail page ----
+
+    def get_student_course_runs(self, user_id: int) -> list[CourseRunInfo]:
+        """Get all course runs the student is enrolled in.
+
+        Returns runs ordered by sequence (enrollment order).
+        Excludes demo runs from the count but includes them in the list for completeness.
+        """
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+        result = []
+        for enrollment in enrollments:
+            cr = enrollment.course_run
+            result.append(
+                CourseRunInfo(
+                    course_run=cr,
+                    status=cr.status,
+                    sequence=enrollment.sequence,
+                )
+            )
+        return result
+
+    def get_student_unit_progress(self, user_id: int) -> tuple[list[UnitProgressRow], list[UnitProgressRow]]:
+        """Get unit progress for a student.
+
+        Returns (finished_units, in_progress_units).
+        - finished: units with finished_at date
+        - in_progress: started but not finished
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Get user's pace from CourseUser
+        cu = (
+            self.db.query(CourseUser)
+            .filter(
+                CourseUser.user_id == user_id,
+                CourseUser.course_id == self.course.id,
+            )
+            .first()
+        )
+        pace = cu.pace if cu else "normal"
+
+        # Get enrollments to build schedule
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+        runs = [e.course_run for e in enrollments]
+
+        # Build schedule to get due dates (for determining unit status)
+        schedule = self._build_schedule(pace, runs)
+
+        # Fetch all unit progress for user
+        unit_progress_map: dict[int, UnitProgress] = {}
+        if self.course.units:
+            unit_ids = [u.id for u in self.course.units]
+            records = (
+                self.db.query(UnitProgress)
+                .filter(UnitProgress.user_id == user_id, UnitProgress.unit_id.in_(unit_ids))
+                .all()
+            )
+            unit_progress_map = {r.unit_id: r for r in records}
+
+        finished_units: list[UnitProgressRow] = []
+        in_progress_units: list[UnitProgressRow] = []
+
+        if self.course.units:
+            for i, unit in enumerate(self.course.units):
+                progress = unit_progress_map.get(unit.id)
+                due_date = schedule.get(unit.id)
+
+                # Determine status based on progress and due date
+                if progress and progress.finished_at:
+                    # Unit is finished - add to finished list with finish date
+                    finish_dt = progress.finished_at
+                    if finish_dt.tzinfo is None:
+                        finish_dt = finish_dt.replace(tzinfo=BERLIN_TZ)
+                    finished_units.append(
+                        UnitProgressRow(
+                            number=unit.running_number,
+                            title=unit.title,
+                            status="finished",
+                            finish_date=finish_dt,
+                        )
+                    )
+                elif progress and progress.started_at:
+                    # Started but not finished - in progress
+                    in_progress_units.append(
+                        UnitProgressRow(
+                            number=unit.running_number,
+                            title=unit.title,
+                            status="in progress",
+                        )
+                    )
+
+        return finished_units, in_progress_units
+
+    def get_student_test_history(self, user_id: int) -> list[TestSittingRow]:
+        """Get test history (sittings) for a student.
+
+        Returns all test registrations ordered by test date, with results if available.
+        Shows registration even without result as "awaiting a result".
+        """
+        from sqlalchemy.orm import selectinload
+
+        # Get all registrations for this user's tests in this course
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .options(
+                selectinload(TestRegistration.test),
+                selectinload(TestRegistration.test_date),
+                selectinload(TestRegistration.result),
+            )
+            .all()
+        )
+
+        # Sort by test date scheduled_at (None values go last)
+        def get_sort_key(reg: TestRegistration):
+            if reg.test_date and reg.test_date.scheduled_at:
+                return reg.test_date.scheduled_at
+            return datetime.max
+
+        registrations = sorted(registrations, key=get_sort_key)
+
+        result = []
+        for reg in registrations:
+            test_date = reg.test_date
+            attended = None
+            score = None
+            passed = None
+            note = ""
+
+            if reg.result:
+                # Result exists - show recorded values
+                attended = reg.result.attended
+                score = reg.result.percentage
+                passed = reg.result.passed
+                note = reg.result.notes or ""
+
+            result.append(
+                TestSittingRow(
+                    test_number=reg.test.running_number,
+                    test_title=reg.test.title,
+                    test_date=test_date.scheduled_at if test_date else None,
+                    attended=attended,
+                    score=score,
+                    passed=passed,
+                    note=note,
+                )
+            )
+
+        return result
