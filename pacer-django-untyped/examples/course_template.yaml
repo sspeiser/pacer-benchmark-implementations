@@ -1,0 +1,80 @@
+course:
+  title: "Grundlagen der Programmierung"
+  slug: "grundlagen-der-programmierung"
+  description: "Introduction to programming fundamentals"
+
+units:
+  - running_number: 1
+    title: "Einführung und Setup"
+    learning_goals:
+      - description: "Set up the development environment"
+      - description: "Understand the course structure"
+      - description: "Install required tools"
+    materials:
+      - title: "Welcome Video"
+        link: "https://example.com/welcome.mp4"
+        category: "required"
+        material_type: "video"
+        skill_level: "basic"
+      - title: "Setup Guide"
+        link: "https://example.com/setup.pdf"
+        category: "required"
+        material_type: "pdf"
+        skill_level: "basic"
+      - title: "IDE Configuration"
+        link: "https://example.com/ide.pdf"
+        category: "optional"
+        material_type: "pdf"
+        skill_level: "basic"
+      - title: "Slack Channel"
+        link: "https://example.com/slack"
+        category: "optional"
+        material_type: "link"
+        skill_level: "basic"
+
+  - running_number: 2
+    title: "Variablen und Datentypen"
+    learning_goals:
+      - description: "Understand variables and data types"
+    materials:
+      - title: "Variables Lecture"
+        link: "https://example.com/variables.mp4"
+        category: "required"
+        material_type: "video"
+        skill_level: "basic"
+
+  - running_number: 3
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "Learn control flow structures"
+    materials:
+      - title: "Control Flow Lecture"
+        link: "https://example.com/control.mp4"
+        category: "required"
+        material_type: "video"
+        skill_level: "basic"
+
+  - running_number: 4
+    title: "Funktionsprogrammierung"
+    learning_goals:
+      - description: "Understand functions and modules"
+    materials:
+      - title: "Functions Lecture"
+        link: "https://example.com/functions.mp4"
+        category: "required"
+        material_type: "video"
+        skill_level: "basic"
+
+tests:
+  - running_number: 1
+    title: "Test 1: Basics"
+    description: "First test covering basics"
+    after_unit_number: 1
+  - running_number: 2
+    title: "Test 2: Variables"
+    description: "Test about variables and types"
+    after_unit_number: 2
+  - running_number: 3
+    title: "Test 3: Control Flow"
+    description: "Test about control structures"
+    after_unit_number: 4
