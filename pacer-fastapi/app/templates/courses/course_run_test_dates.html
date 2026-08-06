@@ -1,0 +1,83 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Test Dates – {{ run.title if run is not defined else course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>Test Dates</h1>
+</div>
+
+<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+
+{% if test_dates_list %}
+<table>
+  <thead>
+    <tr>
+      <th>Date &amp; Time</th>
+      <th>Test</th>
+      <th>Registration Deadline</th>
+      <th>Registrations</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for td in test_dates_list %}
+    <tr>
+      <td>{{ td.scheduled_at | format_datetime }}</td>
+      <td>{{ td.test.title if td.test else "—" }}</td>
+      <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
+      <td>{{ td.registrations | length }}</td>
+      <td>
+        <div class="flex" style="gap:0.25rem;">
+          <a name="Record results" href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn" style="font-size:0.8rem; padding:0.25rem 0.5rem;">Record results</a>
+          <a name="Export CSV" href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem; padding:0.25rem 0.5rem;">Export CSV</a>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p class="muted">No test dates yet.</p>
+{% endif %}
+
+<div class="card mt" style="max-width:600px;">
+  <h2>Generate New Test Dates</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/generate">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="first_date">First date</label>
+        <input type="date" id="first_date" name="first_date" required>
+      </div>
+      <div class="field">
+        <label for="first_time">Time</label>
+        <input type="time" id="first_time" name="first_time" value="09:00">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="interval">Interval (weeks)</label>
+        <input type="number" id="interval" name="interval" value="4" min="1" max="52">
+      </div>
+      <div class="field">
+        <label for="number_of_tests">Number of test dates</label>
+        <input type="number" id="number_of_tests" name="number_of_tests" value="{{ tests | length }}" min="1" max="20">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>
+        <input type="checkbox" name="remove_existing" value="true">
+        Remove existing test dates first
+      </label>
+    </div>
+
+    <button name="Create test dates" type="submit" class="btn btn-primary">Generate Test Dates</button>
+  </form>
+</div>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endblock %}
