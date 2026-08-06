@@ -57,16 +57,19 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
-                        <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
-                        <span class="status status-failed">Failed</span>
-                    {% elif reg %}
+                    {# Use backend-calculated status for proper attendance handling #}
+                    {% if reg and reg.result and reg.result.attended %}
+                        {% if reg.result.passed == True %}
+                            <span class="status status-passed">Passed</span>
+                        {% elif reg.result.passed == False %}
+                            <span class="status status-failed">Failed</span>
+                        {% endif %}
+                    {% elif reg and not reg.result %}
+                        {# Registered but no TestResult created yet → show Registered badge #}
                         <span class="status status-registered">Registered</span>
-                    {% elif test_s %}
-                        <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% else %}
-                        <span class="status status-pending">—</span>
+                        {# Use backend status which correctly handles attendance, due dates, etc. #}
+                        <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% endif %}
                 </td>
             </tr>
