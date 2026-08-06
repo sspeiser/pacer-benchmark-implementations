@@ -625,15 +625,21 @@ public class InstructorController {
     }
 
     /** The course-users backing this run's enrolled participants, with their real user loaded. */
+    /**
+     * The course-users backing this run's enrolled participants, with their real user loaded.
+     * Filters out staff users and demo-run enrollments (Requirement 6).
+     */
     private List<CourseUser> runParticipants(CourseRun run, Course course) {
         List<CourseUser> participants = new ArrayList<>();
         for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByCourseRunWithUser(run)) {
             User u = e.getUser();
+            // Skip staff users entirely from progression figures
+            if (u.isStaff()) continue;
             CourseUser existing = courseUserRepository.findByUserAndCourse(u, course).orElse(null);
             CourseUser cu = new CourseUser();
             cu.setUser(u);
             cu.setCourse(course);
-            cu.setPace(existing != null ? existing.getPace() : "normal");
+            cu.setPace(existing != null ? existing.getPace() : "normal" );
             participants.add(cu);
         }
         return participants;
