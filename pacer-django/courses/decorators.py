@@ -5,6 +5,8 @@ This module provides the @with_course_context decorator which:
 1. Creates a CourseContext from the request and course slug
 2. Optionally enforces access requirements
 3. Passes the context to the view as 'ctx' kwarg
+4. When require_instructor=True, also passes:
+   - instructor_active_runs: list of Active runs for this user on this course
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 
 from .context import CourseContext
+from .models import CourseRun
 
 P = ParamSpec("P")
 R = TypeVar("R", bound=HttpResponse)
@@ -88,6 +91,22 @@ def with_course_context(
                 return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
+
+            # When user is an instructor on this course, also pass active runs
+            # to the sidebar so it can link directly to each one.
+            if ctx.course and ctx.is_instructor:
+                kwargs["instructor_active_runs"] = (
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        status=CourseRun.Status.ACTIVE,
+                        instructor=request.user,
+                    )
+                    .order_by("title")
+                    .select_related("course")
+                )
+            else:
+                kwargs["instructor_active_runs"] = []
+
             return view_func(request, slug, *args, **kwargs)
 
         return wrapper
