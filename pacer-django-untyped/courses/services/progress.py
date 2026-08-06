@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        test_failures = 0,
+        open_test_failures = 0,
+        days_since_last_attended = None,
+        registered_ahead = False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,14 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        # test_failures: count of individual failed attempts (every time attended+failed)
+        self.test_failures = test_failures
+        # open_test_failures: tests that have failures and were never passed
+        self.open_test_failures = open_test_failures
+        # days since participant's most recent attended registration
+        self.days_since_last_attended = days_since_last_attended
+        # whether student has a registration for a future test beyond what's expected
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -669,6 +681,9 @@ class ProgressCalculator:
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
+            # Build per-user registration lists (ALL registrations, not just most recent)
+            user_all_regs = [r for r in all_registrations if r.user_id == user.id]
+
             # Get or build schedules for this configuration
             if cache_key not in schedule_cache:
                 schedule_cache[cache_key] = self._build_schedule(pace, runs=runs)
@@ -702,46 +717,79 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
-            tests_completed = 0
+            # Calculate test stats — per-user, ALL registrations
+            tests_completed = 0  # unique tests passed
             tests_due = 0
-            tests_failed = 0
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
 
-            user_registrations = registration_lookup.get(user.id, {})
+            # test_failures: every individual attended+failed sitting
+            test_failures = 0
+            # open_test_failures: tests that have been failed and never ultimately passed
+            _per_test_had_failure = set()  # test running numbers that have at least one fail
+            _per_test_has_pass = set()     # test running numbers that have at least one pass
 
+            # Track most recent attended date for days_since_last_attended
+            last_attended_date = None
+            # Track registrations for future tests (for registered_ahead)
+            has_future_registration = False
+
+            for reg in user_all_regs:
+                result = getattr(reg, 'result', None)
+                reg_result = result if result else None
+                is_passed = bool(reg_result and reg_result.attended and reg_result.passed is True)
+                is_failed = bool(reg_result and reg_result.attended and reg_result.passed is False)
+
+                test_rn = reg.test.running_number
+                if is_passed:
+                    _per_test_has_pass.add(test_rn)
+                if is_failed:
+                    test_failures += 1
+                    _per_test_had_failure.add(test_rn)
+
+                # Track most recent attended date
+                if reg_result and reg_result.attended and reg.test_date:
+                    att_date = reg.test_date.scheduled_at
+                    if last_attended_date is None or att_date > last_attended_date:
+                        last_attended_date = att_date
+
+            # open_test_failures = tests with failures that were never passed
+            open_test_failures = len(_per_test_had_failure - _per_test_has_pass)
+
+            # Count completed/due tests by test
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
                 result = reg.result if reg and hasattr(reg, "result") and reg.result else None
-                # A test is passed/failed only when the student attended it and a
-                # pass/fail decision was actually recorded. An absence or an
-                # ungraded test is neither.
                 is_passed = bool(result and result.attended and result.passed is True)
-                is_failed = bool(result and result.attended and result.passed is False)
 
-                # Aggregate pass/fail counts by test number across every run,
-                # independent of the current run's schedule, so they survive a
-                # move between runs unchanged.
                 if is_passed:
                     tests_completed += 1
-                if is_failed:
-                    tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
                     if not reg:
-                        # Not registered and overdue
                         overdue_tests += 1
 
                 # Track next unpassed test
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+
+            # days since last attended
+            days_since_last_attended = None
+            if last_attended_date:
+                delta = now - last_attended_date
+                days_since_last_attended = delta.days
+
+            # registered_ahead: has a registration scheduled in the future beyond expected
+            for reg in user_all_regs:
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    has_future_registration = True
+                    break
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -771,11 +819,11 @@ class ProgressCalculator:
                     units_due=units_due,
                     tests_completed=tests_completed,
                     tests_due=tests_due,
-                    tests_failed=tests_failed,
-                    next_unit_number=next_unit_number,
-                    next_unit_title=next_unit_title,
-                    next_test_number=next_test_number,
-                    next_test_title=next_test_title,
+                    tests_failed=test_failures,
+                    next_unit_number=None if course_run is not None else next_unit_number,
+                    next_unit_title=None if course_run is not None else next_unit_title,
+                    next_test_number=None if course_run is not None else next_test_number,
+                    next_test_title=None if course_run is not None else next_test_title,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
