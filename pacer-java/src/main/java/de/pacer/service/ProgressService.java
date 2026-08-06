@@ -247,10 +247,16 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Attendance is authoritative: an absence is a test not taken, even if
+        // contradictory grading data happens to be present.
+        if (result != null && !result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        if (result != null && Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        if (result != null && Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Registration (and an attended result without a decision) awaits grading,
+        // regardless of the due date. A percentage alone is not a decision.
         return TestStatus.REGISTERED;
     }
 
@@ -335,8 +341,9 @@ public class ProgressService {
             for (TestRegistration tr : registrations) {
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
                 int number = tr.getTest().getRunningNumber();
-                // A pass takes precedence over an earlier/later failed attempt.
-                if (result != null && result.getPassed() != null
+                // Only an attended, graded attempt has an outcome. A pass takes
+                // precedence over an earlier/later attended failed attempt.
+                if (result != null && result.isAttended() && result.getPassed() != null
                         && (Boolean.TRUE.equals(result.getPassed()) || !outcomeByTestNumber.containsKey(number))) {
                     outcomeByTestNumber.put(number, result.getPassed());
                     registrationByTestId.put(tr.getTest().getId(), tr);
@@ -380,7 +387,7 @@ public class ProgressService {
                     .filter(test -> {
                         TestRegistration registration = registrationByTestId.get(test.getId());
                         TestResult result = registration == null ? null : testResultRepository.findByTestRegistration(registration).orElse(null);
-                        return result == null || !Boolean.TRUE.equals(result.getPassed());
+                        return result == null || !result.isAttended() || !Boolean.TRUE.equals(result.getPassed());
                     }).map(Test::getTitle).findFirst().orElse("—");
 
             long courseRunCount = courseRunEnrollmentRepository.countNonDemoByUserAndCourseId(user, course.getId());

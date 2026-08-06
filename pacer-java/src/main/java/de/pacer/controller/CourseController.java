@@ -438,9 +438,9 @@ public class CourseController {
             TestRegistration current = registrationByTestNumber.get(tr.getTest().getRunningNumber());
             TestResult candidateResult = testResultRepository.findByTestRegistration(tr).orElse(null);
             TestResult currentResult = current == null ? null : testResultRepository.findByTestRegistration(current).orElse(null);
-            // Passing any attempt means the numbered test is passed.
-            if (current == null || (candidateResult != null && Boolean.TRUE.equals(candidateResult.getPassed())
-                    && (currentResult == null || !Boolean.TRUE.equals(currentResult.getPassed())))) {
+            // Prefer an attended, graded outcome. This prevents an absent or
+            // ungraded attempt from masking an actual result for the same test.
+            if (current == null || testResultPriority(candidateResult) > testResultPriority(currentResult)) {
                 registrationByTestNumber.put(tr.getTest().getRunningNumber(), tr);
             }
         }
@@ -656,6 +656,14 @@ public class CourseController {
     // =========================================================================
     // Utils
     // =========================================================================
+
+    private int testResultPriority(TestResult result) {
+        if (result == null) return 1;
+        if (!result.isAttended()) return 0;
+        if (Boolean.TRUE.equals(result.getPassed())) return 4;
+        if (Boolean.FALSE.equals(result.getPassed())) return 3;
+        return 2;
+    }
 
     // Returns a redirect view name if the user lacks course access, or null if access is fine.
     private String requireAccess(CourseContext ctx, String slug) {
