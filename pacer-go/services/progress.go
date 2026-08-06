@@ -204,22 +204,27 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
-		if dueDate == nil || now.Before(*dueDate) {
-			return StatusNotYetDue
-		}
-		return StatusOverdue
-	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+	if result != nil && result.Attended {
+		if result.Passed != nil {
+			if *result.Passed {
+				if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+					return StatusPassedLate
+				}
+				return StatusPassedOnTime
 			}
-			return StatusPassedOnTime
+			return StatusFailed
 		}
-		return StatusFailed
+		return StatusRegisteredNotGraded
 	}
-	return StatusRegisteredNotGraded
+
+	if reg != nil && result == nil {
+		return StatusRegisteredNotGraded
+	}
+
+	if dueDate == nil || now.Before(*dueDate) {
+		return StatusNotYetDue
+	}
+	return StatusOverdue
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
