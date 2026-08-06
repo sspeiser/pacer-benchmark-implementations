@@ -1,0 +1,132 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$student := index .Data "Student"}} {{$student.Username}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$slug := .Course.Slug}}
+{{$student := index .Data "Student"}}
+{{$pace := index .Data "Pace"}}
+{{$runCount := index .Data "RunCount"}}
+{{$unitsDone := index .Data "UnitsDone"}}
+{{$totalUnits := index .Data "TotalUnits"}}
+{{$testsDone := index .Data "TestsDone"}}
+{{$totalTests := index .Data "TotalTests"}}
+{{$testFailures := index .Data "TestFailures"}}
+{{$openFailures := index .Data "OpenFailures"}}
+{{$daysSinceLastAtt := index .Data "DaysSinceLastAtt"}}
+{{$hasRegisteredAhead := index .Data "HasRegisteredAhead"}}
+{{$nextTest := index .Data "NextTest"}}
+{{$statusLabel := index .Data "StatusLabel"}}
+{{$statusClass := index .Data "StatusClass"}}
+{{$courseRuns := index .Data "CourseRuns"}}
+{{$finishedUnits := index .Data "FinishedUnits"}}
+{{$inProgressUnits := index .Data "InProgressUnits"}}
+{{$testHistory := index .Data "TestHistory"}}
+
+<h1>{{$student.Username}}</h1>
+<p><strong>Email:</strong> {{$student.Email}} &nbsp;·&nbsp; <strong>Pace:</strong> {{$pace}}</p>
+
+<main>
+<div class="flex flex-between mb">
+    <h2>Statistics</h2>
+</div>
+
+<table class="stats">
+    <tr><th>Course runs</th><td>{{$runCount}}</td></tr>
+    <tr><th>Test failures</th><td>{{$testFailures}}</td></tr>
+    <tr><th>Units progress</th><td>{{$unitsDone}} / {{$totalUnits}}</td></tr>
+    <tr><th>Tests progress</th><td>{{$testsDone}} / {{$totalTests}}</td></tr>
+    <tr><th>Open failures</th><td>{{if $openFailures}}{{$openFailures}}{{else}}—{{end}}</td></tr>
+    <tr><th>Days since last attended</th><td>{{if $daysSinceLastAtt}}{{$daysSinceLastAtt}}{{else}}—{{end}}</td></tr>
+    <tr><th>Registered ahead</th><td>{{if $hasRegisteredAhead}}Yes{{else}}No{{end}}</td></tr>
+    <tr><th>Next test</th><td>{{$nextTest}}</td></tr>
+    <tr><th>Status</th><td><span class="status {{$statusClass}}">{{$statusLabel}}</span></td></tr>
+</table>
+
+<div class="flex flex-between mb">
+    <h2>Course runs</h2>
+</div>
+{{if $courseRuns}}
+<table>
+    <thead>
+        <tr>
+            <th>Title</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th>Sequence</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $courseRuns}}
+    <tr>
+        <td>{{.Title}}</td>
+        <td>{{.StartDate}} – {{.EndDate}}</td>
+        <td>{{.Status}}</td>
+        <td>{{.Sequence}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No course runs.</p>
+{{end}}
+
+<div class="flex flex-between mb">
+    <h2>Unit progress</h2>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>Unit</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $finishedUnits}}
+    <tr class="unit-row">
+        <td><a href="/courses/{{$slug}}/units/{{.UnitID}}">Unit: {{.Title}}</a></td>
+        <td><span class="status-green finished">Finished on {{formatDate .FinishedAt}}</span></td>
+    </tr>
+    {{end}}
+    {{range $inProgressUnits}}
+    <tr class="unit-row">
+        <td><a href="/courses/{{$slug}}/units/{{.UnitID}}">Unit: {{.Title}}</a></td>
+        <td><span class="status-blue in progress">In progress</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<div class="flex flex-between mb">
+    <h2>Test history</h2>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Date</th>
+            <th>Attended</th>
+            <th>Score</th>
+            <th>Result</th>
+            <th>Note</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testHistory}}
+    <tr>
+        <td>{{.TestNumber}}. {{.TestTitle}}</td>
+        <td>{{formatDate .TestDate}}</td>
+        <td>{{if .Attended}}yes{{else}}no{{end}}</td>
+        <td>{{if .Percentage}}{{formatPercent .Percentage}}%{else}}—{{end}}</td>
+        <td>{{if eq .Status "passed"}}passed{{else if eq .Status "failed"}}failed{{else if eq .Status "awaiting"}}awaiting{{else}}{{.Status}}{{end}}</td>
+        <td>{{.Notes}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+</main>
+{{end}}
