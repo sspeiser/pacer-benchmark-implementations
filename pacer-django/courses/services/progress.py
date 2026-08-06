@@ -183,7 +183,7 @@ class ParticipantOverviewRow:
     units_due: int
     tests_completed: int
     tests_due: int
-    tests_failed: int
+    tests_failed: int  # total failed sittings across all tests and runs
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # New fields for richer per-student metrics
+    open_failures: int  # failed sittings of the next test (0 if no failures)
+    days_since_last_attended: int | None  # whole days since last attended test, None if never attended
+    has_future_registration: bool  # True if any registration is for a future date
+    next_test_id: int | None  # internal: id of the next test (for summary calculation)
 
     @property
     def units_percentage(self) -> int:
@@ -562,10 +567,11 @@ class ProgressCalculator:
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
-        - Failed test count
+        - Failed test count (total failed sittings)
         - Earliest course run enrolled
         - Next unit and test
         - Overall status (green/yellow/red)
+        - Open failures, days since last attended, registered ahead
 
         Args:
             course_run: If given, restrict the roster to exactly the
@@ -651,16 +657,23 @@ class ProgressCalculator:
         )
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}} — keep the most recent per test for status checks
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # {user_id: [all registrations]} — keep all for counting total failures
+        all_registrations_by_user: dict[int, list[TestRegistration]] = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
+            uid = reg.user_id
+            if uid not in registration_lookup:
+                registration_lookup[uid] = {}
             # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
+            existing = registration_lookup[uid].get(reg.test_id)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+                registration_lookup[uid][reg.test_id] = reg
+            # Also append to the full list for counting all sittings
+            if uid not in all_registrations_by_user:
+                all_registrations_by_user[uid] = []
+            all_registrations_by_user[uid].append(reg)
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -714,12 +727,20 @@ class ProgressCalculator:
             # Calculate test stats
             tests_completed = 0
             tests_due = 0
-            tests_failed = 0
+            tests_failed = 0  # total failed sittings across all tests/registrations
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
+            next_test_id: int | None = None
 
             user_registrations = registration_lookup.get(user.id, {})
+            user_all_regs = all_registrations_by_user.get(user.id, [])
+
+            # Count total failed sittings across ALL registrations (every test, every run)
+            for reg in user_all_regs:
+                res = getattr(reg, "result", None)
+                if res is not None and res.attended and res.passed is False:
+                    tests_failed += 1
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
@@ -731,10 +752,6 @@ class ProgressCalculator:
                 # Attendance is authoritative: an outcome only counts when the
                 # student is recorded as having attended the test.
                 is_passed = result is not None and result.attended and result.passed is True
-                is_failed = result is not None and result.attended and result.passed is False
-
-                if is_failed:
-                    tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
@@ -749,6 +766,33 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
+
+            # Calculate open failures: failed sittings on the next test only
+            open_failures = 0
+            if next_test_id is not None:
+                for reg in user_all_regs:
+                    if reg.test_id == next_test_id:
+                        res = getattr(reg, "result", None)
+                        if res is not None and res.attended and res.passed is False:
+                            open_failures += 1
+
+            # Calculate days since last attended test
+            days_since_last_attended: int | None = None
+            for reg in user_all_regs:
+                res = getattr(reg, "result", None)
+                if res is not None and res.attended:
+                    recorded_at = res.recorded_at
+                    delta = (now - recorded_at).days
+                    if days_since_last_attended is None or delta < days_since_last_attended:
+                        days_since_last_attended = max(0, delta)
+
+            # Check if any registration is for a future date
+            has_future_registration = False
+            for reg in user_all_regs:
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    has_future_registration = True
+                    break
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -786,10 +830,15 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
+                    next_test_id=next_test_id,
                 )
             )
 
         return results
+
 
     def _get_user_pace(self, user: User) -> str:
         """Get the pace level for a user in this course."""
