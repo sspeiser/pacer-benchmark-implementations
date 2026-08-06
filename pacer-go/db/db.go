@@ -56,7 +56,8 @@ func getPercent(runningNumber int) (float64, bool) {
 	}
 }
 
-// migrate converts the old points-based test_results to percentage-based.
+// migrate converts the old points-based test_results to percentage-based
+// and adds identity attributes to course_runs.
 // It is idempotent — safe to run against an already-migrated database.
 func migrate(database *sql.DB) error {
 	// Check if migration is needed by checking if 'points' column exists and 'percentage' does not.
@@ -64,12 +65,22 @@ func migrate(database *sql.DB) error {
 	database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('test_results') WHERE name='points'`).Scan(&hasPoints)
 	database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('test_results') WHERE name='percentage'`).Scan(&hasPercentage)
 
-	if hasPoints == 0 || hasPercentage > 0 {
-		// Already migrated or already in target shape.
-		return nil
+	if hasPoints > 0 && hasPercentage == 0 {
+		if err := migrateTestResults(database); err != nil {
+			return fmt.Errorf("migrate test results: %w", err)
+		}
 	}
 
-	log.Println("Migrating test_results: points → percentage")
+	// Migrate course_runs to add identity attributes and status
+	if err := migrateCourseRuns(database); err != nil {
+		return fmt.Errorf("migrate course runs: %w", err)
+	}
+
+	return nil
+}
+
+func migrateTestResults(database *sql.DB) error {
+	log.Println("Migrating test_results: points -> percentage")
 
 	tx, err := database.Begin()
 	if err != nil {
@@ -149,7 +160,7 @@ func migrate(database *sql.DB) error {
 		}
 
 		if _, err := insertStmt.Exec(id, regID, attended, percentage, passed, notes, recordedAt, recordedByID); err != nil {
-			return fmt.Errorf("insert result %d: %w", id, err)
+			return fmt.Errorf("insert result %d: %w", err)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -168,6 +179,66 @@ func migrate(database *sql.DB) error {
 		return fmt.Errorf("commit migration: %w", err)
 	}
 
-	log.Println("Migration complete: points → percentage")
+	log.Println("Migration complete: points -> percentage")
+	return nil
+}
+
+// migrateCourseRuns adds identity attributes (semester, study_program, course_level, instructor_id, status)
+// to the course_runs table. It is idempotent — safe to run against an already-migrated database.
+func migrateCourseRuns(database *sql.DB) error {
+	// Check if migration is needed by checking if 'semester' column exists.
+	var hasSemester int
+	database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name='semester'`).Scan(&hasSemester)
+
+	if hasSemester > 0 {
+		// Already migrated (or columns already present in schema)
+		return nil
+	}
+
+	log.Println("Migrating course_runs: adding identity attributes and status")
+
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin course run migration tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Add columns one by one (idempotent with IF NOT EXISTS check above)
+	_, err = tx.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`)
+	if err != nil {
+		return fmt.Errorf("add semester column: %w", err)
+	}
+	_, err = tx.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`)
+	if err != nil {
+		return fmt.Errorf("add study_program column: %w", err)
+	}
+	_, err = tx.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`)
+	if err != nil {
+		return fmt.Errorf("add course_level column: %w", err)
+	}
+	_, err = tx.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`)
+	if err != nil {
+		return fmt.Errorf("add instructor_id column: %w", err)
+	}
+	_, err = tx.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+	if err != nil {
+		return fmt.Errorf("add status column: %w", err)
+	}
+
+	// Set status for existing runs based on end_date vs current time
+	// According to spec: assign Completed if the offering period has ended, otherwise Active
+	nowSQL := `date('now')`
+	_, err = tx.Exec(`
+		UPDATE course_runs SET status = 'completed' 
+		WHERE end_date < ` + nowSQL + ` AND status = 'active'`)
+	if err != nil {
+		return fmt.Errorf("set completed status: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit course run migration: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity attributes")
 	return nil
 }

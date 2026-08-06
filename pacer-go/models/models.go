@@ -151,11 +151,36 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity attributes (added in spec 002)
+	Semester      string // e.g. "2026-WS"
+	StudyProgram  string // e.g. "BIF", "BWI"
+	CourseLevel   string // e.g. "PRO-1", "PRO-2"
+	InstructorID  *int64 // nullable FK to users(id)
+	Status        string // "active", "completed", or "demo"
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
+}
+
+// StatusLabel returns the display name for the status badge.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// IsNeedsReview returns true if any of the identity attributes are unset.
+func (cr *CourseRun) IsNeedsReview() bool {
+	return cr.Semester == "" || cr.StudyProgram == "" || cr.CourseLevel == "" || cr.InstructorID == nil
 }
 
 // CourseRunEnrollment links a user to a course run.
