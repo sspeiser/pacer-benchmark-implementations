@@ -1,0 +1,50 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Schedule – {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Schedule</h1>
+<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+
+<div class="card" style="max-width:700px">
+  <p><strong>Semester:</strong> {{ course_run.semester or '—' }}</p>
+  <p><strong>Study program:</strong> {{ course_run.study_program or '—' }}</p>
+  <p><strong>Course level:</strong> {{ course_run.course_level or '—' }}</p>
+  <p><strong>Status:</strong> <span class="status">{% if course_run.status == 'completed' %}Completed{% elif course_run.status == 'demo' %}Demo{% else %}Active{% endif %}</span></p>
+  <p><strong>Instructor:</strong> {{ course_run.instructor.username if course_run.instructor else '—' }}</p>
+  <p><strong>Start date:</strong> {{ course_run.start_date | format_date }}</p>
+  <p><strong>End date:</strong> {{ course_run.end_date | format_date }}</p>
+  <p><strong>Number of weeks:</strong> {{ course_run.weeks }}</p>
+  {% if course_run.excluded_wl %}
+    <p><strong>Excluded weeks:</strong> {{ course_run.excluded_wl | join(', ') }}</p>
+  {% endif %}
+
+  <h3 class="mt">Pace Grid</h3>
+  {# The pace grid would be dynamically computed here. #}
+  <table>
+    <thead>
+      <tr>
+        <th>Week</th>
+        <th>Dates</th>
+        <th>Test date</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for week_num in weeks_list %}
+        <tr>
+          <td>{{ week_num }}</td>
+          <td class="muted small">{{ week_dates[week_num] | join(', ') if week_dates and week_num in week_dates else '—' }}</td>
+          <td>{{ 'Yes' if week_num in test_date_weeks else 'No' }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="mt flex" style="gap:0.5rem;">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/edit/" class="btn">Edit run</a>
+  </div>
+</div>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+{% endblock %}
