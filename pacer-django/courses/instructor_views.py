@@ -635,9 +635,9 @@ def course_run_overview(
     """
     Overview of exactly the participants enrolled in one course run.
 
-    Shows the same per-participant figures the course-wide overview shows,
-    scoped to this run's roster, and links onward to the run's schedule, test
-    dates and enrollments. Supports CSV export via ?format=csv.
+    Shows the per-participant figures and next-test summary table, scoped to
+    this run's roster. Links onward to the run's schedule, test dates and
+    enrollments. Supports CSV export via ?format=csv.
     """
     assert ctx is not None
     course = ctx.course
@@ -650,7 +650,7 @@ def course_run_overview(
     )
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview(course_run=course_run)
+    participants, summary_rows = calc.get_run_overview(course_run=course_run)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -662,15 +662,17 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
+            "Course Runs",
             "Units Completed",
             "Units Due",
             "Units %",
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -679,15 +681,17 @@ def course_run_overview(
                 p.display_name,
                 p.username,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✓" if p.has_future_registration else "",
                 p.status.label,
             ])
 
@@ -702,6 +706,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
         },
     )
 
