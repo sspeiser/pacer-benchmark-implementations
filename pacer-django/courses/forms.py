@@ -7,9 +7,13 @@ in course management views.
 
 from __future__ import annotations
 
+import re
+from typing import Any
+
 from datetime import date
 
 from django import forms
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +76,78 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "excluded_weeks": forms.TextInput(attrs={"placeholder": "e.g. 3,5"}),
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        course = kwargs.pop("course", None)
+        super().__init__(*args, **kwargs)
+
+        # Set instructor queryset if course is provided
+        if course:
+            from accounts.models import User
+            from .models import CourseUser
+            
+            staff_users = User.objects.filter(is_staff=True)
+            course_instructors = CourseUser.objects.filter(
+                course=course, is_instructor=True
+            ).select_related("user").values_list("user_id", flat=True)
+            
+            # Combine both into a single queryset of User objects
+            from django.db.models import Q
+            self.fields["instructor"].queryset = User.objects.filter(
+                Q(is_staff=True) | Q(id__in=list(course_instructors))
+            ).order_by("username")
+
+        # Use model choices for status, study_program and course_level automatically.
+        # Only need to customize widget if we want specific HTML attributes.
+
+    def clean_excluded_weeks(self) -> list[int]:
+        value = self.cleaned_data.get("excluded_weeks")
+        if not value:
+            return []
+        
+        if isinstance(value, list):
+            return value
+            
+        try:
+            # Convert comma-separated string to list of ints
+            return [int(x.strip()) for x in value.split(",") if x.strip()]
+        except ValueError:
+            raise forms.ValidationError("Excluded weeks must be a comma-separated list of integers.")
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        if status != "demo":
+            if not semester or not re.match(r"^\d{4}-(SS|WS)$", str(semester)):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        
+        return cleaned_data
