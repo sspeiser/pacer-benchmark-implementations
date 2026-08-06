@@ -12,7 +12,6 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
@@ -448,7 +447,7 @@ def export_test_date_registrations(
         "Test Date",
         "Test Number",
         "Test Title",
-        "History (JSON)",
+        "Score",
     ])
 
     # Write data rows
@@ -468,7 +467,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -483,6 +482,7 @@ def export_test_date_registrations(
             reg.test.running_number,
             reg.test.title,
             history_json,
+            reg.result.score if hasattr(reg, "result") and reg.result else "",
         ])
 
     return response
@@ -804,14 +804,28 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            # Convert score string to float, validating 0-100 range.
+            new_score: float | None = None
+            if score_str:
+                try:
+                    score_val = float(score_str)
+                except ValueError:
+                    pass
+                else:
+                    if 0 <= score_val <= 100:
+                        new_score = score_val
+                    else:
+                        messages.error(
+                            request,
+                            f"Score for {reg.user.get_full_name() or reg.user.username} must be between 0 and 100. "
+                            f"Value '{score_val}' was rejected.",
+                        )
+                        # Skip saving — leave existing score (if any) unchanged.
+                        continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,7 +837,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": new_score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
