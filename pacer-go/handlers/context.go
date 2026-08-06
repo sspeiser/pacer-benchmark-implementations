@@ -25,12 +25,21 @@ const userContextKey contextKey = "user"
 
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User           *models.User
+	CourseUser     *models.CourseUser
+	Course         *models.Course
+	Flash          []FlashMessage
+	ActiveTab      string
+	Data           map[string]any
+	// InstructorRuns lists the Active course runs the current user instructs,
+	// for the sidebar's per-run navigation entries. Populated by the renderer.
+	InstructorRuns []RunNavItem
+}
+
+// RunNavItem is a single sidebar entry linking to one course run's overview.
+type RunNavItem struct {
+	ID    int64
+	Title string
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +59,19 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	if data.Course != nil && data.User != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		data.InstructorRuns = instructorActiveRuns(r.db, data.Course.ID, data.User.ID)
+	}
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
