@@ -1,5 +1,6 @@
 import datetime
 import random
+from decimal import Decimal
 import string
 from pathlib import Path
 
@@ -266,7 +267,7 @@ class Command(BaseCommand):
                     defaults={
                         "attended": True,
                         "passed": passed,
-                        "points": points,
+                        "score": Decimal(str(points)),
                         "recorded_by": user,
                     },
                 )

@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percent"] = float(past_reg.result.score) if past_reg.result and past_reg.result.score is not None else None
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -804,14 +804,26 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            # Validate score: must be 0-100 if provided
+            score_error = None
+            try:
+                if score_str:
+                    score_val = float(score_str)
+                    if score_val < 0 or score_val > 100:
+                        score_error = "Score must be between 0 and 100."
+                        score = None
+                    else:
+                        from decimal import Decimal
+                        score = Decimal(str(score_val)).quantize(Decimal("0.01"))
+                else:
+                    score = None
+            except (ValueError, ArithmeticError):
+                score_error = "Please enter a valid number for the score."
+                score = None
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,12 +835,18 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
+
+            if score_error:
+                messages.error(
+                    request,
+                    f"Result for {reg.user.get_full_name() or reg.user.username}: {score_error} Score was not saved.",
+                )
 
         messages.success(request, "Test results saved successfully.")
         return redirect(
