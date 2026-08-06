@@ -484,6 +484,27 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Build the next-test summary: for each test of the course, count how many
+    # participants have it as their next test and how many of those have at
+    # least one failed sitting.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in tests:
+        up_next_count = 0
+        second_try_count = 0
+        for p in participants:
+            # Check if this participant's next test is this test
+            if p.next_test_number == test.running_number:
+                up_next_count += 1
+                # Has at least one failed sitting of this test
+                if p.open_failures > 0:
+                    second_try_count += 1
+        next_test_summary.append({
+            "test": test,
+            "up_next": up_next_count,
+            "second_plus_try": second_try_count,
+        })
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run.id}_overview.csv"
@@ -546,6 +567,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 

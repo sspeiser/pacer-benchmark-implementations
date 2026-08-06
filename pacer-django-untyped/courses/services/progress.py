@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        total_test_failures=0,
+        open_failures=0,
+        days_since_last_attended=None,
+        has_future_registration=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,12 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        # New fields for richer per-student metrics
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        # days_since_last_attended: int or None (None means never attended)
+        self.days_since_last_attended = days_since_last_attended
+        self.has_future_registration = has_future_registration
 
     @property
     def units_percentage(self):
@@ -642,8 +652,10 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}} - keeps the most recent per test
         registration_lookup = {}
+        # ALL registrations per user (for counting total failures across all sittings)
+        all_user_registrations = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
@@ -652,6 +664,11 @@ class ProgressCalculator:
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
+            
+            # Also track ALL registrations for failure counting
+            if reg.user_id not in all_user_registrations:
+                all_user_registrations[reg.user_id] = []
+            all_user_registrations[reg.user_id].append(reg)
 
         # Build schedules cache
         schedule_cache = {}
@@ -754,6 +771,55 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            # --- New metrics for richer per-student figures ---
+
+            # All registrations for this user (across every test and every run)
+            user_all_regs = all_user_registrations.get(user.id, [])
+
+            # Total test failures: count all failed sittings across all tests/runs
+            total_test_failures = 0
+            last_attended_at = None
+            has_future_registration = False
+
+            for reg in user_all_regs:
+                r = getattr(reg, "result", None)
+                if r and r.attended:
+                    # Track the most recent attended test (for days since last attended)
+                    if last_attended_at is None or r.recorded_at > last_attended_at:
+                        last_attended_at = r.recorded_at
+                    # Count failures: attended + graded as failing
+                    if r.passed is False:
+                        total_test_failures += 1
+                # Check for future registration (any reg with scheduled_at in the future)
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    has_future_registration = True
+
+            # Days since last attended test
+            days_since_last_attended = None
+            if last_attended_at is not None:
+                delta = now - last_attended_at
+                days_since_last_attended = delta.days
+
+            # Open failures: failed sittings of the next test only
+            open_failures = 0
+            # Find the test object for next_test_number
+            next_test_id = None
+            if next_test_number is not None:
+                for t in tests:
+                    if t.running_number == next_test_number:
+                        next_test_id = t.id
+                        break
+            
+            if next_test_id is not None:
+                # Count all failed sittings of the next test across ALL registrations
+                for reg in user_all_regs:
+                    if reg.test_id == next_test_id:
+                        r = getattr(reg, "result", None)
+                        if r and r.attended and r.passed is False:
+                            open_failures += 1
+            # If no next test (passed everything), open_failures stays 0 but should
+            # render as "not a number" — the template handles this via next_test_number
+
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
@@ -779,6 +845,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
                 )
             )
 
