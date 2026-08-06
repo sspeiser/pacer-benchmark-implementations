@@ -804,11 +804,30 @@ def remove_from_run(
         user=course_user.user, course_run=course_run
     ).first()
     if enrollment is not None:
+        target_course_run_id = request.POST.get("target_run_id")
+        if target_course_run_id != "":  # Move action was chosen
+            from django.shortcuts import get_object_or_404
+            from courses.models import CourseUser, CourseRunEnrollment
+            course_user_obj = CourseUser.objects.filter(
+                id=course_user_id, course=course,
+                is_participant=True
+            ).first()
+            if course_user_obj:
+                user = course_user_obj.user
+                target_run = get_object_or_404(CourseRun, id=target_course_run_id)
+                # Delete old enrollment and create new one in target run (if not already enrolled there)
+                try:
+                    CourseRunEnrollment.objects.get(
+                        user=user, course_run=target_run
+                    )
+                except CourseRunEnrollment.DoesNotExist:
+                    CourseRunEnrollment.objects.create(
+                        user=user,
+                        course_run=target_run,
+                    )
         enrollment.delete()
-        messages.success(
-            request,
-            f"Removed {course_user.user.username} from {course_run.title}.",
-        )
+        if target_course_run_id != "":  # Move was performed
+            messages.success(request, f"Moved {course_user.user.username} to {target_run.title}.")
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
