@@ -1208,7 +1208,7 @@ def record_test_results(
     Record or edit test results for all registrations on a test date.
 
     GET: Shows form pre-filled with existing results.
-    POST: Creates or updates TestResult for each registration.
+    POST: Creates or updates TestResult for each registration, and handles walk-in additions.
     """
     assert ctx is not None
     course = ctx.course
