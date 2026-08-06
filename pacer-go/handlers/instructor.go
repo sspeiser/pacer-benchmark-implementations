@@ -31,6 +31,36 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// canModifyEnrollments checks whether the current user may change enrollments —
+// any instructor of the course or any staff user.
+func canModifyEnrollments(user *models.User, cu *models.CourseUser) bool {
+	if user != nil && user.IsStaff {
+		return true
+	}
+	if cu != nil && cu.IsInstructor {
+		return true
+	}
+	return false
+}
+
+// requireEnrollmentModifier checks that the current user may modify enrollments
+// (instructor of the course or staff). On failure it writes a flash and
+// redirects backURL with an appropriate "only instructors" message.
+func requireEnrollmentModifier(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, backURL string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !canModifyEnrollments(user, cu) {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, backURL, http.StatusSeeOther)
+		return nil, nil
+	}
+	return course, cu
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -640,7 +670,9 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+
+		backURL := "/courses/" + slug + "/instructor/courseruns/new/"
+		course, _ := requireEnrollmentModifier(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -649,7 +681,6 @@ func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		backURL := "/courses/" + slug + "/instructor/courseruns/new/"
 		run, ok := courseRunFormValues(w, r, backURL)
 		if !ok {
 			return
@@ -682,7 +713,9 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/edit/", slug, runID)
+		course, _ := requireEnrollmentModifier(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -697,7 +730,6 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/edit/", slug, runID)
 		run, ok := courseRunFormValues(w, r, backURL)
 		if !ok {
 			return
@@ -1066,7 +1098,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 // CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove controls.
+// enroll/remove controls. Non-instructors may view the page but see no controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1074,10 +1106,14 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		// Allow any logged-in user with course access to view.
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
+
+		canModify := canModifyEnrollments(user, cu)
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1164,6 +1200,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanModify":  canModify,
 			},
 		})
 	}
@@ -1175,7 +1212,8 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
+		course, _ := requireEnrollmentModifier(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -1185,8 +1223,6 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -1232,7 +1268,8 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
+		course, _ := requireEnrollmentModifier(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -1242,8 +1279,6 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
 		var username string
 		if err := db.QueryRow(`SELECT username FROM users WHERE id = ?`, targetUserID).Scan(&username); err != nil {
@@ -1265,12 +1300,11 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
+		course, _ := requireEnrollmentModifier(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
-
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)

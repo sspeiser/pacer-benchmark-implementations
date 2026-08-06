@@ -10,6 +10,13 @@
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
+{{if not .CanModify}}
+<div class="alert alert-warning mb">
+    Only instructors can change enrollments.
+</div>
+{{end}}
+
+{{if .CanModify}}
 <div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -28,6 +35,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="card">
     <h3>Enrolled participants</h3>
@@ -48,7 +56,7 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>
-                {{if .DestRuns}}
+                {{if and .DestRuns $.CanModify}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/move/" style="display:inline;">
                     <input type="hidden" name="target_user_id" value="{{.UserID}}">
                     <select name="target_run_id" style="font-size:0.8rem;margin-right:0.25rem;">
@@ -59,9 +67,11 @@
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
                 </form>
                 {{end}}
+                {{if $.CanModify}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
+                {{end}}
             </td>
         </tr>
         {{end}}
