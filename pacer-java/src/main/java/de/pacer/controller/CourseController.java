@@ -430,9 +430,10 @@ public class CourseController {
         }
 
         // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        List<TestRegistration> allRegs = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
+        for (TestRegistration tr : allRegs) {
             registrationByTestId.put(tr.getTest().getId(), tr);
         }
 
@@ -441,13 +442,19 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
+            // Aggregate: did they pass this test in ANY run?
+            boolean passedThis = allRegs.stream()
+                    .filter(tr -> tr.getTest().getId().equals(test.getId()))
+                    .anyMatch(tr -> testResultRepository.findByTestRegistration(tr)
+                            .map(r -> Boolean.TRUE.equals(r.getPassed())).orElse(false));
+
             TestRegistration reg = registrationByTestId.get(test.getId());
             TestResult result = null;
             if (reg != null) {
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
             }
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
+            ProgressService.TestStatus status = passedThis ? ProgressService.TestStatus.PASSED : progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 

@@ -23,6 +23,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Controller
 @RequestMapping("/courses/{slug}/instructor")
@@ -131,7 +132,7 @@ public class InstructorController {
         requireInstructor(ctx);
 
         List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, null, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
@@ -653,7 +654,7 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, run, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
@@ -679,9 +680,46 @@ public class InstructorController {
         return "courses/course_run_overview";
     }
 
-    // =========================================================================
-    // Course-run enrollments (enroll / remove participants of one run)
-    // =========================================================================
+    @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/move")
+    @Transactional
+    public String moveParticipant(@PathVariable String slug,
+                                  @PathVariable Long id,
+                                  @PathVariable Long enrollmentId,
+                                  @RequestParam("target_run_id") Long targetRunId,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun sourceRun = resolveRun(id, course);
+        CourseRun targetRun = resolveRun(targetRunId, course);
+
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(sourceRun.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        User participant = enrollment.getUser();
+
+        // Ensure not already enrolled in target run
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(participant, targetRun).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Participant already enrolled in target run.");
+        }
+
+        // Move = remove from source, add to target
+        courseRunEnrollmentRepository.delete(enrollment);
+
+        long count = courseRunEnrollmentRepository.countByCourseRun(targetRun);
+        CourseRunEnrollment newEnrollment = new CourseRunEnrollment();
+        newEnrollment.setUser(participant);
+        newEnrollment.setCourseRun(targetRun);
+        newEnrollment.setSequence((int) count + 1);
+        courseRunEnrollmentRepository.save(newEnrollment);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                String.format("Moved %s to %s.", participant.getUsername(), targetRun.getTitle()));
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
 
     @GetMapping("/courseruns/{id}/enrollments")
     public String courseRunEnrollments(@PathVariable String slug,
@@ -703,14 +741,30 @@ public class InstructorController {
             if (!enrolledUserIds.contains(cu.getUser().getId())) available.add(cu);
         }
 
+        // Prepare candidates for "Move to another run" per participant
+        Map<Long, List<CourseRun>> moveCandidates = new HashMap<>();
+        List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        for (CourseRunEnrollment e : enrollments) {
+            User u = e.getUser();
+            Set<Long> userEnrolledRunIds = courseRunEnrollmentRepository.findByUserAndCourseId(u, course.getId())
+                    .stream().map(cre -> cre.getCourseRun().getId()).collect(Collectors.toSet());
+
+            List<CourseRun> candidates = allRuns.stream()
+                    .filter(r -> !userEnrolledRunIds.contains(r.getId()))
+                    .toList();
+            moveCandidates.put(e.getId(), candidates);
+        }
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("available", available);
+        model.addAttribute("moveCandidates", moveCandidates);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
+
 
     @PostMapping("/courseruns/{id}/enrollments/enroll")
     @Transactional
