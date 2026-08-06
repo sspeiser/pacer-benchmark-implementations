@@ -24,18 +24,36 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    is_staff_or_admin: bool = False  # Override if user is staff and not enrolled as anything else
 
     @property
-    def is_participant(self) -> bool:
-        return self.course_user is not None and self.course_user.is_participant
-
-    @property
-    def is_instructor(self) -> bool:
+    def _is_enrolled_as_instructor(self) -> bool:
         return self.course_user is not None and self.course_user.is_instructor
 
     @property
+    def is_participant(self) -> bool:
+        # Staff users implicitly have instructor privileges (for admin access)
+        if self.is_staff_or_admin or (
+            self.course_user is not None 
+            and self.course_user.is_participant 
+            and not self._is_enrolled_as_instructor
+        ):
+            return True
+        return False
+
+    @property
+    def is_instructor(self) -> bool:
+        # Staff users are considered instructors/admins for all course operations,
+        # or if they're explicitly enrolled as instructor in the course.
+        return self.is_staff_or_admin or self._is_enrolled_as_instructor
+
+    @property
     def has_course_access(self) -> bool:
-        return self.is_participant or self.is_instructor
+        # Grant access to staff users regardless of enrollment status, and to 
+       # participants/instructors who are enrolled. Non-enrolled non-staff get no access.
+        if self.is_staff_or_admin or (self.course_user is not None):
+            return True
+        return False
 
     @property
     def pace(self) -> str:
@@ -57,7 +75,7 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, is_staff_or_admin=current_user.is_staff)
 
 
 def require_instructor(
