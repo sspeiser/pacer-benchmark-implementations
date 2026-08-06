@@ -22,6 +22,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -428,6 +429,67 @@ def course_run_overview(request, slug, course_run_id, ctx = None):
         if participant.user_id in enrolled_user_ids
     ]
 
+    # These run-overview figures deliberately include every sitting in this
+    # course, rather than only registrations from the selected run.
+    tests = list(Test.objects.filter(course=ctx.course).order_by("running_number"))
+    participant_ids = [participant.user_id for participant in participants]
+    registrations = TestRegistration.objects.filter(
+        test__course=ctx.course,
+        user_id__in=participant_ids,
+    ).select_related("test", "test_date", "result")
+    passed_tests = {}
+    failed_sittings = {}
+    last_attended = {}
+    registered_ahead = set()
+    now = timezone.now()
+
+    for registration in registrations:
+        result = getattr(registration, "result", None)
+        if result and result.attended:
+            if result.passed is True:
+                passed_tests.setdefault(registration.user_id, set()).add(registration.test_id)
+            elif result.passed is False:
+                failures = failed_sittings.setdefault(registration.user_id, {})
+                failures[registration.test_id] = failures.get(registration.test_id, 0) + 1
+
+            attended_at = registration.test_date.scheduled_at
+            if (
+                registration.user_id not in last_attended
+                or attended_at > last_attended[registration.user_id]
+            ):
+                last_attended[registration.user_id] = attended_at
+        if registration.test_date.scheduled_at > now:
+            registered_ahead.add(registration.user_id)
+
+    summary_by_test = {
+        test.id: {"test": test, "up_next": 0, "second_try": 0}
+        for test in tests
+    }
+    for participant in participants:
+        next_test = next(
+            (test for test in tests if test.id not in passed_tests.get(participant.user_id, set())),
+            None,
+        )
+        failures = failed_sittings.get(participant.user_id, {})
+        participant.test_failures = sum(failures.values())
+        participant.open_failures = failures.get(next_test.id, 0) if next_test else None
+        participant.days_since_last_attended = None
+        if participant.user_id in last_attended:
+            participant.days_since_last_attended = (
+                timezone.localdate() - timezone.localtime(
+                    last_attended[participant.user_id]
+                ).date()
+            ).days
+        participant.registered_ahead = participant.user_id in registered_ahead
+
+        if next_test:
+            summary = summary_by_test[next_test.id]
+            summary["up_next"] += 1
+            if participant.open_failures:
+                summary["second_try"] += 1
+
+    next_test_summary = list(summary_by_test.values())
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = (
@@ -435,18 +497,22 @@ def course_run_overview(request, slug, course_run_id, ctx = None):
         )
         writer = csv.writer(response)
         writer.writerow([
-            "Name", "Username", "Email", "Units Completed", "Units Due",
-            "Tests Completed", "Tests Due", "Tests Failed", "Next Unit",
-            "Next Test", "Status",
+            "Name", "Username", "Email", "Course Runs", "Units Completed",
+            "Units Due", "Tests Completed", "Tests Due", "Test failures",
+            "Open failures", "Days since last attended", "Registered ahead", "Status",
         ])
         for participant in participants:
             writer.writerow([
                 participant.display_name, participant.username, participant.email,
-                participant.units_completed, participant.units_due,
+                participant.course_runs, participant.units_completed, participant.units_due,
                 participant.tests_completed, participant.tests_due,
-                participant.tests_failed,
-                f"Unit {participant.next_unit_number}" if participant.next_unit_number else "",
-                f"Test {participant.next_test_number}" if participant.next_test_number else "",
+                participant.test_failures,
+                participant.open_failures if participant.open_failures is not None else "",
+                (
+                    participant.days_since_last_attended
+                    if participant.days_since_last_attended is not None else ""
+                ),
+                "✓" if participant.registered_ahead else "",
                 participant.status.label,
             ])
         return response
@@ -456,6 +522,7 @@ def course_run_overview(request, slug, course_run_id, ctx = None):
         "ctx": ctx,
         "course_run": course_run,
         "participants": participants,
+        "next_test_summary": next_test_summary,
         "active_course_run_id": course_run.id,
     })
 
