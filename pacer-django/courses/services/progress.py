@@ -169,10 +169,14 @@ class ParticipantStatus(Enum):
 
 @dataclass
 class ParticipantOverviewRow:
-    """A row in the instructor overview table."""
+    """A row in the instructor overview table.
+
+    Progress figures are aggregated by test number across all runs a participant
+    is enrolled in. Staff-role users and Demo-run enrollments do not contribute
+    to these counts.
+    """
 
     user_id: int
-    username: str
     first_name: str
     last_name: str
     email: str
