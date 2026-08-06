@@ -429,23 +429,18 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
-        }
+        // Results belong to the course, not to the currently open run.  Keep one
+        // aggregate per test number across every non-demo run the user has used.
+        Map<Long, ProgressService.AggregatedTestResult> aggregatedResults = progressService.aggregateTestResults(user, course);
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            ProgressService.AggregatedTestResult aggregate = aggregatedResults.get(test.getId());
+            TestRegistration reg = aggregate == null ? null : aggregate.registration();
+            TestResult result = aggregate == null ? null : aggregate.result();
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
