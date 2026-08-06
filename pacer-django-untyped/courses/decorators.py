@@ -10,6 +10,7 @@ This module provides the @with_course_context decorator which:
 
 from functools import wraps
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 
