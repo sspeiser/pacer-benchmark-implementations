@@ -105,7 +105,7 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "Not yet due",
             TestStatus.OVERDUE: "Overdue",
-            TestStatus.REGISTERED_NOT_GRADED: "Pending grade",
+            TestStatus.REGISTERED_NOT_GRADED: "Registered",
             TestStatus.PASSED_ON_TIME: "Passed",
             TestStatus.PASSED_LATE: "Passed (late)",
             TestStatus.FAILED: "Failed",
@@ -221,19 +221,29 @@ def _aggregate_registration(
     candidate_result = getattr(candidate, "result", None)
     if (
         candidate_result
+        and candidate_result.attended
         and candidate_result.passed is True
-        and (not current_result or current_result.passed is not True)
+        and (
+            not current_result
+            or not current_result.attended
+            or current_result.passed is not True
+        )
     ):
         return candidate
-    if current_result and current_result.passed is True:
+    if current_result and current_result.attended and current_result.passed is True:
         return current
     if (
         candidate_result
+        and candidate_result.attended
         and candidate_result.passed is False
-        and (not current_result or current_result.passed is not False)
+        and (
+            not current_result
+            or not current_result.attended
+            or current_result.passed is not False
+        )
     ):
         return candidate
-    if current_result and current_result.passed is False:
+    if current_result and current_result.attended and current_result.passed is False:
         return current
     if candidate.test_date.scheduled_at > current.test_date.scheduled_at:
         return candidate
@@ -733,13 +743,15 @@ class ProgressCalculator:
                     test_registration
                     and hasattr(test_registration, "result")
                     and test_registration.result
-                    and test_registration.result.passed
+                    and test_registration.result.attended
+                    and test_registration.result.passed is True
                 )
                 is_failed = (
                     test_registration
                     and hasattr(test_registration, "result")
                     and test_registration.result
-                    and not test_registration.result.passed
+                    and test_registration.result.attended
+                    and test_registration.result.passed is False
                 )
 
                 if is_failed:
@@ -1153,22 +1165,21 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
-                if due_date and registration.test_date.scheduled_at <= due_date:
-                    return TestStatus.PASSED_ON_TIME
-                return TestStatus.PASSED_LATE
-            # Failed
+        result = getattr(registration, "result", None)
+        if result and not result.attended:
+            # Attendance is authoritative: an absence is a test not taken.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        if result and result.passed is True:
+            # Check if it was on time
+            if due_date and registration.test_date.scheduled_at <= due_date:
+                return TestStatus.PASSED_ON_TIME
+            return TestStatus.PASSED_LATE
+
+        if result and result.passed is False:
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # A registration or attended result without a pass/fail decision awaits grading.
         return TestStatus.REGISTERED_NOT_GRADED
