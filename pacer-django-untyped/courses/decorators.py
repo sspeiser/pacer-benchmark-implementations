@@ -84,3 +84,9 @@ def with_course_context(
         return wrapper
 
     return decorator
+
+"""
+View decorators for course access control.
+
+This module provides @with_course_context decorator that creates CourseContext, optionally enforces instructor-only restriction,
+passes context to view as ctx kwarg. Supports allow_viewing mode where non-instructors see page content instead of blocked 403.n
