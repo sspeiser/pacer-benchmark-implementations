@@ -294,6 +294,27 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """
+        Find the lowest-numbered test for which the user has no passing result.
+        A passing result is attendance=True and passed=True.
+        """
+        for test in self.course.tests:
+            passed = (
+                self.db.query(TestResult)
+                .join(TestRegistration)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    TestRegistration.test_id == test.id,
+                    TestResult.attended == True,
+                    TestResult.passed == True,
+                )
+                .first()
+            )
+            if not passed:
+                return test
+        return None
+
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
