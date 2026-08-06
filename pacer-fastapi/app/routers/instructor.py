@@ -571,6 +571,9 @@ async def test_results_post(
 
     form = await request.form()
 
+    # Preserve old percentages and check for out-of-range so we can reject per-row.
+    results: list[dict] = []
+
     registrations = (
         db.query(TestRegistration)
         .filter(TestRegistration.test_date_id == test_date_id)
@@ -579,21 +582,34 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = form.get(percentage_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Convert percentage – keep old value on bad input.
+        new_percentage: float | None = None
+        if reg.result and reg.result.percentage is not None:
+            old_percentage: float | None = reg.result.percentage  # type: ignore[assignment]
+        else:
+            old_percentage = None
+
+        percentage_valid = True
+        if percentage_str.strip():
             try:
-                points = int(points_str)
+                new_percentage = float(percentage_str)
             except ValueError:
-                pass
+                percentage_valid = False
+        else:
+            new_percentage = None  # empty string → NULL
+
+        if new_percentage is not None and (new_percentage < 0 or new_percentage > 100):
+            percentage_valid = False
+            new_percentage = old_percentage  # preserve existing value
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,26 +617,57 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        results.append(
+            dict(
+                registration=reg,
+                attended=attended,
+                percentage=new_percentage,
+                percentage_valid=percentage_valid,
+                passed=passed,
+                notes=notes,
+            )
+        )
+
+    # Persist everything, then add flash for any rejected percentages.
+    has_invalid = False
+    invalid_ids: list[int] = []
+    for r in results:
+        reg = r["registration"]
+        if not r["percentage_valid"]:
+            has_invalid = True
+            invalid_ids.append(reg.id)
+
+        # Still save other fields when only percentage is bad.
         if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
+            reg.result.attended = r["attended"]
+            reg.result.percentage = r["percentage"]
+            reg.result.passed = r["passed"]
+            reg.result.notes = r["notes"]
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
-            result = TestResult(
-                test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
-                recorded_at=datetime.utcnow(),
-                recorded_by_id=current_user.id,
-            )
-            db.add(result)
+            # Only create result if percentage was valid (or had a value entered).
+            if r["percentage_valid"] or r["attended"] or r["passed"] is not None:
+                result = TestResult(
+                    test_registration_id=reg.id,
+                    attended=r["attended"],
+                    percentage=r["percentage"],
+                    passed=r["passed"],
+                    notes=r["notes"],
+                    recorded_at=datetime.utcnow(),
+                    recorded_by_id=current_user.id,
+                )
+                db.add(result)
 
     db.commit()
+
+    if has_invalid:
+        names = ", ".join(str(rid) for rid in invalid_ids)
+        add_flash(
+            None, request,
+            f"Score(s) for registration IDs [{names}] were outside 0-100 and have not been saved.",
+            "error",
+        )
 
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
