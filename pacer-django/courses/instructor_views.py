@@ -375,7 +375,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -385,6 +385,9 @@ def create_course_run(
     assert course is not None
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:create_course_run", slug=slug)
         form = CourseRunForm(request.POST, course=course)
         if form.is_valid():
             course_run = form.save(commit=False)
@@ -409,7 +412,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -421,6 +424,9 @@ def edit_course_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:edit_course_run", slug=slug, course_run_id=course_run_id)
         form = CourseRunForm(request.POST, instance=course_run, course=course)
         if form.is_valid():
             form.save()
@@ -705,7 +711,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -714,6 +720,9 @@ def course_run_enrollments(
 
     GET lists the run's roster and offers a select of the course's
     participants not already in this run. POST enrolls the chosen participant.
+
+    Only instructors of the course (or staff) may change enrollments; a
+    participant can still view the page, but has no controls and is told why.
     """
     assert ctx is not None
     course = ctx.course
@@ -722,6 +731,11 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
         course_user_id = request.POST.get("course_user_id")
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
@@ -799,7 +813,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -820,6 +834,12 @@ def move_to_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -851,7 +871,7 @@ def move_to_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request: HttpRequest,
     slug: str,
@@ -867,6 +887,12 @@ def remove_from_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
