@@ -15,7 +15,7 @@ from __future__ import annotations
 import csv
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +25,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from accounts.utils import get_authenticated_user
 
@@ -469,6 +470,83 @@ def course_run_overview(
         for participant in ProgressCalculator(course).get_instructor_overview()
         if participant.user_id in enrolled_user_ids
     ]
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    now = timezone.now()
+
+    # These metrics deliberately use every sitting in this course, rather than
+    # the single representative registration used by the general overview.
+    # A later pass must not hide earlier failed attempts.
+    registrations = TestRegistration.objects.filter(
+        user_id__in=enrolled_user_ids,
+        test__course=course,
+        test_date__course_run__course=course,
+    ).select_related("test", "test_date", "result")
+    passed_tests_by_user: dict[int, set[int]] = {
+        user_id: set() for user_id in enrolled_user_ids
+    }
+    failures_by_user: dict[int, int] = dict.fromkeys(enrolled_user_ids, 0)
+    failures_by_user_and_test: dict[tuple[int, int], int] = {}
+    last_attended_by_user: dict[int, date] = {}
+    registered_ahead_by_user: dict[int, bool] = dict.fromkeys(enrolled_user_ids, False)
+    for registration in registrations:
+        result = getattr(registration, "result", None)
+        if result and result.attended:
+            attended_date = registration.test_date.scheduled_at.date()
+            previous_date = last_attended_by_user.get(registration.user_id)
+            if previous_date is None or attended_date > previous_date:
+                last_attended_by_user[registration.user_id] = attended_date
+            if result.passed is True:
+                passed_tests_by_user[registration.user_id].add(registration.test_id)
+            elif result.passed is False:
+                failures_by_user[registration.user_id] += 1
+                key = (registration.user_id, registration.test_id)
+                failures_by_user_and_test[key] = failures_by_user_and_test.get(key, 0) + 1
+        if registration.test_date.scheduled_at > now:
+            registered_ahead_by_user[registration.user_id] = True
+
+    next_test_by_user: dict[int, Test | None] = {}
+    enriched_participants = []
+    for participant in participants:
+        next_test = next(
+            (
+                test
+                for test in tests
+                if test.id not in passed_tests_by_user[participant.user_id]
+            ),
+            None,
+        )
+        next_test_by_user[participant.user_id] = next_test
+        last_attended = last_attended_by_user.get(participant.user_id)
+        enriched_participants.append(
+            replace(
+                participant,
+                next_test_number=next_test.running_number if next_test else None,
+                next_test_title=next_test.title if next_test else None,
+                test_failures=failures_by_user[participant.user_id],
+                open_failures=(
+                    failures_by_user_and_test.get((participant.user_id, next_test.id), 0)
+                    if next_test
+                    else None
+                ),
+                days_since_last_attended=(
+                    (timezone.localdate() - last_attended).days if last_attended else None
+                ),
+                registered_ahead=registered_ahead_by_user[participant.user_id],
+            )
+        )
+    participants = enriched_participants
+    next_test_summary = [
+        {
+            "test": test,
+            "up_next": sum(next_test_by_user[user_id] == test for user_id in enrolled_user_ids),
+            "second_or_later": sum(
+                next_test_by_user[user_id] == test
+                and failures_by_user_and_test.get((user_id, test.id), 0) > 0
+                for user_id in enrolled_user_ids
+            ),
+        }
+        for test in tests
+    ]
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -478,15 +556,21 @@ def course_run_overview(
         writer = csv.writer(response)
         writer.writerow([
             "Name", "Username", "Email", "Units Completed", "Units Due", "Tests Completed",
-            "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status",
+            "Tests Due", "Test failures", "Open failures", "Days since last attended",
+            "Registered ahead", "Status",
         ])
         for participant in participants:
             writer.writerow([
                 participant.display_name, participant.username, participant.email,
                 participant.units_completed, participant.units_due, participant.tests_completed,
-                participant.tests_due, participant.tests_failed,
-                f"Unit {participant.next_unit_number}" if participant.next_unit_number else "",
-                f"Test {participant.next_test_number}" if participant.next_test_number else "",
+                participant.tests_due, participant.test_failures,
+                participant.open_failures if participant.open_failures is not None else "",
+                (
+                    participant.days_since_last_attended
+                    if participant.days_since_last_attended is not None
+                    else ""
+                ),
+                "✓" if participant.registered_ahead else "",
                 participant.status.label,
             ])
         return response
@@ -501,6 +585,7 @@ def course_run_overview(
             "active_course_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 

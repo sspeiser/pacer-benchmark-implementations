@@ -191,6 +191,10 @@ class ParticipantOverviewRow:
     overdue_tests: int
     status: ParticipantStatus
     course_runs: int
+    test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
     @property
     def units_percentage(self) -> int:
