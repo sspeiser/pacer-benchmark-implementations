@@ -1047,6 +1047,154 @@ def participant_overview(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, course_user_id, ctx=None
+):
+    """
+    Read-only detail page for a single participant.
+
+    Shows the student's statistics, course runs enrolled in, unit progress,
+    and test history - all across their whole history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the participant
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+
+    # Get overview data for this student (same stats as run overview)
+    participants_overview = calc.get_instructor_overview()
+    participant_row = None
+    for p in participants_overview:
+        if p.user_id == user.id:
+            participant_row = p
+            break
+
+    if not participant_row:
+        return redirect("courses:participant_overview", slug=slug)
+
+    # Get course runs the student is enrolled in for this course
+    from courses.models import CourseRunEnrollment
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    course_runs_list = []
+    for enrollment in enrollments:
+        run = enrollment.course_run
+        course_runs_list.append(
+            {
+                "title": run.title,
+                "start_date": run.start_date,
+                "end_date": run.end_date,
+                "status": run.status,
+                "sequence": enrollment.sequence,
+            }
+        )
+
+    # Get unit progress for this user across all their course runs
+    from courses.models import UnitProgress
+
+    units = list(Unit.objects.filter(course=course).order_by("running_number"))
+
+    # Build schedule based on the student's pace and enrolled runs
+    runs = [e.course_run for e in enrollments]
+    if not runs:
+        runs = []
+    unit_schedule = calc._build_schedule(participant_row.pace, runs=runs)
+
+    # Get user's progress records
+    progress_records = UnitProgress.objects.filter(
+        unit__course=course, user=user
+    ).select_related("unit")
+
+    finished_units = []
+    in_progress_units = []
+
+    for unit in units:
+        progress = next((p for p in progress_records if p.unit_id == unit.id), None)
+        due_date = unit_schedule.get(unit.id)
+
+        is_finished = progress and progress.finished_at
+        is_started = progress and progress.started_at
+
+        if is_finished:
+            finished_units.append(
+                {
+                    "unit_number": unit.running_number,
+                    "title": unit.title,
+                    "finished_at": progress.finished_at,
+                    "due_date": due_date,
+                }
+            )
+        elif is_started and not is_finished:
+            in_progress_units.append(
+                {
+                    "unit_number": unit.running_number,
+                    "title": unit.title,
+                    "started_at": progress.started_at,
+                    "due_date": due_date,
+                }
+            )
+
+    # Get test registrations and results for this user across all runs
+    from courses.models import TestRegistration, TestResult
+
+    registrations = (
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=course,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    # Build test history - one entry per registration (sitting)
+    test_history = []
+    for reg in registrations:
+        result = getattr(reg, "result", None) if hasattr(reg, "result") else None
+        test_date = reg.test_date.scheduled_at if reg.test_date else None
+
+        entry = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": test_date,
+            "has_result": result is not None,
+            "attended": result.attended if result else None,
+            "score_percentage": result.score_percentage if result else None,
+            "passed": result.passed if result else None,
+            "notes": result.notes if result else "",
+        }
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": user,
+            "participant_row": participant_row,
+            "course_runs_list": course_runs_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
+
+
 class WeekScheduleCell:
     """A cell in the schedule grid showing what's due for a pace/run combination."""
 
