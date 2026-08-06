@@ -1171,3 +1171,47 @@ class ProgressCalculator:
 
         # Registered late and not graded
         return TestStatus.REGISTERED_NOT_GRADED
+
+    def get_next_not_yet_passed_test(self, user: User) -> Test | None:
+        """
+        Get the next test that a user has not yet passed.
+
+        A passing result is one where the participant attended and was graded as having passed.
+        This returns the lowest-numbered test for which the user has no recorded passing result.
+
+        Args:
+            user: The user to get the next test for
+
+        Returns:
+            Test object representing the next not-yet-passed test, or None if all tests are passed
+        """
+        from courses.models import TestRegistration
+
+        # Get all tests in order by running_number
+        tests = list(
+            Test.objects.filter(course=self.course)
+            .select_related("registrations")
+            .prefetch_related(
+                Prefetch(
+                    "registrations",
+                    queryset=TestRegistration.objects.select_related("result"),
+                    to_attr="user_registrations_for_status",
+                )
+            )
+            .order_by("running_number")
+        )
+
+        for test in tests:
+            # Check if user has a passing result for this test
+            passed = False
+            for reg in getattr(test, "user_registrations_for_status", []):
+                if reg.user_id == user.id and hasattr(reg, "result") and reg.result:
+                    # A test counts as passed only if attended=True AND passed=True
+                    if reg.result.attended and reg.result.passed is True:
+                        passed = True
+                        break
+
+            if not passed:
+                return test
+
+        return None
