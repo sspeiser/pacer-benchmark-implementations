@@ -559,12 +559,21 @@ class ProgressCalculator:
         """
         Get comprehensive overview data for all participants.
 
-        Returns data for the instructor overview table including:
-        - Unit and test completion counts and percentages
-        - Failed test count
-        - Earliest course run enrolled
-        - Next unit and test
-        - Overall status (green/yellow/red)
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        participants = CourseUser.objects.filter(
+            course=self.course, is_participant=True
+        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+        return self.get_overview_for_users([p.user_id for p in participants])
+
+    def get_overview_for_users(self, user_ids):
+        """
+        Get comprehensive overview data for a specific list of users.
+
+        Args:
+            user_ids: List of user IDs to calculate progress for
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -578,19 +587,25 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        if not user_ids:
+            return []
+
+        # Get participants from CourseUser to get names and pace
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, 
+            user_id__in=user_ids, 
+            is_participant=True
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
             return []
 
-        participant_ids = [p.user_id for p in participants]
+        # Now use the same logic as before but only for these users
+        updated_user_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for these participants
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course, user_id__in=updated_user_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
@@ -606,7 +621,7 @@ class ProgressCalculator:
 
         # Batch load all unit progress records
         all_progress = UnitProgress.objects.filter(
-            unit__course=self.course, user_id__in=participant_ids
+            unit__course=self.course, user_id__in=updated_user_ids
         )
         progress_lookup = {
             (p.user_id, p.unit_id): p for p in all_progress
@@ -615,16 +630,14 @@ class ProgressCalculator:
         # Batch load all test registrations with results
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
-            user_id__in=participant_ids,
+            user_id__in=updated_user_ids,
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
         registration_lookup = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
             existing = registration_lookup[reg.user_id].get(reg.test_id)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
@@ -641,12 +654,10 @@ class ProgressCalculator:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
-            # Get or build schedules for this configuration
             if cache_key not in schedule_cache:
                 schedule_cache[cache_key] = self._build_schedule(pace, runs=runs)
                 test_schedule_cache[cache_key] = self._build_test_schedule(pace, runs=runs)
@@ -654,7 +665,6 @@ class ProgressCalculator:
             unit_schedule = schedule_cache[cache_key]
             test_schedule = test_schedule_cache[cache_key]
 
-            # Calculate unit stats
             units_completed = 0
             units_due = 0
             overdue_units = 0
@@ -666,7 +676,6 @@ class ProgressCalculator:
                 progress = progress_lookup.get((user.id, unit.id))
                 is_finished = progress and progress.finished_at
 
-                # Count due units (due date has passed or exists)
                 if due_date and due_date <= now:
                     units_due += 1
                     if is_finished:
@@ -674,12 +683,10 @@ class ProgressCalculator:
                     else:
                         overdue_units += 1
 
-                # Track next unfinished unit
                 if not is_finished and next_unit_number is None:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -699,24 +706,17 @@ class ProgressCalculator:
                 if is_failed:
                     tests_failed += 1
 
-                # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
                     elif not reg:
-                        # Not registered and overdue
                         overdue_tests += 1
 
-                # Track next unpassed test
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
-            # Determine overall status
-            # Red: 4+ units or 2+ tests overdue
-            # Yellow: 2+ units or 1+ test overdue
-            # Green: otherwise
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
             elif overdue_units >= 2 or overdue_tests >= 1:
@@ -724,7 +724,6 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
-            # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
             results.append(
