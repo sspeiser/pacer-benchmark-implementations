@@ -17,6 +17,19 @@ import (
 
 // requireInstructor checks that the current user is an instructor for the course.
 // Returns course and courseUser or writes error and returns nil, nil.
+// getCourseAndUser loads course and user role without blocking.
+func getCourseAndUser(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// requireInstructor checks that the current user is an instructor for the course.
+// Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,8 +37,8 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if (cu == nil || !cu.IsInstructor) && !user.IsStaff {
+		http.Error(w, "Only instructors can change enrollments.", http.StatusForbidden)
 		return nil, nil
 	}
 	return course, cu
