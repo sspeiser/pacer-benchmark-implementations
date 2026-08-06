@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"pacer/models"
@@ -727,7 +728,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		rows, err := db.Query(`
 			SELECT u.email, u.first_name, u.last_name, t.title, t.running_number,
 			       tr.registered_at,
-			       res.attended, res.points, res.passed, res.notes
+			       res.attended, res.score, res.passed, res.notes
 			FROM test_registrations tr
 			JOIN users u ON u.id = tr.user_id
 			JOIN tests t ON t.id = tr.test_id
@@ -743,28 +744,35 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Percentage", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
 			var testNum int
 			var registeredAt time.Time
 			var attended sql.NullInt64
-			var points sql.NullInt64
+			var score sql.NullFloat64
 			var passed sql.NullInt64
 			var notes sql.NullString
 			rows.Scan(&email, &firstName, &lastName, &testTitle, &testNum,
-				&registeredAt, &attended, &points, &passed, &notes)
+				&registeredAt, &attended, &score, &passed, &notes)
 
 			cw.Write([]string{
 				email, firstName, lastName, testTitle, strconv.Itoa(testNum),
 				registeredAt.Format("2006-01-02 15:04"),
-				nullIntToStr(attended), nullIntToStr(points),
+				nullIntToStr(attended), nullFloatToStr(score),
 				nullIntToBool(passed), notes.String,
 			})
 		}
 		cw.Flush()
 	}
+}
+
+func nullFloatToStr(n sql.NullFloat64) string {
+	if !n.Valid {
+		return ""
+	}
+	return strconv.FormatFloat(n.Float64, 'f', -1, 64)
 }
 
 // RecordTestResultsForm shows the results recording form.
@@ -808,7 +816,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id,
 			       u.email, u.first_name, u.last_name,
 			       t.id, t.running_number, t.title,
-			       res.id, res.attended, res.points, res.passed, res.notes
+			       res.id, res.attended, res.score, res.passed, res.notes
 			FROM test_registrations tr
 			JOIN users u ON u.id = tr.user_id
 			JOIN tests t ON t.id = tr.test_id
@@ -825,13 +833,13 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		for rows.Next() {
 			var row RegistrationRow
 			var resID, resAttended, resPassed sql.NullInt64
-			var resPoints sql.NullInt64
+			var resScore sql.NullFloat64
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
 				&row.User.Email, &row.User.FirstName, &row.User.LastName,
 				&row.Test.ID, &row.Test.RunningNumber, &row.Test.Title,
-				&resID, &resAttended, &resPoints, &resPassed, &resNotes,
+				&resID, &resAttended, &resScore, &resPassed, &resNotes,
 			)
 			if resID.Valid {
 				res := &models.TestResult{
@@ -840,9 +848,9 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					Attended:           resAttended.Int64 == 1,
 					Notes:              resNotes.String,
 				}
-				if resPoints.Valid {
-					pts := int(resPoints.Int64)
-					res.Points = &pts
+				if resScore.Valid {
+					score := resScore.Float64
+					res.Score = &score
 				}
 				if resPassed.Valid {
 					passed := resPassed.Int64 == 1
@@ -865,6 +873,17 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			},
 		})
 	}
+}
+
+// formParseError represents an error that occurred while parsing form input for a single result.
+type testResultFormData struct {
+	regID    int64
+	key      string
+	attended bool
+	score    *float64
+	passed   *bool
+	notes    string
+	errMsg   string
 }
 
 // RecordTestResultsPost saves test results.
@@ -893,8 +912,7 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Parse form: reg_ID_attended, reg_ID_points, reg_ID_passed, reg_ID_notes
-		// Get all registration IDs for this test date
+		// Parse form: reg_ID_attended, reg_ID_score, reg_ID_passed, reg_ID_notes
 		rows, err := db.Query(`SELECT id FROM test_registrations WHERE test_date_id = ?`, testDateID)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
@@ -902,56 +920,145 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		}
 		defer rows.Close()
 
-		var regIDs []int64
+		var formResults []testResultFormData
 		for rows.Next() {
 			var id int64
 			rows.Scan(&id)
-			regIDs = append(regIDs, id)
-		}
-
-		for _, regID := range regIDs {
-			key := strconv.FormatInt(regID, 10)
-			attended := r.FormValue("attended_"+key) == "1"
-			pointsStr := r.FormValue("points_"+key)
-			passedStr := r.FormValue("passed_"+key)
-			notes := r.FormValue("notes_"+key)
-
-			var points *int
-			if pointsStr != "" {
-				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
-					points = &p
-				}
+			k := strconv.FormatInt(id, 10)
+			
+			f := testResultFormData{
+				regID:    id,
+				key:      k,
+				attended: r.FormValue("attended_"+k) == "1",
+				notes:    r.FormValue("notes_"+k),
 			}
-			var passed *bool
+
+			// Parse score with validation
+			scoreStr := r.FormValue("score_"+k)
+			if scoreStr != "" {
+				s, err := strconv.ParseFloat(scoreStr, 64)
+				if err == nil {
+					if s < 0 || s > 100 {
+						// Reject out-of-range but keep other fields
+						f.errMsg = fmt.Sprintf("Student %s: Score %.2f is outside the valid range 0-100. Only score was rejected; attended/notes were saved.", k, s)
+					} else {
+						f.score = &s
+					}
+				}
+				// Invalid float → score stays nil (no valid score entered)
+			}
+
+			// Parse passed
+			passedStr := r.FormValue("passed_"+k)
 			if passedStr == "1" {
 				t := true
-				passed = &t
+				f.passed = &t
 			} else if passedStr == "0" {
-				f := false
-				passed = &f
+				pVal := false
+				f.passed = &pVal
 			}
 
-			_, err = db.Exec(`
-				INSERT INTO test_results (test_registration_id, attended, points, passed, notes, recorded_by_id)
-				VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT(test_registration_id) DO UPDATE SET
-					attended = excluded.attended,
-					points = excluded.points,
-					passed = excluded.passed,
-					notes = excluded.notes,
-					recorded_at = CURRENT_TIMESTAMP,
-					recorded_by_id = excluded.recorded_by_id`,
-				regID, boolToInt(attended), points, passed, notes, user.ID)
+			formResults = append(formResults, f)
+		}
+
+		var errors []string
+		for _, fr := range formResults {
+			err := saveSingleResult(db, fr, user.ID)
 			if err != nil {
-				// Log but continue
+				// Log but continue with other students
 				_ = err
+			}
+			if fr.errMsg != "" {
+				errors = append(errors, fr.errMsg)
 			}
 		}
 
-		SetFlash(w, FlashMessage{Type: "success", Message: "Results saved."})
+		if len(errors) > 0 {
+			combinedErrors := "Results partially saved."
+			for _, e := range errors {
+				combinedErrors += " " + e
+			}
+			SetFlash(w, FlashMessage{Type: "error", Message: combinedErrors})
+		} else if len(formResults) > 0 {
+			SetFlash(w, FlashMessage{Type: "success", Message: "Results saved."})
+		}
 		http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
 	}
+}
+
+// saveSingleResult saves a single test result, only including fields that were actually provided.
+func saveSingleResult(db *sql.DB, fr testResultFormData, recordedByID int64) error {
+	// Build dynamic columns and values for INSERT
+	var insertCols []string
+	var insertVals []any
+	
+	insertCols = append(insertCols, "test_registration_id")
+	insertVals = append(insertVals, fr.regID)
+
+	insertCols = append(insertCols, "attended")
+	insertVals = append(insertVals, boolToInt(fr.attended))
+
+	// Always include score so the INSERT works (we'll use COALESCE for unchanged scores)
+	if fr.score != nil {
+		insertCols = append(insertCols, "score")
+		insertVals = append(insertVals, *fr.score)
+	} else {
+		// Insert NULL but handle via excluded to not overwrite existing
+		insertCols = append(insertCols, "score")
+		insertVals = append(insertVals, nil)
+	}
+
+	insertCols = append(insertCols, "passed")
+	if fr.passed != nil {
+		p := 0
+		if *fr.passed {
+			p = 1
+		}
+		insertVals = append(insertVals, p)
+	} else {
+		insertVals = append(insertVals, nil)
+	}
+
+	insertCols = append(insertCols, "notes")
+	insertVals = append(insertVals, fr.notes)
+
+	insertCols = append(insertCols, "recorded_at", "recorded_by_id")
+	insertVals = append(insertVals, time.Now(), recordedByID)
+
+	// Build dynamic SET clause for ON CONFLICT - only update non-nil fields
+	var setClauses []string
+	if fr.score != nil {
+		setClauses = append(setClauses, "score = excluded.score")
+	} else {
+		setClauses = append(setClauses, "score = test_results.score") // keep existing
+	}
+
+	if fr.passed != nil {
+		setClauses = append(setClauses, "passed = excluded.passed")
+	} else {
+		setClauses = append(setClauses, "passed = test_results.passed") // keep existing
+	}
+	
+	setClauses = append(setClauses, "attended = excluded.attended")
+	setClauses = append(setClauses, "notes = excluded.notes")
+	setClauses = append(setClauses, "recorded_at = CURRENT_TIMESTAMP")
+	setClauses = append(setClauses, "recorded_by_id = excluded.recorded_by_id")
+
+	placeholders := make([]string, len(insertCols))
+	for i := range placeholders {
+		placeholders[i] = "?"
+	}
+
+	sql := fmt.Sprintf(
+		"INSERT INTO test_results (%s) VALUES (%s) "+
+			"ON CONFLICT(test_registration_id) DO UPDATE SET %s",
+		strings.Join(insertCols, ", "),
+		strings.Join(placeholders, ", "),
+		strings.Join(setClauses, ", "),
+	)
+
+	_, err := db.Exec(sql, insertVals...)
+	return err
 }
 
 func nullIntToStr(n sql.NullInt64) string {
