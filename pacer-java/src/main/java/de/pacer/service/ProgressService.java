@@ -209,7 +209,7 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED,PENDING_GRADE, REGISTERED, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
