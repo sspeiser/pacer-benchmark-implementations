@@ -123,7 +123,7 @@ class TestInfo:
 
 @dataclass
 class ParticipantInfo:
-    user_id: int
+    user_id: int  # database ID for internal use
     email: str
     full_name: str
     pace: str

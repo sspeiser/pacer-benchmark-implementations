@@ -1491,3 +1491,23 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+@router.get("/{slug}/user-detail/{user_id}", response_class=HTMLResponse, include_in_schema=False)  
+async def get_student_detail(     
+    slug: str, user_id: int = ..., username=None, request: Request):  # accept either id or name param
+    """Read-only student detail page showing course run history and stats.""" 
+EOF 
+
+# Also create a simpler version that accepts username directly - which is how students are linked via display names  
+cat >> app/routers/instructor.py << 'STUDENTS'  
+
+@router.get("/{slug}/user-detail/{username}", response_class=HTMLResponse, include_in_schema=False)
+async def student_detail_get(      
+    slug: str, username: str = ..., request: Request):  # use handle/name displayed in overview row  
+        pass    
+# This will be fully implemented when we read available progress data 
+print("Route placeholder added") 
+STUDENTS 
+
+echo "---check syntax---" && python3 -m py_compile app/routers/instructor.py && echo "OK compile passed || Errors:"
