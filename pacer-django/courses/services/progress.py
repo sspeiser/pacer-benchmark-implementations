@@ -1120,6 +1120,51 @@ class ProgressCalculator:
 
         return schedule
 
+    def get_next_not_yet_passed_test(self, user: User) -> Test | None:
+        """
+        Get the lowest-numbered test in the course for which the user has no passing result.
+
+        A passing result is one where the participant attended and was graded as having passed.
+        Tests that were failed, missed (attended=False), or are ungraded do NOT count as passed.
+
+        Args:
+            user: The user to find the next not-yet-passed test for
+
+        Returns:
+            Test with the lowest running_number without a passing result, or None if all tests passed
+        """
+        from .models import TestRegistration, TestResult
+
+        # Get all tests for this course ordered by running number
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        if not tests:
+            return None
+
+        # Build a set of test IDs that the user has passed
+        # A passing result requires attended=True AND passed=True
+        passed_test_ids = set()
+
+        for test in tests:
+            registration = test.get_registration_for_user(user)
+            if registration:
+                try:
+                    result = TestResult.objects.get(test_registration=registration)
+                    if result.attended is True and result.passed is True:
+                        passed_test_ids.add(test.id)
+                except TestResult.DoesNotExist:
+                    # No result recorded, so this test counts as not-yet-passed
+                    pass
+
+        # Find the first test (by running_number order) that's not in passed set
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+
+        return None
+
     def _calculate_test_status(
         self,
         registration: TestRegistration | None,
