@@ -138,6 +138,12 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    # New fields for run overview
+    total_test_failures: int = 0
+    open_failures: int | None = None  # None means no next test (passed everything)
+    days_since_last_attended: int | None = None  # None means never attended a test
+    registered_ahead: bool = False
+    next_test_id: int | None = None  # ID of next test for summary calculations
 
 
 class ProgressCalculator:
