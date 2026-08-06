@@ -62,7 +62,8 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
+    ABSENT = "absent"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -72,7 +73,8 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-registered",
+            "absent": "status-red",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -83,7 +85,8 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Registered",
+            "absent": "Absent",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -155,8 +158,11 @@ class ProgressCalculator:
     ) -> dict[int, TestResult]:
         """Return best TestResult per test running_number across ALL runs.
 
-        A pass from any run wins over a fail. Among passes (or among fails),
-        the most recently recorded result is kept.
+        Ranking (highest wins):
+          1. Attended + passed
+          2. Attended + failed / ungraded
+          3. Absent (not attended)
+        Within the same tier, prefer a pass over a fail, then keep the most recent.
         """
         regs = (
             self.db.query(TestRegistration)
@@ -169,7 +175,12 @@ class ProgressCalculator:
             .all()
         )
 
-        # Group by test running_number
+        # Tier score: higher is better for selection priority
+        def _tier(r: TestResult) -> int:
+            if r.attended:
+                return 2
+            return 1
+
         best: dict[int, TestResult] = {}
         for reg in regs:
             if not reg.result:
@@ -178,12 +189,21 @@ class ProgressCalculator:
             existing = best.get(rn)
             if existing is None:
                 best[rn] = reg.result
-            elif reg.result.passed and not existing.passed:
-                # Pass beats fail
+                continue
+
+            new_tier = _tier(reg.result)
+            old_tier = _tier(existing)
+
+            if new_tier > old_tier:
+                # Attended beats absent
                 best[rn] = reg.result
-            elif reg.result.recorded_at > existing.recorded_at:
-                # Same outcome, keep latest
-                best[rn] = reg.result
+            elif new_tier == old_tier:
+                if reg.result.passed and not existing.passed:
+                    # Pass beats non-pass within same tier
+                    best[rn] = reg.result
+                elif reg.result.recorded_at > existing.recorded_at:
+                    # Same outcome, keep latest
+                    best[rn] = reg.result
 
         return best
 
@@ -357,13 +377,27 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.attended:
+                if result.passed is True:
+                    if due_date and registration and registration.test_date.scheduled_at > due_date:
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+                elif result.passed is False:
+                    return TestStatus.FAILED
+                else:
+                    # Attended but no pass/fail decision recorded yet
+                    return TestStatus.PENDING_GRADE
+            else:
+                # Not attended — treat as "not taken" (use due date logic)
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+        # No result record but registered — awaiting grade, never overdue
         if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            return TestStatus.PENDING_GRADE
+
+        # Not registered, no result
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
