@@ -700,8 +700,9 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                result = reg.result if reg and hasattr(reg, "result") else None
+                is_passed = result and result.attended and result.passed is True
+                is_failed = result and result.attended and result.passed is False
 
                 if is_passed:
                     tests_completed += 1
@@ -1110,22 +1111,25 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
+        # Attendance is authoritative. An absence is treated as not taking
+        # the test, even if a contradictory grade was recorded.
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # A score without a pass/fail decision is still awaiting grading.
+            if result.passed is None:
+                return TestStatus.REGISTERED_NOT_GRADED
+
             if result.passed:
-                # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # A registration without a result is awaiting a grade regardless of
+        # whether its scheduled date or due date has passed.
         return TestStatus.REGISTERED_NOT_GRADED
