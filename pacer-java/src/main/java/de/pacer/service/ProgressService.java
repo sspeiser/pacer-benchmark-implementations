@@ -209,12 +209,13 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
                 case REGISTERED -> "pending";
+                case PENDING_GRADE -> "neutral";  // Visibly distinct from failed/overdue but not red/green/red
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -223,7 +224,8 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case REGISTERED -> "Registered";      // Can be reused for ungraded cases too as per spec 4-5
+                case PENDING_GRADE -> "Awaiting grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -243,15 +245,30 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        // Requirement 5: Never-registered tests unchanged
         if (registration == null) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // Registration exists. Need to determine appropriate status based on result and attendance.
+        if (result == null) {
+            // No record for this test at all - could mean student registered but has no entry yet,
+            // or data gap requiring instructor review (e.g., marked absent by accident). Per requirement 3
+            // and requirements table, ungraded tests are neither failures nor overdue.
+            return TestStatus.PENDING_GRADE;
         }
-        return TestStatus.REGISTERED;
+
+        if (Boolean.TRUE.equals(result.getPassed())) {
+            return TestStatus.PASSED;  // Lateness doesn't change a passed test per requirement 4
+        }
+
+        // We're either here because result.passed==false or it's null but has some pass value?
+        // Only show FAILED if student attended AND was failed (requirement 1)
+        // Absent tests should not be treated as failures regardless of stray values in database.
+        boolean isFailed = Boolean.FALSE.equals(result.getPassed()) && result.isAttended();
+
+        return isFailed ? TestStatus.FAILED : TestStatus.PENDING_GRADE;
     }
 
     // =========================================================================
@@ -352,7 +369,10 @@ public class ProgressService {
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
                 boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
                 if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+                // Only count as failed if student attended AND was graded failing. Absence doesn't make it a failure.
+                else if (result != null && Boolean.FALSE.equals(result.getPassed()) && result.isAttended() && !passedTestIds.contains(testId)) {
+                    failedTestIds.add(testId);
+                }
 
                 TestResult existing = resultByTestId.get(testId);
                 boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
