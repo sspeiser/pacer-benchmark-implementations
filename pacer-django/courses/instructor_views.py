@@ -42,6 +42,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -585,6 +586,104 @@ def course_run_overview(
             "participants": participants,
             "metrics_by_user": metrics_by_user,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Show an instructor the complete, read-only course history of a student."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    user = course_user.user
+    participant = next(
+        (
+            row
+            for row in ProgressCalculator(course).get_instructor_overview()
+            if row.user_id == user.id
+        ),
+        None,
+    )
+    if participant is None:
+        # A participant without an active or completed run has no overview row.
+        # They can still have a read-only history page.
+        participant = None
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    registrations = list(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    passed_test_ids: set[int] = set()
+    failures_by_test: dict[int, int] = {}
+    test_failures = 0
+    last_attended: date | None = None
+    registered_ahead = False
+    today = timezone.localdate()
+    for registration in registrations:
+        result = getattr(registration, "result", None)
+        if result and result.attended:
+            attended_on = registration.test_date.scheduled_at.date()
+            if last_attended is None or attended_on > last_attended:
+                last_attended = attended_on
+            if result.passed is True:
+                passed_test_ids.add(registration.test_id)
+            elif result.passed is False:
+                failures_by_test[registration.test_id] = (
+                    failures_by_test.get(registration.test_id, 0) + 1
+                )
+                test_failures += 1
+        if registration.test_date.scheduled_at.date() > today:
+            registered_ahead = True
+
+    next_test = next((test for test in tests if test.id not in passed_test_ids), None)
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = (
+        UnitProgress.objects.filter(
+            user=user, unit__course=course, started_at__isnull=False
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": user,
+            "course_user": course_user,
+            "participant": participant,
+            "enrollments": enrollments,
+            "unit_progress": unit_progress,
+            "registrations": registrations,
+            "next_test": next_test,
+            "test_failures": test_failures,
+            "open_failures": (
+                failures_by_test.get(next_test.id, 0) if next_test is not None else None
+            ),
+            "days_since_last_attended": (
+                (today - last_attended).days if last_attended is not None else None
+            ),
+            "registered_ahead": registered_ahead,
         },
     )
 
