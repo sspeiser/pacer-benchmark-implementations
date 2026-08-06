@@ -1,0 +1,20 @@
+
+
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Return the lowest-numbered test for which this user has no passing result.
+
+        A "passing result" requires the student to have attended and been graded as passed
+        (result.passed == True). Tests without such a pass are all candidates, including
+        those never registered or previously failed by this participant."""
+
+        # Get list of tests for this course with their info
+        test_infos = self.get_test_progress_for_user(user_id)
+        
+        if not test_infos:
+            return None
+        
+        # Find lowest running_number among tests without a passing result (status != PASSED_ON_TIME/PASSED_LATE
+        candidates = []
+        for ti in sorted(test_infos, key=lambda t: t.test.running_number):  # sort by running number for consistency 
+            if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                candidates.append(ti)
