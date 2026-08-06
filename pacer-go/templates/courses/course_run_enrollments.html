@@ -48,10 +48,12 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>
+                {{if $canManage}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
-                {{if .MoveTargets}}
+                {{end}}
+                {{if and $canManage .MoveTargets}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/move/" style="display:inline;">
                     <select name="target_run_id">
                         {{range .MoveTargets}}

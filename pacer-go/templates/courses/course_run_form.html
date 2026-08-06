@@ -9,12 +9,17 @@
 {{$instructors := index .Data "Instructors"}}
 {{$studyPrograms := index .Data "StudyPrograms"}}
 {{$courseLevels := index .Data "CourseLevels"}}
+{{$canManage := index .Data "CanManage"}}
 
 <h1>{{$heading}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if not $canManage}}
+<div class="alert alert-warning" style="margin-bottom:1rem;">Only instructors can change enrollments.</div>
+{{end}}
+
 <div class="card">
-<form method="post" action="{{$action}}">
+<form method="post" action="{{$action}}" {{if not $canManage}}style="opacity:0.6;pointer-events:none;"{{end}}>
     <div class="grid grid-2">
         <div class="field">
             <label for="title">Title</label>
