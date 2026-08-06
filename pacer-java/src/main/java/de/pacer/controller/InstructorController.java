@@ -463,13 +463,17 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Percentage,Registered At");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            String percentage = testResultRepository.findByTestRegistration(reg)
+                    .map(r -> r.getPercentage() == null ? "" : r.getPercentage().toString())
+                    .orElse("");
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
+                    percentage,
                     reg.getRegisteredAt().format(fmt));
         }
     }
@@ -535,11 +539,21 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double percentage = Double.parseDouble(percentageStr.trim());
+                    if (!Double.isFinite(percentage) || percentage < 0 || percentage > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage", "Scores must be percentages between 0 and 100.");
+                        continue;
+                    }
+                    result.setPercentage(percentage);
+                } catch (NumberFormatException ignored) {
+                    redirectAttributes.addFlashAttribute("errorMessage", "Enter a valid percentage between 0 and 100.");
+                    continue;
+                }
+            } else {
+                result.setPercentage(null);
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,7 +567,9 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (!redirectAttributes.getFlashAttributes().containsKey("errorMessage")) {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
