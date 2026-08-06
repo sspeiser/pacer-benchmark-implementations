@@ -1,0 +1,67 @@
+{{define "courses/run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{index .Data "RunTitle"}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$runTitle := index .Data "RunTitle"}}
+{{$instructorName := index .Data "InstructorName"}}
+{{$statusLabel := index .Data "StatusLabel"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{.Data|dict "RunTitle"}}</h1>
+
+<div class="card mb">
+    <div class="grid grid-2">
+        <div><strong>Instructor:</strong> {{index .Data "InstructorName"}}</div>
+        <div><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{index .Data "StatusLabel"}}</span></div>
+    </div>
+</div>
+
+<div class="flex flex-between mb">
+    <nav>
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/">View schedule</a> ·
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/">Test dates</a> ·
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a>
+    </nav>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units Done/Total Units</th>
+            <th>Tests Done/Total Tests</th>
+            <th>Failed</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{if .FirstName}}{{.FirstName}} {{.LastName}}{{else if .Email}}{{.Email}}{{else}}—{{end}}</td>
+        <td>{{.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsDone}} / {{.TotalTests}}</td>
+        <td>{{.Failed}}</td>
+        <td>{{.NextUnit}}</td>
+        <td>{{.NextTest}}</td>
+        <td><span class="status {{if eq .StatusLabel "On track"}}status-green{{else if eq .StatusLabel "At risk"}}status-yellow{{else}}status-red{{end}}">{{.StatusLabel}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}

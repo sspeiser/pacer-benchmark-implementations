@@ -1,0 +1,61 @@
+{{define "courses/run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{index .Data "RunTitle"}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$runTitle := index .Data "RunTitle"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$availableForEnroll := index .Data "AvailableForEnroll"}}
+
+<h1>Enrollments – {{.Data|dict "RunTitle"}}</h1>
+
+<div class="card mb">
+    <h3>Participants enrolled in this run</h3>
+    {{if not $enrolled}}
+    <div class="alert alert-info">No participants enrolled yet.</div>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Email</th>
+                <th>Username</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $enrolled}}
+        <tr>
+            <td>{{.Email}}</td>
+            <td>{{.Username}}</td>
+            <td>
+                <form method="post" action="/courses/{{$run.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/remove/{{.UserID}}/">
+                    <button type="submit" class="btn btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+<div class="card">
+    <h3>Enroll participant</h3>
+    <form method="post" action="/courses/{{$run.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/enroll/">
+        <div class="field">
+            <label for="course_user_id">Course user</label>
+            <select id="course_user_id" name="course_user_id">
+                {{range $availableForEnroll}}
+                <option value="{{.User.ID}}">{{.User.Username}} ({{.User.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{$run.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
+</div>
+{{end}}

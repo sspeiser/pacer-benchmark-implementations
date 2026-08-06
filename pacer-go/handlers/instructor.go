@@ -31,6 +31,38 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// setupInstructorSidebarData adds InstructorRuns to the PageData's Data map and returns
+// an updated Data map suitable for passing to template.Render. It does nothing if the
+// caller already set "InstructorRuns"; in that case it returns the original Data unchanged.
+func setupInstructorSidebarData(db *sql.DB, slug string, user *models.User, existingData map[string]any) map[string]any {
+	if existingData == nil {
+		existingData = make(map[string]any)
+	}
+	// If already present, don't overwrite.
+	if _, ok := existingData["InstructorRuns"]; !ok {
+		course, _, _ := LoadCourseAndCourseUser(db, slug, user.ID)
+		if course != nil {
+			rows, err := db.Query(`
+				SELECT cr.id, cr.title FROM course_runs cr
+				WHERE cr.course_id = ? AND cr.status = 'active' AND cr.instructor_id = ?
+				ORDER BY cr.id`, course.ID, user.ID)
+			var instructorRuns []models.CourseRun
+			if err == nil && rows != nil {
+				defer rows.Close()
+				for rows.Next() {
+					var run models.CourseRun
+					rows.Scan(&run.ID, &run.Title)
+					instructorRuns = append(instructorRuns, run)
+				}
+			}
+			existingData["InstructorRuns"] = instructorRuns
+		} else {
+			existingData["InstructorRuns"] = []models.CourseRun{}
+		}
+	}
+	return existingData
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +81,21 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		db.QueryRow(`SELECT COUNT(*) FROM course_access_requests WHERE course_id = ?`, course.ID).Scan(&requestCount)
 		db.QueryRow(`SELECT COUNT(*) FROM course_runs WHERE course_id = ?`, course.ID).Scan(&runCount)
 
+		// Load active runs for this instructor
+		rows, err := db.Query(`
+			SELECT cr.id, cr.title FROM course_runs cr
+			WHERE cr.course_id = ? AND cr.status = 'active' AND cr.instructor_id = ?
+			ORDER BY cr.id`, course.ID, user.ID)
+		var instructorRuns []models.CourseRun
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var run models.CourseRun
+				rows.Scan(&run.ID, &run.Title)
+				instructorRuns = append(instructorRuns, run)
+			}
+		}
+
 		tmpl.Render(w, "courses/instructor_dashboard.html", PageData{
 			User:       user,
 			Course:     course,
@@ -59,6 +106,7 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"ParticipantCount": participantCount,
 				"RequestCount":     requestCount,
 				"RunCount":         runCount,
+				"InstructorRuns":   instructorRuns,
 			},
 		})
 	}
@@ -146,15 +194,17 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"Participants": participants,
+			})
+
 		tmpl.Render(w, "courses/participant_overview.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Participants": participants,
-			},
+			Data: data,
 		})
 	}
 }
@@ -197,15 +247,17 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			requests = append(requests, req)
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"Requests": requests,
+			})
+
 		tmpl.Render(w, "courses/manage_access_requests.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Requests": requests,
-			},
+			Data: data,
 		})
 	}
 }
@@ -322,15 +374,17 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			participants = append(participants, item)
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"Participants": participants,
+			})
+
 		tmpl.Render(w, "courses/manage_participants.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Participants": participants,
-			},
+			Data: data,
 		})
 	}
 }
@@ -480,17 +534,19 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			runs = append(runs, rr)
 		}
 
+		data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"CourseRuns":   runs,
+				"StatusFilter": statusFilter,
+				"Scope":        scope,
+			})
+
 		tmpl.Render(w, "courses/manage_course_runs.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"CourseRuns":   runs,
-				"StatusFilter": statusFilter,
-				"Scope":        scope,
-			},
+			Data: data,
 		})
 	}
 }
@@ -531,20 +587,21 @@ func instructorCandidates(db *sql.DB, courseID int64, includeID *int64) []models
 // renderCourseRunForm renders the create/edit form.
 func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmpl TemplateRenderer,
 	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string) {
-	tmpl.Render(w, "courses/course_run_form.html", PageData{
-		User:       MustGetUser(r),
-		Course:     course,
-		CourseUser: cu,
-		Flash:      ConsumeFlash(w, r),
-		ActiveTab:  "instructor",
-		Data: map[string]any{
+	data := setupInstructorSidebarData(db, r.PathValue("slug"), MustGetUser(r), map[string]any{
 			"Run":           &run,
 			"Heading":       heading,
 			"Action":        action,
 			"Instructors":   instructorCandidates(db, course.ID, run.InstructorID),
 			"StudyPrograms": []string{"BIF", "BWI"},
 			"CourseLevels":  []string{"PRO-1", "PRO-2"},
-		},
+		})
+	tmpl.Render(w, "courses/course_run_form.html", PageData{
+		User:       MustGetUser(r),
+		Course:     course,
+		CourseUser: cu,
+		Flash:      ConsumeFlash(w, r),
+		ActiveTab:  "instructor",
+		Data: data,
 	})
 }
 
@@ -782,16 +839,18 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tdRows.Close()
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"Run":       run,
+				"TestDates": testDates,
+			})
+
 		tmpl.Render(w, "courses/testdates.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Run":       run,
-				"TestDates": testDates,
-			},
+			Data: data,
 		})
 	}
 }
@@ -842,16 +901,18 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"Run":   run,
+				"Weeks": weeks,
+			})
+
 		tmpl.Render(w, "courses/course_run_schedule.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Run":   run,
-				"Weeks": weeks,
-			},
+			Data: data,
 		})
 	}
 }
@@ -890,16 +951,18 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tdRows.Close()
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"Run":           run,
+				"ExistingDates": existing,
+			})
+
 		tmpl.Render(w, "courses/create_test_dates.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"Run":           run,
-				"ExistingDates": existing,
-			},
+			Data: data,
 		})
 	}
 }
@@ -1184,16 +1247,18 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			registrations = append(registrations, row)
 		}
 
+	data := setupInstructorSidebarData(db, slug, user, map[string]any{
+				"TestDate":      td,
+				"Registrations": registrations,
+			})
+
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
-				"TestDate":      td,
-				"Registrations": registrations,
-			},
+			Data: data,
 		})
 	}
 }
