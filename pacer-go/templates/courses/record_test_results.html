@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$availableParticipants := index .Data "AvailableParticipants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -16,7 +18,7 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
         <thead>
             <tr>
@@ -26,17 +28,18 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
-        {{range $registrations}}
+        {{range .Data.Registrations}}
         {{$regID := printf "%d" .Reg.ID}}
         <tr>
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
@@ -55,8 +58,25 @@
                 </select>
             </td>
             <td>
-                <input type="text" name="notes_{{$regID}}" style="width:12rem;"
+                <input type="text" name="notes_{{$regID}}" style="width:12rem;" placeholder=""
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
+            </td>
+            <td>
+                {{$nyptID := .NextNotYetPassedTestID}}
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    {{$courseTests := $.Data.Tests}}
+                    <select name="test_id">
+                        {{range $courseTests}}
+                            {{if eq .ID $nyptID}}
+                                <option value="{{.ID}}" selected>{{.Title}}</option>
+                            {{else}}
+                                <option value="{{.ID}}">{{.Title}}</option>
+                            {{end}}
+                        {{end}}
+                    </select>
+                    <button type="submit">Change test</button>
+                </form>
             </td>
         </tr>
         {{end}}
@@ -67,6 +87,26 @@
     </div>
 </form>
 {{end}}
+
+<div class="mt">
+    <h3>Add participant</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-participant/">
+        <label for="participant_id_add">Participant:</label><br>
+        <select name="participant_id" id="participant_id_add" required>
+            {{range $availableParticipants}}
+                <option value="{{.ID}}">{{.Username}}</option>
+            {{end}}
+        </select>
+        <label for="add_test_id">Test:</label><br>
+        <select name="test_id" id="add_test_id">
+            <option value="">-- Use default --</option>
+            {{range $tests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
