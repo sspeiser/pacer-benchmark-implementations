@@ -5,8 +5,6 @@ This module contains Django forms for handling user input
 in course management views.
 """
 
-
-
 import re
 
 from django import forms
@@ -88,9 +86,7 @@ class CourseRunForm(forms.ModelForm):
             and semester
             and not SEMESTER_PATTERN.match(semester)
         ):
-            self.add_error(
-                "semester", "Semester must look like 2026-WS or 2026-SS."
-            )
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
 
         if cleaned.get("weeks") in (None, ""):
             cleaned["weeks"] = 12
