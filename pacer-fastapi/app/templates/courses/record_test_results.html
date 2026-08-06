@@ -14,7 +14,31 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Add participant section #}
+<div class="card mb">
+  <h2>Add Participant (Walk-in)</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/register-walkin/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="flex gap">
+      <select name="user_id" required>
+        <option value="">Select participant</option>
+        {% for user in participants %}
+          <option value="{{ user.id }}">{{ user.username }}</option>
+        {% endfor %}
+      </select>
+      <select name="test_id">
+        <option value="">Auto-select next not-yet-passed test</option>
+        {% for test in tests %}
+          <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </div>
+  </form>
+</div>
+
 {% if registrations %}
+  {# Main grade recording form #}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
@@ -22,6 +46,7 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -33,6 +58,8 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            {# Show current test for this registration #}
+            <td>{% if reg.test %}{{ reg.test.title }}{% else %}—{% endif %}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -63,7 +90,28 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# Change test controls - separate from grade recording form #}
+  {% for reg in registrations %}
+    <div class="card mb" style="margin-top: -1.5rem;">
+      <div class="flex gap items-center">
+        <span class="text-sm text-muted">{{ reg.user.full_name }}:</span>
+        <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/change-test/" style="display:inline;" class="flex gap">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="registration_id" value="{{ reg.id }}">
+          <select name="new_test_id">
+            <option value="">Auto-select next not-yet-passed test</option>
+            {% for test in tests %}
+              <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-secondary" aria-label="Change test">Change test</button>
+        </form>
+      </div>
+    </div>
+  {% endfor %}
 {% else %}
+  {# No registrations - show add participant form only #}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}

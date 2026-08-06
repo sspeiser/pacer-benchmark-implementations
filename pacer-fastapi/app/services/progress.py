@@ -636,3 +636,40 @@ class ProgressCalculator:
             )
 
         return participants
+
+
+def get_next_not_yet_passed_test(
+    db: Session, course: Course, user_id: int
+) -> Test | None:
+    """Find the lowest-numbered test in the course for which the user has no passing result.
+
+    A passing result requires attended=True and passed=True.
+    Returns None if the user has a passing result for every test.
+    """
+    # Get all tests ordered by running_number (lowest first)
+    tests = db.query(Test).filter(Test.course_id == course.id).order_by(Test.running_number).all()
+
+    # Find which tests the user has passed
+    # A "passing result" requires: attended=True AND passed=True
+    passed_test_ids = set()
+    for test in tests:
+        registration = (
+            db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id == test.id,
+            )
+            .first()
+        )
+        if registration and registration.result:
+            result = registration.result
+            # A passing result requires attendance AND passed=True
+            if result.attended is True and result.passed is True:
+                passed_test_ids.add(test.id)
+
+    # Find the first test that's not in passed set
+    for test in tests:
+        if test.id not in passed_test_ids:
+            return test
+
+    return None
