@@ -23,6 +23,7 @@ const (
 	StatusPassedOnTime        = "PASSED_ON_TIME"
 	StatusPassedLate          = "PASSED_LATE"
 	StatusFailed              = "FAILED"
+	StatusAwaitingGrade       = "AWAITING_GRADE"
 	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
 	StatusOverdue             = "OVERDUE"
 
@@ -211,15 +212,29 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		return StatusOverdue
 	}
 	if result != nil {
+		// If not attended (absent), treat as "not taken" - can be overdue or not yet due based on date, but NEVER failed
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+		// Student attended - check pass/fail status
 		if result.Passed != nil && *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		// Attended and failed (Passed == false or Passed is nil but attended=true means awaiting grade)
+		if result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+		// Has a score but no pass/fail decision yet, or Passed is nil - awaiting grade
+		return StatusAwaitingGrade
 	}
-	return StatusRegisteredNotGraded
+	// Registered but no result recorded yet - awaiting grade
+	return StatusAwaitingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
@@ -414,6 +429,11 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		}
 	}
 
+	// Count tests that are truly overdue per spec:
+	// - Not registered → overdue if past due date
+	// - Registered but absent (Attended=false) → overdue if past due date
+	// - Registered and attended but no grade decision yet → NOT overdue (awaiting grade)
+	// - Failed tests (attended + fail) are counted separately in instructor view, not here for RAG status
 	overdueTests := 0
 	for _, t := range tests {
 		due := t.DueDate
@@ -423,14 +443,22 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		if now.Before(*due) {
 			continue
 		}
-		// Overdue if not registered with a passing result
+		// Past the due date - check status
 		if t.Registration == nil {
+			// Not registered -> overdue
 			overdueTests++
 			continue
 		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
+		// Has registration - check attendance
+		if t.Result != nil && !t.Result.Attended {
+			// Recorded as absent -> not taken, counts as overdue (but NOT failed)
 			overdueTests++
+			continue
 		}
+		// Registered and attended (or no result yet):
+		// - If awaiting grade (no pass/fail decision) → NOT counted as either overdue or failed for RAG status
+		// - If passed/failed → handled by testStatus, not here
+		// These are intentionally not counted in overdueTests per spec requirements
 	}
 
 	if overdueUnits >= 4 || overdueTests >= 2 {
