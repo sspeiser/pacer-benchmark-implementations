@@ -1,0 +1,12 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{(index .Data "Run").Title}}{{end}}
+{{define "content"}}
+{{$run := index .Data "Run"}}{{$rows := index .Data "Participants"}}{{$slug := .Course.Slug}}
+<h1>{{$run.Title}}</h1>
+<p>Instructor: <strong>{{index .Data "Instructor"}}</strong> &nbsp; <span class="status {{statusClass $run.Status}}">{{index .Data "StatusLabel"}}</span></p>
+<p><a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule">View schedule</a> · <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates">Test dates</a> · <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments">Enrollments</a> · <a href="?format=csv">Export CSV</a></p>
+<table><thead><tr><th>Name</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead><tbody>
+{{range $rows}}<tr><td>{{.Name}}</td><td>{{.Email}}</td><td>{{.UnitsDone}} / {{.TotalUnits}}</td><td>{{.TestsDone}} / {{.TotalTests}}</td><td>{{.Failed}}</td><td>{{.NextUnit}}</td><td>{{.NextTest}}</td><td><span class="status {{statusClass .Status}}">{{.StatusLabel}}</span></td></tr>{{end}}
+</tbody></table>
+{{if not $rows}}<p class="muted">No participants yet.</p>{{end}}
+{{end}}
