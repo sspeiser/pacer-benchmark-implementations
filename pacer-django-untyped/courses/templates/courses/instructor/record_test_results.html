@@ -15,6 +15,92 @@
     {% endfor %}
 {% endif %}
 
+{# Store next-test data for JavaScript defaults #}
+<script type="application/json" id="next-test-data">{{ next_test_lookup|json|safe }}</script>
+<script>
+(function() {
+    var NEXT_TEST_DATA = {};
+    try {
+        var el = document.getElementById('next-test-data');
+        if (el) {
+            NEXT_TEST_DATA = JSON.parse(el.textContent);
+        }
+    } catch(e) {}
+
+    window.updateDefaultTestForAdd = function(userId) {
+        var testSelect = document.getElementById('add_test_id');
+        var nextTestId = NEXT_TEST_DATA[userId];
+        if (nextTestId) {
+            for (var i = 0; i < testSelect.options.length; i++) {
+                if (testSelect.options[i].value == nextTestId) {
+                    testSelect.selectedIndex = i;
+                    return;
+                }
+            }
+        } else {
+            testSelect.selectedIndex = 0;
+        }
+    };
+
+    window.initChangeTestDefaults = function() {
+        document.querySelectorAll('select[name^="change_test_"]').forEach(function(sel) {
+            var regId = sel.getAttribute('data-reg-id');
+            var nextTestId = NEXT_TEST_DATA[regId];
+            if (nextTestId) {
+                for (var i = 0; i < sel.options.length; i++) {
+                    if (sel.options[i].value == nextTestId) {
+                        sel.selectedIndex = i;
+                        return;
+                    }
+                }
+            }
+        });
+    };
+
+    window.setupChangeTestButtons = function() {
+        document.querySelectorAll('button[name="change_test_btn"]').forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                var row = this.closest('tr');
+                if (!row) return;
+                var regIdInput = row.querySelector('input[name="change_reg_id"]');
+                var testSelect = row.querySelector('select[name^="change_test_"]');
+                if (regIdInput && testSelect) {
+                    window.location.href = window.location.pathname + '?change_reg_id=' + regIdInput.value + '&change_test_id=' + testSelect.value;
+                }
+                e.preventDefault();
+            });
+        });
+    };
+
+    initChangeTestDefaults();
+    setupChangeTestButtons();
+})();
+</script>
+
+{# Add participant form — separate from the grade grid #}
+<form method="post" class="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action_add" value="1">
+    <fieldset>
+        <legend>Add participant</legend>
+        <label for="add_user_id">Participant</label>
+        <select id="add_user_id" name="add_user_id" required onchange="updateDefaultTestForAdd(this.value)">
+            <option value="">— choose participant —</option>
+            {% for cu in available_for_add %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+        <label for="add_test_id">Test</label>
+        <select id="add_test_id" name="add_test_id" required>
+            <option value="">— choose test —</option>
+            {% for t in all_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Add participant</button>
+    </fieldset>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -27,6 +113,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -62,10 +149,21 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {# Change test controls (outside form to avoid nested forms) #}
+                    <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+                    <select name="change_test_{{ reg.id }}" data-reg-id="{{ reg.id }}">
+                        {% for t in all_tests %}
+                        <option value="{{ t.id }}">{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" name="change_test_btn" aria-label="Change test">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
+
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
