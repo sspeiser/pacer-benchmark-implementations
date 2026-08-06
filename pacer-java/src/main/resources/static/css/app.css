@@ -23,15 +23,22 @@ label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 
 input, select, textarea { width: 100%; padding: 0.5rem; font: inherit; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .field { margin-bottom: 1rem; }
+.field-sm { margin-bottom: 0; } .field-sm label { font-size: 0.75rem; } .field-sm select { padding: 0.25rem; }
 button, .btn { display: inline-block; padding: 0.5rem 1rem; font: inherit; font-size: 0.9rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text); }
 button:hover, .btn:hover { background: var(--bg); }
 .btn-primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; } .btn-primary:hover, button.primary:hover { background: #0052a3; }
+.btn-secondary { background: var(--bg); border-color: var(--border); } .btn-secondary:hover { background: #e2e8f0; }
+.btn-sm { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
 .status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: 500; background: var(--bg); color: var(--muted); }
 .status.status-completed, .status.status-passed, .status.status-green { background: #dcfce7; color: var(--success); }
 .status.status-progress, .status.status-blue { background: #dbeafe; color: var(--accent); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+/* Run status badges */
+.status.badge-active { background: #dcfce7; color: var(--success); }
+.status.badge-completed { background: var(--bg); color: var(--muted); }
+.status.badge-demo { background: #ede9fe; color: #7c3aed; }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); } .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }

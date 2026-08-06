@@ -33,7 +33,7 @@
         </div>
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
                class="btn btn-primary">Manage Test Dates</a>
         </div>
 
@@ -58,9 +58,11 @@
                         <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
                     </td>
                     <td>
-                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/{testDateId}/results(
+                            slug=${course.slug}, id=${run.id}, testDateId=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Results</a>
-                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/{testDateId}/export(
+                            slug=${course.slug}, id=${run.id}, testDateId=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>
                 </tr>
