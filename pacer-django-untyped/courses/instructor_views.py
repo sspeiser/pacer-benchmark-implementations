@@ -1501,3 +1501,126 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a single student across their whole history in the course.
+
+    Shows:
+    - Headline statistics (same figures as run overview)
+    - Course runs the student is enrolled in
+    - Unit progress (finished and in-progress units)
+    - Complete test history (all registrations with results)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from .services import ProgressCalculator
+    from django.db.models import Prefetch
+
+    # Get the participant - must be a course participant
+    course_user = get_object_or_404(
+        CourseUser,
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    # Get overview row for this student from the ProgressCalculator
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    student_row = None
+    for p in all_participants:
+        if p.user_id == student.id:
+            student_row = p
+            break
+
+    if student_row is None:
+        # Staff users filtered out or other reason - create minimal row
+        return render(
+            request,
+            "courses/student_detail.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "student": student,
+                "student_row": None,
+                "enrollments": [],
+                "finished_units": [],
+                "in_progress_units": [],
+                "test_history": [],
+            },
+        )
+
+    # Get all course runs the student is enrolled in (non-demo)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress - finished and in progress
+    from .models import UnitProgress
+
+    student_progress = (
+        UnitProgress.objects.filter(
+            user=student, unit__course=course
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    finished_units = [p for p in student_progress if p.finished_at is not None]
+    in_progress_units = [p for p in student_progress if p.finished_at is None and p.started_at is not None]
+
+    # Get all test registrations with results (non-demo)
+    registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "-test__running_number")
+    )
+
+    test_history = []
+    for reg in registrations:
+        result = reg.result if hasattr(reg, "result") and reg.result else None
+        test_history.append({
+            "registration": reg,
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": result is not None,
+            "attended": result.attended if result else None,
+            "score_percentage": result.score_percentage if result else None,
+            "passed": result.passed if result else None,
+            "notes": result.notes if result else "",
+        })
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "student_row": student_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
