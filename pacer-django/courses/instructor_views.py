@@ -705,7 +705,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -714,6 +714,7 @@ def course_run_enrollments(
 
     GET lists the run's roster and offers a select of the course's
     participants not already in this run. POST enrolls the chosen participant.
+    Only instructors (or staff) can change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -721,7 +722,14 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
+    ONLY_INSTRUCTORS_MSG = "Only instructors can change enrollments."
+
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, ONLY_INSTRUCTORS_MSG)
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
         course_user_id = request.POST.get("course_user_id")
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
@@ -784,6 +792,8 @@ def course_run_enrollments(
             {"course_user": course_user, "candidate_runs": candidate_runs}
         )
 
+    is_allowed = ctx.is_instructor
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -794,12 +804,13 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_rows": enrolled_rows,
             "available": available,
+            "is_allowed": is_allowed,
         },
     )
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -812,6 +823,7 @@ def move_to_run(
     Enrolls the participant in the chosen target run and removes their
     enrollment in the current run. Previously recorded test results are left
     untouched, so cross-run aggregated progress survives the move.
+    Only instructors (or staff) can change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -820,6 +832,12 @@ def move_to_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
