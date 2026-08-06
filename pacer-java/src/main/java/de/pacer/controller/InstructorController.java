@@ -523,6 +523,23 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        Map<Long, java.math.BigDecimal> percentages = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            String value = params.get("reg_" + reg.getId() + "_percentage");
+            if (value != null && !value.isBlank()) {
+                try {
+                    java.math.BigDecimal percentage = new java.math.BigDecimal(value.trim());
+                    if (percentage.compareTo(java.math.BigDecimal.ZERO) < 0 || percentage.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
+                        redirectAttributes.addFlashAttribute("errorMessage", "Scores must be percentages between 0 and 100.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    percentages.put(reg.getId(), percentage);
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("errorMessage", "Scores must be valid percentages between 0 and 100.");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            }
+        }
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +552,8 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            if (percentages.containsKey(reg.getId())) {
+                result.setPercentage(percentages.get(reg.getId()));
             }
 
             String passedStr = params.get(prefix + "passed");

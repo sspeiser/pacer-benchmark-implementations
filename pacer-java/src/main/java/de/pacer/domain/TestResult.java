@@ -18,8 +18,10 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    // Stored in the legacy "points" column for compatibility with existing databases.
+    // The value is now always a percentage from 0 to 100.
+    @Column(name = "points")
+    private java.math.BigDecimal percentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +47,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public java.math.BigDecimal getPercentage() { return percentage; }
+    public void setPercentage(java.math.BigDecimal percentage) { this.percentage = percentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
