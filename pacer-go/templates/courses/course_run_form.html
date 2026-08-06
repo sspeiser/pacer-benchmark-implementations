@@ -1,0 +1,20 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{if index .Data "Edit"}}Edit course run{{else}}Create course run{{end}} – Pacer{{end}}
+{{define "content"}}
+{{$r := index .Data "Run"}}{{$edit := index .Data "Edit"}}
+<h1>{{if $edit}}Edit course run{{else}}Create course run{{end}}</h1>
+<form method="post" action="{{if $edit}}/courses/{{.Course.Slug}}/instructor/courseruns/{{$r.ID}}/edit{{else}}/courses/{{.Course.Slug}}/instructor/courseruns/new{{end}}" class="card">
+<div class="grid grid-2">
+<div class="field"><label>Title</label><input name="title" type="text" value="{{$r.Title}}" required></div>
+<div class="field"><label>Semester</label><input name="semester" type="text" value="{{$r.Semester}}"></div>
+<div class="field"><label>Study program</label><select name="study_program"><option value="">Needs review</option><option value="BIF" {{if eq $r.StudyProgram "BIF"}}selected{{end}}>BIF</option><option value="BWI" {{if eq $r.StudyProgram "BWI"}}selected{{end}}>BWI</option></select></div>
+<div class="field"><label>Course level</label><select name="course_level"><option value="">Needs review</option><option value="PRO-1" {{if eq $r.CourseLevel "PRO-1"}}selected{{end}}>PRO-1</option><option value="PRO-2" {{if eq $r.CourseLevel "PRO-2"}}selected{{end}}>PRO-2</option></select></div>
+<div class="field"><label>Instructor</label><select name="instructor"><option value="">Needs review</option>{{range index .Data "Instructors"}}<option value="{{.ID}}" {{if and $r.InstructorID (eq .ID (derefIntPtr $r.InstructorID))}}selected{{end}}>{{.Username}}</option>{{end}}</select></div>
+<div class="field"><label>Status</label><select name="status"><option value="active" {{if eq $r.Status "active"}}selected{{end}}>Active</option><option value="completed" {{if eq $r.Status "completed"}}selected{{end}}>Completed</option><option value="demo" {{if eq $r.Status "demo"}}selected{{end}}>Demo</option></select></div>
+<div class="field"><label>Start date</label><input name="start_date" type="date" value="{{$r.StartDate}}" required></div>
+<div class="field"><label>End date</label><input name="end_date" type="date" value="{{$r.EndDate}}" required></div>
+<div class="field"><label>Weeks</label><input name="weeks" type="number" value="{{$r.Weeks}}"></div>
+<div class="field"><label>Excluded weeks</label><input name="excluded_weeks" type="text" value="{{$r.ExcludedWeeks}}"></div>
+<div class="field"><label>Test date count</label><input name="test_date_count" type="number" value="{{$r.TestDateCount}}"></div>
+</div><button class="btn-primary" type="submit">Save</button>
+</form>{{end}}

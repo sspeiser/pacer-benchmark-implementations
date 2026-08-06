@@ -33,12 +33,54 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrateTestResults(database); err != nil {
 		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
+	if err := migrateCourseRuns(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRuns adds identity fields to databases created with the old schema.
+func migrateCourseRuns(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var cid, nn, pk int
+		var name, typ string
+		var d any
+		if err := rows.Scan(&cid, &name, &typ, &nn, &d, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		seen[name] = true
+	}
+	rows.Close()
+	statusAdded := !seen["status"]
+	columns := []struct{ name, def string }{
+		{"semester", "TEXT"}, {"study_program", "TEXT"}, {"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"}, {"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+	for _, c := range columns {
+		if !seen[c.name] {
+			if _, err := database.Exec("ALTER TABLE course_runs ADD COLUMN " + c.name + " " + c.def); err != nil {
+				return err
+			}
+		}
+	}
+	// Legacy rows receive a date-derived status. Later starts are idempotent and preserve edits.
+	if statusAdded {
+		_, err = database.Exec(`UPDATE course_runs SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END`)
+	} else {
+		_, err = database.Exec(`UPDATE course_runs SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END WHERE status IS NULL OR status = ''`)
+	}
+	return err
 }
 
 // migrateTestResults converts the original integer points column exactly once.
