@@ -641,11 +641,12 @@ def course_run_overview(
         raise HTTPException(status_code=404)
 
     calc = ProgressCalculator(db, ctx.course)
-    participants = calc.get_run_participant_overview(course_run)
+    participants, test_summaries = calc.get_run_participant_overview(course_run)
 
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
+        # Updated columns per spec: remove next_unit/next_test, add new metrics
         writer.writerow(
             [
                 "Name",
@@ -654,9 +655,10 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -669,9 +671,13 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.test_failures_count,
+                    # Open failures - show number or empty if no next test
+                    p.open_failures if p.open_failures is not None else "",
+                    # Days since last attended - show number or empty if never attended
+                    p.last_attended_days_ago if p.last_attended_days_ago is not None else "",
+                    # Registered ahead - checkmark or empty
+                    "✓" if p.has_registration_ahead else "",
                     p.status.label,
                 ]
             )
@@ -685,7 +691,11 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({
+        "course_run": course_run,
+        "participants": participants,
+        "test_summaries": test_summaries,
+    })
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 

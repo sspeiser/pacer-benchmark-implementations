@@ -139,6 +139,21 @@ class ParticipantInfo:
     next_test: str = "—"
     course_run_count: int = 0
 
+    # New fields for run overview (Requirement 1-4)
+    test_failures_count: int = 0  # Total failed sittings across all tests and runs
+    open_failures: int | None = None  # Failed sittings of next test, or None if no next test
+    last_attended_days_ago: int | None = None  # Days since last attended, or None if never attended
+    has_registration_ahead: bool = False
+
+
+@dataclass
+class TestSummaryRow:
+    """Summary row for a test in the run overview (Requirement 6)."""
+
+    test: Test
+    up_next_count: int  # How many participants have this as their next test
+    second_plus_try_count: int  # Of those, how many have failed it before
+
 
 class ProgressCalculator:
     def __init__(self, db: Session, course: Course) -> None:
@@ -430,6 +445,305 @@ class ProgressCalculator:
 
         return result
 
+    # Helper methods for run overview metrics (Requirements 1-4)
+
+    def _count_total_failed_sittings(self, user_id: int) -> int:
+        """Count total failed sittings (attended and graded as fail) for a user.
+
+        Requirement 1: Counts ALL failed sittings across all tests and runs in the course.
+        A test that was failed twice counts as two; a test that was failed then passed
+        still counts those failures.
+        """
+        from app.models import CourseUser, TestResult
+
+        # Get all registrations for this user's tests with results
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+            )
+            .all()
+        )
+
+        # Count failed sittings: attended=True AND passed=False
+        return sum(
+            1
+            for reg in registrations
+            if reg.result and reg.result.attended is True and reg.result.passed is False
+        )
+
+    def _get_next_test_for_user(self, user_id: int) -> Test | None:
+        """Get the lowest-numbered test the user has no passing result for.
+
+        This matches the existing "next test" logic used elsewhere in Pacer.
+        Returns None if the user has passed every test.
+        """
+        from app.models import CourseUser, TestResult
+
+        # Get tests the user has PASSED (attended and passed=True)
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+            )
+            .all()
+        )
+
+        passed_test_ids: set[int] = set()
+        for reg in registrations:
+            if (
+                reg.result
+                and reg.result.attended is True
+                and reg.result.passed is True
+            ):
+                passed_test_ids.add(reg.test_id)
+
+        # Find the lowest-numbered test not yet passed
+        for test in self.course.tests:
+            if test.id not in passed_test_ids:
+                return test
+        return None
+
+    def _count_open_failures(self, user_id: int, next_test: Test | None) -> int | None:
+        """Count failed sittings of the user's next test.
+
+        Requirement 2: Failed sittings of their next test. Returns a non-numeric
+        value (None) if they have no next test.
+        """
+        if next_test is None:
+            return None
+
+        # Count registrations for this specific test where result.attended=True and passed=False
+        return self.db.query(TestRegistration).join(TestResult).filter(
+            TestRegistration.user_id == user_id,
+            TestRegistration.test_id == next_test.id,
+            TestResult.attended.is_(True),
+            TestResult.passed.is_(False),
+        ).count()
+
+    def _get_days_since_last_attended(self, user_id: int) -> int | None:
+        """Calculate days since most recent test the user attended.
+
+        Requirement 3: Days since the most recent test they ATTENDED (not just registered).
+        Returns None if never attended a test.
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Find all registrations with results where attended=True, ordered by scheduled_at desc
+        reg_with_results = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.result.has(),  # Has a result
+            )
+            .all()
+        )
+
+        last_attended: datetime | None = None
+        for reg in reg_with_results:
+            if reg.result and reg.result.attended is True:
+                test_date = reg.test_date
+                if test_date:
+                    scheduled = test_date.scheduled_at.replace(tzinfo=BERLIN_TZ)
+                    if last_attended is None or scheduled > last_attended:
+                        last_attended = scheduled
+
+        if last_attended is None:
+            return None
+
+        # Calculate whole days since last attended
+        delta = now - last_attended
+        return delta.days
+
+    def _has_registration_ahead(self, user_id: int) -> bool:
+        """Check if user has any registration for a test date in the future.
+
+        Requirement 4: Returns True if at least one registration is for an upcoming date.
+        A registration for a date already in the past does not count.
+        """
+        # Use naive datetime for comparison with scheduled_at (which is stored as naive)
+        now = datetime.utcnow()
+
+        # Find registrations with test dates scheduled after now
+        return (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestDate.scheduled_at > now,
+            )
+            .first()
+        ) is not None
+
+    # Method for run overview with new metrics (Requirements 1-6)
+    def get_run_participant_overview(
+        self, course_run: CourseRun
+    ) -> tuple[list[ParticipantInfo], list[TestSummaryRow]]:
+        """Return overview scoped to the participants enrolled in one run.
+
+        Returns a tuple of (participants_with_metrics, test_summary_rows).
+        Participants include new metrics for the run overview page.
+        """
+        from app.models import CourseUser
+
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .order_by(CourseRunEnrollment.enrolled_at)
+            .all()
+        )
+
+        participants = []
+        for enrollment in enrollments:
+            user = enrollment.user
+            # Staff-role users never appear on a run's overview.
+            if user.is_staff:
+                continue
+            cu = (
+                self.db.query(CourseUser)
+                .filter(
+                    CourseUser.user_id == user.id,
+                    CourseUser.course_id == self.course.id,
+                )
+                .first()
+            )
+            pace = cu.pace if cu else "normal"
+
+            # Build participant info with new metrics using helper methods
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            course_run_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
+
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+            )
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            passed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+
+            # Get next test for this user
+            next_test = self._get_next_test_for_user(user.id)
+
+            # Calculate new metrics using helper methods
+            total_failed_sittings = self._count_total_failed_sittings(user.id)
+            open_failures = self._count_open_failures(user.id, next_test)
+            last_attended_days = self._get_days_since_last_attended(user.id)
+            has_reg_ahead = self._has_registration_ahead(user.id)
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status = ParticipantStatus.YELLOW
+            else:
+                status = ParticipantStatus.GREEN
+
+            participant_info = ParticipantInfo(
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                pace=pace,
+                overdue_units=overdue_units,
+                overdue_tests=overdue_tests,
+                status=status,
+                completed_units=completed_units,
+                total_units=len(unit_infos),
+                passed_tests=passed_tests,
+                total_tests=len(test_infos),
+                course_run_count=course_run_count,
+                # New fields for run overview (Requirements 1-4)
+                test_failures_count=total_failed_sittings,
+                open_failures=open_failures if next_test is not None else None,
+                last_attended_days_ago=last_attended_days,
+                has_registration_ahead=has_reg_ahead,
+            )
+            participants.append(participant_info)
+
+        # Generate test summary rows (Requirement 6)
+        test_summary_rows = self._get_test_summary_rows(course_run, participants)
+
+        return participants, test_summary_rows
+
+    def _get_test_summary_rows(
+        self, course_run: CourseRun, participants: list[ParticipantInfo]
+    ) -> list[TestSummaryRow]:
+        """Generate summary rows for each test showing next-test distribution.
+
+        Requirement 6: For each test of the course, show how many participants have it as their
+        next test and how many of those have failed it before (2nd+ try).
+        """
+        # Get all tests for this course in order
+        tests = self.course.tests
+
+        summary_rows: list[TestSummaryRow] = []
+
+        for test in tests:
+            up_next_count = 0
+            second_plus_try_count = 0
+
+            for participant in participants:
+                # Check if this is the participant's next test
+                user_id = participant.user_id
+                next_test = self._get_next_test_for_user(user_id)
+
+                if next_test and next_test.id == test.id:
+                    up_next_count += 1
+                    # Count failed sittings for this test
+                    failed_sittings = self._count_failed_sittings_for_test(user_id, test.id)
+                    if failed_sittings > 0:
+                        second_plus_try_count += 1
+
+            summary_rows.append(
+                TestSummaryRow(
+                    test=test,
+                    up_next_count=up_next_count,
+                    second_plus_try_count=second_plus_try_count,
+                )
+            )
+
+        return summary_rows
+
+    def _count_failed_sittings_for_test(self, user_id: int, test_id: int) -> int:
+        """Count failed sittings for a specific test by a user."""
+        count = (
+            self.db.query(TestRegistration)
+            .join(TestResult)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id == test_id,
+                TestResult.attended.is_(True),
+                TestResult.passed.is_(False),
+            )
+            .count()
+        )
+        return count
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -525,33 +839,3 @@ class ProgressCalculator:
         )
 
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
-
-    def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
-        """Return an overview scoped to the participants enrolled in one run."""
-        from app.models import CourseUser
-
-        enrollments = (
-            self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
-            .order_by(CourseRunEnrollment.enrolled_at)
-            .all()
-        )
-
-        participants = []
-        for enrollment in enrollments:
-            user = enrollment.user
-            # Staff-role users never appear on a run's overview.
-            if user.is_staff:
-                continue
-            cu = (
-                self.db.query(CourseUser)
-                .filter(
-                    CourseUser.user_id == user.id,
-                    CourseUser.course_id == self.course.id,
-                )
-                .first()
-            )
-            pace = cu.pace if cu else "normal"
-            participants.append(self._build_participant_info(user, pace))
-
-        return participants

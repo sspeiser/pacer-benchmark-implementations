@@ -30,9 +30,10 @@
         <th>Email</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Failed</th>
-        <th>Next unit</th>
-        <th>Next test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -44,20 +45,73 @@
           <td>{{ p.email }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          {# Requirement 1: Total failed sittings #}
           <td>
-            {% if p.failed_tests > 0 %}
-              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% if p.test_failures_count > 0 %}
+              <span class="status status-red">{{ p.test_failures_count }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
           </td>
-          <td>{{ p.next_unit }}</td>
-          <td>{{ p.next_test }}</td>
+          {# Requirement 2: Open failures (failed sittings of next test) #}
+          <td>
+            {% if p.open_failures is none %}
+              —
+            {% elif p.open_failures > 0 %}
+              <span class="status status-red">{{ p.open_failures }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          {# Requirement 3: Days since last attended #}
+          <td>
+            {% if p.last_attended_days_ago is none %}
+              —
+            {% else %}
+              {{ p.last_attended_days_ago }}
+            {% endif %}
+          </td>
+          {# Requirement 4: Registered ahead (checkmark for future registration) #}
+          <td>
+            {% if p.has_registration_ahead %}
+              ✓
+            {% endif %}
+          </td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
+
+  {# Requirement 6: Next-test summary table #}
+  <h2 class="mt">Test distribution</h2>
+  <p class="mb">Which test each participant has next, and how many are repeating it.</p>
+  {% if test_summaries %}
+    <table>
+      <thead>
+        <tr>
+          <th>Test</th>
+          <th>Up next</th>
+          <th>2nd+ try</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in test_summaries %}
+          <tr>
+            <td>{{ row.test.running_number }} – {{ row.test.title }}</td>
+            <td>{{ row.up_next_count }}</td>
+            <td>
+              {% if row.second_plus_try_count > 0 %}
+                <span class="muted">{{ row.second_plus_try_count }}</span>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
