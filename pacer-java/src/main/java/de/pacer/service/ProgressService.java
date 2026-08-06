@@ -214,7 +214,9 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                // Keep both class names for compatibility with existing consumers;
+                // a registered result awaiting grading is not a failure or overdue.
+                case REGISTERED -> "registered pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -223,7 +225,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case REGISTERED -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -248,8 +250,15 @@ public class ProgressService {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Attendance is authoritative.  In particular, a contradictory
+            // outcome on an absence must not turn that absence into a result.
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // A score without a pass/fail decision is still awaiting grading.
         }
         return TestStatus.REGISTERED;
     }
@@ -333,8 +342,10 @@ public class ProgressService {
                 testResultRepository.findByTestRegistration(tr).ifPresent(r -> resultByTestId.putIfAbsent(tr.getTest().getId(), r));
             }
             int registered = registrationByTestId.size();
-            int passed = (int) resultByTestId.values().stream().filter(r -> Boolean.TRUE.equals(r.getPassed())).count();
-            int failed = (int) resultByTestId.values().stream().filter(r -> Boolean.FALSE.equals(r.getPassed())).count();
+            int passed = (int) resultByTestId.values().stream()
+                    .filter(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).count();
+            int failed = (int) resultByTestId.values().stream()
+                    .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
