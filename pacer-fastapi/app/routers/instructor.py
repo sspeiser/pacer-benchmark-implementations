@@ -435,12 +435,29 @@ def course_run_overview(
     participants = ProgressCalculator(db, ctx.course).get_participant_overview_for_run(course_run)
     if format == "csv":
         output = io.StringIO(); writer = csv.writer(output)
-        writer.writerow(["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Status"])
+        writer.writerow([
+            "Name", "Email", "Course runs", "Completed Units", "Total Units",
+            "Passed Tests", "Total Tests", "Test failures", "Open failures",
+            "Days since last attended", "Registered ahead", "Status",
+        ])
         for p in participants:
-            writer.writerow([p.full_name, p.email, p.completed_units, p.total_units, p.passed_tests, p.total_tests, p.failed_tests, p.status.value])
+            writer.writerow([
+                p.full_name, p.email, p.course_runs, p.completed_units, p.total_units,
+                p.passed_tests, p.total_tests, p.failed_tests, p.open_failures or "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "✓" if p.registered_ahead else "", p.status.value,
+            ])
         return StreamingResponse(io.BytesIO(output.getvalue().encode()), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={slug}-run-{course_run_id}-overview.csv"})
+    summary = []
+    for test in ctx.course.tests:
+        up_next = [p for p in participants if p.next_test_id == test.id]
+        summary.append({
+            "test": test,
+            "up_next": len(up_next),
+            "second_plus": sum(1 for p in up_next if p.open_failures and p.open_failures > 0),
+        })
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "test_summary": summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 

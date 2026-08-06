@@ -4,5 +4,25 @@
 <h1>{{ course_run.title }}</h1>
 <p>Instructor: {% if course_run.instructor %}{{ course_run.instructor.username or course_run.instructor.full_name }}{% else %}Needs review{% endif %} · <span class="status status-{{ course_run.status }}">{{ course_run.status|capitalize }}</span></p>
 <div class="flex mb" style="gap:1rem"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/">View schedule</a><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">Test dates</a><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">Enrollments</a><a href="?format=csv">Export CSV</a></div>
-{% if participants %}<table><thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead><tbody>{% for p in participants %}<tr><td>{{ p.full_name }}</td><td>{{ p.course_runs }}</td><td>{{ p.email }}</td><td>{{ p.completed_units }} / {{ p.total_units }}</td><td>{{ p.passed_tests }} / {{ p.total_tests }}</td><td>{{ p.failed_tests }}</td><td>{{ p.next_unit }}</td><td>{{ p.next_test }}</td><td><span class="status status-{{ p.status.value }}">{{ {'green':'On track','yellow':'Behind','red':'At risk'}[p.status.value] }}</span></td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted">No participants enrolled yet.</p>{% endif %}
+{% if participants %}
+<table>
+  <thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th><th>Test failures</th><th>Open failures</th><th>Days since last attended</th><th>Registered ahead</th><th>Status</th></tr></thead>
+  <tbody>{% for p in participants %}<tr>
+    <td>{{ p.full_name }}</td><td>{{ p.course_runs }}</td><td>{{ p.email }}</td>
+    <td>{{ p.completed_units }} / {{ p.total_units }}</td><td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+    <td>{{ p.failed_tests }}</td><td>{% if p.open_failures is not none %}{{ p.open_failures }}{% else %}—{% endif %}</td>
+    <td>{% if p.days_since_last_attended is not none %}{{ p.days_since_last_attended }}{% else %}—{% endif %}</td>
+    <td>{% if p.registered_ahead %}✓{% endif %}</td>
+    <td><span class="status status-{{ p.status.value }}">{{ {'green':'On track','yellow':'Behind','red':'At risk'}[p.status.value] }}</span></td>
+  </tr>{% endfor %}</tbody>
+</table>
+{% else %}<p class="muted">No participants enrolled yet.</p>{% endif %}
+
+<h2>Next-test summary for this run</h2>
+<table>
+  <thead><tr><th>Test</th><th>Up next</th><th>2nd+ try</th></tr></thead>
+  <tbody>{% for item in test_summary %}<tr>
+    <td>Test {{ item.test.running_number }}: {{ item.test.title }}</td><td>{{ item.up_next }}</td><td>{{ item.second_plus }}</td>
+  </tr>{% endfor %}</tbody>
+</table>
 {% endblock %}
