@@ -1157,8 +1157,13 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
             is_passed = (
                 reg and hasattr(reg, "result") and reg.result and reg.result.passed
             )
+            # Failed only when attended=True AND passed=False (per requirement 1)
             is_failed = (
-                reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                reg
+                and hasattr(reg, "result")
+                and reg.result
+                and reg.result.attended
+                and reg.result.passed is False
             )
 
             if is_failed:
@@ -1169,7 +1174,18 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 if is_passed:
                     tests_completed += 1
                 elif not reg:
+                    # Never registered - overdue
                     overdue_tests += 1
+                else:
+                    # Has registration - check attendance
+                    was_absent = (
+                        hasattr(reg, "result")
+                        and reg.result
+                        and not reg.result.attended
+                    )
+                    if was_absent:
+                        # Absent (attended=False) - treated as not taken, so overdue per spec
+                        overdue_tests += 1
 
             if not is_passed and next_test_number is None:
                 next_test_number = test.running_number
@@ -1253,9 +1269,12 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     # Get all other course runs for this course (potential move targets)
-    other_course_runs = CourseRun.objects.filter(
-        course=course
-    ).exclude(id=course_run.id).exclude(status=CourseRun.Status.DEMO).order_by("start_date")
+    other_course_runs = (
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run.id)
+        .exclude(status=CourseRun.Status.DEMO)
+        .order_by("start_date")
+    )
 
     # Get enrollments for this specific run with user info
     enrolled_users = (
@@ -1282,7 +1301,9 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
         # Check if user is instructor or staff - only they can change enrollments
         if not ctx.is_instructor and not ctx.is_staff:
             messages.error(request, "Only instructors can change enrollments.")
-            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
 
         # Handle enrollment or removal or move
         action = request.POST.get("action")
@@ -1344,7 +1365,8 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
                         user=enrollment.user, course_run_id=target_run_id
                     ).exists():
                         messages.warning(
-                            request, f"{username} is already enrolled in the target run."
+                            request,
+                            f"{username} is already enrolled in the target run.",
                         )
                     else:
                         # Get the target run title for the success message
@@ -1410,10 +1432,14 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
 
             # Find other non-Demo runs they're NOT enrolled in (for move targets)
             available_runs = [
-                r for r in other_course_runs
-                if r.id not in list(CourseRunEnrollment.objects.filter(
-                    user=enrollment.user
-                ).values_list("course_run_id", flat=True))
+                r
+                for r in other_course_runs
+                if r.id
+                not in list(
+                    CourseRunEnrollment.objects.filter(
+                        user=enrollment.user
+                    ).values_list("course_run_id", flat=True)
+                )
             ]
             user_move_targets[user_id] = available_runs
 
