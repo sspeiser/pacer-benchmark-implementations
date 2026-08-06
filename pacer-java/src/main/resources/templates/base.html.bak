@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/springsecurity6"
+      lang="en">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title th:text="${title} + ' – Pacer'">Pacer</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}"/>
+</head>
+<body>
+
+<!-- ===== HEADER FRAGMENT ===== -->
+<header th:fragment="header" class="app-header">
+    <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+    <a th:href="@{/courses/}" class="app-title">Pacer</a>
+    <nav class="app-nav">
+        <a th:href="@{/courses/}">Courses</a>
+    </nav>
+    <div class="app-user">
+        <span sec:authorize="isAuthenticated()">
+            <a th:href="@{/accounts/profile}" sec:authentication="name" style="color: var(--muted);"></a>
+            <a th:href="@{/logout}" style="color: var(--muted);padding:0.2rem 0.5rem;">Logout</a>
+        </span>
+        <a sec:authorize="!isAuthenticated()" th:href="@{/accounts/login}" style="color: var(--muted);">Login</a>
+    </div>
+</header>
+
+<!-- ===== FLASH MESSAGES FRAGMENT ===== -->
+<div th:fragment="flash">
+    <div th:if="${successMessage}" class="alert alert-success" th:text="${successMessage}"></div>
+    <div th:if="${errorMessage}" class="alert alert-error" th:text="${errorMessage}"></div>
+    <div th:if="${infoMessage}" class="alert alert-info" th:text="${infoMessage}"></div>
+    <div th:if="${warningMessage}" class="alert alert-warning" th:text="${warningMessage}"></div>
+</div>
+
+<!-- ===== FOOTER FRAGMENT ===== -->
+<footer th:fragment="footer" class="app-footer">
+    <a th:href="@{/legal/impressum}">Impressum</a> &middot;
+    <a th:href="@{/legal/privacy}">Privacy Policy</a>
+</footer>
+
+<!-- ===== SIDEBAR FRAGMENT (course navigation) ===== -->
+<aside th:fragment="course-sidebar(course, ctx, activePage)" class="app-sidebar">
+    <h3 th:text="${course.title}">Course</h3>
+    <nav>
+        <a th:href="@{/courses/{slug}(slug=${course.slug})}"
+           th:classappend="${activePage == 'overview'} ? 'active' : ''">Overview</a>
+        <a th:href="@{/courses/{slug}/units(slug=${course.slug})}"
+           th:classappend="${activePage == 'units'} ? 'active' : ''">Units</a>
+        <a th:href="@{/courses/{slug}/tests(slug=${course.slug})}"
+           th:classappend="${activePage == 'tests'} ? 'active' : ''">Tests</a>
+        <a th:href="@{/courses/{slug}/help(slug=${course.slug})}"
+           th:classappend="${activePage == 'help'} ? 'active' : ''">Help</a>
+    </nav>
+    <div th:if="${ctx != null and ctx.canInstruct()}">
+        <h4>Instructor</h4>
+        <nav>
+            <a th:href="@{/courses/{slug}/instructor(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-dashboard'} ? 'active' : ''">Dashboard</a>
+            <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-overview'} ? 'active' : ''">Overview</a>
+            <a th:href="@{/courses/{slug}/instructor/requests(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-requests'} ? 'active' : ''">Access Requests</a>
+            <a th:href="@{/courses/{slug}/instructor/participants(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-participants'} ? 'active' : ''">Participants</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
+               th:classappend="${activePage == 'instructor-courseruns'} ? 'active' : ''">Course Runs</a>
+        </nav>
+    </div>
+</aside>
+
+<script th:fragment="sidebar-script">
+function toggleSidebar() {
+    document.body.classList.toggle('sidebar-collapsed');
+}
+</script>
+
+</body>
+</html>
