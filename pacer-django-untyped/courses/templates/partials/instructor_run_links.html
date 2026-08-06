@@ -1,0 +1,4 @@
+{% for run in instructor_active_runs %}
+<a href="{% url 'courses:course_run_overview' course.slug run.id %}"
+   class="{% if active_run_id|default:'' == run.id|stringformat:'i' %}active{% endif %}">{{ run.title }}</a>
+{% endfor %}
