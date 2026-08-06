@@ -235,6 +235,60 @@ class ParticipantOverviewRow:
         return self.username
 
 
+class RunOverviewRow:
+    """A row in the course run overview table."""
+
+    def __init__(
+        self,
+        user_id,
+        username,
+        email,
+        pace,
+        course_runs_count,
+        units_completed,
+        units_due,
+        overdue_units,
+        tests_completed,
+        tests_due,
+        overdue_tests,
+        total_test_failures,
+        open_failures,
+        days_since_last_attended,
+        registered_ahead,
+        next_test_id,
+        status,
+    ):
+        self.user_id = user_id
+        self.username = username
+        self.email = email
+        self.pace = pace
+        self.course_runs_count = course_runs_count
+        self.units_completed = units_completed
+        self.units_due = units_due
+        self.overdue_units = overdue_units
+        self.tests_completed = tests_completed
+        self.tests_due = tests_due
+        self.overdue_tests = overdue_tests
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
+        self.next_test_id = next_test_id
+        self.status = status
+
+    @property
+    def units_percentage(self):
+        if self.units_due == 0:
+            return 0
+        return round(self.units_completed / self.units_due * 100)
+
+    @property
+    def tests_percentage(self):
+        if self.tests_due == 0:
+            return 0
+        return round(self.tests_completed / self.tests_due * 100)
+
+
 class ProgressCalculator:
     """
     Calculates unit status for participants in a course run.
