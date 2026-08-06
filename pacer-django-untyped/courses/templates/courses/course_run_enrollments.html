@@ -36,13 +36,31 @@
                 </td>
                 <td>{{ e.user.course_users.first.pace|title }}</td>
                 <td>
-                    <form method="post">
+                    <form method="post" style="display: inline;">
                         {% csrf_token %}
                         <input type="hidden" name="_remove_user_id" value="{{ e.user.id }}">
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
                 </td>
             </tr>
+            {% if e._candidate_moves|length > 0 %}
+            <tr>
+                <td colspan="2"></td>
+                <td>
+                    <form method="post" style="display: inline;" class="move-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="_move_user_id" value="{{ e.user.id }}">
+                        <label for="target_run_{{ e.user.id }}" style="display:inline;">Move to another run</label>
+                        <select name="target_run_id" id="target_run_{{ e.user.id }}">
+                            {% for r in e._candidate_moves %}
+                            <option value="{{ r.id }}">{{ r.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                </td>
+            </tr>
+            {% endif %}
         {% endfor %}
         </tbody>
     </table>

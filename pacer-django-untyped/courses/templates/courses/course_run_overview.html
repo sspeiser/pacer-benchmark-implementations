@@ -31,6 +31,7 @@
         <thead>
             <tr>
                 <th>Name / Email</th>
+                <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
                 <th>Failed</th>
@@ -46,6 +47,7 @@
                     <strong>{{ p.display_name }}</strong><br>
                     <span class="muted small">{{ p.email }}</span>
                 </td>
+                <td>{{ p.course_runs_count }}</td>
                 <td>
                     {{ p.units_completed }}/{{ p.units_due }}
                     <span class="muted small">({{ p.units_percentage }}%)</span>

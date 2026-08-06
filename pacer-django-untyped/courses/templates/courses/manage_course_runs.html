@@ -59,7 +59,7 @@
                 <td>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</td>
                 <td><span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></td>
                 <td>{{ course_run.num_test_dates }}</td>
-                <td>{{ course_run.num_enrolled }}</td>
+                <td>{{ run_counts.get(course_run.id, 0) }}</td>
                 <td>
                     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">View</a>
                     <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
