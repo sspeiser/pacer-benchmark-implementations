@@ -440,7 +440,10 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			SELECT cr.id, cr.title, cr.semester, cr.study_program, cr.course_level,
 			       cr.status,
 			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
-			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id),
+			       (SELECT COUNT(*) FROM course_run_enrollments cre
+			          JOIN users enrolled ON enrolled.id = cre.user_id
+			          WHERE cre.course_run_id = cr.id AND enrolled.is_staff = 0
+			            AND cr.status != 'demo'),
 			       u.username
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id
@@ -750,6 +753,7 @@ func loadCourseRun(db *sql.DB, runID, courseID int64) (*models.CourseRun, error)
 type CourseRunParticipant struct {
 	CourseUserID int64
 	User         models.User
+	CourseRuns   int
 	UnitsDone    int
 	TotalUnits   int
 	TestsDone    int
@@ -762,12 +766,16 @@ type CourseRunParticipant struct {
 
 func runParticipantSummaries(db *sql.DB, course *models.Course, runID int64) ([]CourseRunParticipant, error) {
 	rows, err := db.Query(`
-		SELECT cu.id, u.id, u.email, u.username, u.first_name, u.last_name, cu.pace
+		SELECT cu.id, u.id, u.email, u.username, u.first_name, u.last_name, cu.pace,
+		       (SELECT COUNT(*) FROM course_run_enrollments all_cre
+		        JOIN course_runs all_cr ON all_cr.id = all_cre.course_run_id
+		        WHERE all_cre.user_id = u.id AND all_cr.course_id = ? AND all_cr.status != 'demo')
 		FROM course_run_enrollments cre
 		JOIN course_users cu ON cu.user_id = cre.user_id AND cu.course_id = ?
 		JOIN users u ON u.id = cre.user_id
-		WHERE cre.course_run_id = ?
-		ORDER BY u.last_name, u.first_name, u.email`, course.ID, runID)
+		JOIN course_runs current_cr ON current_cr.id = cre.course_run_id
+		WHERE cre.course_run_id = ? AND u.is_staff = 0 AND current_cr.status != 'demo'
+		ORDER BY u.last_name, u.first_name, u.email`, course.ID, course.ID, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -777,7 +785,7 @@ func runParticipantSummaries(db *sql.DB, course *models.Course, runID int64) ([]
 	for rows.Next() {
 		var p CourseRunParticipant
 		var pace string
-		if err := rows.Scan(&p.CourseUserID, &p.User.ID, &p.User.Email, &p.User.Username, &p.User.FirstName, &p.User.LastName, &pace); err != nil {
+		if err := rows.Scan(&p.CourseUserID, &p.User.ID, &p.User.Email, &p.User.Username, &p.User.FirstName, &p.User.LastName, &pace, &p.CourseRuns); err != nil {
 			return nil, err
 		}
 		units, err := pc.ComputeUnitsWithStatus(p.User.ID, pace)
@@ -857,9 +865,9 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="course_run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Name", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Name", "Course Runs", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
 			for _, p := range participants {
-				cw.Write([]string{p.User.DisplayName(), p.User.Email, strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits), strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests), strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.Status})
+				cw.Write([]string{p.User.DisplayName(), strconv.Itoa(p.CourseRuns), p.User.Email, strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits), strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests), strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.Status})
 			}
 			cw.Flush()
 			return
@@ -886,6 +894,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		type enrollment struct {
 			CourseUserID int64
 			User         models.User
+			MoveTargets  []models.CourseRun
 		}
 		var enrolled, available []enrollment
 		query := `SELECT cu.id,u.id,u.username,u.email,u.first_name,u.last_name FROM course_users cu JOIN users u ON u.id=cu.user_id WHERE cu.course_id=? AND cu.is_participant=1 AND %s ORDER BY u.username`
@@ -904,6 +913,24 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 		load(`cu.user_id IN (SELECT user_id FROM course_run_enrollments WHERE course_run_id = ?)`, &enrolled)
 		load(`cu.user_id NOT IN (SELECT user_id FROM course_run_enrollments WHERE course_run_id = ?)`, &available)
+		// A move may only target another run of this course which the
+		// participant does not already hold.
+		for i := range enrolled {
+			rows, err := db.Query(`SELECT id, title FROM course_runs
+				WHERE course_id = ? AND id != ? AND id NOT IN
+				(SELECT course_run_id FROM course_run_enrollments WHERE user_id = ?)
+				ORDER BY title`, course.ID, runID, enrolled[i].User.ID)
+			if err != nil {
+				continue
+			}
+			for rows.Next() {
+				var target models.CourseRun
+				if rows.Scan(&target.ID, &target.Title) == nil {
+					enrolled[i].MoveTargets = append(enrolled[i].MoveTargets, target)
+				}
+			}
+			rows.Close()
+		}
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor", Data: map[string]any{"Run": run, "Enrolled": enrolled, "Available": available}})
 	}
 }
@@ -934,6 +961,55 @@ func EnrollRunParticipant(db *sql.DB) http.HandlerFunc {
 				SetFlash(w, FlashMessage{Type: "error", Message: "Could not enroll participant."})
 			} else {
 				SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Enrolled %s in %s.", username, run.Title)})
+			}
+		}
+		http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusSeeOther)
+	}
+}
+
+// MoveRunParticipant replaces one run enrollment without touching test
+// registrations or their results. Those are course-level history.
+func MoveRunParticipant(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		courseUserID, _ := strconv.ParseInt(r.PathValue("courseUserID"), 10, 64)
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+		if _, err := loadCourseRun(db, runID, course.ID); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		r.ParseForm()
+		targetID, _ := strconv.ParseInt(r.FormValue("target_run_id"), 10, 64)
+		var userID int64
+		var username, title string
+		err := db.QueryRow(`SELECT cu.user_id, u.username FROM course_users cu JOIN users u ON u.id = cu.user_id
+			WHERE cu.id = ? AND cu.course_id = ?`, courseUserID, course.ID).Scan(&userID, &username)
+		if err == nil {
+			err = db.QueryRow(`SELECT title FROM course_runs WHERE id = ? AND course_id = ? AND id != ?`, targetID, course.ID, runID).Scan(&title)
+		}
+		if err == nil {
+			var exists int
+			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE user_id = ? AND course_run_id = ?`, userID, targetID).Scan(&exists)
+			if exists != 0 {
+				err = fmt.Errorf("already enrolled")
+			}
+		}
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not move participant."})
+		} else if tx, txErr := db.Begin(); txErr != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Could not move participant."})
+		} else {
+			_, deleteErr := tx.Exec(`DELETE FROM course_run_enrollments WHERE user_id = ? AND course_run_id = ?`, userID, runID)
+			_, insertErr := tx.Exec(`INSERT INTO course_run_enrollments (user_id, course_run_id, sequence) VALUES (?, ?, 1)`, userID, targetID)
+			if deleteErr != nil || insertErr != nil || tx.Commit() != nil {
+				tx.Rollback()
+				SetFlash(w, FlashMessage{Type: "error", Message: "Could not move participant."})
+			} else {
+				SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Moved %s to %s.", username, title)})
 			}
 		}
 		http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusSeeOther)
