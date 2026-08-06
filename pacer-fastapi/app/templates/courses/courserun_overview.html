@@ -1,0 +1,82 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} - {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+<div class="flex" style="gap:1rem; margin-bottom:1rem">
+  <p>
+    <strong>Instructor:</strong>
+    {% if course_run.instructor %}
+      {{ course_run.instructor.username or course_run.instructor.full_name }}
+    {% else %}
+      Needs review
+    {% endif %}
+  </p>
+  <p>
+    <strong>Status:</strong>
+    <span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize }}</span>
+  </p>
+</div>
+
+<div class="flex mb" style="gap:1rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn">View schedule</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn">Enrollments</a>
+</div>
+
+{% if participants %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Completed Units</th>
+        <th>Total Units</th>
+        <th>Passed Tests</th>
+        <th>Total Tests</th>
+        <th>Failed</th>
+        <th>Next Unit</th>
+        <th>Next Test</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+        <tr>
+          <td>{{ p.full_name }}</td>
+          <td>{{ p.email }}</td>
+          <td>{{ p.completed_units }}</td>
+          <td>{{ p.total_units }}</td>
+          <td>{{ p.passed_tests }}</td>
+          <td>{{ p.total_tests }}</td>
+          <td>{% if p.failed_tests > 0 %}<span class="status status-red">{{ p.failed_tests }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+          <td>{{ p.next_unit }}</td>
+          <td>{{ p.next_test }}</td>
+          <td>
+            {% if p.status.value == "green" %}
+              <span class="status status-green">On track</span>
+            {% elif p.status.value == "yellow" %}
+              <span class="status status-yellow">Behind</span>
+            {% else %}
+              <span class="status status-red">At risk</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="mt flex" style="gap:1rem">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+  </div>
+
+  <div class="mt flex" style="gap:1rem">
+    <span><span class="status status-green">On track</span></span>
+    <span><span class="status status-yellow">Behind</span>&nbsp;(&ge;2 overdue units or &ge;1 overdue test)</span>
+    <span><span class="status status-red">At risk</span>&nbsp;(&ge;4 overdue units or &ge;2 overdue tests)</span>
+  </div>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}
