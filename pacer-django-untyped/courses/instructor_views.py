@@ -16,6 +16,7 @@ import math
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max
 from django.http import HttpResponse
@@ -894,20 +895,188 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Supports:
+    - Recording grades (existing functionality)
+    - Adding walk-in participants who weren't registered
+    - Changing a registration's test assignment
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
+    user_model = get_user_model()
     test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
 
+    # Get registrations with related data for display and grading
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Get all tests for this course (for dropdowns and validation)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Get all course participants who could be added as walk-ins
+    # (including those already registered for other tests on this date)
+    course_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .exclude(user__is_staff=True)
+        .order_by("user__username")
+    )
+
+    calc = ProgressCalculator(course)
+
     if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        # Handle adding a walk-in registration
+        if action == "add_walkin":
+            participant_id = request.POST.get("participant_id")
+            test_id = request.POST.get("test_id", "")  # May be empty to use default
+
+            if not participant_id:
+                messages.error(request, "Participant is required.")
+            else:
+                try:
+                    user = user_model.objects.get(id=participant_id)
+
+                    # Determine which test to register for
+                    target_test = None
+
+                    if test_id and test_id.strip():
+                        # Use the selected test
+                        target_test = get_object_or_404(Test, id=test_id, course=course)
+                    else:
+                        # Default to next not-yet-passed test
+                        target_test = calc.get_next_not_yet_passed_test(user)
+                        if target_test is None:
+                            messages.error(
+                                request,
+                                f"{user.username} has no next not-yet-passed test. "
+                                "Please select a test.",
+                            )
+                            return redirect(
+                                "courses:record_test_results",
+                                slug=slug,
+                                test_date_id=test_date_id,
+                            )
+
+                    # Check if already registered for this test on this date
+                    # (Requirement 9)
+                    existing_reg = TestRegistration.objects.filter(
+                        user=user, test=target_test, test_date=test_date
+                    ).first()
+
+                    if existing_reg:
+                        messages.warning(
+                            request,
+                            f"{user.username} is already registered for {target_test.title} on this date.",
+                        )
+                    else:
+                        # Create the registration (no result yet - walk-in)
+                        TestRegistration.objects.create(
+                            user=user, test=target_test, test_date=test_date
+                        )
+                        messages.success(
+                            request,
+                            f"Registered {user.username} for {target_test.title}.",
+                        )
+
+                except user_model.DoesNotExist:
+                    messages.error(request, "Participant not found.")
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # Handle changing a registration's test
+        if action == "change_registration_test":
+            reg_id = request.POST.get("registration_id")
+            new_test_id = request.POST.get(
+                "new_test_id", ""
+            )  # May be empty to use default
+
+            if not reg_id:
+                messages.error(request, "Registration is required.")
+            else:
+                try:
+                    registration = TestRegistration.objects.get(
+                        id=reg_id, test_date=test_date
+                    )
+
+                    # Determine which test to change to
+                    target_test = None
+                    if new_test_id and new_test_id.strip():
+                        selected_test = get_object_or_404(
+                            Test, id=new_test_id, course=course
+                        )
+                        # If they're trying to change to the same test, treat as "no selection"
+                        # and use next not-yet-passed instead (per spec requirement 4)
+                        if selected_test.id == registration.test_id:
+                            target_test = calc.get_next_not_yet_passed_test(
+                                registration.user
+                            )
+                        else:
+                            target_test = selected_test
+                    else:
+                        # Default to next not-yet-passed test for the user
+                        target_test = calc.get_next_not_yet_passed_test(
+                            registration.user
+                        )
+
+                    if target_test is None:
+                        messages.error(
+                            request,
+                            f"{registration.user.username} has no next not-yet-passed test. "
+                            "Please select a test.",
+                        )
+                        return redirect(
+                            "courses:record_test_results",
+                            slug=slug,
+                            test_date_id=test_date_id,
+                        )
+
+                    # Check for duplicate - user already registered for this new test on this date?
+                    existing_reg = (
+                        TestRegistration.objects.filter(
+                            user=registration.user,
+                            test=target_test,
+                            test_date=test_date,
+                        )
+                        .exclude(id=reg_id)
+                        .first()
+                    )
+
+                    if existing_reg:
+                        messages.warning(
+                            request,
+                            f"{registration.user.username} is already registered for {target_test.title} on this date.",
+                        )
+                    else:
+                        # Update the registration's test (keeping all other data)
+                        old_test_title = registration.test.title
+                        registration.test = target_test
+                        registration.save()
+
+                        messages.success(
+                            request,
+                            f"Moved {registration.user.username} from {old_test_title} to {target_test.title}.",
+                        )
+
+                except TestRegistration.DoesNotExist:
+                    messages.error(request, "Registration not found.")
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # Handle saving grades (existing functionality)
         parsed = []
         errors = []
 
@@ -956,6 +1125,8 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "tests": tests,
+                    "participants": course_participants,
                 },
             )
 
@@ -978,6 +1149,7 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # GET request - show the form with all data for dropdowns
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -987,6 +1159,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "tests": tests,  # All tests for dropdowns
+            "participants": course_participants,  # Walk-in candidates
         },
     )
 
@@ -1156,12 +1330,18 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
             # A test counts as passed or failed only if attended=True
             is_passed = (
-                reg and hasattr(reg, "result") and reg.result
-                and reg.result.passed == True and reg.result.attended
+                reg
+                and hasattr(reg, "result")
+                and reg.result
+                and reg.result.passed == True
+                and reg.result.attended
             )
             is_failed = (
-                reg and hasattr(reg, "result") and reg.result
-                and reg.result.passed == False and reg.result.attended
+                reg
+                and hasattr(reg, "result")
+                and reg.result
+                and reg.result.passed == False
+                and reg.result.attended
             )
 
             if is_failed:
@@ -1171,7 +1351,12 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 tests_due += 1
                 if is_passed:
                     tests_completed += 1
-                elif not reg or (reg and hasattr(reg, "result") and reg.result and not reg.result.attended):
+                elif not reg or (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and not reg.result.attended
+                ):
                     # Not registered OR absent (attended=False) -> overdue
                     overdue_tests += 1
 
@@ -1257,9 +1442,12 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     # Get all other course runs for this course (potential move targets)
-    other_course_runs = CourseRun.objects.filter(
-        course=course
-    ).exclude(id=course_run.id).exclude(status=CourseRun.Status.DEMO).order_by("start_date")
+    other_course_runs = (
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run.id)
+        .exclude(status=CourseRun.Status.DEMO)
+        .order_by("start_date")
+    )
 
     # Get enrollments for this specific run with user info
     enrolled_users = (
@@ -1269,7 +1457,7 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     )
 
     # Get participants who are NOT yet in this run
-    # They must be course participants, not staff, and not already enrolled in this specific run
+    # Must be course participants, not staff, and not already enrolled
     potential_enrollees = (
         CourseUser.objects.filter(course=course, is_participant=True)
         .select_related("user")
@@ -1282,11 +1470,15 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
         .order_by("user__username")
     )
 
+    calc = ProgressCalculator(course)
+
     if request.method == "POST":
         # Check if user is instructor or staff - only they can change enrollments
         if not ctx.is_instructor and not ctx.is_staff:
             messages.error(request, "Only instructors can change enrollments.")
-            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
 
         # Handle enrollment or removal or move
         action = request.POST.get("action")
@@ -1348,7 +1540,8 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
                         user=enrollment.user, course_run_id=target_run_id
                     ).exists():
                         messages.warning(
-                            request, f"{username} is already enrolled in the target run."
+                            request,
+                            f"{username} is already enrolled in the target run.",
                         )
                     else:
                         # Get the target run title for the success message
@@ -1382,8 +1575,6 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
 
     # Calculate display names for potential enrollees
     # We need to annotate with the formatted display string
-    from django.db.models import Value, F
-    from django.db.models.functions import Concat
 
     # Build list of options with display name pre-formatted
     enrollee_options = []
@@ -1414,10 +1605,14 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
 
             # Find other non-Demo runs they're NOT enrolled in (for move targets)
             available_runs = [
-                r for r in other_course_runs
-                if r.id not in list(CourseRunEnrollment.objects.filter(
-                    user=enrollment.user
-                ).values_list("course_run_id", flat=True))
+                r
+                for r in other_course_runs
+                if r.id
+                not in list(
+                    CourseRunEnrollment.objects.filter(
+                        user=enrollment.user
+                    ).values_list("course_run_id", flat=True)
+                )
             ]
             user_move_targets[user_id] = available_runs
 
@@ -1431,7 +1626,7 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
             "course_run": course_run,
             "enrolled_users": enrolled_users,
             "potential_enrollees": enrollee_options,
-            "target_runs_for_user": user_move_targets,  # Map of user_id to list of available runs for moving
-            "course_runs_count_by_user": course_runs_count_by_user,  # Map of user_id to count of their total enrollments
+            "target_runs_for_user": user_move_targets,
+            "course_runs_count_by_user": course_runs_count_by_user,
         },
     )
