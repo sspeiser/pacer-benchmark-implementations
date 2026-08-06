@@ -180,9 +180,22 @@ public class ProgressService {
         }
     }
 
-    // =========================================================================
-    // Status calculation
-    // =========================================================================
+    /** Returns the lowest-numbered test for which the user has no recorded passing result. */
+    public Optional<Test> findNextNotYetPassedTest(User user, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        for (Test test : tests) {
+            // A pass is attendance AND passed=true
+            boolean passed = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId())
+                    .stream()
+                    .filter(tr -> tr.getTest().getId().equals(test.getId()))
+                    .map(tr -> testResultRepository.findByTestRegistration(tr))
+                    .flatMap(java.util.Optional::stream)
+                    .anyMatch(res -> res.isAttended() && Boolean.TRUE.equals(res.getPassed()));
+
+            if (!passed) return Optional.of(test);
+        }
+        return Optional.empty();
+    }
 
     public enum UnitStatus {
         NOT_STARTED, IN_PROGRESS, BEHIND, COMPLETED, OVERDUE;
