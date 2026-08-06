@@ -506,7 +506,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -541,7 +541,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_participant_in_course_run(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponseRedirect:
@@ -550,6 +550,11 @@ def enroll_participant_in_course_run(
     course = ctx.course
     assert course is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run.id
+        )
     if request.method == "POST":
         course_user = get_object_or_404(
             CourseUser, id=request.POST.get("course_user_id"), course=course, is_participant=True
@@ -560,7 +565,7 @@ def enroll_participant_in_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_participant_to_course_run(
     request: HttpRequest, slug: str, course_run_id: int, enrollment_id: int,
     ctx: CourseContext | None = None,
@@ -573,6 +578,11 @@ def move_participant_to_course_run(
         CourseRunEnrollment.objects.select_related("user", "course_run"),
         id=enrollment_id, course_run_id=course_run_id, course_run__course=course,
     )
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
     if request.method == "POST":
         target_run = get_object_or_404(
             CourseRun, id=request.POST.get("target_run_id"), course=course
@@ -589,7 +599,7 @@ def move_participant_to_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_participant_from_course_run(
     request: HttpRequest, slug: str, course_run_id: int, enrollment_id: int,
     ctx: CourseContext | None = None,
@@ -602,6 +612,11 @@ def remove_participant_from_course_run(
         CourseRunEnrollment.objects.select_related("user", "course_run"),
         id=enrollment_id, course_run_id=course_run_id, course_run__course=course,
     )
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
     if request.method == "POST":
         username = enrollment.user.username
         title = enrollment.course_run.title
