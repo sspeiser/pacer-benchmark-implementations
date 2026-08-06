@@ -555,3 +555,19 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+
+def get_next_not_yet_passed_test(user: User, course: Course) -> Test | None:
+    """Find the next not-yet-passed test for a participant (lowest-numbered one without passing result)."""
+    
+    # Get all non-demo registrations across enrolled runs  
+    user_registrations = [
+        reg for reg in db.query(TestRegistration, User=User).filter(
+            TestRegistration.user_id == user.id,
+            Test.course_id == course.id
+        ).all() if not (reg and reg.test_date and isinstance(reg.test_date.scheduled_at.tzinfo.value(), datetime))]  # exclude demo
+    
+    return next(((t for t in sorted(course.tests, key=lambda x: x.running_number) 
+                    if any(
+                        r.result is None or (r.result.attended and not bool(r.result.passed))  
+                        for r in user_registrations if r.test_id == t.id),)), None)
