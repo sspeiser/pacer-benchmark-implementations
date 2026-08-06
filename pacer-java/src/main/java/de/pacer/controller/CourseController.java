@@ -429,11 +429,13 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        // User's test registrations - aggregated across runs, minus demo runs
+        List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        Map<Long, List<TestRegistration>> regsByTestId = new HashMap<>();
+        for (TestRegistration tr : allRegistrations) {
+            if (!"demo".equals(tr.getTestDate().getCourseRun().getStatus())) {
+                regsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,13 +443,33 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            List<TestRegistration> regsForTest = regsByTestId.getOrDefault(test.getId(), List.of());
+            
+            // Use the first registration as representative, as per old behavior
+            TestRegistration reg = regsForTest.isEmpty() ? null : regsForTest.get(0);
+            TestResult result = (reg == null) ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
+            
+            // STATUS aggregation: PASSED if ANY non-demo registration passed
+            boolean hasPassed = regsForTest.stream()
+                    .map(tr -> testResultRepository.findByTestRegistration(tr))
+                    .filter(Optional::isPresent)
+                    .anyMatch(opt -> Boolean.TRUE.equals(opt.get().getPassed()));
+
+            ProgressService.TestStatus status;
+            if (hasPassed) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (!regsForTest.isEmpty()) {
+                boolean hasFailed = regsForTest.stream()
+                        .map(tr -> testResultRepository.findByTestRegistration(tr))
+                        .filter(Optional::isPresent)
+                        .anyMatch(opt -> Boolean.FALSE.equals(opt.get().getPassed()));
+                status = hasFailed ? ProgressService.TestStatus.FAILED : ProgressService.TestStatus.REGISTERED;
+            } else {
+                status = progressService.calculateTestStatus(null, null, due, now);
+            }
+
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 
