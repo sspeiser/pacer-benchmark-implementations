@@ -25,6 +25,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from accounts.utils import get_authenticated_user
 
@@ -46,6 +47,27 @@ from .services import ProgressCalculator
 
 if TYPE_CHECKING:
     from .context import CourseContext
+
+
+@dataclass
+class CourseRunParticipantRow:
+    """Course-history test metrics for a participant in one course run."""
+
+    participant: Any
+    test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+    next_test_id: int | None
+
+
+@dataclass
+class NextTestSummaryRow:
+    """The current run's distribution of participants' next tests."""
+
+    test: Test
+    up_next: int
+    second_or_later_try: int
 
 
 @login_required
@@ -464,10 +486,81 @@ def course_run_overview(
             course_run__status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
         ).values_list("user_id", flat=True)
     )
-    participants = [
+    overview_participants = [
         participant
         for participant in ProgressCalculator(course).get_instructor_overview()
         if participant.user_id in enrolled_user_ids
+    ]
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    registrations = TestRegistration.objects.filter(
+        test__course=course, user_id__in=enrolled_user_ids
+    ).select_related("result", "test", "test_date")
+    registrations_by_user: dict[int, list[TestRegistration]] = {}
+    for registration in registrations:
+        registrations_by_user.setdefault(registration.user_id, []).append(registration)
+
+    now = timezone.now()
+    participant_rows: list[CourseRunParticipantRow] = []
+    summary_counts = {test.id: [0, 0] for test in tests}
+    for participant in overview_participants:
+        user_registrations = registrations_by_user.get(participant.user_id, [])
+        passed_test_ids = {
+            registration.test_id
+            for registration in user_registrations
+            if hasattr(registration, "result")
+            and registration.result.attended
+            and registration.result.passed is True
+        }
+        next_test = next((test for test in tests if test.id not in passed_test_ids), None)
+        failed_registrations = [
+            registration
+            for registration in user_registrations
+            if hasattr(registration, "result")
+            and registration.result.attended
+            and registration.result.passed is False
+        ]
+        last_attended = max(
+            (
+                registration.test_date.scheduled_at
+                for registration in user_registrations
+                if hasattr(registration, "result") and registration.result.attended
+            ),
+            default=None,
+        )
+        open_failures = (
+            sum(1 for registration in failed_registrations if registration.test_id == next_test.id)
+            if next_test
+            else None
+        )
+        if next_test:
+            summary_counts[next_test.id][0] += 1
+            if open_failures:
+                summary_counts[next_test.id][1] += 1
+        participant_rows.append(
+            CourseRunParticipantRow(
+                participant=participant,
+                test_failures=len(failed_registrations),
+                open_failures=open_failures,
+                days_since_last_attended=(
+                    (timezone.localdate() - timezone.localdate(last_attended)).days
+                    if last_attended
+                    else None
+                ),
+                registered_ahead=any(
+                    registration.test_date.scheduled_at > now
+                    for registration in user_registrations
+                ),
+                next_test_id=next_test.id if next_test else None,
+            )
+        )
+    next_test_summary = [
+        NextTestSummaryRow(
+            test=test,
+            up_next=summary_counts[test.id][0],
+            second_or_later_try=summary_counts[test.id][1],
+        )
+        for test in tests
     ]
 
     if request.GET.get("format") == "csv":
@@ -477,17 +570,19 @@ def course_run_overview(
         )
         writer = csv.writer(response)
         writer.writerow([
-            "Name", "Username", "Email", "Units Completed", "Units Due", "Tests Completed",
-            "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status",
+            "Name", "Username", "Email", "Course runs", "Units Completed", "Units Due",
+            "Tests Completed", "Tests Due", "Test failures", "Open failures",
+            "Days since last attended", "Registered ahead", "Status",
         ])
-        for participant in participants:
+        for row in participant_rows:
+            participant = row.participant
             writer.writerow([
                 participant.display_name, participant.username, participant.email,
-                participant.units_completed, participant.units_due, participant.tests_completed,
-                participant.tests_due, participant.tests_failed,
-                f"Unit {participant.next_unit_number}" if participant.next_unit_number else "",
-                f"Test {participant.next_test_number}" if participant.next_test_number else "",
-                participant.status.label,
+                participant.course_runs, participant.units_completed, participant.units_due,
+                participant.tests_completed, participant.tests_due, row.test_failures,
+                row.open_failures if row.open_failures is not None else "",
+                row.days_since_last_attended if row.days_since_last_attended is not None else "",
+                "✓" if row.registered_ahead else "", participant.status.label,
             ])
         return response
 
@@ -500,7 +595,8 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "active_course_run_id": course_run.id,
             "course_run": course_run,
-            "participants": participants,
+            "participants": participant_rows,
+            "next_test_summary": next_test_summary,
         },
     )
 
