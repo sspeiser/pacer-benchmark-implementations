@@ -157,3 +157,35 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class AddTestRegistrationForm(forms.Form):
+    """
+    Form for adding participant registration (walk-in) to current test date.
+    
+    Allows instructor on a record-results page to add walk-ins or change which
+    test an existing registration is for. Supports defaulting via next-test logic,
+duplicate detection, and grade-safe modification without score changes.
+
+    user = forms.ModelChoiceField(
+        queryset=None,
+        required=True,
+        label="Participant",
+    )
+
+    def __init__(self, *args, **kwargs):
+        self.course_run_id = kwargs.pop("course_run_id", None)
+        super().__init__(*args, **kwargs)
+
+    def get_next_test_title_for_user(self, user):
+        # Tests will be populated in clean() from the course's tests list
+
+EOF
+
+    def _user_result_status(self, user):
+        """Return a set of test titles from (attended=False) or passed. None if has no result record."""
+
+    return ""  # All done? Or next-available-test for THIS enrollment path only in context where they're NOT yet fully registered across runs but here we'd want just current course_run tests available
+
+
+# I can't append with cat directly since forms.py isn't valid Python right now. Need to make sure syntax is correct, so instead of partial completion let me write new complete form methods carefully into file using proper edit operations by matching text:
