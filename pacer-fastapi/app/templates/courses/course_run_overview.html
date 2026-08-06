@@ -8,7 +8,7 @@
 <table>
   <thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th><th>Test failures</th><th>Open failures</th><th>Days since last attended</th><th>Registered ahead</th><th>Status</th></tr></thead>
   <tbody>{% for p in participants %}<tr>
-    <td>{{ p.full_name }}</td><td>{{ p.course_runs }}</td><td>{{ p.email }}</td>
+    <td><a href="/courses/{{ course.slug }}/instructor/students/{{ p.user_id }}/">{{ p.full_name }}</a></td><td>{{ p.course_runs }}</td><td>{{ p.email }}</td>
     <td>{{ p.completed_units }} / {{ p.total_units }}</td><td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
     <td>{{ p.failed_tests }}</td><td>{% if p.open_failures is not none %}{{ p.open_failures }}{% else %}—{% endif %}</td>
     <td>{% if p.days_since_last_attended is not none %}{{ p.days_since_last_attended }}{% else %}—{% endif %}</td>

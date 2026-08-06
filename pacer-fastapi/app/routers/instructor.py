@@ -461,6 +461,68 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    student = db.get(User, user_id)
+    if not student or student.is_staff:
+        raise HTTPException(status_code=404)
+    course_user = db.query(CourseUser).filter_by(
+        user_id=user_id, course_id=ctx.course.id, is_participant=True
+    ).first()
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRun.start_date, CourseRunEnrollment.sequence)
+        .all()
+    )
+    calculator = ProgressCalculator(db, ctx.course)
+    unit_progress = calculator.get_unit_progress_for_user(user_id)
+    registrations = calculator._history_registrations(user_id)
+    registrations.sort(key=lambda r: (r.test_date.scheduled_at, r.test.running_number))
+
+    stats = None
+    for run_enrollment in enrollments:
+        run_stats = calculator.get_participant_overview_for_run(run_enrollment.course_run)
+        stats = next((p for p in run_stats if p.user_id == user_id), None)
+        if stats:
+            break
+    if stats is None:
+        stats = next((p for p in calculator.get_participant_overview() if p.user_id == user_id), None)
+    if stats is None:
+        raise HTTPException(status_code=404)
+
+    next_test = calculator._history_test_metrics(user_id)[1]
+    status_labels = {"green": "On track", "yellow": "Behind", "red": "At risk"}
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "student": student,
+        "pace": course_user.pace,
+        "stats": stats,
+        "enrollments": enrollments,
+        "unit_progress": unit_progress,
+        "registrations": registrations,
+        "next_test_label": (f"Test {next_test.running_number}: {next_test.title}" if next_test else "None"),
+        "status_label": status_labels[stats.status.value],
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments(
     slug: str, course_run_id: int, request: Request, response: Response,
