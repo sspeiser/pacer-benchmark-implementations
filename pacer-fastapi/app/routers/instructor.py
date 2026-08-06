@@ -513,15 +513,29 @@ def course_run_overview(
     # Demo enrollments are deliberately invisible to progression views.
     user_ids = [] if course_run.status == "demo" else [e.user_id for e in course_run.enrollments]
     participants = ProgressCalculator(db, ctx.course).get_participant_overview(user_ids)
+    next_test_summary = []
+    for test in ctx.course.tests:
+        up_next = [participant for participant in participants if participant.next_test_id == test.id]
+        next_test_summary.append(
+            {
+                "test": test,
+                "up_next": len(up_next),
+                "second_or_later": sum(
+                    participant.open_failures is not None and participant.open_failures > 0
+                    for participant in up_next
+                ),
+            }
+        )
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"])
+        writer.writerow(["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"])
         for participant in participants:
-            writer.writerow([participant.full_name, participant.email, participant.completed_units, participant.total_units, participant.passed_tests, participant.total_tests, participant.failed_tests, participant.next_unit, participant.next_test, participant.status.value])
+            writer.writerow([participant.full_name, participant.email, participant.completed_units, participant.total_units, participant.passed_tests, participant.total_tests, participant.total_test_failures, participant.open_failures if participant.open_failures is not None else "—", participant.days_since_last_attended if participant.days_since_last_attended is not None else "—", "✓" if participant.registered_ahead else "", participant.status.value])
         return StreamingResponse(io.BytesIO(output.getvalue().encode()), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={slug}-{course_run.id}-overview.csv"})
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "next_test_summary": next_test_summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
