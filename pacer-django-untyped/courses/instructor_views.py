@@ -637,6 +637,19 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        filename = f"{course.slug}_{course_run.id}_enrollments.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow(["Username", "Email"])
+
+        for row in enrolled_rows:
+            writer.writerow([row.user.username, row.user.email])
+
+        return response
+
     return render(
         request,
         "courses/course_run_enrollments.html",
