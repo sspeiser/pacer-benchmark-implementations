@@ -11,6 +11,12 @@
   <h1>Enrollments - {{ course_run.title }}</h1>
 </div>
 
+{% if not is_instructor_or_staff %}
+<div class="card mb" style="max-width:600px; border-left:4px solid #dc3545;">
+  <p><strong>Only instructors can change enrollments.</strong></p>
+</div>
+{% else %}
+
 <div class="card mb" style="max-width:600px">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enroll/">
@@ -76,6 +82,8 @@
 </table>
 {% else %}
 <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
 {% endif %}
 
 <div class="mt">
