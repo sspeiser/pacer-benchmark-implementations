@@ -302,7 +302,7 @@ public class ProgressService {
             ParticipantStatus status
     ) {}
 
-    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+    public Test findNextNotYetPassedTest(User user, Course course) {\n        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);\n        List<TestRegistration> registrations = \n                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());\n        \n        Set<Long> passedTestIds = new HashSet<>();\n        for (TestRegistration reg : registrations) {\n            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);\n            if (result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {\n                passedTestIds.add(reg.getTest().getId());\n            }\n        }\n        \n        for (Test test : tests) {\n            if (!passedTestIds.contains(test.getId())) {\n                return test;\n            }\n        }\n        return null;\n    }\n
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
