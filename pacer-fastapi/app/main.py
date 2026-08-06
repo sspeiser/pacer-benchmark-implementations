@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from alembic import command as alembic_cmd
+from alembic.config import Config
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,6 +14,25 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
+
+# Run Alembic migrations on startup.
+ALEMBIC_CFG = os.path.join(os.path.dirname(__file__), "..", "alembic.ini")
+
+def _run_migrations():
+    """Run alembic upgrade to head if needed."""
+    cfg = Config(ALEMBIC_CFG)
+    # Ensure the DB URL matches the app's DATABASE_URL.
+    import os as _os
+    db_url = _os.environ.get("DATABASE_URL")
+    if db_url:
+        cfg.set_main_option("sqlalchemy.url", db_url)
+    try:
+        alembic_cmd.upgrade(cfg, "head")
+    except Exception as exc:
+        # Allow startup to continue even if migration fails (might be no-op).
+        print(f"[pacer] Migration warning: {exc}")
+
+_run_migrations()
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
