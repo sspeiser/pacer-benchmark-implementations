@@ -21,6 +21,7 @@
         <th>Tests</th>
         <th>Overdue Units</th>
         <th>Overdue Tests</th>
+        <th>Failed</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -46,6 +47,7 @@
               <span class="muted">0</span>
             {% endif %}
           </td>
+          <td>{{ p.failed_tests }}</td>
           <td>
             <span class="status status-{{ p.status.value }}">{{ p.status.value | capitalize }}</span>
           </td>
