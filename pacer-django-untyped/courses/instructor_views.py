@@ -1519,3 +1519,68 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a student, showing their full history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the participant (CourseUser) and their User account
+    try:
+        course_user = CourseUser.objects.get(user_id=user_id, course=course, is_participant=True).select_related("user")
+    except CourseUser.DoesNotExist:
+        return get_object_or_404(CourseUser, user_id=user_id, course=course)
+
+    user = course_user.user
+
+    # Use ProgressCalculator for statistics and unit progress
+    calc = ProgressCalculator(course)
+    
+    # To get the exact same stats as run overview, we can use get_instructor_overview
+    # and find the row for this specific user. 
+    all_stats = calc.get_instructor_overview()
+    stats_row = next((p for p in all_stats if p.user_id == user_id), None)
+
+    if stats_row is None:
+        messages.error(request, "Student statistics not available.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Unit progress details
+    unit_statuses = calc.get_statuses_for_user(user)
+
+    # Course runs the student is enrolled in
+    runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Test history: all registrations across the whole course
+    test_history = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": user,
+            "course_user": course_user,
+            "stats": stats_row,
+            "unit_statuses": unit_statuses,
+            "runs": runs,
+            "test_history": test_history,
+        },
+    )
