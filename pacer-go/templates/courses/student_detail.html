@@ -1,0 +1,134 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$student := index .Data "Student"}}{{$student.Username}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$slug := .Course.Slug}}
+{{$student := index .Data "Student"}}
+{{$stats := index .Data "Stats"}}
+{{$courseRuns := index .Data "CourseRuns"}}
+{{$unitProgress := index .Data "UnitProgress"}}
+{{$testHistory := index .Data "TestHistory"}}
+
+<div class="mb">
+    <h1>{{$student.Username}}</h1>
+</div>
+
+<p>
+    <strong>Email:</strong> {{$student.Email}}
+    &nbsp;·&nbsp;
+    <strong>Pace:</strong> {{formatPace $stats.Pace}}
+</p>
+
+<!-- Statistics Section -->
+<section class="mb">
+    <h2>Statistics</h2>
+    <table>
+        <tr><td>Course runs</td><td>{{$stats.RunCount}}</td></tr>
+        <tr><td>Units</td><td>{{$stats.UnitsDone}} / {{$stats.TotalUnits}}</td></tr>
+        <tr><td>Tests</td><td>{{$stats.TestsDone}} / {{$stats.TotalTests}}</td></tr>
+        <tr><td>Test failures</td><td>{{$stats.TestFailures}}</td></tr>
+        <tr><td>Open failures</td><td>{{if isNil $stats.OpenFailures}}—{{else}}{{$stats.OpenFailures}}{{end}}</td></tr>
+        <tr><td>Days since last attended</td><td>{{if isNil $stats.DaysSinceLastAttended}}—{{else}}{{$stats.DaysSinceLastAttended}}{{end}}</td></tr>
+        <tr><td>Registered ahead</td><td>{{if $stats.HasFutureRegistration}}yes{{else}}no{{end}}</td></tr>
+        <tr><td>Next test</td><td>{{if $stats.NextTestTitle}}{{$stats.NextTestTitle}}{{else}}none{{end}}</td></tr>
+        <tr><td>Pace</td><td>{{formatPace $stats.Pace}}</td></tr>
+        <tr><td>Overall status</td><td>{{$stats.StatusLabel}}</td></tr>
+    </table>
+</section>
+
+<!-- Course Runs Section -->
+<section class="mb">
+    <h2>Course runs</h2>
+    {{if $courseRuns}}
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Start date</th>
+                <th>End date</th>
+                <th>Status</th>
+                <th>Sequence</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $courseRuns}}
+        <tr>
+            <td>{{.Title}}</td>
+            <td>{{.StartDate}}</td>
+            <td>{{.EndDate}}</td>
+            <td>{{.Status}}</td>
+            <td>{{.Sequence}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p>No course runs found.</p>
+    {{end}}
+</section>
+
+<!-- Unit Progress Section -->
+<section class="mb">
+    <h2>Unit progress</h2>
+    {{if $unitProgress}}
+    <table>
+        <thead>
+            <tr>
+                <th>Unit</th>
+                <th>Status</th>
+                <th>Finished at</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $unitProgress}}
+        <tr>
+            <td>#{{.UnitNumber}} {{.Title}}</td>
+            <td>{{.Status}}</td>
+            <td>{{if .FinishedAt}}{{formatDate .FinishedAt}}{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p>No unit progress found.</p>
+    {{end}}
+</section>
+
+<!-- Test History Section -->
+<section>
+    <h2>Test history</h2>
+    {{if $testHistory}}
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Date</th>
+                <th>Attended</th>
+                <th>Score (%)</th>
+                <th>Result</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $testHistory}}
+        <tr{{if eq .StatusLabel "awaiting"}} class="sitting-awaiting"{{end}}>
+            <td>#{{.TestNumber}} {{.TestTitle}}</td>
+            <td>{{formatDate .TestDate}}</td>
+            <td>{{.AttendedLabel}}</td>
+            <td>{{.ScoreLabel}}</td>
+            <td>{{.StatusLabel}}</td>
+            <td>{{.Notes}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p>No test history found.</p>
+    {{end}}
+</section>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}
