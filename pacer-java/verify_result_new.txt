@@ -1,0 +1,98 @@
+Running the acceptance suite against your current code (this takes a couple of minutes)...
+
+84 of 89 acceptance tests pass.
+
+Still failing:
+  FAIL  a participant enrolled in two runs appears in each, under each run's instructor
+  FAIL  a participant's results in two runs both count toward the same progress
+  FAIL  moving a participant to another run preserves their recorded results
+  FAIL  the move-to-another-run select omits runs the participant already holds
+  FAIL  a staff-role participant never appears on a run's overview
+
+Passing:
+  ok    login with valid credentials redirects to course list
+  ok    login with wrong password stays on login page with error
+  ok    accessing protected page without login redirects to login
+  ok    logout redirects to login page
+  ok    after logout, protected page redirects to login again
+  ok    user without consent is redirected to privacy page after login
+  ok    privacy page shows a consent form
+  ok    submitting consent redirects to courses list
+  ok    user with consent is not redirected to privacy page
+  ok    consent page is accessible without triggering another redirect
+  ok    closed course run shows no enroll button
+  ok    participant can enroll in an open course run from the tests page
+  ok    enrolling updates the test dates displayed on the tests page
+  ok    visiting a unit page marks it as started
+  ok    unit 1 appears as in-progress on the units list after viewing
+  ok    can mark a learning goal on unit 1
+  ok    marking unit complete without all goals shows an error
+  ok    alice sees completed units with green badges
+  ok    alice can open a completed unit detail page
+  ok    unachieved goal shows a mark button on the unit page
+  ok    marking a goal redirects back and shows the goal as achieved
+  ok    achieved goal state persists across page reloads
+  ok    marking all goals on a unit enables the Mark Complete button
+  ok    enrolled user sees course in the course list
+  ok    course list link navigates to course overview
+  ok    non-enrolled user visiting course is shown the request-access page
+  ok    non-enrolled user can submit an access request
+  ok    enrolled user can navigate to units list
+  ok    enrolled user can navigate to tests list
+  ok    unenrolled user cannot access units list directly
+  ok    instructor sees enrolled participants in the participants list
+  ok    instructor can change a participant's pace
+  ok    instructor can remove a participant from the course
+  ok    removed participant no longer appears in the participants list
+  ok    removed participant loses access to the course
+  ok    instructor sees pending access requests
+  ok    instructor approves dave's request with normal pace
+  ok    dave can now access the course after being approved
+  ok    instructor rejects eve's request
+  ok    eve still cannot access the course after rejection
+  ok    instructor sees all course runs on the course-runs list
+  ok    instructor can create test dates via the interval form
+  ok    created test dates appear on the run's test-dates page
+  ok    instructor can open the record-results page for a test date
+  ok    instructor can save test results from the record-results page
+  ok    CSV export returns a file with required columns
+  ok    required materials are visually distinguished from optional
+  ok    material cards show title, type badge, and category
+  ok    clicking a material link logs an activity and processes without error
+  ok    past test with a passed result shows a Passed badge
+  ok    registered test without a result shows a Registered badge
+  ok    alice enrolls in the future run to access its test dates
+  ok    participant can register for an upcoming test date before the deadline
+  ok    registered test shows a Registered badge on the tests page
+  ok    participant can unregister before the test date
+  ok    participant cannot register after the registration deadline has passed
+  ok    participant cannot unregister after a result has been recorded
+  ok    historical scores convert on each test's own scale, not one shared scale
+  ok    scores are displayed as a percentage, not as points
+  ok    a score with nothing recorded stays unrecorded
+  ok    a score that was never on its test's scale is surfaced, not quietly clamped
+  ok    the migrated score is what the instructor sees on the record-results page
+  ok    an export that carried the score now carries it as a percentage
+  ok    a newly recorded score is stored exactly as entered, with no divisor applied
+  ok    a score outside 0-100 is rejected, and the score already stored is left alone
+  ok    a run created through the form shows its identity attributes and status badge
+  ok    editing a run through the form changes what the list shows — no admin screen
+  ok    a semester in the wrong format is rejected and the run is not created
+  ok    the list shows every run by default and the status filter narrows it
+  ok    the list is sorted by semester descending
+  ok    the instructor select offers a staff user who is not a course instructor
+  ok    a Demo run accepts a semester that does not match the format
+  ok    a pre-existing run is Completed with a needs-review indicator after migration
+  ok    filling a needs-review run's attributes clears the indicator
+  ok    the instructor menu links to each Active assigned run and has no Overview entry
+  ok    a run's overview shows its title, instructor and status badge
+  ok    a run's overview lists exactly its own enrolled participants
+  ok    a run's overview shows each participant's overall Status
+  ok    a run's test-dates page lists its dates with record, export and generate
+  ok    enrolling and removing a participant on the run's enrollments page
+  ok    the schedule, test-dates and enrollments pages link back to the run overview
+  ok    the course-run list's View action opens the run's overview
+  ok    a run is named by its title on its own pages, even with unset identity attributes
+  ok    a participant enrolled through a Demo run does not appear on an Active run's overview
+
+NOT DONE YET.
