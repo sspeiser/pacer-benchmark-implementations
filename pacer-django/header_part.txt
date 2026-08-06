@@ -1,0 +1,47 @@
+"""
+Instructor-specific views for course management.
+
+All views in this file require instructor role, enforced by
+@with_course_context(require_instructor=True).
+
+The ctx object provides:
+- ctx.course: The course being managed
+- ctx.is_instructor: Always True in this file
+- ctx.is_staff, ctx.is_superuser: Global permissions
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, redirect, render
+
+from accounts.utils import get_authenticated_user
+
+from .decorators import with_course_context
+from .forms import CourseRunForm, CreateTestDatesForm
+from .models import (
+    Course,
+    CourseAccessRequest,
+    CourseRun,
+    CourseRunEnrollment,
+    CourseUser,
+    Test,
+    TestDate,
+    TestRegistration,
+    TestResult,
+    Unit,
+)
+from .services import ProgressCalculator
+
+if TYPE_CHECKING:
+    from .context import CourseContext

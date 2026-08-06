@@ -1,0 +1,1 @@
+Test: write single line echo and check:\necho 'hello world'

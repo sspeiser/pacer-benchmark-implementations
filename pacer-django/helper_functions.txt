@@ -1,0 +1,29 @@
+# Helper functions to compute next not-yet-passed test
+def get_next_not_passed_test_for_user(user, course):   
+    """Find lowest running_number test for user where they haven't passed it yet"""  
+    # Pass means attended=True AND result.passed=True 
+    registrations = TestRegistration.objects.filter(user=user)  
+    passing_registrations_set = set()  
+    
+    for reg in registrations:
+        if hasattr(reg, 'result') and reg.result is not None:  # Has attached result record
+            if reg.result.attended == True and reg.result.passed == True:
+                if getattr(reg.test, 'running_number', -1) >= 0:  # Valid test running number
+                    passing_registrations_set.add((reg.test.running_number))
+
+    # Tests that user hasn't passed yet = all unique tests minus these ones 
+     unpassed_tests = []    
+    for reg in registrations:       
+        if hasattr(reg, 'result'):  
+            result_obj = getattr(reg.result, None)
+            is_passed_result = (result_obj and result_obj.attended == True and result_obj.passed == True)
+            # If not attended or passed=False - it's still an unpassed test candidate 
+           elif hasattr(reg.test, 'running_number') and not passing_registrations_set.contains((reg.test.running_number)):  
+              running_num = reg.test.running_number  
+               if (r := getattr(reg.result, None)) is True:  # Skip fully-passed tests already handled above
+                   pass 
+                else if registration exists but never attended/pass - it's candidate for "next"   
+HEREOF  
+
+# Now read that into file and test syntax; run python3 to check valid Python code written there  
+python3 -c "import ast; exec(open('/testbed/helper_functions.txt').read())" 2>&1

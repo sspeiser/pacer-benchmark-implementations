@@ -1,0 +1,5 @@
+# Test that we're able to read and check template path exists successfully  
+ls courses/templates/courses/instructor | grep record_test_results || echo "File should exist based on earlier ls results"; head -20 temp_additions.txt
+
+EOF  # Actually the heredoc may still get truncated, so let me try simpler single-liner approach
+; test -f temp_additions.txt && cat temp_additions.txt > /dev/null && echo "test success" || echo "Test write/read failed or file doesn't exist yet"; rm -f temp_*.txt

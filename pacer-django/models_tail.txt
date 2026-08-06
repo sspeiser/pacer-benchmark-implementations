@@ -1,0 +1,6 @@
+        MATERIAL_CLICK = "MATERIAL_CLICK", "Material Click"
+        UNIT_START = "UNIT_START", "Unit Start"
+        UNIT_FINISH = "UNIT_FINISH", "Unit Finish"
+        LEARNING_GOAL_COMPLETE = "LEARNING_GOAL_COMPLETE", "Learning Goal Complete"
+        TEST_REGISTER = "TEST_REGISTER", "Test Registration"
+        TEST_UNREGISTER = "TEST_UNREGISTER", "Test Unregistration"

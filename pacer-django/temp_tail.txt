@@ -1,0 +1,30 @@
+        LEARNING_GOAL = "LEARNING_GOAL", "Learning Goal"
+        TEST_REGISTRATION = "TEST_REGISTRATION", "Test Registration"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="activity_logs",
+    )
+    course = models.ForeignKey(
+        "Course", on_delete=models.CASCADE, related_name="activity_logs"
+    )
+    activity_type = models.CharField(max_length=30, choices=ActivityType.choices)
+    entity_type = models.CharField(max_length=20, choices=EntityType.choices, blank=True)
+    entity_id = models.IntegerField(null=True, blank=True)
+    metadata = models.JSONField(
+        null=True, blank=True, help_text="Additional data in JSON format"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "activity_log"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "course"]),
+            models.Index(fields=["entity_type", "entity_id"]),
+            models.Index(fields=["created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} - {self.activity_type} in {self.course.title}"

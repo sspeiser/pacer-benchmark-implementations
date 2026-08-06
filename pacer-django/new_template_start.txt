@@ -1,0 +1,2 @@
+{% extends'courses/course_base.html' %}
+ 
