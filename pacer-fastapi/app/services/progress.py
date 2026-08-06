@@ -138,6 +138,10 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    total_failures: int = 0
+    open_failures: int | None = None  # Number of fails on next test, or — if no next test
+    days_since_last_attended: float = -1.0
+    registered_ahead: bool = False
 
 
 class ProgressCalculator:
@@ -429,6 +433,8 @@ class ProgressCalculator:
             )
 
         return result
+
+    def _get_historical_failures(self, user_id: int) -> tuple[int, datetime | None]:
 
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
