@@ -823,6 +823,28 @@ def export_test_date(
 
 # ---- Test results ----
 
+def _next_not_yet_passed_test(db: Session, course: Course, user_id: int) -> Test | None:
+    """Return the first course test without an attended passing result."""
+    passed_test_ids = {
+        test_id
+        for (test_id,) in (
+            db.query(TestRegistration.test_id)
+            .join(TestRegistration.result)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == True,  # noqa: E712
+            )
+            .all()
+        )
+    }
+    return next((test for test in course.tests if test.id not in passed_test_ids), None)
+
+
+def _results_url(slug: str, test_date_id: int) -> str:
+    return f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/"
+
+
 @router.get("/{slug}/instructor/test-dates/{test_date_id}/results/", response_class=HTMLResponse)
 def test_results_get(
     slug: str,
@@ -844,9 +866,128 @@ def test_results_get(
         .all()
     )
 
+    participants = (
+        db.query(CourseUser)
+        .join(CourseUser.user)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .order_by(User.username, User.email)
+        .all()
+    )
+    next_tests = {
+        participant.user_id: _next_not_yet_passed_test(db, ctx.course, participant.user_id)
+        for participant in participants
+    }
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update({
+        "test_date": test_date,
+        "registrations": registrations,
+        "participants": participants,
+        "tests": ctx.course.tests,
+        "next_tests": next_tests,
+    })
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/results/add-participant")
+def add_result_participant(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    user_id: int = Form(...),
+    test_id: str = Form(default=""),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    test_date = db.get(TestDate, test_date_id)
+    participant = db.get(CourseUser, user_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+    if not participant or participant.course_id != ctx.course.id or not participant.is_participant:
+        raise HTTPException(status_code=404)
+    test = (
+        db.get(Test, int(test_id))
+        if test_id.isdigit()
+        else _next_not_yet_passed_test(db, ctx.course, user_id)
+    )
+    if not test or test.course_id != ctx.course.id:
+        redirect = RedirectResponse(_results_url(slug, test_date_id), status_code=303)
+        add_flash(redirect, request, "Choose a test for this participant.", "error")
+        return redirect
+    duplicate = db.query(TestRegistration).filter(
+        TestRegistration.user_id == user_id,
+        TestRegistration.test_id == test.id,
+        TestRegistration.test_date_id == test_date_id,
+    ).first()
+    redirect = RedirectResponse(_results_url(slug, test_date_id), status_code=303)
+    if duplicate:
+        add_flash(
+            redirect,
+            request,
+            f"{participant.user.username} is already registered for {test.title} on this date.",
+            "error",
+        )
+        return redirect
+    db.add(TestRegistration(user_id=user_id, test_id=test.id, test_date_id=test_date_id))
+    db.commit()
+    add_flash(redirect, request, f"{participant.user.username} registered for {test.title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/results/{registration_id}/change-test")
+def change_result_registration_test(
+    slug: str,
+    test_date_id: int,
+    registration_id: int,
+    request: Request,
+    test_id: str = Form(default=""),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    test_date = db.get(TestDate, test_date_id)
+    registration = db.get(TestRegistration, registration_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+    if not registration or registration.test_date_id != test_date.id:
+        raise HTTPException(status_code=404)
+    test = (
+        db.get(Test, int(test_id))
+        if test_id.isdigit()
+        else _next_not_yet_passed_test(db, ctx.course, registration.user_id)
+    )
+    redirect = RedirectResponse(_results_url(slug, test_date_id), status_code=303)
+    if not test or test.course_id != ctx.course.id:
+        add_flash(redirect, request, "Choose a test for this participant.", "error")
+        return redirect
+    duplicate = db.query(TestRegistration).filter(
+        TestRegistration.user_id == registration.user_id,
+        TestRegistration.test_id == test.id,
+        TestRegistration.test_date_id == test_date_id,
+        TestRegistration.id != registration.id,
+    ).first()
+    if duplicate:
+        add_flash(
+            redirect,
+            request,
+            f"{registration.user.username} is already registered for {test.title} on this date.",
+            "error",
+        )
+        return redirect
+    registration.test_id = test.id
+    db.commit()
+    add_flash(redirect, request, f"{registration.user.username}'s registration was moved to {test.title}.", "success")
+    return redirect
 
 
 @router.post("/{slug}/instructor/test-dates/{test_date_id}/results/")
