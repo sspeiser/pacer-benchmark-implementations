@@ -1,0 +1,42 @@
+{% extends "courses/instructor_base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Test dates for {{ course_run.title }}</h1>
+</div>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Test</th>
+            <th>Registration Deadline</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for td in test_dates %}
+        <tr>
+            <td>{{ td.scheduled_at.strftime('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ td.test.title if td.test else 'N/A' }}</td>
+            <td>{{ td.registration_deadline.strftime('%d.%m.%Y %H:%M') if td.registration_deadline else 'N/A' }}</td>
+            <td>
+                <div class="btn-group">
+                    <a href="{{ url_for('instructor.test_results_get', slug=course.slug, run_id=course_run.id, test_date_id=td.id) }}" class="btn btn-sm btn-outline-secondary">Record results</a>
+                    <a href="{{ url_for('instructor.export_test_date', slug=course.slug, run_id=course_run.id, test_date_id=td.id) }}" class="btn btn-sm btn-outline-secondary">Export CSV</a>
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="actions-bar mt-4">
+    <a href="{{ url_for('instructor.create_test_dates_get', slug=course.slug, course_run_id=course_run.id) }}" class="btn btn-primary">Create test dates</a>
+    <a href="{{ url_for('instructor.manage_course_runs', slug=course.slug) }}" class="btn btn-secondary">Back to runs</a>
+</div>
+
+<style>
+    .actions-bar { display: flex; gap: 1rem; }
+</style>
+{% endblock %}
