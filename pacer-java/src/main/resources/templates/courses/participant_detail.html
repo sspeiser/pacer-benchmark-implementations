@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en"><head th:replace="~{base :: head(${student.username})}"></head><body><header th:replace="~{base :: header}"></header>
+<div class="app-layout"><div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-run-' + ${run.id})}"></div><main class="app-main">
+    <h1 th:text="${student.username}">Student</h1>
+    <p><strong>Email:</strong> <span th:text="${student.email}"></span> · <strong>Pace:</strong> <span th:text="${pace}"></span></p>
+
+    <section class="card">
+        <h2>Statistics</h2>
+        <dl>
+            <dt>Course runs</dt><dd th:text="${statistics.courseRunCount()}">0</dd>
+            <dt>Units</dt><dd th:text="${statistics.unitsCompleted()} + ' / ' + ${statistics.totalUnits()}">0 / 0</dd>
+            <dt>Tests</dt><dd th:text="${statistics.testsPassed()} + ' / ' + ${statistics.totalTests()}">0 / 0</dd>
+            <dt>Test failures</dt><dd th:text="${statistics.testFailures()}">0</dd>
+            <dt>Open failures</dt><dd th:text="${statistics.openFailures() == null ? '—' : statistics.openFailures()}">0</dd>
+            <dt>Days since last attended</dt><dd th:text="${statistics.daysSinceLastAttended() == null ? '—' : statistics.daysSinceLastAttended()}">—</dd>
+            <dt>Registered ahead</dt><dd th:text="${statistics.registeredAhead() ? 'Yes' : 'No'}">No</dd>
+            <dt>Next test</dt><dd th:text="${nextTest}">—</dd>
+            <dt>Overall status</dt><dd th:text="${statistics.status().label()}">On track</dd>
+        </dl>
+    </section>
+
+    <section class="card">
+        <h2>Course runs</h2>
+        <div th:if="${history.isEmpty()}" class="muted">No course runs.</div>
+        <ul th:unless="${history.isEmpty()}">
+            <li th:each="enrollment : ${history}">
+                <strong th:text="${enrollment.courseRun.title}">Run</strong>
+                <span th:text="${enrollment.courseRun.startDate} + ' – ' + ${enrollment.courseRun.endDate}"></span>
+                · <span th:text="${enrollment.courseRun.status}">active</span>
+                · Sequence <span th:text="${enrollment.sequence}">1</span>
+            </li>
+        </ul>
+    </section>
+
+    <section class="card">
+        <h2>Unit progress</h2>
+        <table><thead><tr><th>Unit</th><th>Status</th></tr></thead><tbody>
+            <tr th:each="row : ${unitRows}">
+                <td th:text="${'Unit ' + row.unit().runningNumber + ': ' + row.unit().title}">Unit</td>
+                <td th:if="${row.finished()}">Finished <span th:text="${row.finishedAt()}"></span></td>
+                <td th:unless="${row.finished()}">In progress</td>
+            </tr>
+            <tr th:if="${unitRows.isEmpty()}"><td colspan="2" class="muted">No units started.</td></tr>
+        </tbody></table>
+    </section>
+
+    <section class="card">
+        <h2>Test history</h2>
+        <table><thead><tr><th>Test</th><th>Date</th><th>Attended</th><th>Score</th><th>Pass/fail</th><th>Note</th></tr></thead><tbody>
+            <tr th:each="sitting : ${sittings}">
+                <td th:text="${'Test ' + sitting.registration().test.runningNumber + ': ' + sitting.registration().test.title}">Test</td>
+                <td th:text="${sitting.registration().testDate.scheduledAt}">Date</td>
+                <td th:if="${sitting.result() == null}" colspan="4">Awaiting a result</td>
+                <th:block th:unless="${sitting.result() == null}">
+                    <td th:text="${sitting.result().attended ? 'Yes' : 'No'}">Yes</td>
+                    <td th:text="${sitting.result().percentage == null ? '—' : sitting.result().percentage + '%'}">—</td>
+                    <td th:text="${!sitting.result().attended || sitting.result().passed == null ? '—' : (sitting.result().passed ? 'Passed' : 'Failed')}">—</td>
+                    <td th:text="${sitting.result().notes == null || sitting.result().notes.isBlank() ? '—' : sitting.result().notes}">—</td>
+                </th:block>
+            </tr>
+            <tr th:if="${sittings.isEmpty()}"><td colspan="6" class="muted">No test registrations.</td></tr>
+        </tbody></table>
+    </section>
+</main></div><footer th:replace="~{base :: footer}"></footer><script th:replace="~{base :: sidebar-script}"></script></body></html>

@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -501,6 +504,66 @@ public class InstructorController {
         model.addAttribute("ctx", ctx); model.addAttribute("course", course); model.addAttribute("run", run); model.addAttribute("rows", rows); model.addAttribute("testSummary", overview.testSummary()); model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
+
+    /** Read-only course-wide history for a participant reached from a run overview. */
+    @GetMapping("/courseruns/{runId}/participants/{participantId}")
+    public String participantDetail(@PathVariable String slug, @PathVariable Long runId,
+                                    @PathVariable Long participantId,
+                                    @AuthenticationPrincipal UserDetails principal, Model model) {
+        User instructor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructor, course);
+        requireInstructor(ctx);
+        // Keep the URL anchored to a run in this course; it must not be usable to
+        // inspect a participant through a run belonging to another course.
+        runForCourse(runId, course);
+
+        CourseUser participant = courseUserRepository.findParticipantsByCourse(course).stream()
+                .filter(cu -> cu.getUser().getId().equals(participantId))
+                .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        User student = participant.getUser();
+        ProgressService.CourseRunOverviewRow statistics = progressService
+                .getCourseRunOverview(course, List.of(participant)).rows().stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<CourseRunEnrollment> history = new ArrayList<>(
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()));
+        history.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+
+        List<ParticipantUnitRow> unitRows = unitProgressRepository
+                .findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .filter(progress -> progress.getStartedAt() != null)
+                .map(progress -> new ParticipantUnitRow(progress.getUnit(), progress.getFinishedAt()))
+                .sorted(Comparator.comparingInt(row -> row.unit().getRunningNumber()))
+                .toList();
+
+        List<ParticipantTestSittingRow> sittings = testRegistrationRepository
+                .findByUserAndCourseId(student, course.getId()).stream()
+                .map(registration -> new ParticipantTestSittingRow(registration,
+                        testResultRepository.findByTestRegistration(registration).orElse(null)))
+                .toList();
+        String nextTest = statistics.nextTestId() == null ? "—" : testRepository.findById(statistics.nextTestId())
+                .map(Test::getTitle).orElse("—");
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", runForCourse(runId, course));
+        model.addAttribute("student", student);
+        model.addAttribute("pace", participant.getPace());
+        model.addAttribute("statistics", statistics);
+        model.addAttribute("nextTest", nextTest);
+        model.addAttribute("history", history);
+        model.addAttribute("unitRows", unitRows);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("currentUser", instructor);
+        return "courses/participant_detail";
+    }
+
+    public record ParticipantUnitRow(Unit unit, LocalDateTime finishedAt) {
+        public boolean finished() { return finishedAt != null; }
+    }
+
+    public record ParticipantTestSittingRow(TestRegistration registration, TestResult result) { }
 
     @GetMapping("/courseruns/{id}/enrollments/")
     public String enrollments(@PathVariable String slug, @PathVariable Long id, @AuthenticationPrincipal UserDetails principal, Model model) {
