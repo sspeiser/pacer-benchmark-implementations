@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    course_runs_count: int = 1
 
 
 class ProgressCalculator:
@@ -367,6 +368,9 @@ class ProgressCalculator:
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
@@ -413,6 +417,18 @@ class ProgressCalculator:
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
+
+        # Count enrollments in this course (across all runs)
+        from app.models import CourseRunEnrollment
+        runs_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+            )
+            .count()
+        )
 
         overdue_units = sum(
             1
@@ -473,15 +489,21 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_runs_count=runs_count,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
-        from app.models import CourseUser
+        from app.models import CourseUser, User
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,
+            )
             .all()
         )
 
@@ -489,11 +511,15 @@ class ProgressCalculator:
 
     def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
         """Return an overview scoped to the participants enrolled in one run."""
-        from app.models import CourseUser
+        from app.models import CourseUser, User
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,
+            )
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
