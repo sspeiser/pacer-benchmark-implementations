@@ -59,7 +59,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -69,7 +69,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -80,7 +80,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -273,13 +273,31 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
+            # If student did not attend (absent), treat as not taken
+            # per spec requirement 2: "Absence is not failure"
+            if not result.attended:
+                # Absent - treat as never registered for this test
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Student attended - check pass/fail status
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            elif result.passed is False:
+                # Student attended AND failed - this IS a failure per spec requirement 1
+                return TestStatus.FAILED
+            else:
+                # passed is None - no pass/fail recorded yet
+                # Per spec requirement 3: "Not-yet-graded is neither failure nor overdue"
+                return TestStatus.PENDING_GRADE
+
         if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            # Registered but no result record exists (or treated as absent above)
+            # Per spec: awaiting a grade status
+            return TestStatus.PENDING_GRADE
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
