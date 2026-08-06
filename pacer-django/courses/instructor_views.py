@@ -25,6 +25,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from accounts.utils import get_authenticated_user
 
@@ -445,6 +446,25 @@ def edit_course_run(
     )
 
 
+@dataclass
+class CourseRunParticipantMetrics:
+    """Additional course-wide test figures shown on a run overview."""
+
+    test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+
+
+@dataclass
+class NextTestSummaryRow:
+    """The next-test distribution for one test in a course run."""
+
+    test: Test
+    up_next: int
+    second_or_later_try: int
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_overview(
@@ -469,6 +489,67 @@ def course_run_overview(
         for participant in ProgressCalculator(course).get_instructor_overview()
         if participant.user_id in enrolled_user_ids
     ]
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    today = timezone.localdate()
+
+    registrations = TestRegistration.objects.filter(
+        user_id__in=enrolled_user_ids, test__course=course
+    ).select_related("test", "test_date", "result")
+    passed_tests_by_user: dict[int, set[int]] = {}
+    failed_by_user_and_test: dict[tuple[int, int], int] = {}
+    failures_by_user: dict[int, int] = {}
+    last_attended_by_user: dict[int, date] = {}
+    registered_ahead_by_user: set[int] = set()
+
+    for registration in registrations:
+        result = getattr(registration, "result", None)
+        if result and result.attended:
+            attended_date = registration.test_date.scheduled_at.date()
+            previous = last_attended_by_user.get(registration.user_id)
+            if previous is None or attended_date > previous:
+                last_attended_by_user[registration.user_id] = attended_date
+            if result.passed is True:
+                passed_tests_by_user.setdefault(registration.user_id, set()).add(
+                    registration.test_id
+                )
+            elif result.passed is False:
+                key = (registration.user_id, registration.test_id)
+                failed_by_user_and_test[key] = failed_by_user_and_test.get(key, 0) + 1
+                failures_by_user[registration.user_id] = (
+                    failures_by_user.get(registration.user_id, 0) + 1
+                )
+        if registration.test_date.scheduled_at.date() > today:
+            registered_ahead_by_user.add(registration.user_id)
+
+    metrics_by_user: dict[int, CourseRunParticipantMetrics] = {}
+    next_test_by_user: dict[int, Test | None] = {}
+    for participant in participants:
+        user_id = participant.user_id
+        next_test = next(
+            (test for test in tests if test.id not in passed_tests_by_user.get(user_id, set())),
+            None,
+        )
+        next_test_by_user[user_id] = next_test
+        last_attended = last_attended_by_user.get(user_id)
+        metrics_by_user[user_id] = CourseRunParticipantMetrics(
+            test_failures=failures_by_user.get(user_id, 0),
+            open_failures=(failed_by_user_and_test.get((user_id, next_test.id), 0) if next_test else None),
+            days_since_last_attended=(today - last_attended).days if last_attended else None,
+            registered_ahead=user_id in registered_ahead_by_user,
+        )
+
+    next_test_summary = [
+        NextTestSummaryRow(
+            test=test,
+            up_next=sum(next_test_by_user[p.user_id] == test for p in participants),
+            second_or_later_try=sum(
+                next_test_by_user[p.user_id] == test
+                and failed_by_user_and_test.get((p.user_id, test.id), 0) > 0
+                for p in participants
+            ),
+        )
+        for test in tests
+    ]
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -478,16 +559,17 @@ def course_run_overview(
         writer = csv.writer(response)
         writer.writerow([
             "Name", "Username", "Email", "Units Completed", "Units Due", "Tests Completed",
-            "Tests Due", "Tests Failed", "Next Unit", "Next Test", "Status",
+            "Tests Due", "Test Failures", "Open Failures", "Days Since Last Attended",
+            "Registered Ahead", "Status",
         ])
         for participant in participants:
+            metrics = metrics_by_user[participant.user_id]
             writer.writerow([
                 participant.display_name, participant.username, participant.email,
                 participant.units_completed, participant.units_due, participant.tests_completed,
-                participant.tests_due, participant.tests_failed,
-                f"Unit {participant.next_unit_number}" if participant.next_unit_number else "",
-                f"Test {participant.next_test_number}" if participant.next_test_number else "",
-                participant.status.label,
+                participant.tests_due, metrics.test_failures, metrics.open_failures or "",
+                metrics.days_since_last_attended if metrics.days_since_last_attended is not None else "",
+                "✓" if metrics.registered_ahead else "", participant.status.label,
             ])
         return response
 
@@ -501,6 +583,8 @@ def course_run_overview(
             "active_course_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "metrics_by_user": metrics_by_user,
+            "next_test_summary": next_test_summary,
         },
     )
 
