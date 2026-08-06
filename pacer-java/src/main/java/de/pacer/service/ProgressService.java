@@ -223,6 +223,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
+                // Keep the established neutral label; this is the awaiting-a-grade state.
                 case REGISTERED -> "Registered";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
@@ -247,10 +248,17 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
+        // Attendance is authoritative.  A result for an absent student is treated
+        // like a test that was not taken, even if an outcome was also stored.
+        if (result != null && !result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
+        // Registration, attendance, and a score without a decision all await grading.
         return TestStatus.REGISTERED;
     }
 
@@ -333,8 +341,10 @@ public class ProgressService {
                 testResultRepository.findByTestRegistration(tr).ifPresent(r -> resultByTestId.putIfAbsent(tr.getTest().getId(), r));
             }
             int registered = registrationByTestId.size();
-            int passed = (int) resultByTestId.values().stream().filter(r -> Boolean.TRUE.equals(r.getPassed())).count();
-            int failed = (int) resultByTestId.values().stream().filter(r -> Boolean.FALSE.equals(r.getPassed())).count();
+            int passed = (int) resultByTestId.values().stream()
+                    .filter(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).count();
+            int failed = (int) resultByTestId.values().stream()
+                    .filter(r -> r.isAttended() && Boolean.FALSE.equals(r.getPassed())).count();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
