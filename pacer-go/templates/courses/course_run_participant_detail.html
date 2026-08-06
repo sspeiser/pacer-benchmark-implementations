@@ -1,0 +1,30 @@
+{{define "courses/course_run_participant_detail.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{(index .Data "Participant").User.Username}} – Pacer{{end}}
+{{define "content"}}
+{{$participant := index .Data "Participant"}}{{$runs := index .Data "Runs"}}{{$units := index .Data "Units"}}{{$sittings := index .Data "Sittings"}}
+<h1>{{$participant.User.Username}}</h1>
+<p class="muted">{{$participant.User.Email}} · Pace: {{$participant.Pace}}</p>
+
+<h2>Statistics</h2>
+<dl class="card">
+    <dt>Course runs</dt><dd>{{$participant.CourseRuns}}</dd>
+    <dt>Units</dt><dd>{{$participant.UnitsDone}} / {{$participant.TotalUnits}}</dd>
+    <dt>Tests</dt><dd>{{$participant.TestsDone}} / {{$participant.TotalTests}}</dd>
+    <dt>Test failures</dt><dd>{{$participant.TestFailures}}</dd>
+    <dt>Open failures</dt><dd>{{$participant.OpenFailures}}</dd>
+    <dt>Days since last attended</dt><dd>{{$participant.DaysSinceLastAttended}}</dd>
+    <dt>Registered ahead</dt><dd>{{if $participant.RegisteredAhead}}Yes{{else}}No{{end}}</dd>
+    <dt>Next test</dt><dd>{{index .Data "NextTest"}}</dd>
+    <dt>Pace</dt><dd>{{$participant.Pace}}</dd>
+    <dt>Overall status</dt><dd>{{$participant.Status}}</dd>
+</dl>
+
+<h2>Course runs</h2>
+{{if $runs}}<div>{{range $runs}}<div class="card mb"><strong>{{.Run.Title}}</strong><br><span class="muted">{{.Run.StartDate}} – {{.Run.EndDate}}</span><br>Status: {{.Run.StatusLabel}} · Sequence: {{.Sequence}}</div>{{end}}</div>{{else}}<p class="muted">No course runs.</p>{{end}}
+
+<h2>Unit progress</h2>
+{{if $units}}<table><thead><tr><th>Unit</th><th>Status</th></tr></thead><tbody>{{range $units}}<tr><td>{{.Number}}. {{.Title}}</td><td>{{if .FinishedAt}}Finished — {{formatDatePtr .FinishedAt}}{{else}}In progress{{end}}</td></tr>{{end}}</tbody></table>{{else}}<p class="muted">No units started.</p>{{end}}
+
+<h2>Test history</h2>
+{{if $sittings}}<table><thead><tr><th>Test</th><th>Date</th><th>Attendance</th><th>Score</th><th>Pass/fail</th><th>Note</th></tr></thead><tbody>{{range $sittings}}<tr><td>{{.TestNumber}}. {{.TestTitle}}</td><td>{{formatDateTime .Date}}</td>{{if .Recorded}}<td>{{if .Attended}}Yes{{else}}No{{end}}</td><td>{{if .Percentage}}{{formatPercent .Percentage}}%{{else}}—{{end}}</td><td>{{if .Passed}}{{if derefBoolPtr .Passed}}Passed{{else}}Failed{{end}}{{else}}—{{end}}</td><td>{{if .Notes}}{{.Notes}}{{else}}—{{end}}</td>{{else}}<td colspan="4">Awaiting a result</td>{{end}}</tr>{{end}}</tbody></table>{{else}}<p class="muted">No test registrations.</p>{{end}}
+{{end}}

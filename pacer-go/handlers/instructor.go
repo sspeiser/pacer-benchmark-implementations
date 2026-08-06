@@ -782,6 +782,7 @@ type CourseRunParticipant struct {
 	CourseUserID          int64
 	User                  models.User
 	CourseRuns            int
+	Pace                  string
 	UnitsDone             int
 	TotalUnits            int
 	TestsDone             int
@@ -853,6 +854,7 @@ func runParticipantSummaries(db *sql.DB, course *models.Course, runID int64) ([]
 		if err != nil {
 			return nil, nil, err
 		}
+		p.Pace = pace
 		p.TotalUnits, p.TotalTests = len(units), len(tests)
 		for _, unit := range units {
 			if unit.Progress != nil && unit.Progress.FinishedAt != nil {
@@ -994,6 +996,156 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 		tmpl.Render(w, "courses/course_run_overview.html", PageData{User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor", Data: map[string]any{"Run": run, "Instructor": instructor, "Participants": participants, "TestSummary": testSummary}})
+	}
+}
+
+// CourseRunParticipantDetail shows an instructor the complete, read-only course history of a participant.
+func CourseRunParticipantDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		participantID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		// The detail page is reached from this run's roster, so do not expose a
+		// course participant who is not enrolled in the selected run.
+		var enrolled int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments cre
+			JOIN course_runs cr ON cr.id = cre.course_run_id
+			WHERE cre.course_run_id = ? AND cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'`,
+			runID, participantID, course.ID).Scan(&enrolled); err != nil || enrolled == 0 {
+			http.NotFound(w, r)
+			return
+		}
+
+		participants, _, err := runParticipantSummaries(db, course, runID)
+		if err != nil {
+			http.Error(w, "progress error", http.StatusInternalServerError)
+			return
+		}
+		var summary *CourseRunParticipant
+		for i := range participants {
+			if participants[i].User.ID == participantID {
+				summary = &participants[i]
+				break
+			}
+		}
+		if summary == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		type enrolledRun struct {
+			Run      models.CourseRun
+			Sequence int
+		}
+		type unitItem struct {
+			Number     int
+			Title      string
+			FinishedAt *time.Time
+		}
+		type sitting struct {
+			TestNumber int
+			TestTitle  string
+			Date       time.Time
+			Recorded   bool
+			Attended   bool
+			Percentage *float64
+			Passed     *bool
+			Notes      string
+		}
+
+		var runs []enrolledRun
+		runRows, err := db.Query(`SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+			cr.weeks, cr.status, cre.sequence
+			FROM course_run_enrollments cre JOIN course_runs cr ON cr.id = cre.course_run_id
+			WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
+			ORDER BY cr.start_date, cr.id`, participantID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		for runRows.Next() {
+			var item enrolledRun
+			if err := runRows.Scan(&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate,
+				&item.Run.EndDate, &item.Run.Weeks, &item.Run.Status, &item.Sequence); err == nil {
+				runs = append(runs, item)
+			}
+		}
+		runRows.Close()
+
+		var units []unitItem
+		unitRows, err := db.Query(`SELECT u.running_number, u.title, up.finished_at
+			FROM unit_progress up JOIN units u ON u.id = up.unit_id
+			WHERE up.user_id = ? AND u.course_id = ? AND up.started_at IS NOT NULL
+			ORDER BY u.running_number`, participantID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		for unitRows.Next() {
+			var item unitItem
+			var finished sql.NullTime
+			if unitRows.Scan(&item.Number, &item.Title, &finished) == nil {
+				if finished.Valid {
+					item.FinishedAt = &finished.Time
+				}
+				units = append(units, item)
+			}
+		}
+		unitRows.Close()
+
+		var sittings []sitting
+		historyRows, err := db.Query(`SELECT t.running_number, t.title, td.scheduled_at,
+			res.id, res.attended, res.percentage, res.passed, res.notes
+			FROM test_registrations tr
+			JOIN tests t ON t.id = tr.test_id
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN course_runs cr ON cr.id = td.course_run_id
+			LEFT JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+			ORDER BY td.scheduled_at, tr.id`, participantID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		for historyRows.Next() {
+			var item sitting
+			var resultID, attended, passed sql.NullInt64
+			var percentage sql.NullFloat64
+			var notes sql.NullString
+			if historyRows.Scan(&item.TestNumber, &item.TestTitle, &item.Date, &resultID, &attended, &percentage, &passed, &notes) == nil {
+				item.Recorded = resultID.Valid
+				item.Attended = attended.Valid && attended.Int64 == 1
+				if percentage.Valid {
+					value := percentage.Float64
+					item.Percentage = &value
+				}
+				if passed.Valid {
+					value := passed.Int64 == 1
+					item.Passed = &value
+				}
+				item.Notes = notes.String
+				sittings = append(sittings, item)
+			}
+		}
+		historyRows.Close()
+
+		var nextTest string
+		if summary.NextTestID != 0 {
+			db.QueryRow(`SELECT title FROM tests WHERE id = ?`, summary.NextTestID).Scan(&nextTest)
+		}
+		if nextTest == "" {
+			nextTest = "None"
+		}
+		tmpl.Render(w, "courses/course_run_participant_detail.html", PageData{
+			User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor",
+			Data: map[string]any{"Participant": summary, "Runs": runs, "Units": units, "Sittings": sittings, "NextTest": nextTest},
+		})
 	}
 }
 
