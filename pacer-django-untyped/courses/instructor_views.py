@@ -484,6 +484,12 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Load all tests for the course (needed for next-test summary)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Compute next-test summary for this run's participants
+    next_test_summary = ProgressCalculator.compute_next_test_summary(participants, tests)
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run.id}_overview.csv"
@@ -540,6 +546,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,

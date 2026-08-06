@@ -177,6 +177,11 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        # New fields for richer metrics (spec 004)
+        total_test_failures=None,
+        open_failures=None,
+        days_since_last_attended=None,
+        has_future_registration=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -190,6 +195,7 @@ class ParticipantOverviewRow:
         self.units_due = units_due
         self.tests_completed = tests_completed
         self.tests_due = tests_due
+        # Keep tests_failed for backward compatibility (course-wide overview uses this)
         self.tests_failed = tests_failed
         self.next_unit_number = next_unit_number
         self.next_unit_title = next_unit_title
@@ -198,6 +204,15 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        # New fields for run overview (spec 004)
+        # total_test_failures: count of all attended+failed sittings across all tests/runs
+        self.total_test_failures = total_test_failures if total_test_failures is not None else tests_failed
+        # open_failures: failed sittings on the next test (None if no next test)
+        self.open_failures = open_failures
+        # days_since_last_attended: whole days since last attended test (None if never attended)
+        self.days_since_last_attended = days_since_last_attended
+        # has_future_registration: True if any registration is for a future date
+        self.has_future_registration = has_future_registration
 
     @property
     def units_percentage(self):
@@ -642,7 +657,7 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}} — latest registration per test (for pass/fail state)
         registration_lookup = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
@@ -652,6 +667,14 @@ class ProgressCalculator:
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
+
+        # Build a list of all registrations per user (to count ALL failed sittings)
+        # {user_id: [registration, ...]}
+        all_regs_by_user = {}
+        for reg in all_registrations:
+            if reg.user_id not in all_regs_by_user:
+                all_regs_by_user[reg.user_id] = []
+            all_regs_by_user[reg.user_id].append(reg)
 
         # Build schedules cache
         schedule_cache = {}
@@ -757,6 +780,54 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # ---- New metrics for run overview (spec 004) ----
+
+            # Total test failures: count ALL failed sittings (attended=true, passed=False)
+            # across ALL registrations for this user, not just the latest per test.
+            all_user_regs = all_regs_by_user.get(user.id, [])
+            total_test_failures = 0
+            last_attended_date = None
+            has_future_registration = False
+
+            for reg in all_user_regs:
+                # Count failed sittings
+                r = getattr(reg, "result", None)
+                if r and r.attended is True and r.passed is False:
+                    total_test_failures += 1
+                # Track most recent attended test date
+                if r and r.attended is True and reg.test_date:
+                    test_dt = reg.test_date.scheduled_at
+                    if last_attended_date is None or test_dt > last_attended_date:
+                        last_attended_date = test_dt
+                # Check for future registrations
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    has_future_registration = True
+
+            # Days since last attended test (whole days)
+            days_since_last_attended = None
+            if last_attended_date is not None:
+                delta = now - last_attended_date
+                days_since_last_attended = delta.days
+
+            # Open failures: failed sittings of the next test (the test they're currently on).
+            # For each registration of that test, count attended+failed.
+            open_failures = None
+            if next_test_number is not None:
+                # Find the test object by running number
+                next_test_obj = None
+                for t in tests:
+                    if t.running_number == next_test_number:
+                        next_test_obj = t
+                        break
+                if next_test_obj is not None:
+                    open_failures = 0
+                    for reg in all_user_regs:
+                        if reg.test_id == next_test_obj.id:
+                            r = getattr(reg, "result", None)
+                            if r and r.attended is True and r.passed is False:
+                                open_failures += 1
+            # If no next test (passed everything), keep open_failures as None
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -778,11 +849,64 @@ class ProgressCalculator:
                     next_test_title=next_test_title,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
+                    
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
                 )
             )
 
         return results
+
+    @staticmethod
+    def compute_next_test_summary(participants, tests):
+        """
+        Compute next-test summary for the run overview.
+
+        Returns a list of dicts, one per test in the course:
+        [
+            {
+                'test': Test object,
+                'up_next': count of participants with this as their next test,
+                'second_plus_try': count of those who have at least one failed sitting of it,
+            },
+            ...
+        ]
+        """
+        from collections import defaultdict
+
+        # Map each test to the participants whose next test is that test
+        # and whether they have any failed sittings of that test.
+        test_to_participants = defaultdict(list)  # test_id -> list of has_failures booleans
+
+        for p in participants:
+            if p.next_test_number is not None:
+                # Find the test
+                for t in tests:
+                    if t.running_number == p.next_test_number:
+                        # Check if participant has any failed sitting of this test
+                        # p.total_test_failures counts all failures; we need to check specifically
+                        # for this test. But since we don't have that granularity here,
+                        # use open_failures which is exactly the failed sittings of the next test.
+                        has_any_failure_of_next_test = (p.open_failures is not None and p.open_failures > 0)
+                        test_to_participants[t.id].append(has_any_failure_of_next_test)
+                        break
+
+        # Build summary for each test
+        summary = []
+        for t in tests:
+            failures_list = test_to_participants.get(t.id, [])
+            up_next_count = len(failures_list)
+            second_plus_count = sum(1 for has_failure in failures_list if has_failure)
+            summary.append({
+                'test': t,
+                'up_next': up_next_count,
+                'second_plus_try': second_plus_count,
+            })
+
+        return summary
 
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""
