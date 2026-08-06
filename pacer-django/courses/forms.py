@@ -148,7 +148,6 @@ class CreateTestDatesForm(forms.Form):
         """
         skip_dates: set[date] = set()
         for field_name in ("skip_date_1", "skip_date_2", "skip_date_3"):
-            skip_date = self.cleaned_data.get(field_name)
-            if skip_date:
-                skip_dates.add(skip_date)
+            if self.cleaned_data.get(field_name):
+                skip_dates.add(self.cleaned_data[field_name])
         return skip_dates

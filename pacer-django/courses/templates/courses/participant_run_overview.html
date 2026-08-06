@@ -1,0 +1,143 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Course runs / {{ course_run.title }}{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>{{ course_run.title }}</h1>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+<div class="card mb-2">
+    <p><strong>Instructor:</strong> {% if course_run.instructor %}{{ course_run.instructor|default:"Needs review" }}{% else %}Needs review{% endif %}</p>
+    {% with instructor_display=course_run.instructor.username|default:"Needs review" %}
+    <p><strong>Status:</strong> <span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></p>
+    {% endwith %}
+</div>
+
+<div class="flex mb-2" style="gap: 0.5rem;">
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test dates</a>
+    <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
+</div>
+
+{% if overview_data or enrollments %}
+<div style="overflow-x: auto;">
+<table id="overview-table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th data-sort="number">Units Completed</th>
+            <th data-sort="number">Tests Completed</th>
+            <th data-sort="number">Failed</th>
+            <th data-sort="string">Next Unit</th>
+            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for p in overview_data %}
+        <tr>
+            <td><strong>{{ p.display_name }}</strong></td>
+            <td class="muted">{{ p.email }}</td>
+            <td data-sort-value="{{ p.units_completed }}">{{ p.units_completed }}/{{ p.units_due }}</td>
+            <td data-sort-value="{{ p.tests_completed }}">{{ p.tests_completed }}/{{ p.tests_due }}</td>
+            <td data-sort-value="{{ p.tests_failed }}">
+                {% if p.tests_failed > 0 %}
+                <span class="status status-red">{{ p.tests_failed }}</span>
+                {% else %}
+                <span class="muted">0</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.next_unit_number %}
+                Unit {{ p.next_unit_number }}
+                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
+                {% if p.next_test_number %}
+                Test {{ p.next_test_number }}
+                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td data-sort-value="{{ p.status.name }}">
+                {% if p.status.label == "On track" %}
+                <span class="status status-green">{{ p.status.label }}</span>
+                {% elif p.status.label == "Behind" %}
+                <span class="status status-yellow">{{ p.status.label }}</span>
+                {% else %}
+                <span class="status status-red">{{ p.status.label }}</span>
+                {% endif %}
+            </td>
+        </tr>
+    {% empty %}
+    {% for enrollment in enrollments %}
+        <tr>
+            <td><strong>{{ enrollment.user.get_full_name|default:enrollment.user.username }}</strong></td>
+            <td class="muted">{{ enrollment.user.email }}</td>
+            <td data-sort-value="0">—</td>
+            <td data-sort-value="0">—</td>
+            <td data-sort-value="0"><span class="muted">0</span></td>
+            <td>—</td>
+            <td>—</td>
+            <td><span class="status status-grey">—</span></td>
+        </tr>
+    {% endfor %}
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<script>
+// Simple table sorting
+document.addEventListener('DOMContentLoaded', function() {
+    const table = document.getElementById('overview-table');
+    if (!table) return;
+    const headers = table.querySelectorAll('th[data-sort]');
+
+    headers.forEach((header, index) => {
+        header.style.cursor = 'pointer';
+        header.addEventListener('click', () => {
+            const tbody = table.querySelector('tbody');
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            const sortType = header.dataset.sort;
+            const isAsc = header.classList.contains('sort-asc');
+
+            headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+
+            rows.sort((a, b) => {
+                let aVal = a.children[index].dataset.sortValue || a.children[index].textContent.trim();
+                let bVal = b.children[index].dataset.sortValue || b.children[index].textContent.trim();
+
+                if (sortType === 'number') {
+                    aVal = parseFloat(aVal.toString()) || 0;
+                    bVal = parseFloat(bVal.toString()) || 0;
+                    return isAsc ? bVal - aVal : aVal - bVal;
+                }
+
+                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(aVal);
+            });
+
+            header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
+            rows.forEach(row => tbody.appendChild(row));
+        });
+    });
+});
+</script>
+
+<style>
+th[data-sort]:hover { background: var(--border); }
+th.sort-asc::after { content: ' \2191'; }
+th.sort-desc::after { content: ' \2193'; }
+</style>
+
+{% else %}
+<p class="muted">No participants enrolled in this run.</p>
+{% endif %}
+{% endblock %}
