@@ -1,0 +1,17 @@
+
+// migrateCourseRunIsDemo adds is_demo flag to course_runs. Idempotent via hasColumn check and ALTER only if missing.
+func migrateCourseRunIsDemo(database *sql.DB) error {
+	has, err := hasColumn(database, "course_runs", "is_demo")
+	if err != nil { return fmt.Errorf("check column: %w", err) }
+	if !has {
+		stmt := `ALTER TABLE course_runs ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`
+		if _, eErr := database.Exec(stmt); eErr != nil {
+			return fmt.Errorf("add is_demo: %w", eErr)
+		}
+		log.Printf("Added is_demo column to course_runs")
+	} else {
+		log.Println("is_demo already exists (migration idempotent)")
+	}
+	return nil
+}
+

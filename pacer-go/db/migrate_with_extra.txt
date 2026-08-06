@@ -1,0 +1,2 @@
+// NOTE THIS IS EXAMPLE CONTENT SHOWING APPROACH TO ADD COLUMN
+func testMigration() { } // placeholder

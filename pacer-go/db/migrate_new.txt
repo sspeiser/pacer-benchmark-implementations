@@ -1,0 +1,23 @@
+package db
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+)
+
+// testScales maps a test's running number to the point scale it used to be
+// graded on, before results were stored as percentages.
+var testScales = map[int]float64{
+	1: 60,
+	2: 60,
+	3: 30,
+	4: 60,
+	5: 60,
+	6: 30,
+}
+
+// migrateTestResultPointsToPercentage converts the legacy `points` column of
+// test_results into a `percentage` column (0-100). It is a no-op once the old
+// column is gone, so it is safe to run on every startup.
+func migrateTestResultPointsToPercentage(database *sql.DB) error {	hasPoints, err := hasColumn(database, "test_results", "points") if err != nil { return err } if !hasPoints { return nil } hasPercentage, err := hasColumn(database, "test_results", "percentage") if err != nil { return err } if !hasPercentage {{end}}
