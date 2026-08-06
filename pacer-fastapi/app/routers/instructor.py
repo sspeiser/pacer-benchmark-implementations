@@ -325,6 +325,7 @@ SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
 STUDY_PROGRAMS = ["BIF", "BWI"]
 COURSE_LEVELS = ["PRO-1", "PRO-2"]
 RUN_STATUSES = ["active", "completed", "demo"]
+ENROLLMENT_PERMISSION_MESSAGE = "Only instructors can change enrollments."
 SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
 
 
@@ -441,7 +442,7 @@ def course_run_overview(
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments(
     slug: str, course_run_id: int, request: Request, response: Response,
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id: raise HTTPException(status_code=404)
@@ -454,16 +455,20 @@ def course_run_enrollments(
         candidates_by_user[e.user_id] = [r for r in ctx.course.course_runs if r.id != course_run.id and r.id not in {
             x.course_run_id for x in db.query(CourseRunEnrollment).filter(CourseRunEnrollment.user_id == e.user_id).all()
         }]
-    base.update({"course_run": course_run, "enrollments": course_run.enrollments, "available_participants": participants, "move_options": candidates_by_user})
+    base.update({"course_run": course_run, "enrollments": course_run.enrollments, "available_participants": participants, "move_options": candidates_by_user, "can_manage_enrollments": ctx.is_instructor or current_user.is_staff})
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
 
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 async def course_run_enroll(
     slug: str, course_run_id: int, request: Request, course_user_id: int = Form(...), csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token): raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not ctx.is_instructor and not current_user.is_staff:
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
     run = db.get(CourseRun, course_run_id); cu = db.get(CourseUser, course_user_id)
     if not run or run.course_id != ctx.course.id or not cu or cu.course_id != ctx.course.id: raise HTTPException(status_code=404)
     if cu.user.is_staff:
@@ -478,9 +483,13 @@ async def course_run_enroll(
 async def course_run_move(
     slug: str, course_run_id: int, enrollment_id: int, request: Request,
     target_run_id: int = Form(...), csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token): raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not ctx.is_instructor and not current_user.is_staff:
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
     source = db.get(CourseRun, course_run_id); enrollment = db.get(CourseRunEnrollment, enrollment_id); target = db.get(CourseRun, target_run_id)
     if not source or not enrollment or enrollment.course_run_id != source.id or not target or target.course_id != ctx.course.id or target.id == source.id:
         raise HTTPException(status_code=404)
@@ -499,9 +508,13 @@ async def course_run_move(
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/remove")
 async def course_run_unenroll(
     slug: str, course_run_id: int, enrollment_id: int, request: Request, csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token): raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not ctx.is_instructor and not current_user.is_staff:
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
     run = db.get(CourseRun, course_run_id); enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not run or not enrollment or enrollment.course_run_id != run.id: raise HTTPException(status_code=404)
     username = enrollment.user.username; db.delete(enrollment); db.commit()
