@@ -440,7 +440,15 @@ def course_run_overview(
             writer.writerow([p.full_name, p.email, p.completed_units, p.total_units, p.passed_tests, p.total_tests, p.failed_tests, p.status.value])
         return StreamingResponse(io.BytesIO(output.getvalue().encode()), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={slug}-run-{course_run_id}-overview.csv"})
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    summary = []
+    for test in ctx.course.tests:
+        next_participants = [p for p in participants if p.next_test_id == test.id]
+        summary.append({
+            "test": test,
+            "up_next": len(next_participants),
+            "second_try": sum(1 for p in next_participants if (p.open_failures or 0) > 0),
+        })
+    base.update({"course_run": course_run, "participants": participants, "next_test_summary": summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 

@@ -130,6 +130,11 @@ class ParticipantInfo:
     course_runs: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
 
 class ProgressCalculator:
@@ -458,20 +463,60 @@ class ProgressCalculator:
                 old = reg_by_test.get(r.test_id)
                 if old is None or (r.result and r.result.passed) or r.registered_at > old.registered_at:
                     reg_by_test[r.test_id] = r
-            tests = [TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, dates) for t in self.course.tests]
+            tests = []
+            for t in self.course.tests:
+                registration = reg_by_test.get(t.id)
+                test_result = registration.result if registration else None
+                due_date = schedule.get(t.after_unit_id) if t.after_unit_id else None
+                tests.append(TestInfo(
+                    t, self._calculate_test_status(t, due_date, registration, test_result, now),
+                    due_date, registration, test_result, dates,
+                ))
             overdue_units = sum(u.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) for u in units)
             overdue_tests = sum(t.status == TestStatus.OVERDUE for t in tests)
-            failed = sum(t.status == TestStatus.FAILED for t in tests)
             completed = sum(u.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE) for u in units)
             passed = sum(t.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE) for t in tests)
             status = ParticipantStatus.RED if overdue_units >= 4 or overdue_tests >= 2 else ParticipantStatus.YELLOW if overdue_units >= 2 or overdue_tests >= 1 else ParticipantStatus.GREEN
             next_u = next((u.unit.title for u in units if u.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)), "—")
             next_t = next((t.test.title for t in tests if t.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)), "—")
+
+            # These metrics deliberately inspect every registration in the user's
+            # non-demo runs.  A failed sitting is an attended result explicitly
+            # graded as failed; the latest result is not relevant here.
+            failed_sittings = [
+                r for r in regs if r.result and r.result.attended and r.result.passed is False
+            ]
+            passed_test_ids = {
+                r.test_id for r in regs if r.result and r.result.passed is True
+            }
+            next_test_obj = next((t for t in self.course.tests if t.id not in passed_test_ids), None)
+            open_failures = (
+                sum(r.test_id == next_test_obj.id for r in failed_sittings)
+                if next_test_obj else None
+            )
+            attended_dates = [
+                r.test_date.scheduled_at for r in regs
+                if r.result and r.result.attended
+            ]
+            last_attended = max(attended_dates) if attended_dates else None
+            if last_attended and last_attended.tzinfo is None:
+                last_attended = last_attended.replace(tzinfo=BERLIN_TZ)
+            days_since = (now.date() - last_attended.date()).days if last_attended else None
+            registered_ahead = any(
+                (d.scheduled_at.replace(tzinfo=BERLIN_TZ) if d.scheduled_at.tzinfo is None else d.scheduled_at) > now
+                for r in regs for d in [r.test_date]
+            )
             run_count = self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(
                 CourseRunEnrollment.user_id == user.id, CourseRun.course_id == self.course.id,
                 CourseRun.status != "demo",
             ).count()
-            result.append(ParticipantInfo(user.id, user.email, user.full_name, pace, overdue_units, overdue_tests, status, completed, len(units), passed, len(tests), failed, run_count, next_u, next_t))
+            result.append(ParticipantInfo(
+                user.id, user.email, user.full_name, pace, overdue_units, overdue_tests,
+                status, completed, len(units), passed, len(tests),
+                len(failed_sittings), run_count, next_u, next_t,
+                len(failed_sittings), open_failures, days_since, registered_ahead,
+                next_test_obj.id if next_test_obj else None,
+            ))
         return result
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
