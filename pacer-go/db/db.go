@@ -33,12 +33,52 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrateTestResults(database); err != nil {
 		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
+	if err := migrateCourseRuns(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRuns adds identity fields to databases created by older versions.
+func migrateCourseRuns(database *sql.DB) error {
+	cols := map[string]string{"semester": "TEXT", "study_program": "TEXT", "course_level": "TEXT", "instructor_id": "INTEGER REFERENCES users(id) ON DELETE SET NULL", "status": "TEXT NOT NULL DEFAULT 'Active'"}
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	existing := map[string]bool{}
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var nn, pk int
+		var d any
+		if err := rows.Scan(&cid, &name, &typ, &nn, &d, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[name] = true
+	}
+	rows.Close()
+	statusAdded := false
+	for name, typ := range cols {
+		if !existing[name] {
+			if name == "status" {
+				statusAdded = true
+			}
+			if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN ` + name + ` ` + typ); err != nil {
+				return err
+			}
+		}
+	}
+	if statusAdded {
+		_, err = database.Exec(`UPDATE course_runs SET status = CASE WHEN end_date < date('now') THEN 'Completed' ELSE 'Active' END`)
+	}
+	return err
 }
 
 // migrateTestResults converts the original integer points column exactly once.

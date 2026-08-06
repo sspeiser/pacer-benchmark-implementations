@@ -7,6 +7,7 @@
 {{$existing := index .Data "ExistingDates"}}
 
 <h1>Create Test Dates</h1>
+<a class="btn-secondary" href="#generate">Create test dates</a>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
 {{if $existing}}
@@ -16,7 +17,7 @@
         <thead>
             <tr>
                 <th>Date</th>
-                <th>Registration Deadline</th>
+                <th>Registration Deadline</th><th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -24,6 +25,7 @@
         <tr>
             <td>{{formatDateTime .ScheduledAt}}</td>
             <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td><a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/results/">Record Results</a> <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/export/">Export CSV</a></td>
         </tr>
         {{end}}
         </tbody>
@@ -31,7 +33,7 @@
 </div>
 {{end}}
 
-<div class="card">
+<div class="card" id="generate">
     <h3>Generate New Test Dates</h3>
     <p class="muted small">
         This will create {{$run.TestDateCount}} test dates starting from the first date,
