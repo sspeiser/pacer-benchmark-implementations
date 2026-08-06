@@ -458,10 +458,12 @@ def export_test_date_registrations(
                 "test_number": past_reg.test.running_number,
                 "test_title": past_reg.test.title,
             }
-            if hasattr(past_reg, "result"):
-                history_entry["attended"] = past_reg.result.attended
-                history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+            if hasattr(past_reg, "result") and past_reg.result:
+                res = past_reg.result
+                history_entry["attended"] = res.attended
+                history_entry["passed"] = res.passed
+                # Store as "percentage" since the field has been renamed
+                history_entry["score_pct"] = res.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -793,14 +795,23 @@ def record_test_results(
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
+            percentage = None
+            if percentage_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    percentage = float(percentage_str)
+
+            # Validate the range (0-100)
+            if percentage is not None and (percentage < 0 or percentage > 100):
+                messages.warning(
+                    request,
+                    f"Score for {reg.user.get_full_name() or reg.user.username} "
+                    f"(reg {reg.id}) was outside the 0–100 range and was not saved.",
+                )
+                percentage = None
 
             passed = None
             if passed_str == "true":
@@ -812,7 +823,7 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
