@@ -243,14 +243,23 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+        // 1. Attendance is authoritative (Requirement 2).
+        // If never registered OR explicitly recorded as absent...
+        if (registration == null || (result != null && !result.isAttended())) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // 2. Not-yet-graded is neither failure nor overdue (Requirement 3).
+        // We are here if registered AND not absent.
+        if (result == null || result.getPassed() == null) {
+            return TestStatus.REGISTERED;
         }
+
+        // 3. Now we have a record with attendance and a pass/fail outcome (Requirement 1 & 4).
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
         return TestStatus.REGISTERED;
     }
 
@@ -350,13 +359,16 @@ public class ProgressService {
                 Long testId = tr.getTest().getId();
                 registeredTestIds.add(testId);
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
-                boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
-                if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+
+                boolean thisAttendedAndPassed = result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed());
+                boolean thisAttendedAndFailed = result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed());
+
+                if (thisAttendedAndPassed) passedTestIds.add(testId);
+                else if (thisAttendedAndFailed) failedTestIds.add(testId);
 
                 TestResult existing = resultByTestId.get(testId);
-                boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
-                if (!registrationByTestId.containsKey(testId) || (thisPassed && !existingPassed)) {
+                boolean existingAttendedAndPassed = existing != null && existing.isAttended() && Boolean.TRUE.equals(existing.getPassed());
+                if (!registrationByTestId.containsKey(testId) || (thisAttendedAndPassed && !existingAttendedAndPassed)) {
                     registrationByTestId.put(testId, tr);
                     resultByTestId.put(testId, result);
                 }
