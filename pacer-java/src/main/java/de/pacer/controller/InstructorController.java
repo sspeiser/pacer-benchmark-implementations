@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -691,6 +694,86 @@ public class InstructorController {
         model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Verify the student is a participant of this course
+        CourseUser courseUser = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not a participant"));
+
+        // Get overview row for statistics
+        List<CourseUser> participants = java.util.List.of(courseUser);
+        List<ProgressService.ParticipantOverviewRow> overviewRows = progressService.getInstructorOverview(course, participants);
+        if (overviewRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student data not found");
+        }
+        ProgressService.ParticipantOverviewRow overview = overviewRows.get(0);
+
+        // Get course runs the student is enrolled in
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+        
+        // Get unit progress
+        List<de.pacer.domain.UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+
+        // Get all test registrations for the student (non-demo) and build sitting rows
+        List<TestRegistration> registrations = testRegistrationRepository.findNonDemoByUserAndCourseId(student, course.getId());
+        List<de.pacer.web.dto.TestSittingRow> sittingRows = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
+            if (resultOpt.isPresent()) {
+                TestResult result = resultOpt.get();
+                sittingRows.add(new de.pacer.web.dto.TestSittingRow(
+                        reg.getTest().getRunningNumber(),
+                        reg.getTest().getTitle(),
+                        reg.getTestDate().getScheduledAt().toLocalDate(),
+                        result.isAttended() ? true : false,
+                        result.getPercentage(),
+                        result.getPassed(),
+                        result.getNotes(),
+                        false
+                ));
+            } else {
+                sittingRows.add(new de.pacer.web.dto.TestSittingRow(
+                        reg.getTest().getRunningNumber(),
+                        reg.getTest().getTitle(),
+                        reg.getTestDate().getScheduledAt().toLocalDate(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        true
+                ));
+            }
+        }
+        // Sort by test date ascending
+        sittingRows.sort(Comparator.comparing(de.pacer.web.dto.TestSittingRow::testDate));
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("overview", overview);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("unitProgresses", unitProgresses);
+        model.addAttribute("sittingRows", sittingRows);
+        model.addAttribute("currentUser", user);
+
+        return "courses/student_detail";
     }
 
     // =========================================================================
