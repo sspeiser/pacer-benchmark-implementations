@@ -184,6 +184,27 @@ public class ProgressService {
     // Status calculation
     // =========================================================================
 
+    public Optional<Test> getNextNotYetPassedTest(User user, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+
+        Set<Long> passedTestIds = new HashSet<>();
+        for (TestRegistration tr : registrations) {
+            testResultRepository.findByTestRegistration(tr).ifPresent(result -> {
+                if (result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {
+                    passedTestIds.add(tr.getTest().getId());
+                }
+            });
+        }
+
+        for (Test test : tests) {
+            if (!passedTestIds.contains(test.getId())) {
+                return Optional.of(test);
+            }
+        }
+        return Optional.empty();
+    }
+
     public enum UnitStatus {
         NOT_STARTED, IN_PROGRESS, BEHIND, COMPLETED, OVERDUE;
 
