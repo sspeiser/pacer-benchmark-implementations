@@ -1,3 +1,4 @@
+{% load course_extras %}
 {% extends 'courses/course_base.html' %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
@@ -17,6 +18,57 @@
 </div>
 {% endif %}
 
+<style>
+.add-participant-form {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-end;
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+    background: var(--surface-color, #f9f9f9);
+    border-radius: 4px;
+}
+.add-participant-form > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+.add-participant-form label {
+    font-size: 0.85rem;
+    color: var(--text-muted, #666);
+}
+.change-test-form {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+</style>
+
+<!-- Add walk-in participant form -->
+<form method="post" class="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <div>
+        <label for="id_new_user_id">Participant</label>
+        <select id="id_new_user_id" name="new_user_id">
+            <option value="">— select participant —</option>
+            {% for user in available_participants %}
+            <option value="{{ user.id }}">{{ user.username }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="id_new_test_id">Test</label>
+        <select id="id_new_test_id" name="new_test_id">
+            <option value="">— next not-yet-passed test —</option>
+            {% for test in course_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -25,6 +77,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -35,9 +88,35 @@
             {% for reg in registrations %}
             <tr>
                 <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
+                    {{ reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <form method="post" class="change-test-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+                        {% with user_next=next_test_map|get_item:reg.user_id %}
+                        <select name="change_test_id">
+                            {% if user_next %}
+                            <option value="{{ user_next.id }}" 
+                                    {% if user_next.id == reg.test_id %}selected{% endif %}>
+                                {{ user_next.title }} (next not-yet-passed)
+                            </option>
+                            {% endif %}
+                            {% for test in course_tests %}
+                                {% if not user_next or test.id != user_next.id %}
+                            <option value="{{ test.id }}" 
+                                    {% if test.id == reg.test_id and (not user_next or test.id != user_next.id) %}selected{% endif %}>
+                                {{ test.title }}
+                            </option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Change test</button>
+                        {% endwith %}
+                    </form>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
