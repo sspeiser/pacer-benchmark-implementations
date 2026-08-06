@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -350,7 +350,11 @@ def manage_course_runs(
         course_runs.select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                distinct=True,
+                filter=~Q(enrollments__course_run__status=CourseRun.Status.DEMO)
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -746,6 +750,13 @@ def course_run_enrollments(
         )
     )
 
+    # Fetch all other runs in this course (non-demo for enrollment options)
+    all_other_runs = list(
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run_id)
+        .order_by("start_date")
+    )
+
     enrolled = (
         CourseUser.objects.filter(
             course=course, is_participant=True, user_id__in=enrolled_user_ids
@@ -761,6 +772,22 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Build candidate runs (non-demo) for each enrolled participant
+    candidate_runs_for: dict[int, list[CourseRun]] = {}
+    non_demo_runs = [r for r in all_other_runs if r.status != CourseRun.Status.DEMO]
+    for eu in enrolled:
+        uid = eu.user_id
+        # Get the runs this user is already enrolled in (across all other runs)
+        their_run_ids = set(
+            CourseRunEnrollment.objects.filter(
+                user=eu.user,
+                course_run__course=course,
+            ).values_list("course_run_id", flat=True)
+        )
+        # Candidates: non-demo runs they're not enrolled in (R4)
+        candidates = [r for r in non_demo_runs if r.id not in their_run_ids]
+        candidate_runs_for[uid] = candidates
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -771,7 +798,87 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "candidate_runs_for": candidate_runs_for,
         },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_to_another_run(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Move a participant from one run to another.
+
+    Creates an enrollment in the target run and deletes enrollment in source run.
+    Leaves all previously recorded test results intact (R3).
+    Destination is validated: only offers runs the user isn't already enrolled in (R4).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    course_user_id = request.POST.get("course_user_id")
+    target_run_id = request.POST.get("target_run_id")
+
+    if not course_user_id or not target_run_id:
+        messages.error(request, "Missing participant or target run.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    course_user = get_object_or_404(
+        CourseUser, id=int(course_user_id), course=course, is_participant=True
+    )
+    target_run = get_object_or_404(
+        CourseRun, id=int(target_run_id), course=course
+    )
+
+    # Prevent moving to a run the user is already enrolled in (R4)
+    already_enrolled = CourseRunEnrollment.objects.filter(
+        user=course_user.user, course_run=target_run
+    ).exists()
+
+    if already_enrolled:
+        messages.warning(
+            request,
+            f"{course_user.user.username} is already enrolled in "
+            f"{target_run.title}.",
+        )
+    elif source_run.id == target_run.id:
+        messages.info(
+            request,
+            f"{course_user.user.username} is already enrolled in "
+            f"{target_run.title}.",
+        )
+    else:
+        # Remove source enrollment
+        CourseRunEnrollment.objects.filter(
+            user=course_user.user, course_run=source_run
+        ).delete()
+        # Add new enrollment
+        CourseRunEnrollment.objects.create(
+            user=course_user.user, course_run=target_run
+        )
+        username = course_user.user.username
+        messages.success(
+            request,
+            f"Moved {username} to {target_run.title}.",
+        )
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
     )
 
 

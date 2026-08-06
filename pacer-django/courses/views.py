@@ -526,6 +526,44 @@ def course_tests(
     # Current time for template comparisons
     now = timezone.now()
 
+    # Aggregate test progress across ALL runs the user is/was enrolled in (R2).
+    # For each test, if ANY registration has passed=True, count as completed.
+    aggregated_test_progress: dict[int, bool] = {}  # test_number -> passed?
+    for test in tests:
+        regs = getattr(test, 'user_registrations', [])
+        passed = False
+        failed = False
+        has_registration = False
+        for r in regs:
+            if hasattr(r, 'result') and r.result:
+                has_registration = True
+                if r.result.passed is True:
+                    passed = True
+                elif r.result.passed is False:
+                    failed = True
+        # Aggregated: any pass counts as complete (R2)
+        aggregated_test_progress[test.running_number] = passed or failed
+    
+    # Also aggregate per-test pass status for the badge
+    aggregated_pass_status: dict[int, bool | None] = {}  # test_number -> True/False/None
+    for test in tests:
+        regs = getattr(test, 'user_registrations', [])
+        if not regs:
+            aggregated_pass_status[test.running_number] = None  # Not registered
+            continue
+        
+        passed = any(
+            hasattr(r, 'result') and r.result and r.result.passed is True for r in regs
+        )
+        has_result = any(hasattr(r, 'result') and r.result for r in regs)
+        
+        if has_result:
+            # Has some result(s): True if any passed, False otherwise
+            aggregated_pass_status[test.running_number] = passed
+        else:
+            # Registered but no result (all are still pending)
+            aggregated_pass_status[test.running_number] = None
+
     return render(
         request,
         "courses/course_tests.html",
@@ -538,6 +576,8 @@ def course_tests(
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
+            "aggregated_test_progress": aggregated_test_progress,
+            "aggregated_pass_status": aggregated_pass_status,
         },
     )
 
