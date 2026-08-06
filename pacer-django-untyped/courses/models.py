@@ -661,18 +661,29 @@ class TestRegistration(models.Model):
         return f"{self.user.username} registered for {self.test.title}"
 
 
+TEST_SCALE_DIVISORS = {
+    1: 60,
+    2: 60,
+    3: 30,
+    4: 60,
+    5: 60,
+    6: 30,
+}
+
+
 class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
+    Links to the registration and tracks attendance, score_percentage, pass/fail.
+    score_percentage is a value in the range 0-100.
     """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    score_percentage = models.FloatField(null=True, blank=True)
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
@@ -689,9 +700,9 @@ class TestResult(models.Model):
             models.Index(fields=["test_registration"]),
         ]
 
-    def __str__(self):
-        status = "Passed" if self.passed else "Failed"
-        return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
+        def __str__(self):
+            status = "Passed" if self.passed else "Failed"
+            return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
 
 
 class ActivityLog(models.Model):
