@@ -1098,12 +1098,30 @@ class ProgressCalculator:
 
         return schedule
 
-    def _calculate_test_status(
-        self,
-        registration,
-        due_date,
-        now,
-    ):
+    def get_next_unpassed_test(self, user):
+        """
+        Find the lowest-numbered test for which the user has no passing result.
+        A passing result requires attendance AND passed=True.
+        """
+        from courses.models import Test, TestRegistration
+
+        tests = Test.objects.filter(course=self.course).order_by("running_number")
+
+        regs = TestRegistration.objects.filter(
+            user=user, test__course=self.course
+        ).select_related("result").order_by("test__running_number")
+
+        passed_test_ids = set()
+        for reg in regs:
+            if reg.result and reg.result.attended and reg.result.passed:
+                passed_test_ids.add(reg.test_id)
+
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+
+        return None
+
         """
         Calculate the status for a single test.
 

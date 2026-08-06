@@ -827,9 +827,84 @@ def create_test_dates(
 
 @login_required
 @with_course_context(require_instructor=True)
-def export_test_date_registrations(
-    request, slug, test_date_id, ctx = None
-):
+def add_walkin_registration(request, slug, test_date_id, ctx=None):
+    """Register a walk-in participant for a test on a given date."""
+    assert ctx is not None
+    course = ctx.course
+
+    test_date = get_object_or_404(TestDate, id=test_date_id, course_run__course=course)
+
+    if request.method != "POST":
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    user_id = request.POST.get("user_id")
+    test_id = request.POST.get("test_id")
+
+    if not user_id:
+        messages.error(request, "Please select a participant.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    user = get_object_or_404(CourseUser, id=user_id, course=course, is_participant=True).user
+
+    # Determine which test to register for
+    if test_id:
+        test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        calc = ProgressCalculator(course)
+        test = calc.get_next_unpassed_test(user)
+
+    if not test:
+        messages.error(request, f"{user.username} has already passed all tests in this course.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    # Check for duplicate registration on the same date
+    if TestRegistration.objects.filter(user=user, test=test, test_date=test_date).exists():
+        messages.warning(request, f"{user.username} is already registered for {test.title} on this date.")
+    else:
+        TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+        messages.success(request, f"Registered {user.username} for {test.title}.")
+
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def change_registration_test(request, slug, registration_id, ctx=None):
+    """Change the test for an existing registration."""
+    assert ctx is not None
+    course = ctx.course
+
+    reg = get_object_or_404(TestRegistration, id=registration_id, test__course=course)
+    test_date = reg.test_date
+    user = reg.user
+
+    if request.method != "POST":
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
+    test_id = request.POST.get("test_id")
+
+    # Determine the new test
+    if test_id:
+        new_test = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        calc = ProgressCalculator(course)
+        new_test = calc.get_next_unpassed_test(user)
+
+    if not new_test:
+        messages.error(request, f"{user.username} has already passed all tests in this course.")
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
+    # Check for duplicate registration on the same date
+    if TestRegistration.objects.filter(user=user, test=new_test, test_date=test_date).exclude(id=reg.id).exists():
+        messages.warning(request, f"{user.username} is already registered for {new_test.title} on this date.")
+    else:
+        old_test_title = reg.test.title
+        reg.test = new_test
+        reg.save()
+        messages.success(request, f"Moved registration for {user.username} from {old_test_title} to {new_test.title}.")
+
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date.id)
+
     """
     Export CSV of participants registered for a test date.
 
@@ -1218,7 +1293,6 @@ def record_test_results(
 ):
     """
     Record or edit test results for all registrations on a test date.
-
     """
     assert ctx is not None
     course = ctx.course
@@ -1274,6 +1348,12 @@ def record_test_results(
         if errors:
             for error in errors:
                 messages.error(request, error)
+            # To render the page with errors, we need same context as GET
+            participants = CourseUser.objects.filter(course=course, is_participant=True).select_related("user").order_by("user__username")
+            tests = Test.objects.filter(course=course).order_by("running_number")
+            calc = ProgressCalculator(course)
+            reg_data = [{"reg": reg, "next_unpassed_test": calc.get_next_unpassed_test(reg.user)} for reg in registrations]
+
             return render(
                 request,
                 "courses/instructor/record_test_results.html",
@@ -1283,6 +1363,9 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "participants": participants,
+                    "tests": tests,
+                    "reg_data": reg_data,
                 },
             )
 
@@ -1305,6 +1388,12 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # GET request context
+    participants = CourseUser.objects.filter(course=course, is_participant=True).select_related("user").order_by("user__username")
+    tests = Test.objects.filter(course=course).order_by("running_number")
+    calc = ProgressCalculator(course)
+    reg_data = [{"reg": reg, "next_unpassed_test": calc.get_next_unpassed_test(reg.user)} for reg in registrations]
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1314,5 +1403,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "tests": tests,
+            "reg_data": reg_data,
         },
     )
