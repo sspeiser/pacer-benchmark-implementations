@@ -1,0 +1,79 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>{% if run %}Edit course run{% else %}Create course run{% endif %}</h1>
+
+<form method="post">
+    {% csrf_token %}
+    
+    <div class="form-group">
+        <label for="id_title">Title</label>
+        {{ form.title }}
+        {% if form.title.errors %}
+            <p class="error">{{ form.title.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_semester">Semester</label>
+        {{ form.semester }}
+        {% if form.semester.errors %}
+            <p class="error">{{ form.semester.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_study_program">Study program</label>
+        {{ form.study_program }}
+        {% if form.study_program.errors %}
+            <p class="error">{{ form.study_program.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_course_level">Course level</label>
+        {{ form.course_level }}
+        {% if form.course_level.errors %}
+            <p class="error">{{ form.course_level.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_instructor">Instructor</label>
+        {{ form.instructor }}
+        {% if form.instructor.errors %}
+            <p class="error">{{ form.instructor.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_status">Status</label>
+        {{ form.status }}
+        {% if form.status.errors %}
+            <p class="error">{{ form.status.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_start_date">Start date</label>
+        {{ form.start_date }}
+        {% if form.start_date.errors %}
+            <p class="error">{{ form.start_date.errors }}</p>
+        {% endif %}
+    </div>
+
+    <div class="form-group">
+        <label for="id_end_date">End date</label>
+        {{ form.end_date }}
+        {% if form.end_date.errors %}
+            <p class="error">{{ form.end_date.errors }}</p>
+        {% endif %}
+    </div>
+
+    <button type="submit" class="btn-primary">{% if run %}Save changes{% else %}Create course run{% endif %}</button>
+</form>
+
+<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+
+{% endblock %}

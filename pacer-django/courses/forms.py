@@ -7,9 +7,13 @@ in course management views.
 
 from __future__ import annotations
 
-from datetime import date
+import re
+from datetime import date, time
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +76,89 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+# Import inline to avoid circular imports
+from courses.models import CourseRun  # noqa: E402
+
+SEMESTER_PATTERN = re.compile(r'^\d{4}-(SS|WS)$')
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing a course run.
+
+    Validates semester format (YYYY-SS or YYYY-WS) unless status is Demo,
+    in which case any semester is allowed including blank.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            'title',
+            'semester',
+            'study_program',
+            'course_level',
+            'instructor',
+            'status',
+            'start_date',
+            'end_date',
+        ]
+        widgets = {
+            'start_date': forms.DateInput(attrs={'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'type': 'date'}),
+            'title': forms.TextInput(),
+            'semester': forms.TextInput(),
+            'study_program': forms.Select(),
+            'course_level': forms.Select(),
+            'instructor': forms.Select(),
+            'status': forms.Select(),
+        }
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Build instructor choices: all staff users + course instructors
+        if course is not None:
+            staff_qs = User.objects.filter(is_staff=True).values('id')
+            course_instructor_ids = (
+                get_user_model().objects.filter(
+                    course_users__course=course,
+                    course_users__is_instructor=True,
+                ).distinct().values_list('id', flat=True)
+            )
+            # Combine using __in with union-like behavior via ID set
+            instructor_ids = list(set(staff_qs.values_list('id', flat=True)) | set(course_instructor_ids))
+            
+            self.fields['instructor'].queryset = User.objects.filter(id__in=instructor_ids).order_by('username')
+        else:
+            self.fields['instructor'].queryset = User.objects.filter(is_staff=True).order_by('username')
+
+        # Make first option blank (empty string is valid since it means None for FK)
+        self.fields['instructor'].empty_label = '--'
+
+    def clean_semester(self):
+        """Validate semester format (YYYY-SS or YYYY-WS), except when status is Demo."""
+        value = str(self.cleaned_data.get('semester', '')).strip()
+        # Check raw data for status since it might not be validated yet
+        # (field validation order depends on definition order)
+        status = str(self.data.get('status', '')).lower() if hasattr(self, 'data') else ''
+
+        # Demo status exempts from semester format rule
+        if status == 'demo':
+            return value
+        if not value:
+            # Empty semester is allowed (it means "Needs review")
+            return value
+        if len(value) != 7:
+            raise forms.ValidationError(
+                'Semester must look like 2026-WS or 2026-SS.'
+            )
+        if not SEMESTER_PATTERN.match(value):
+            raise forms.ValidationError(
+                'Semester must look like 2026-WS or 2026-SS.'
+            )
+        return value
+
+    def clean_status(self):
+        """Make sure we get a valid status value."""
+        return str(self.cleaned_data.get('status', 'active'))

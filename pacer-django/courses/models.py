@@ -402,12 +402,63 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    SEMESTER_CHOICES = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVEL_CHOICES = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes (nullable — "Needs review")
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        help_text="Format: YYYY-SS or YYYY-WS (e.g., 2026-WS). Blank when unknown.",
+    )
+    study_program = models.CharField(
+        max_length=4,
+        blank=True,
+        default="",
+        choices=SEMESTER_CHOICES,
+        help_text="Study program: BIF or BWI",
+    )
+    course_level = models.CharField(
+        max_length=5,
+        blank=True,
+        default="",
+        choices=COURSE_LEVEL_CHOICES,
+        help_text="Course level: PRO-1 or PRO-2",
+    )
+    instructor = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructed_runs",
+        help_text="The instructor supervising this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of the course run",
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
