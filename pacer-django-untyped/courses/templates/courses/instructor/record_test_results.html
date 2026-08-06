@@ -2,6 +2,53 @@
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
+{% block extra_head %}
+<script>
+// Calculate next not-yet-passed test for a user (simple implementation)
+function getNextNotYetPassedTest(userId, tests, passedTests) {
+    if (!userId || !tests) return null;
+    // Find the first test that is not in passedTests
+    for (let i = 0; i < tests.length; i++) {
+        const testId = tests[i].value;
+        if (!passedTests.includes(testId)) {
+            return testId;
+        }
+    }
+    return null;
+}
+
+// Build a lookup of passed test IDs from the registrations
+function buildPassedTestsLookup(registrations) {
+    const passedTests = new Set();
+    // This is simplified - in reality we'd need to check each registration's result
+    // For now, just track which tests have been registered for by this user
+    return passedTests;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const walkinUserSelect = document.querySelector('select[name="walkin_user_id"]');
+    const walkinTestSelect = document.querySelector('select[name="walkin_test_id"]');
+
+    if (walkinUserSelect && walkinTestSelect) {
+        // When user changes, we'll need to update the test selection
+        // For now, just keep it simple - empty option triggers default in backend
+        walkinUserSelect.addEventListener('change', function() {
+            // Don't auto-select anything - let instructor choose or leave empty for default
+        });
+    }
+});
+</script>
+
+<style>
+/* Status badge styles */
+.status-grey { background: #f3f4f6; color: #6b7280; }
+.status-red { background: #fee2e2; color: #dc2626; }
+.status-yellow { background: #fef3c7; color: #ca8a04; }
+.status-blue { background: #dbeafe; color: #0369a1; }
+.status-green, .status-passed, .status-completed { background: #dcfce7; color: #16a34a; }
+.status-pending { background: #fef3c7; color: #ca8a04; }
+</style>
+
 {% block course_content %}
 <h1>Record Test Results</h1>
 
@@ -15,6 +62,32 @@
     {% endfor %}
 {% endif %}
 
+{# Add participant section #}
+<section class="mb">
+    <h2>Add Participant (Walk-in)</h2>
+    <form method="post" style="display: inline-block;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_walkin">
+        <select name="walkin_user_id" required>
+            <option value="">Select participant</option>
+            {% for cu in course_participants %}
+                <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+        <label>Test:</label>
+        <select name="walkin_test_id">
+            <option value="">Auto (next not-yet-passed)</option>
+            {% for test in course_tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+    <p class="muted" style="font-size: 0.8em;">
+        If no test is selected, the participant will be registered for their next not-yet-passed test automatically.
+    </p>
+</section>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -23,6 +96,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change Test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -37,6 +111,21 @@
                 </td>
                 <td>{{ reg.test.title }}</td>
                 <td>
+                    {# Change test form per row #}
+                    <form method="post" style="display: inline-block;" onsubmit="return confirm('Change this registration to a different test?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_registration_test">
+                        <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                        <select name="new_test_id">
+                            <option value="">Auto (next not-yet-passed)</option>
+                            {% for test in course_tests %}
+                                <option value="{{ test.id }}" {% if test.id == reg.test_id %}selected{% endif %}>{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary" style="font-size: 0.8em;">Change test</button>
+                    </form>
+                </td>
+                <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
                            {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,7 +133,7 @@
                 <td>
                     <input type="number"
                            name="reg_{{ reg.id }}_score_percentage"
-                           value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage }}{% endif %}"
+                           value="{% if reg.result and reg.result.score_percentage is not none %}{{ reg.result.score_percentage }}{% endif %}"
                            step="any"
                            style="width: 5rem;">
                 </td>
