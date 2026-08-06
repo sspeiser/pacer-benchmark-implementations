@@ -866,3 +866,280 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Course-run list, create, and edit views
+# ---------------------------------------------------------------------------
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_list(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    List all course runs for the current course with sorting and filtering.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    qs = (
+        CourseRun.objects.filter(course=course)
+        .prefetch_related("instructor")
+        .annotate(
+            num_test_dates=Count("test_dates"),
+            num_enrolled=Count("enrollments"),
+        )
+    )
+
+    # Status filter
+    status_filter = request.GET.get("status", "")
+    if status_filter and status_filter in {s[0] for s in CourseRun.Status.choices}:
+        qs = qs.filter(status=status_filter)
+
+    # Scope filter
+    scope = request.GET.get("scope", "all")
+    if scope == "my_runs":
+        is_instructor_of_course = course.course_users.filter(
+            user=request.user, is_instructor=True
+        ).exists()
+        if not request.user.is_staff and not is_instructor_of_course:
+            qs = qs.filter(instructor=request.user)
+
+    # Load the full queryset first for custom sorting
+    runs_list = list(qs)
+
+    # Separate runs with semester from those without (blanks go last)
+    has_semester = []
+    no_semester = []
+    for run in runs_list:
+        if run.semester:
+            has_semester.append(run)
+        else:
+            no_semester.append(run)
+
+    # Sort has_semester by semester DESC (newest first), then study_program ASC, course_level ASC
+    def semester_sort_key(r):
+        if not r.semester:
+            return (9999, 2)
+        parts = r.semester.split("-")
+        year = int(parts[0]) if len(parts) == 2 and parts[0].isdigit() else 9999
+        season = 1 if (len(parts) > 1 and parts[1] == "WS") else 2
+        return (-year, season)
+
+    has_semester.sort(key=semester_sort_key)
+    
+    # Separate demo runs to put them with non-demo runs but sort last within same period
+    non_demo = [r for r in has_semester if r.status != CourseRun.Status.DEMO]
+    demo_runs_in_main = [r for r in has_semester if r.status == CourseRun.Status.DEMO]
+    
+    # Sort non-demo again by study_program/course_level within same semester group
+    # Actually: the spec says sort is semester DESC, then study_program ASC, then course_level ASC
+    # Demo runs that have a valid semester should still participate in sorting but go last
+    # Let's re-sort properly: all non-demo first (semester DESC), then demo with semester (same sem), then blank
+    
+    # Redo the sort completely
+    final_list = []
+    
+    # Group by year-season for main sorting
+    from collections import OrderedDict
+    groups: dict[tuple[int, int], list] = {}
+    non_semester_runners = []
+    
+    for r in has_semester:
+        if not r.semester or len(r.semester.split("-")) != 2 or not r.semester.split("-")[0].isdigit():
+            non_semester_runners.append(r)
+            continue
+        parts = r.semester.split("-")
+        year = int(parts[0])
+        season = 1 if parts[1] == "WS" else 2
+        key = (-year, season)
+        groups.setdefault(key, []).append(r)
+    
+    # Sort groups by key (which is -year, season - gives newest first)
+    for key in sorted(groups.keys()):
+        group = groups[key]
+        # Within each semester group, sort by study_program ASC then course_level ASC
+        group.sort(key=lambda r: (r.study_program or "", r.course_level or ""))
+        # Separate demo from non-demo within group
+        non_demo_in_group = [r for r in group if r.status != CourseRun.Status.DEMO]
+        demo_in_group = [r for r in group if r.status == CourseRun.Status.DEMO]
+        final_list.extend(non_demo_in_group)
+        final_list.extend(demo_in_group)
+    
+    # Non-semester runs go last
+    non_semester_runners.sort(key=lambda r: (r.study_program or "", r.course_level or ""))
+    final_list.extend(non_semester_runners)
+
+    return render(
+        request,
+        "courses/courseruns/course_run_list.html",
+        {
+            "course": course,
+            "active_tab": "course_runs",
+            "course_runs": final_list,
+            "status_filter": status_filter if status_filter else "all",
+            "scope": scope if scope else "all",
+            "CourseRunStatus": CourseRun.Status,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_create(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Create a new course run for the current course."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Instructor candidates: all staff + this course's instructors
+    all_instructor_ids = list(
+        CourseUser.objects.filter(course=course, is_instructor=True)
+        .values_list("user_id", flat=True)
+    )
+    instructor_qs = (
+        User.objects.filter(is_staff=True)
+        | User.objects.filter(id__in=all_instructor_ids)
+    ).distinct()
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instructor_qs=instructor_qs)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            
+            inst_id = request.POST.get("instructor")
+            run.instructor_id = int(inst_id) if inst_id else None
+            
+            # Extra fields not in the ModelForm
+            weeks_val = request.POST.get("weeks")
+            run.weeks = int(weeks_val) if weeks_val else 12
+            
+            excluded_raw = request.POST.get("excluded_weeks", "")
+            if excluded_raw:
+                try:
+                    run.excluded_weeks = json.loads(excluded_raw)
+                except (json.JSONDecodeError, TypeError):
+                    run.excluded_weeks = []
+            else:
+                run.excluded_weeks = []
+            
+            td_count = request.POST.get("test_date_count")
+            run.test_date_count = int(td_count) if td_count else 6
+            
+            run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:course_run_list", slug=slug)
+    else:
+        form = CourseRunForm(instructor_qs=instructor_qs)
+
+    return render(
+        request,
+        "courses/courseruns/course_run_form.html",
+        {
+            "course": course,
+            "active_tab": "course_runs",
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_edit(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Edit an existing course run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Instructor candidates
+    all_instructor_ids = list(
+        CourseUser.objects.filter(course=course, is_instructor=True)
+        .values_list("user_id", flat=True)
+    )
+    instructor_qs = (
+        User.objects.filter(is_staff=True)
+        | User.objects.filter(id__in=all_instructor_ids)
+        | (User.objects.filter(pk=course_run.instructor_id) if course_run.instructor else User.objects.none())
+    ).distinct()
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, instructor_qs=instructor_qs)
+        if form.is_valid():
+            run = form.save(commit=False)
+            
+            inst_id = request.POST.get("instructor")
+            run.instructor_id = int(inst_id) if inst_id else None
+            
+            weeks_val = request.POST.get("weeks")
+            run.weeks = int(weeks_val) if weeks_val else 12
+            
+            excluded_raw = request.POST.get("excluded_weeks", "")
+            if excluded_raw:
+                try:
+                    run.excluded_weeks = json.loads(excluded_raw)
+                except (json.JSONDecodeError, TypeError):
+                    run.excluded_weeks = list(course_run.excluded_weeks) or []
+            else:
+                run.excluded_weeks = list(course_run.excluded_weeks) or []
+            
+            td_count = request.POST.get("test_date_count")
+            run.test_date_count = int(td_count) if td_count else 6
+            
+            run.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:course_run_list", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, instructor_qs=instructor_qs)
+
+    return render(
+        request,
+        "courses/courseruns/course_run_form.html",
+        {
+            "course": course,
+            "active_tab": "course_runs",
+            "is_create": False,
+            "course_run": course_run,
+        },
+    )
+    return not (run.instructor_id and run.study_program and run.course_level)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def manage_test_dates(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """Display and manage test dates for a specific course run."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    test_dates = (
+        TestDate.objects.filter(course_run=course_run)
+        .select_related("registrations")
+        .order_by("scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/courseruns/test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "course_runs",
+            "course_run": course_run,
+            "test_dates": test_dates,
+        },
+    )
+

@@ -1,0 +1,34 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<div>
+    <h2>{% if is_create %}Create course run{% else %}Edit course run{% endif %}</h2>
+    
+    <form method="post">
+        {% csrf_token %}
+        
+        <!-- Hidden fields for scheduling parameters -->
+        <input type="hidden" name="weeks" value="{{ course_run.weeks|default:12 }}">
+        <input type="hidden" name="excluded_weeks" value='{{ course_run.excluded_weeks|default:"[]"|safe }}'>
+        <input type="hidden" name="test_date_count" value="{{ course_run.test_date_count|default:6 }}">
+        
+        {% for field in form %}
+        <div style="margin:0.5rem 0;">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+                <ul class="errorlist">{{ field.errors|unordered_list }}</ul>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <div style="margin:1rem 0;">
+            {% if is_create %}
+            <button type="submit" class="btn-primary">Create</button>
+            {% else %}
+            <button type="submit" class="btn-primary">Save</button>
+            {% endif %}
+        </div>
+    </form>
+</div>
+{% endblock %}
