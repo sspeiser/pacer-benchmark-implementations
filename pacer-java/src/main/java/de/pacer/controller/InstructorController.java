@@ -4,6 +4,7 @@ import de.pacer.domain.*;
 import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import de.pacer.service.ProgressService;
+import static de.pacer.service.ProgressService.StudentDetail;
 import de.pacer.web.CourseContext;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -165,6 +166,29 @@ public class InstructorController {
         model.addAttribute("rows", rows);
         model.addAttribute("currentUser", user);
         return "courses/participant_overview";
+    }
+
+    // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                 @PathVariable Long userId,
+                                 @AuthenticationPrincipal UserDetails principal,
+                                 Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        StudentDetail detail = progressService.getStudentDetail(course, userRepository.findById(userId).orElseThrow());
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     // =========================================================================
