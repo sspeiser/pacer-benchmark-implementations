@@ -177,6 +177,7 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
+    num_runs: int
     earliest_course_run: str | None
     units_completed: int
     units_due: int
@@ -326,11 +327,19 @@ class ProgressCalculator:
         if not all_enrollments:
             return {}
 
+        # Filter out staff users from the enrollment list (Requirement 6)
+        filtered_enrollments = [
+            e for e in all_enrollments if not e.user.is_staff
+        ]
+
+        if not filtered_enrollments:
+            return {}
+
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
         participant_ids_set = set()
 
-        for enrollment in all_enrollments:
+        for enrollment in filtered_enrollments:
             user_id = enrollment.user_id
             participant_ids_set.add(user_id)
             if user_id not in user_runs_map:
@@ -362,6 +371,8 @@ class ProgressCalculator:
             test__course=self.course,
             user_id__in=participant_ids,
             test_date__course_run__course=self.course,
+        ).exclude(
+            test_date__course_run__status="demo"
         ).select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup: dict[tuple[int, int], bool | None] = {}
@@ -587,7 +598,7 @@ class ProgressCalculator:
         # Get participants — either all of them, or only those enrolled in the run
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True)
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
@@ -660,6 +671,7 @@ class ProgressCalculator:
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
+            num_runs = len(runs)
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
@@ -752,6 +764,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    num_runs=num_runs,
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,
