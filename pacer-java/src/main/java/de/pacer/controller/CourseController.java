@@ -438,9 +438,18 @@ public class CourseController {
             TestRegistration current = registrationByTestNumber.get(tr.getTest().getRunningNumber());
             TestResult candidateResult = testResultRepository.findByTestRegistration(tr).orElse(null);
             TestResult currentResult = current == null ? null : testResultRepository.findByTestRegistration(current).orElse(null);
-            // Passing any attempt means the numbered test is passed.
-            if (current == null || (candidateResult != null && Boolean.TRUE.equals(candidateResult.getPassed())
-                    && (currentResult == null || !Boolean.TRUE.equals(currentResult.getPassed())))) {
+            // Only an attended attempt can resolve a test. Prefer a pass over a
+            // fail, and either recorded outcome over an ungraded or absent attempt.
+            boolean candidatePassed = candidateResult != null && candidateResult.isAttended()
+                    && Boolean.TRUE.equals(candidateResult.getPassed());
+            boolean candidateFailed = candidateResult != null && candidateResult.isAttended()
+                    && Boolean.FALSE.equals(candidateResult.getPassed());
+            boolean currentPassed = currentResult != null && currentResult.isAttended()
+                    && Boolean.TRUE.equals(currentResult.getPassed());
+            boolean currentFailed = currentResult != null && currentResult.isAttended()
+                    && Boolean.FALSE.equals(currentResult.getPassed());
+            if (current == null || (candidatePassed && !currentPassed)
+                    || (candidateFailed && !currentPassed && !currentFailed)) {
                 registrationByTestNumber.put(tr.getTest().getRunningNumber(), tr);
             }
         }
