@@ -7,9 +7,84 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+from django.core.validators import RegexValidator
+
+
+class CourseRunForm(forms.Form):
+    """
+    Form for creating and editing a course run.
+
+    Field names match the spec's control contract so acceptance tests can
+    locate them without guessing at wrapper elements.
+    """
+
+    title = forms.CharField(
+        label="Title",
+        widget=forms.TextInput(attrs={"type": "text"}),
+    )
+    semester = forms.CharField(
+        label="Semester",
+        required=False,
+        widget=forms.TextInput(attrs={"type": "text"}),
+        help_text='Format: 2026-WS or 2026-SS',
+    )
+    study_program = forms.ChoiceField(
+        label="Study program",
+        required=False,
+        choices=[("", "___"), ("BIF", "BIF"), ("BWI", "BWI")],
+        widget=forms.Select,
+    )
+    course_level = forms.ChoiceField(
+        label="Course level",
+        required=False,
+        choices=[("", "___"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        widget=forms.Select,
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        required=False,
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        widget=forms.Select,
+        initial="active",
+    )
+    start_date = forms.DateField(
+        label="Start date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    end_date = forms.DateField(
+        label="End date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        self.instructor_qs = kwargs.pop("instructor_qs", None)
+        super().__init__(*args, **kwargs)
+        if self.instructor_qs is not None:
+            self.fields["instructor"] = forms.ChoiceField(
+                label="Instructor",
+                required=False,
+                choices=[("", "___")] + [(u.id, u.username) for u in self.instructor_qs],
+                widget=forms.Select,
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = cleaned.get("semester", "").strip()
+        status = cleaned.get("status", "active")
+        if semester and status != "demo":
+            pattern = r"^\d{4}-(SS|WS)$"
+            if not re.fullmatch(pattern, semester):
+                self.add_error(
+                    "semester",
+                    forms.ValidationError(
+                        "Semester must look like 2026-WS or 2026-SS.",
+                    ),
+                )
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
