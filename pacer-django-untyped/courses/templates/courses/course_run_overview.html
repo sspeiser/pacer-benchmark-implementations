@@ -1,0 +1,112 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h1>{{ course_run.title }}</h1>
+
+    <div class="mb-2">
+        {% if course_run.instructor %}
+        <span class="muted">Instructor:</span> {{ course_run.instructor.username }}<br>
+        {% else %}
+        <span class="muted">Instructor:</span> Needs review<br>
+        {% endif %}
+        <span class="muted">Status:</span>
+        <span class="status {{ status_css }}">{{ status_label }}</span>
+    </div>
+
+    <div class="flex flex-wrap" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test dates</a>
+        <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
+    </div>
+
+    {% if participants %}
+    <div class="flex flex-between mb">
+        <h2>Participants ({{ participants|length }})</h2>
+        <a href="?format=csv" class="btn">Export CSV</a>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Name / Email</th>
+                <th>Units</th>
+                <th>Tests</th>
+                <th>Failed</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for p in participants %}
+            <tr>
+                <td>
+                    <strong>{{ p.display_name }}</strong><br>
+                    <span class="muted small">{{ p.email }}</span>
+                </td>
+                <td>
+                    {{ p.units_completed }}/{{ p.units_due }}
+                    <span class="muted small">({{ p.units_percentage }}%)</span>
+                </td>
+                <td>
+                    {{ p.tests_completed }}/{{ p.tests_due }}
+                    <span class="muted small">({{ p.tests_percentage }}%)</span>
+                </td>
+                <td>
+                    {% if p.tests_failed > 0 %}
+                        {{ p.tests_failed }}
+                    {% else %}
+                        0
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.next_unit_number %}
+                        Unit {{ p.next_unit_number }}
+                        <br><span class="muted small">{{ p.next_unit_title|truncatewords:5 }}</span>
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.next_test_number %}
+                        Test {{ p.next_test_number }}
+                        <br><span class="muted small">{{ p.next_test_title|truncatewords:5 }}</span>
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="grid grid-4 mb-2" style="margin-top:1rem;">
+        <div class="card">
+            <div class="muted small">Total</div>
+            <div style="font-size: 1.5rem; font-weight: 600;">{{ participants|length }}</div>
+        </div>
+        <div class="card" style="text-align:center">
+            <div class="muted small">On track</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--success);">{{ stats.green }}</div>
+        </div>
+        <div class="card" style="text-align:center">
+            <div class="muted small">Behind</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--warning);">{{ stats.yellow }}</div>
+        </div>
+        <div class="card" style="text-align:center">
+            <div class="muted small">At risk</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--danger);">{{ stats.red }}</div>
+        </div>
+    </div>
+
+    {% else %}
+    <p class="muted">No participants enrolled in this run yet.</p>
+    {% endif %}
+</section>
+
+{% endblock %}
