@@ -636,3 +636,35 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_next_not_yet_passed_test(self, db: Session, user_id: int) -> Test | None:
+        """Return the lowest-numbered test in the course for which the user has no passing result.
+
+        A passing result is one where the participant attended and was graded as passed.
+        Tests that were failed, missed (not attended), or merely registered-for do NOT count as passed.
+        Returns None if the user has a passing result for every test in the course.
+        """
+        from app.models import TestResult
+
+        # Get all tests for this course, ordered by running_number
+        tests = db.query(Test).filter(Test.course_id == self.course.id).order_by(Test.running_number).all()
+
+        for test in tests:
+            # Check if user has ANY registration for this test with a passing result
+            # A passing result requires attended=True AND passed=True on the TestResult
+            has_passing_result = (
+                db.query(TestResult)
+                .join(TestRegistration, TestResult.test_registration_id == TestRegistration.id)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    TestRegistration.test_id == test.id,
+                    TestResult.attended.is_(True),  # noqa: E712
+                    TestResult.passed.is_(True),  # noqa: E712
+                )
+                .first()
+            )
+
+            if not has_passing_result:
+                return test
+
+        return None
