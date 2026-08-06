@@ -26,13 +26,13 @@
 
                 <div class="field">
                     <label for="firstDate">First Test Date</label>
-                    <input type="date" id="firstDate" name="firstDate" required
+                    <input type="date" id="firstDate" name="first_date" required
                            th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}"/>
                 </div>
 
                 <div class="field">
                     <label for="firstTime">Time</label>
-                    <input type="time" id="firstTime" name="firstTime" value="09:00" required/>
+                    <input type="time" id="firstTime" name="first_time" value="09:00" required/>
                 </div>
 
                 <div class="field">
@@ -43,11 +43,6 @@
                 <div class="field">
                     <label for="number_of_tests">Number of Test Dates</label>
                     <input type="number" id="number_of_tests" name="number_of_tests" th:value="${run.testDateCount}" min="1" max="52"/>
-                </div>
-
-                <div class="field">
-                    <label for="skipDates">Skip Dates (one per line, yyyy-MM-dd)</label>
-                    <textarea id="skipDates" name="skipDates" rows="4" placeholder="2025-12-25&#10;2026-01-01"></textarea>
                 </div>
 
                 <button type="submit" class="btn btn-primary">Generate Test Dates</button>

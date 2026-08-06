@@ -18,6 +18,25 @@ public class CourseRun {
     @Column(nullable = false)
     private String title;
 
+    @Column(nullable = true)
+    private String semester;
+
+    @Column(name = "study_program", nullable = true)
+    private String studyProgram;
+
+    @Column(name = "course_level", nullable = true)
+    private String courseLevel;
+
+    @Column(name = "instructor_id")
+    private Long instructorId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id", insertable = false, updatable = false)
+    private User instructor;
+
+    @Column(name = "status", nullable = false, columnDefinition = "TEXT NOT NULL DEFAULT 'active'")
+    private String status = "active";
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
@@ -47,6 +66,23 @@ public class CourseRun {
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public Long getInstructorId() { return instructorId; }
+    public void setInstructorId(Long instructorId) { this.instructorId = instructorId; }
+
+    public User getInstructor() { return instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
