@@ -714,3 +714,70 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	}
 	return weeks, nil
 }
+
+// NextNotYetPassedTest returns the lowest-numbered test for which the user has no passing result.
+// A passing result is one where the participant attended and was graded as having passed.
+// Returns nil if the user has a passing result for every test.
+func (p *ProgressCalculator) NextNotYetPassedTest(userID int64) (*models.Test, error) {
+	// Load all tests for this course ordered by running_number
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	// Check each test in order to find the first one without a passing result
+	for _, test := range tests {
+		hasPassed, err := p.hasPassingResult(userID, test.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !hasPassed {
+			return &test, nil
+		}
+	}
+
+	return nil, nil // User has passed all tests
+}
+
+// hasPassingResult checks if a user has a passing result for the given test.
+// A passing result requires attendance and a recorded pass.
+func (p *ProgressCalculator) hasPassingResult(userID, testID int64) (bool, error) {
+	// Find any registration for this test by this user that has a passed result
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) 
+		FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND tr.test_id = ? AND res.attended = 1 AND res.passed = 1`,
+		userID, testID).Scan(&count)
+	return count > 0, err
+}
+
+// LoadCourseParticipants returns all participants in a course for walk-in registration.
+func (p *ProgressCalculator) LoadCourseParticipants() ([]models.User, error) {
+	rows, err := p.db.Query(`
+		SELECT u.id, u.email, u.username, u.first_name, u.last_name
+		FROM users u
+		JOIN course_users cu ON cu.user_id = u.id AND cu.course_id = ?
+		WHERE cu.is_participant = 1 AND u.is_staff = 0
+		ORDER BY u.last_name, u.first_name`, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []models.User
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// LoadTestsForCourse returns all tests in the course with their IDs and titles.
+func (p *ProgressCalculator) LoadTestsForCourse() ([]models.Test, error) {
+	return p.loadTests()
+}
