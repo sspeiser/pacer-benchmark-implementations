@@ -294,9 +294,10 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
+            long testsTotalFailures,
+            int openFailureCount,
+            String daysSinceLastAttended,
+            boolean registeredAhead,
             ParticipantStatus status
     ) {}
 
