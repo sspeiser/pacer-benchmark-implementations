@@ -66,3 +66,8 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def is_course_admin(ctx: CourseContext, current_user: User) -> bool:
+    """Return True if the user may edit course data (instructor of this course or staff)."""
+    return ctx.is_instructor or current_user.is_staff
