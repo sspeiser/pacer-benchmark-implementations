@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -306,7 +307,15 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+
+		// isNil returns true if v contains no assignable value (like a nil pointer, untyped empty interface).
+		// Uses reflection to correctly detect both: 1. truly uninitialized / typed null from database scans;
+		//    and 2. any comparable type's zero/null value for template comparisons.
+		"isNil": func(v interface{}) bool {
+			rv := reflect.ValueOf(v)
+			return rv.IsNil()
+		}
+
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
