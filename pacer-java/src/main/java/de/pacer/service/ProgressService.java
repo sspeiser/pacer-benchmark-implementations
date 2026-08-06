@@ -315,6 +315,36 @@ public class ProgressService {
             ParticipantStatus status
     ) {}
 
+    public record RunParticipantOverviewRow(
+            User user,
+            String pace,
+            int courseRunCount,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int goalsAchieved,
+            int totalGoals,
+            int testsRegistered,
+            int testsPassed,
+            int totalFailedSittings,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead,
+            ParticipantStatus status
+    ) {}
+
+    public record TestNextSummaryRow(
+            String testLabel,
+            int upNextCount,
+            int secondOrLaterTryCount
+    ) {}
+
+    public record RunOverviewData(
+            List<RunParticipantOverviewRow> rows,
+            List<TestNextSummaryRow> summary
+    ) {}
+
+
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
