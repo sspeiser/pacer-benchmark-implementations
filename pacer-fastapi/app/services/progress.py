@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,12 +266,24 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Attendance and grading are independent facts.  An outcome is only
+        # meaningful for reporting when the participant attended; in
+        # particular, an absent result must not turn a stray outcome into a
+        # pass or failure.
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
+            return TestStatus.REGISTERED_NOT_GRADED
+        if result and result.attended is False:
+            # An absence is a test not taken: it follows the same due-date
+            # rules as an unregistered test.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
@@ -526,6 +538,7 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=sum(1 for ti in test_infos if ti.status == TestStatus.FAILED),
                     course_runs=self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(CourseRunEnrollment.user_id == user.id, CourseRun.course_id == self.course.id, CourseRun.status != "demo").count(),
                 )
             )
