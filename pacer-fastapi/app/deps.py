@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, CourseRun, CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    active_runs: list[CourseRun] = []
 
     @property
     def is_participant(self) -> bool:
@@ -57,7 +58,18 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(
+        course=course,
+        course_user=course_user,
+        active_runs=[
+            r for r in db.query(CourseRun).filter(
+                CourseRun.course_id == course.id,
+                CourseRun.instructor_id == current_user.id,
+                CourseRun.status == "active",
+            ).all()
+        ],
+    )
+
 
 
 def require_instructor(
