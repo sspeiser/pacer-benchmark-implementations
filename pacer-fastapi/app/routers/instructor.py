@@ -33,6 +33,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 
@@ -211,6 +213,144 @@ def instructor_overview(
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base["participants"] = participants
     return _templates().TemplateResponse(request, "courses/participant_overview.html", base)
+
+
+# ---- Student detail page ----
+
+def _get_student_unit_progress(
+    db: Session, course_id: int, user_id: int,
+) -> list[UnitProgress | None]:
+    """Get all unit progress for a student in this course.
+    
+    Returns only units that have been started (either finished or in progress).
+    Sorted by unit running_number.
+    """
+    unit_ids = (
+        db.query(Unit.id)
+        .filter(Unit.course_id == course_id)
+        .subquery()
+    )
+    return (
+        db.query(UnitProgress)
+        .join(Unit, UnitProgress.unit_id == Unit.id)
+        .filter(
+            UnitProgress.user_id == user_id,
+            UnitProgress.unit_id.in_(db.query(Unit.id).filter(Unit.course_id == course_id)),
+        )
+        .order_by(Unit.running_number)
+        .all()
+    )
+
+
+def _get_student_test_history(
+    db: Session, course_id: int, user_id: int,
+):
+    """Get all test registrations and their results for a student in this course.
+    
+    Returns across all non-demo course runs (whole history).
+    Each registration is one row - even if the same user took the same test multiple times.
+    """
+    from app.models import CourseRun as CR
+
+    # Get all tests for this course
+    course_test_ids = [t.id for t in db.query(Test).filter(Test.course_id == course_id).all()]
+    
+    if not course_test_ids:
+        return []
+    
+    # Get all registrations for this user on course tests, excluding demo runs
+    # Need to join the Test table for ordering by running_number
+    registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .join(TestRegistration.test_date)
+        .join(TestDate.course_run)
+        .filter(
+            TestRegistration.user_id == user_id,
+            TestRegistration.test_id.in_(course_test_ids),
+            CR.status != "demo",
+        )
+        .order_by(Test.running_number, TestDate.scheduled_at)
+        .all()
+    )
+    
+    return registrations
+
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Validate the user exists and is a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Student not found")
+    
+    student = course_user.user
+    pace = course_user.pace
+    
+    # Get statistics from ProgressCalculator (same as run overview)
+    calc = ProgressCalculator(db, ctx.course)
+    stats = calc._build_participant_info(student, pace)
+    
+    # Get course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+    
+    course_runs_list = []
+    for enrollment in enrollments:
+        course_runs_list.append({
+            "run": enrollment.course_run,
+            "sequence": enrollment.sequence,
+        })
+    
+    # Get unit progress
+    unit_progress = _get_student_unit_progress(db, ctx.course.id, user_id)
+    
+    # Get test history (all registrations with results)
+    test_registrations = _get_student_test_history(db, ctx.course.id, user_id)
+    
+    # Build test history data
+    test_history = []
+    for reg in test_registrations:
+        test_history.append({
+            "test": reg.test,
+            "test_date": reg.test_date,
+            "result": reg.result,
+        })
+    
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "student": student,
+        "pace": pace,
+        "stats": stats,
+        "course_runs": course_runs_list,
+        "unit_progress": unit_progress,
+        "test_history": test_history,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Access requests ----
