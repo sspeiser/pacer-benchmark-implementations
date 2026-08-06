@@ -705,13 +705,17 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
         for p in participants:
+            open_fail_val = p.open_failures if p.open_failures is not None else ""
+            days_since_val = p.days_since_last_attended if p.days_since_last_attended is not None else ""
+            future_reg_val = "Yes" if p.has_future_registration else "No"
             writer.writerow(
                 [
                     p.full_name,
@@ -720,9 +724,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_failed_sittings,
+                    open_fail_val,
+                    days_since_val,
+                    future_reg_val,
                     p.status.label,
                 ]
             )
@@ -736,7 +741,12 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    next_test_summary = calc.get_next_test_summary(course_run)
+    base.update({
+        "course_run": course_run, 
+        "participants": participants,
+        "next_test_summary": next_test_summary,
+    })
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
