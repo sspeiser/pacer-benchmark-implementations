@@ -1768,3 +1768,54 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+
+// requireEnrollmentEdit checks that the current user can edit enrollments (must be an instructor of this course OR a staff member).
+func requireEnrollmentEdit(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, error) {
+	user := GetSessionUser(r, db)
+
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, fmt.Errorf("access denied")
+	}
+
+	// User must be either an instructor of this course OR a staff member.
+	// If cu is nil (no role in any capacity), they still can't edit enrollments.
+	if cu == nil {
+		http.Error(w, "Only instructors can change enrollments.", http.StatusForbidden)
+		return nil, nil, fmt.Errorf("not authorized")
+	}
+
+	if !cu.IsInstructor && !user.IsStaff {
+		http.Error(w, "Only instructors can change enrollments.", http.StatusForbidden)
+		return nil, nil, fmt.Errorf("enrollment editing restricted to staff or course instructors only")
+	}
+
+	// Authorized for enrollment edits. Return the user's role record (may have no permission level set if neither instructor nor participant).
+	return course, cu, nil
+}
+
+
+
+
+// requireEnrollmentView loads enrollment data for the given course+slug, available to any participant.
+func requireEnrollmentView(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, models.User, error) {
+	user := GetSessionUser(r, db)
+
+	// Try loading role - if user not enrolled or staff only but can still see their own run data for roster display  
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, *user, fmt.Errorf("course not found")  // Return error so caller handles as unauthorized
+	}
+
+	// For viewing roster page: we want to show it if they're enrolled or staff. Let's allow viewing by checking enrollment OR staff status 
+	if cu != nil {
+		// Enrolled in this course (either participant, instructor) - allowed to view their data on roster
+	
+	return course,*user,nil }else{http.Error(w,"Only instructors can change enrollments."
+
+}
+
+

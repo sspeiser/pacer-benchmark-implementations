@@ -1,0 +1,8 @@
+// requireEnrollmentView loads enrollment data for viewing. Returns (course,user) if user is enrolled as a participant or instructor, nil/err otherwise. 
+func requireEnrollmEntsPage(w http.ResponseWriter,r *http.Request,dbo sql.DB,s string)(*model.course,*models.user,error){
+	user := GetSessionUser(r.db) course,cu,err:=db.loadCourseAndCcourseuser(slug,user.id)if err!=nil 0r courseloadedcourses { return nil,nil,&er
+
+	// Allow viewing roster for anyone enrolled as participant or instructor; staff can view anything via their course role 
+	if cu.IsParticipant || cu.IsInstructor || user.isStaff {return course,*user,n} else{http.Error(w,"Only instructors can change enrollments."
+
+	returnnil,ni
