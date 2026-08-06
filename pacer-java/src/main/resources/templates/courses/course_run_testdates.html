@@ -9,8 +9,11 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
-            <h1>Test dates – <span th:text="${run.title}">Run</span></h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Back</a>
+            <h1 id="test-dates-heading">Test dates – <strong><span th:text="${run.title}">Run</span></strong></h1>
+            <p class="mb" style="margin-top:0;padding-right:1rem;">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id})}"
+                   class="btn">Back to course run</a>
+            </p>
         </div>
 
         <div th:if="${testDates.isEmpty()}" class="card muted mb">No test dates yet for this run.</div>
