@@ -1,0 +1,44 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{(index .Data "Student").Username}} – Pacer{{end}}
+{{define "content"}}
+{{$student := index .Data "Student"}}{{$summary := index .Data "Summary"}}{{$runs := index .Data "Runs"}}{{$units := index .Data "Units"}}{{$sittings := index .Data "Sittings"}}
+<h1>{{$student.Username}}</h1>
+<p><strong>Email:</strong> {{$student.Email}} &nbsp; <strong>Pace:</strong> {{$summary.Pace}}</p>
+
+<section>
+<h2>Statistics</h2>
+<dl>
+  <div><dt>Course runs</dt><dd>{{$summary.CourseRuns}}</dd></div>
+  <div><dt>Units</dt><dd>{{$summary.UnitsDone}} / {{$summary.TotalUnits}}</dd></div>
+  <div><dt>Tests</dt><dd>{{$summary.TestsDone}} / {{$summary.TotalTests}}</dd></div>
+  <div><dt>Test failures</dt><dd>{{$summary.TestFailures}}</dd></div>
+  <div><dt>Open failures</dt><dd>{{$summary.OpenFailures}}</dd></div>
+  <div><dt>Days since last attended</dt><dd>{{$summary.DaysSinceLastAttended}}</dd></div>
+  <div><dt>Registered ahead</dt><dd>{{if $summary.RegisteredAhead}}Yes{{else}}No{{end}}</dd></div>
+  <div><dt>Next test</dt><dd>{{index .Data "NextTest"}}</dd></div>
+  <div><dt>Overall status</dt><dd>{{$summary.Status}}</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>Course runs</h2>
+{{if $runs}}<table><thead><tr><th>Title</th><th>Dates</th><th>Status</th><th>Sequence</th></tr></thead><tbody>
+{{range $runs}}<tr><td>{{.Run.Title}}</td><td>{{.Run.StartDate}} – {{.Run.EndDate}}</td><td><span class="status status-{{.Run.Status}}">{{.Run.StatusLabel}}</span></td><td>{{.Sequence}}</td></tr>{{end}}
+</tbody></table>{{else}}<p>No course runs.</p>{{end}}
+</section>
+
+<section>
+<h2>Unit progress</h2>
+{{if $units}}<table><thead><tr><th>Unit</th><th>Status</th></tr></thead><tbody>
+{{range $units}}<tr><td>{{.Number}}. {{.Title}}</td><td>{{if .InProgress}}In progress{{else}}Finished {{formatDatePtr .FinishedAt}}{{end}}</td></tr>{{end}}
+</tbody></table>{{else}}<p>No unit progress yet.</p>{{end}}
+</section>
+
+<section>
+<h2>Test history</h2>
+{{if $sittings}}<table><thead><tr><th>Test</th><th>Date</th><th>Attendance</th><th>Score</th><th>Pass/fail</th><th>Note</th></tr></thead><tbody>
+{{range $sittings}}<tr><td>{{.Number}}. {{.Title}}</td><td>{{formatDate .Date}}</td>{{if .HasResult}}<td>{{.Attended}}</td><td>{{.Score}}</td><td>{{.Passed}}</td><td>{{.Note}}</td>{{else}}<td colspan="4">Awaiting a result</td>{{end}}</tr>{{end}}
+</tbody></table>{{else}}<p>No test registrations yet.</p>{{end}}
+</section>
+<div class="mt"><a class="btn" href="/courses/{{.Course.Slug}}/instructor/courseruns">← Course runs</a></div>
+{{end}}
