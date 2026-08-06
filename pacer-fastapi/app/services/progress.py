@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,8 +13,6 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -135,9 +133,13 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int = 0
-    next_unit: str = "—"
-    next_test: str = "—"
     course_run_count: int = 0
+    # New fields for run overview metrics
+    total_failed_sittings: int = 0
+    next_test_id: int | None = None  # ID of the next test, or None if passed all
+    open_failures: int | None = None  # Failed sittings of next test (None if no next test)
+    days_since_last_attended: int | None = None
+    has_future_registration: bool = False
 
 
 class ProgressCalculator:
@@ -430,6 +432,108 @@ class ProgressCalculator:
 
         return result
 
+
+    def _get_user_failed_sittings(self, user_id: int) -> list[TestRegistration]:
+        """Get all failed sittings (attended and failed) for a user across course tests."""
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .all()
+        )
+        # Filter to only non-demo runs and failed sittings
+        return [
+            reg for reg in registrations
+            if reg.test_date.course_run.status != "demo"
+            and reg.result is not None
+            and reg.result.attended is True
+            and reg.result.passed is False
+        ]
+
+    def _get_next_test_for_user(self, user_id: int) -> Test | None:
+        """Get the lowest-numbered test the user has no passing result for."""
+        # Get passed tests
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .all()
+        )
+        # Filter to non-demo runs and get the most recent registration per test
+        reg_by_test: dict[int, TestRegistration] = {}
+        for reg in registrations:
+            if reg.test_date.course_run.status != "demo":
+                if (reg.test_id not in reg_by_test or 
+                    reg.registered_at > reg_by_test[reg.test_id].registered_at):
+                    reg_by_test[reg.test_id] = reg
+
+        # Find passed test IDs
+        passed_test_ids: set[int] = set()
+        for reg in reg_by_test.values():
+            if reg.result and reg.result.attended and reg.result.passed is True:
+                passed_test_ids.add(reg.test_id)
+
+        # Get next test (lowest numbered not yet passed)
+        tests = (
+            self.db.query(Test)
+            .filter(Test.course_id == self.course.id)
+            .order_by(Test.running_number)
+            .all()
+        )
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+        return None
+
+    def _get_days_since_last_attended(self, user_id: int) -> int | None:
+        """Get days since the most recent attended test, or None if never attended."""
+        results = (
+            self.db.query(TestResult)
+            .filter(TestResult.test_registration.has(TestRegistration.user_id == user_id))
+            .filter(TestResult.attended.is_(True))
+            .order_by(TestResult.recorded_at.desc())
+            .limit(1)
+            .all()
+        )
+
+        if not results:
+            return None
+
+        last_recorded = results[0].recorded_at
+        now = datetime.now(tz=BERLIN_TZ)
+        delta = now - last_recorded.replace(tzinfo=BERLIN_TZ)
+        return int(delta.total_seconds() // 86400)  # Whole days
+
+    def _has_future_registration(self, user_id: int) -> bool:
+        """Check if the user has any registration for a future test date."""
+        from datetime import timezone
+
+        # Use UTC time for comparison
+        now = datetime.now(timezone.utc).replace(hour=23, minute=59, second=59, microsecond=0)
+
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .filter(TestRegistration.user_id == user_id)
+            .all()
+        )
+
+        for reg in registrations:
+            scheduled_at = reg.test_date.scheduled_at
+            # Ensure both datetimes are comparable (handle naive vs aware)
+            if scheduled_at.tzinfo is None:
+                # If scheduled_at is naive, assume it's UTC
+                check_time = now
+            else:
+                # Convert to UTC for comparison
+                check_time = scheduled_at.astimezone(timezone.utc)
+
+            if check_time > now:
+                return True
+        return False
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -467,29 +571,26 @@ class ProgressCalculator:
         )
         failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
-        next_unit = next(
-            (
-                ui.unit.title
-                for ui in unit_infos
-                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            ),
-            "—",
-        )
-        next_test = next(
-            (
-                ti.test.title
-                for ti in test_infos
-                if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-            ),
-            "—",
-        )
-
         if overdue_units >= 4 or overdue_tests >= 2:
             status = ParticipantStatus.RED
         elif overdue_units >= 2 or overdue_tests >= 1:
             status = ParticipantStatus.YELLOW
         else:
             status = ParticipantStatus.GREEN
+
+        # Calculate new metrics for run overview
+        total_failed_sittings = len(self._get_user_failed_sittings(user.id))
+
+        # Get next test and open failures (failed sittings of the next test)
+        next_test_obj = self._get_next_test_for_user(user.id)
+        if next_test_obj:
+            failed_regs = self._get_user_failed_sittings(user.id)
+            open_failures = sum(1 for reg in failed_regs if reg.test_id == next_test_obj.id)
+        else:
+            open_failures = None  # No next test means show non-numeric placeholder
+
+        days_since_last_attended = self._get_days_since_last_attended(user.id)
+        has_future_registration = self._has_future_registration(user.id)
 
         return ParticipantInfo(
             user_id=user.id,
@@ -504,9 +605,12 @@ class ProgressCalculator:
             passed_tests=passed_tests,
             total_tests=len(test_infos),
             failed_tests=failed_tests,
-            next_unit=next_unit,
-            next_test=next_test,
             course_run_count=course_run_count,
+            total_failed_sittings=total_failed_sittings,
+            next_test_id=next_test_obj.id if next_test_obj else None,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            has_future_registration=has_future_registration,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -555,3 +659,66 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+
+    def get_next_test_summary(self, course_run: CourseRun) -> list[dict]:
+        """Generate summary data for next-test distribution in this run.
+        
+        Returns a list of dicts with test info and counts:
+        - test_id, test_title: the test details
+        - up_next: count of participants who have this as their next test
+        - second_try: count of those who have failed this test before
+        """
+        # Get all tests for this course in order
+        tests = (
+            self.db.query(Test)
+            .filter(Test.course_id == self.course.id)
+            .order_by(Test.running_number)
+            .all()
+        )
+
+        # Get participants enrolled in this run
+        from app.models import CourseUser
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .order_by(CourseRunEnrollment.enrolled_at)
+            .all()
+        )
+
+        # For each participant, find their next test and check if they've failed it
+        summary = []
+        for test in tests:
+            up_next_count = 0
+            second_try_count = 0
+
+            for enrollment in enrollments:
+                user = enrollment.user
+                if user.is_staff:
+                    continue
+
+                # Get this participant's next test
+                next_test = self._get_next_test_for_user(user.id)
+                if next_test and next_test.id == test.id:
+                    up_next_count += 1
+                    # Check if they've failed this test before
+                    failed_sittings = self._get_user_failed_sittings(user.id)
+                    if any(reg.test_id == test.id for reg in failed_sittings):
+                        second_try_count += 1
+
+            summary.append({
+                'test': test,
+                'up_next': up_next_count,
+                'second_try': second_try_count,
+            })
+
+        return summary
+
+    def get_run_participant_emails(self, course_run: CourseRun) -> set[str]:
+        """Get the email addresses of all participants in a run."""
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .all()
+        )
+        return {e.user.email for e in enrollments if not e.user.is_staff}
