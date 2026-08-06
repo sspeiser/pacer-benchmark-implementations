@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -17,9 +18,39 @@
 </div>
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+{# Add participant form #}
+<form method="post" id="add-participant-form" style="margin-bottom: 1.5rem;">
     {% csrf_token %}
+    <input type="hidden" name="action" value="add">
+    <fieldset style="border: 1px solid #ccc; padding: 1rem; border-radius: 4px;">
+        <legend>Add walk-in participant</legend>
+        <div style="display: flex; gap: 1rem; align-items: end; flex-wrap: wrap;">
+            <div>
+                <label for="add_participant_user">Participant</label><br>
+                <select name="add_participant_user" id="add_participant_user">
+                    {% for p in participants %}
+                    <option value="{{ p.user_id }}">{{ p.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="add_participant_test">Test</label><br>
+                <select name="add_participant_test" id="add_participant_test">
+                    <option value="">— auto (next not-yet-passed) —</option>
+                    {% for t in tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </fieldset>
+</form>
+
+{% if registrations %}
+<form method="post" id="results-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
     <table>
         <thead>
             <tr>
@@ -29,6 +60,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -62,6 +94,16 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {% with next_test_id=next_tests|get_item:reg.user_id %}
+                    <select name="change_test_new_test_{{ reg.id }}" id="change_test_{{ reg.id }}">
+                        {% for t in tests %}
+                        <option value="{{ t.id }}" {% if t.id == next_test_id %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endwith %}
+                    <button type="submit" name="change_test_action" value="{{ reg.id }}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -75,5 +117,46 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+{# JavaScript to handle change_test_action and auto-select next not-yet-passed test #}
+<script>
+(function() {
+    var userSelect = document.getElementById('add_participant_user');
+    var testSelect = document.getElementById('add_participant_test');
+    if (!userSelect || !testSelect) return;
+
+    userSelect.addEventListener('change', function() {
+        testSelect.value = '';
+    });
+
+    // Handle change_test_action button - update hidden action field and add needed data
+    var resultsForm = document.getElementById('results-form');
+    if (resultsForm) {
+        resultsForm.addEventListener('submit', function(e) {
+            var target = e.submitter;
+            if (target && target.name === 'change_test_action') {
+                var regId = target.value;
+                // Update action to change_test
+                var actionInput = this.querySelector('input[name="action"]');
+                if (actionInput) actionInput.value = 'change_test';
+                // Copy the selected test value to a standardized field name
+                var newSelect = document.getElementById('change_test_' + regId);
+                if (newSelect) {
+                    var existingHidden = this.querySelector('input[name="change_test_reg"]');
+                    if (!existingHidden) {
+                        var hiddenReg = document.createElement('input');
+                        hiddenReg.type = 'hidden';
+                        hiddenReg.name = 'change_test_reg';
+                        hiddenReg.value = regId;
+                        this.appendChild(hiddenReg);
+                    } else {
+                        existingHidden.value = regId;
+                    }
+                }
+            }
+        });
+    }
+})();
+</script>
 
 {% endblock %}
