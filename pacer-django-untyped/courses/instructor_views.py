@@ -18,6 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1288,6 +1289,9 @@ def record_test_results(
 
     if request.method == "POST":
         errors = []
+        updates = []
+
+        # Parse and validate all registrations first
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -1304,15 +1308,13 @@ def record_test_results(
                     errors.append(
                         f"{student_name}: score must be a number between 0 and 100."
                     )
-                    continue
 
-                if percentage < 0 or percentage > 100:
+                if percentage is not None and (percentage < 0 or percentage > 100):
                     student_name = reg.user.get_full_name() or reg.user.username
                     errors.append(
                         f"{student_name}: score must be between 0 and 100 "
                         f"(got {percentage})."
                     )
-                    continue
 
             passed = None
             if passed_str == "true":
@@ -1320,21 +1322,25 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "percentage": percentage,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
+            updates.append((reg, attended, percentage, passed, notes))
 
         if errors:
             for err in errors:
                 messages.error(request, err)
         else:
+            # All valid — save everything atomically
+            with transaction.atomic():
+                for reg, attended, percentage, passed, notes in updates:
+                    TestResult.objects.update_or_create(
+                        test_registration=reg,
+                        defaults={
+                            "attended": attended,
+                            "percentage": percentage,
+                            "passed": passed,
+                            "notes": notes,
+                            "recorded_by": request.user,
+                        },
+                    )
             messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
