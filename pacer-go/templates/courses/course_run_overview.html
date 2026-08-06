@@ -1,0 +1,7 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{(index .Data "Run").Title}} – Pacer{{end}}
+{{define "content"}}{{$run:=index .Data "Run"}}{{$slug:=.Course.Slug}}<h1>{{$run.Title}}</h1>
+<p>Instructor: <strong>{{with index .Data "Instructor"}}{{.}}{{else}}Needs review{{end}}</strong> · <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></p>
+<p><a class="btn" href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/">View schedule</a> <a class="btn" href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/">Test dates</a> <a class="btn" href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a></p>
+<table><thead><tr><th>Participant</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead><tbody>{{range $p:=index .Data "Participants"}}<tr><td>{{$p.User.FullName}}</td><td>{{$p.User.Email}}</td><td>{{$p.UnitsDone}}/{{$p.TotalUnits}}</td><td>{{$p.TestsDone}}/{{$p.TotalTests}}</td><td>{{$p.Failed}}</td><td>{{$p.NextUnit}}</td><td>{{$p.NextTest}}</td><td>Status: <span class="status {{statusClass $p.Status}}">{{if eq $p.Status "GREEN"}}On track{{else if eq $p.Status "YELLOW"}}Behind{{else}}At risk{{end}}</span></td></tr>{{end}}</tbody></table>
+{{end}}
