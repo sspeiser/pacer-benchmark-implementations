@@ -9,6 +9,8 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -306,7 +308,13 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			// Check if the held underlying value is nil
+			if v == nil { return true }  // Empty/no type case 
+			ref := reflect.ValueOf(v)
+			return ref.Kind() != reflect.Invalid && (ref.Interface() == nil || 
+				(ref.Kind() == reflect.Ptr && !ref.Elem().IsValid()))
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
