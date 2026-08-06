@@ -97,7 +97,7 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__passed=True, result__attended=True
     ).count()
 
     # Log activity
@@ -477,7 +477,8 @@ def course_tests(
     all_user_regs = TestRegistration.objects.filter(
         user=user, test__course=course
     ).select_related("result", "test_date")
-    # Build map: test_id -> best registration (pass > fail > any result > registered)
+    # Build map: test_id -> best registration (attended+pass > attended+fail > any result > registered)
+    # Attendance is authoritative: absent registrations are treated as "not taken"
     best_reg_by_test: dict[int, TestRegistration] = {}
     for reg in all_user_regs:
         tid = reg.test_id
@@ -485,9 +486,10 @@ def course_tests(
         if existing is None or (
             hasattr(reg, "result")
             and reg.result
+            and reg.result.attended
             and (
-                not (hasattr(existing, "result") and existing.result)
-                or (reg.result.passed and not existing.result.passed)
+                not (hasattr(existing, "result") and existing.result and existing.result.attended)
+                or (reg.result.passed is True and existing.result.passed is not True)
             )
         ):
             best_reg_by_test[tid] = reg
