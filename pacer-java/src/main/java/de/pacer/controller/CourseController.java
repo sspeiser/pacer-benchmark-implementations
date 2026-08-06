@@ -431,9 +431,18 @@ public class CourseController {
 
         // User's test registrations
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Integer, TestRegistration> registrationByNumber = new HashMap<>();
+        Map<Integer, TestResult> resultByNumber = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            int number = tr.getTest().getRunningNumber();
+            registrationByNumber.putIfAbsent(number, tr);
+            TestResult candidate = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (candidate != null) {
+                TestResult old = resultByNumber.get(number);
+                if (old == null || Boolean.TRUE.equals(candidate.getPassed()) || !Boolean.TRUE.equals(old.getPassed())) {
+                    resultByNumber.put(number, candidate);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,11 +450,8 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestRegistration reg = registrationByNumber.get(test.getRunningNumber());
+            TestResult result = resultByNumber.get(test.getRunningNumber());
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));

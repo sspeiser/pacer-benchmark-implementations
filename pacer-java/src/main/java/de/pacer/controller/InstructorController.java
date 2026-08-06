@@ -329,7 +329,8 @@ public class InstructorController {
         Map<Long, Integer> testDateCounts = new HashMap<>();
         Map<Long, String> instructorNames = new HashMap<>();
         for (CourseRun run : runs) {
-            enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.countByCourseRun(run));
+            enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.findByCourseRunWithUser(run).stream()
+                    .filter(e -> !e.getUser().isStaff()).count());
             testDateCounts.put(run.getId(), testDateRepository.findByCourseRunOrderByScheduledAt(run).size());
             if (run.getInstructor() != null) {
                 instructorNames.put(run.getId(), run.getInstructor().getUsername());
@@ -629,6 +630,7 @@ public class InstructorController {
         List<CourseUser> participants = new ArrayList<>();
         for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByCourseRunWithUser(run)) {
             User u = e.getUser();
+            if (u.isStaff() || "demo".equalsIgnoreCase(run.getStatus())) continue;
             CourseUser existing = courseUserRepository.findByUserAndCourse(u, course).orElse(null);
             CourseUser cu = new CourseUser();
             cu.setUser(u);
@@ -707,6 +709,18 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("enrollments", enrollments);
+        // Candidate destinations exclude the current run and every run already held by the participant.
+        List<CourseRun> otherRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        Map<Long, List<CourseRun>> moveTargets = new HashMap<>();
+        for (CourseRunEnrollment e : enrollments) {
+            Set<Long> held = new HashSet<>();
+            for (CourseRunEnrollment mine : courseRunEnrollmentRepository.findByUserAndCourseId(e.getUser(), course.getId())) {
+                held.add(mine.getCourseRun().getId());
+            }
+            List<CourseRun> targets = otherRuns.stream().filter(r -> !held.contains(r.getId())).toList();
+            moveTargets.put(e.getId(), targets);
+        }
+        model.addAttribute("moveTargets", moveTargets);
         model.addAttribute("available", available);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
@@ -740,6 +754,29 @@ public class InstructorController {
         }
         redirectAttributes.addFlashAttribute("successMessage",
                 "Enrolled " + target.getUsername() + " in " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/move")
+    @Transactional
+    public String moveToRun(@PathVariable String slug, @PathVariable Long id, @PathVariable Long enrollmentId,
+                            @RequestParam("target_run_id") Long targetRunId,
+                            @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
+        User actor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        requireInstructor(buildContext(actor, course));
+        CourseRun source = resolveRun(id, course);
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(source.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        CourseRun target = resolveRun(targetRunId, course);
+        User participant = enrollment.getUser();
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(participant, target).isEmpty()) {
+            enrollment.setCourseRun(target);
+            enrollment.setSequence((int) courseRunEnrollmentRepository.countByCourseRun(target) + 1);
+            courseRunEnrollmentRepository.save(enrollment);
+            ra.addFlashAttribute("successMessage", "Moved " + participant.getUsername() + " to " + target.getTitle() + ".");
+        }
         return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
     }
 

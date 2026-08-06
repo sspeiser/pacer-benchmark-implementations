@@ -289,7 +289,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRuns
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -310,6 +311,7 @@ public class ProgressService {
         List<ParticipantOverviewRow> rows = new ArrayList<>();
         for (de.pacer.domain.CourseUser cu : participants) {
             User user = cu.getUser();
+            if (user.isStaff()) continue;
             String pace = cu.getPace();
             List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
             Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
@@ -325,16 +327,23 @@ public class ProgressService {
 
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
-            int passed = 0, failed = 0;
+            Map<Integer, TestResult> resultByNumber = new HashMap<>();
+            Map<Integer, TestRegistration> registrationByNumber = new HashMap<>();
             for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
+                int number = tr.getTest().getRunningNumber();
+                registrationByNumber.putIfAbsent(number, tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                    TestResult old = resultByNumber.get(number);
+                    // A pass is definitive; otherwise retain the latest available result.
+                    if (old == null || Boolean.TRUE.equals(result.get().getPassed())
+                            || !Boolean.TRUE.equals(old.getPassed())) resultByNumber.put(number, result.get());
                 }
             }
+            for (Test test : tests) registrationByTestId.put(test.getId(), registrationByNumber.get(test.getRunningNumber()));
+            int registered = registrationByNumber.size();
+            int passed = (int) resultByNumber.values().stream().filter(r -> Boolean.TRUE.equals(r.getPassed())).count();
+            int failed = (int) resultByNumber.values().stream().filter(r -> Boolean.FALSE.equals(r.getPassed())).count();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -383,8 +392,9 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
+            int courseRuns = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).size();
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRuns));
         }
         return rows;
     }
