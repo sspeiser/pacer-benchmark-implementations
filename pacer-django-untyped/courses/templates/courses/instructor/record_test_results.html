@@ -4,10 +4,7 @@
 
 {% block course_content %}
 <h1>Record Test Results</h1>
-
-<p class="muted mb">
-    {{ test_date.course_run.title }} &mdash; {{ test_date.scheduled_at|date:"d.m.Y H:i" }}
-</p>
+<p class="muted mb">{{ test_date.course_run.title }} &mdash; {{ test_date.scheduled_at|date:"d.m.Y H:i" }}</p>
 
 {% if messages %}
     {% for message in messages %}
@@ -23,6 +20,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -32,37 +30,28 @@
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
                 <td>
-                    <input type="checkbox"
-                           name="reg_{{ reg.id }}_attended"
-                           {% if reg.result and reg.result.attended %}checked{% endif %}>
+                    <label for="change-test-{{ reg.id }}">New test</label>
+                    <select name="change_test_id_{{ reg.id }}" id="change-test-{{ reg.id }}">
+                        {% if not reg.next_test_id %}<option value="">Choose a test</option>{% endif %}
+                        {% for test in tests %}
+                        <option value="{{ test.id }}" {% if test.id == reg.next_test_id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="registration_id" value="{{ reg.id }}" class="btn-secondary" formaction="{% url 'courses:record_test_results' course.slug test_date.id %}">Change test</button>
                 </td>
-                <td>
-                    <input type="number"
-                           name="reg_{{ reg.id }}_percentage"
-                           value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
-                           min="0"
-                           max="100"
-                           step="0.01"
-                           aria-label="Percentage"
-                           style="width: 5rem;">
-                </td>
+                <td><input type="checkbox" name="reg_{{ reg.id }}_attended" {% if reg.result and reg.result.attended %}checked{% endif %}></td>
+                <td><input type="number" name="reg_{{ reg.id }}_percentage" value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}" min="0" max="100" step="0.01" aria-label="Percentage"></td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="">Unset</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>Failed</option>
                     </select>
                 </td>
-                <td>
-                    <textarea name="reg_{{ reg.id }}_notes"
-                              rows="1"
-                              style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
-                </td>
+                <td><textarea name="reg_{{ reg.id }}_notes" rows="1">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea></td>
             </tr>
             {% endfor %}
         </tbody>
@@ -74,7 +63,36 @@
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
+<form method="post" class="mb" id="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <label for="participant">Participant</label>
+    <select name="participant_id" id="participant">
+        {% for participant in participants %}
+        <option value="{{ participant.user_id }}" data-next-test="{{ participant.next_test_id|default_if_none:'' }}">{{ participant.user.username }}</option>
+        {% endfor %}
+    </select>
+    <label for="add-test">Test</label>
+    <select name="test_id" id="add-test">
+        <option value="">Next not-yet-passed test</option>
+        {% for test in tests %}<option value="{{ test.id }}">{{ test.title }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn-secondary">Add participant</button>
+</form>
+<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+
+<script>
+    const participantSelect = document.getElementById("participant");
+    const testSelect = document.getElementById("add-test");
+    function selectNextTest() {
+        const participant = participantSelect.options[participantSelect.selectedIndex];
+        if (participant) {
+            testSelect.value = participant.dataset.nextTest;
+        }
+    }
+    participantSelect.addEventListener("change", selectNextTest);
+    selectNextTest();
+</script>
 {% endblock %}
