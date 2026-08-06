@@ -27,6 +27,7 @@ from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -452,6 +453,7 @@ def course_run_test_dates(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "overview_run_id": course_run.id,
             "course_run": course_run,
             "test_dates": test_dates,
             "form": CreateTestDatesForm(),
@@ -881,6 +883,7 @@ def course_run_schedule(
             "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "overview_run_id": course_run.id,
             "weeks": weeks,
             "columns": columns,
             "course_run": course_run,
@@ -996,3 +999,212 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request, slug, course_run_id, ctx=None
+):
+    """
+    A run's overview page.
+
+    Shows exactly the participants enrolled in this run, with their
+    unit-completion and test-completion figures, a Failed count of failed tests,
+    their next unit and next test, and an overall Status badge reading
+    On track, Behind, or At risk.
+    
+    Supports CSV export via ?format=csv query parameter.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Get participants enrolled in this specific run
+    enrollments = CourseRunEnrollment.objects.filter(
+        course_run=course_run
+    ).select_related("user")
+
+    # Build progress data for each participant
+    from .services import ProgressCalculator
+
+    calc = ProgressCalculator(course)
+    participants = []
+    
+    for enrollment in enrollments:
+        row = calc.get_status_data_for_user(enrollment.user, course_run=course_run)
+        participants.append(row)
+
+    # Handle CSV export
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        filename = f"{course_run.title}_participants.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Name",
+            "Email",
+            "Pace",
+            "Units Completed",
+            "Units Due",
+            "Tests Completed",
+            "Tests Due",
+            "Failed Tests",
+            "Next Unit",
+            "Next Test",
+            "Status",
+        ])
+
+        for p in participants:
+            writer.writerow([
+                display_name(p),
+                p.email,
+                p.pace,
+                p.units_completed,
+                p.units_due,
+                p.tests_completed,
+                p.tests_due,
+                p.tests_failed,
+                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.status.label,
+            ])
+
+        return response
+
+    status_css = {
+        CourseRun.Status.ACTIVE: "status-green",
+        CourseRun.Status.COMPLETED: "status-grey",
+        CourseRun.Status.DEMO: "status-yellow",
+    }
+    status_badge = status_css.get(course_run.status, "status-grey")
+    instructor_display = course_run.instructor.username if course_run.instructor else "Needs review"
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "run_overview",
+            "overview_run_id": course_run.id,
+            "course_run": course_run,
+            "participants": participants,
+            "instructor_display": instructor_display,
+            "status_badge": status_badge,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_enrollments(
+    request, slug, course_run_id, ctx=None
+):
+    """
+    Manage enrollments for a specific run.
+
+    Lists participants enrolled in this run.
+    Offers to enroll course participants not already in this run.
+    Allows removing participants from the run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Get all course participants (for enrollment select)
+    all_course_users = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).select_related("user")
+
+    # Get currently enrolled users in this run
+    already_enrolled = set(
+        CourseRunEnrollment.objects.filter(course_run=course_run).values_list("user_id", flat=True)
+    )
+
+    # Participants available to enroll (not already in this run)
+    available_users = all_course_users.exclude(user_id__in=already_enrolled)
+
+    # Currently enrolled participants with their enrollment record
+    enrolled_participants = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user", "course_run")
+        .order_by("user__username")
+    )
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        
+        if action == "enroll":
+            pk_str = request.POST.get("course_user_id")
+            if pk_str:
+                try:
+                    course_user = CourseUser.objects.get(
+                        id=pk_str, course=course, is_participant=True
+                    )
+                    # Check not already enrolled
+                    if course_user.user_id not in already_enrolled:
+                        existing = CourseRunEnrollment.objects.filter(
+                            user=course_user.user, course_run=course_run
+                        ).first()
+                        if not existing:
+                            CourseRunEnrollment.objects.create(
+                                user=course_user.user, course_run=course_run
+                            )
+                            messages.success(
+                                request, 
+                                f"Enrolled {course_user.user.username} in {course_run.title}."
+                            )
+                except (CourseUser.DoesNotExist, ValueError):
+                    messages.error(request, "Unable to enroll this participant.")
+
+        elif action == "remove":
+            user_id = request.POST.get("course_user_id")
+            if user_id:
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment, 
+                    course_run=course_run,
+                    user_id=user_id
+                )
+                username = enrollment.user.username
+                enrollment.delete()
+                messages.success(
+                    request, 
+                    f"Removed {username} from {course_run.title}."
+                )
+
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    return render(
+        request,
+        "courses/course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "available_users": available_users,
+            "already_enrolled": already_enrolled,
+            "enrolled_participants": enrolled_participants,
+        },
+    )
+
+
+def display_name(row):
+    """Return a display name for a participant overview row."""
+    # Row may be a progress.row-like dataclass or a Django User object
+    if hasattr(row, "username"):
+        parts = []
+        if hasattr(row, 'first_name') and row.first_name:
+            parts.append(row.first_name)
+        if hasattr(row, 'last_name') and row.last_name:
+            parts.append(row.last_name)
+        if parts:
+            return " ".join(parts)
+        # Fall back to email + username (email is always available per spec)
+        return f"{row.email} ({row.username})"
+    return str(row)

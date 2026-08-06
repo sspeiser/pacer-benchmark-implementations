@@ -1,0 +1,75 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Course Run / Enrollments{% endblock %}
+
+{% block course_content %}
+
+<section>
+    <h2>Enrollments &mdash; {{ course_run.title }}</h2>
+
+    <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </div>
+
+    {% if messages %}
+        <div class="messages">
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {# Currently enrolled participants #}
+    <h3>Enrolled participants ({{ enrolled_participants.count }})</h3>
+
+    {% if enrolled_participants %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrolled_participants %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove">
+                        <input type="hidden" name="course_user_id" value="{{ enrollment.user.id }}">
+                        <button type="submit" class="btn-secondary">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+
+    {# Enroll participant form #}
+    <h3 style="margin-top: 2rem;">Enroll participant</h3>
+
+    <form method="post" class="flex" style="gap: 0.5rem; margin-bottom: 1rem; align-items: flex-end;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="enroll">
+        <label class="flex" style="flex-direction:column; gap: 0.25rem;">
+            <span style="font-size: 0.9rem;">Select participant</span>
+            <select name="course_user_id">
+                {% for user_entry in available_users %}
+                <option value="{{ user_entry.id }}">{{ user_entry.user.username }} ({{ user_entry.user.email }})</option>
+                {% empty %}
+                <option disabled>No other participants to enroll</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</section>
+
+{% endblock %}

@@ -15,10 +15,20 @@
         <h4>Instructor</h4>
         <a href="{% url 'courses:instructor_dashboard' course.slug %}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+
+        {# One entry per Active run the signed-in user is the assigned instructor of #}
+        {% for run in active_instructor_runs %}
+        <a href="{% url 'courses:course_run_overview' course.slug run.id %}"
+           class="{% if active_tab == 'run_overview' and overview_run_id|default:-1|add:0 == run.id|add:0 %}active{% endif %}">
+            {{ run.title }}
+        </a>
+        {% endfor %}
+
+        {# Course runs link (to the list) #}
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
+
+        {# Access requests and Participants (unchanged order) #}
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
            class="{% if active_tab == 'manage_access' %}active{% endif %}">Access requests</a>
         <a href="{% url 'courses:manage_participants' course.slug %}"

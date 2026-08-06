@@ -1108,3 +1108,146 @@ class ProgressCalculator:
 
         # Registered late and not graded
         return TestStatus.REGISTERED_NOT_GRADED
+
+    def get_status_data_for_user(self, user, course_run=None):
+        """
+        Get progress data for a single participant in a specific run.
+        
+        If course_run is provided, schedules and due dates are computed
+        based on only that run (ignoring other enrollments). 
+        
+        Returns:
+            ParticipantOverviewRow with progress stats scoped to the given run.
+        """
+        # Local imports for model access
+        from courses.models import Unit, Test, UnitProgress
+        
+        # Get user's pace
+        pace = self._get_user_pace(user)
+        
+        # Determine runs to use for scheduling
+        if course_run is not None:
+            # Use only this specific run for scheduling/pacing context
+            available_runs = [course_run]
+        else:
+            # Fall back to user's enrollments (original behavior)
+            available_runs = self._get_runs_for_user(user)
+        
+        # Build schedules
+        unit_date_cache = {}
+        test_date_cache = {}
+        
+        if available_runs:
+            unit_date_cache = self._build_schedule(pace, runs=available_runs)
+            test_date_cache = self._build_test_schedule(pace, runs=available_runs)
+        
+        # Get units and tests for this course
+        units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
+        tests_list = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        
+        now = timezone.now()
+        
+        # Batch load user's unit progress
+        progress_query = UnitProgress.objects.filter(
+            unit__course=self.course, user=user
+        )
+        progress_map = {p.unit_id: p for p in progress_query}
+        
+        # Load unit stats
+        units_completed = 0
+        units_due = 0
+        overdue_units = 0
+        next_unit_number = None
+        next_unit_title = None
+        
+        for unit in units:
+            due_date = unit_date_cache.get(unit.id)
+            progress = progress_map.get(unit.id)
+            
+            is_finished = progress and progress.finished_at
+            
+            if due_date and due_date <= now:
+                units_due += 1
+                if is_finished:
+                    units_completed += 1
+                else:
+                    overdue_units += 1
+            
+            if not is_finished and next_unit_number is None:
+                next_unit_number = unit.running_number
+                next_unit_title = unit.title
+        
+        # Batch load user's test registrations with results
+        reg_query = TestRegistration.objects.filter(
+            test__course=self.course,
+            user=user,
+        ).select_related("result", "test")
+        
+        reg_map = {}
+        for r in reg_query:
+            # Keep the latest registration per test
+            if r.test_id not in reg_map or (r.test_date and reg_map[r.test_id].test_date and 
+                                             r.test_date.scheduled_at > reg_map[r.test_id].test_date.scheduled_at):
+                reg_map[r.test_id] = r
+        
+        # Load test stats  
+        tests_completed = 0
+        tests_due = 0
+        tests_failed = 0
+        overdue_tests = 0
+        next_test_number = None
+        next_test_title = None
+        
+        for test_obj in tests_list:
+            due_date = test_date_cache.get(test_obj.id)
+            reg = reg_map.get(test_obj.id)
+            
+            is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed 
+            is_failed = False
+            if hasattr(reg, "result") and reg.result:
+                is_failed = not reg.result.passed
+            
+            if is_failed:
+                tests_failed += 1
+            
+            if due_date and due_date <= now:
+                tests_due += 1
+                if is_passed:
+                    tests_completed += 1
+                elif not reg:
+                    overdue_tests += 1
+            
+            if not is_passed and next_test_number is None:
+                next_test_number = test_obj.running_number
+                next_test_title = test_obj.title
+        
+        # Determine overall status
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+        
+        return ParticipantOverviewRow(
+            user_id=user.id,
+            username=user.username,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            pace=pace,
+            earliest_course_run=None,  # Not used for run-specific overview
+            units_completed=units_completed,
+            units_due=units_due,
+            tests_completed=tests_completed,
+            tests_due=tests_due,
+            tests_failed=tests_failed,
+            next_unit_number=next_unit_number,
+            next_unit_title=next_unit_title or "",
+            next_test_number=next_test_number,
+            next_test_title=next_test_title or "",
+            overdue_units=overdue_units,
+            overdue_tests=overdue_tests,
+            status=status,
+        )
+
