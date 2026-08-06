@@ -294,10 +294,20 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
-            ParticipantStatus status
+            int testsFailed,               // Total failed sittings (not just latest-fail)
+            String nextUnit,              // REMAINED for display compatibility but not used
+            String nextTest,              // REMAINED for metrics computation in controller method below if needed later
+            ParticipantStatus status,
+            /** Count of total failed attempts across ALL tests/history */
+            int totalFailedSittings,
+            /** Failed sittings on participant's next test (not-yet-passed) only; null if no next test exist */
+            Integer openFailuresOnNextTest,
+            /** Days since last attended any test, or -1 placeholder for never-attended */
+            int daysSinceLastAttended,
+            /** True if user has registration in future (any run)
+             * Note: computed based on this course's tests' dates only per spec context.
+             */ 
+            boolean registeredAhead
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
