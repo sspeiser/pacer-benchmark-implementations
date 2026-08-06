@@ -30,10 +30,98 @@ func Open(path string) (*sql.DB, error) {
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
+	if err := migrateTestResults(database); err != nil {
+		return nil, fmt.Errorf("migrate test results: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateTestResults converts the original integer points column exactly once.
+func migrateTestResults(database *sql.DB) error {
+	var applied int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = 'percentage-results-v1'`).Scan(&applied); err != nil {
+		return err
+	}
+	if applied != 0 {
+		return nil
+	}
+
+	rows, err := database.Query(`PRAGMA table_info(test_results)`)
+	if err != nil {
+		return err
+	}
+	oldColumn, newColumn := false, false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		oldColumn = oldColumn || name == "points"
+		newColumn = newColumn || name == "percentage"
+	}
+	rows.Close()
+	if oldColumn && !newColumn {
+		if _, err := database.Exec(`ALTER TABLE test_results RENAME COLUMN points TO percentage`); err != nil {
+			return err
+		}
+	}
+
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	rows, err = tx.Query(`SELECT res.id, t.running_number, res.percentage FROM test_results res JOIN test_registrations tr ON tr.id = res.test_registration_id JOIN tests t ON t.id = tr.test_id WHERE res.percentage IS NOT NULL`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var number int
+		var value float64
+		if err := rows.Scan(&id, &number, &value); err != nil {
+			rows.Close()
+			tx.Rollback()
+			return err
+		}
+		divisor := 0.0
+		switch number {
+		case 1, 2, 4, 5:
+			divisor = 60
+		case 3, 6:
+			divisor = 30
+		}
+		if divisor == 0 {
+			log.Printf("WARNING: test result %d has unknown test number %d; value left unconverted", id, number)
+			continue
+		}
+		converted := value / divisor * 100
+		if converted < 0 || converted > 100 {
+			log.Printf("WARNING: test result %d converts to out-of-range percentage %g", id, converted)
+		}
+		if _, err := tx.Exec(`UPDATE test_results SET percentage = ? WHERE id = ?`, converted, id); err != nil {
+			rows.Close()
+			tx.Rollback()
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		tx.Rollback()
+		return err
+	}
+	rows.Close()
+	if _, err := tx.Exec(`INSERT INTO schema_migrations(version) VALUES ('percentage-results-v1')`); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
