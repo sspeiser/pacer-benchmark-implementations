@@ -5,70 +5,59 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
 
-<p>
-    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
-</p>
+<p><a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a></p>
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant/" class="card">
+    <h2>Add walk-in</h2>
+    <label>Participant
+        <select name="participant_id">
+            {{range $participants}}<option value="{{.ID}}">{{.Username}}</option>{{end}}
+        </select>
+    </label>
+    <label>Test
+        <select name="test_id">
+            <option value="">Next not-yet-passed test</option>
+            {{range $tests}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
+        </select>
+    </label>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
-    <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Percentage</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range $registrations}}
-        {{$regID := printf "%d" .Reg.ID}}
-        <tr>
-            <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
-            </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
-            <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
+<table>
+    <thead><tr><th>Student</th><th>Test</th><th>Attended</th><th>Score</th><th>Passed</th><th>Notes</th><th>Change registration</th></tr></thead>
+    <tbody>
+    {{range $registrations}}
+    {{$regID := printf "%d" .Reg.ID}}
+    <tr>
+        <td><strong>{{.User.FirstName}} {{.User.LastName}}</strong><br><span class="muted small">{{.User.Email}}</span></td>
+        <td>{{.Test.Title}}</td>
+        <td><input form="save-results" type="checkbox" name="attended_{{$regID}}" value="1" {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}></td>
+        <td><input form="save-results" type="number" min="0" max="100" name="percentage_{{$regID}}" step="any" style="width:5rem;" value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"></td>
+        <td><select form="save-results" name="passed_{{$regID}}" style="width:auto;"><option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>Unset</option><option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Passed</option><option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Failed</option></select></td>
+        <td><input form="save-results" type="text" name="notes_{{$regID}}" style="width:12rem;" value="{{if .Result}}{{.Result.Notes}}{{end}}"></td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/{{.Reg.ID}}/">
+                <select name="test_id">
+                    {{if .HasNextTest}}<option value="">Next not-yet-passed test</option>{{else}}<option value="">Choose a test</option>{{end}}
+                    {{$next := .NextTestID}}{{range .Tests}}<option value="{{.ID}}" {{if eq .ID $next}}selected{{end}}>{{.Title}}</option>{{end}}
                 </select>
-            </td>
-            <td>
-                <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"> %
-            </td>
-            <td>
-                <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
-                </select>
-            </td>
-            <td>
-                <input type="text" name="notes_{{$regID}}" style="width:12rem;"
-                    value="{{if .Result}}{{.Result.Notes}}{{end}}">
-            </td>
-        </tr>
-        {{end}}
-        </tbody>
-    </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-    </div>
-</form>
+                <button type="submit">Change test</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+<form id="save-results" method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/"><div class="mt"><button type="submit" class="btn-primary">Save Results</button></div></form>
 {{end}}
-
-<div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
-</div>
+<div class="mt"><a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a></div>
 {{end}}
