@@ -83,10 +83,17 @@ public class InstructorController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    private static final String ENROLLMENT_PERMISSION_ERROR = "Only instructors can change enrollments.";
+
     private void requireInstructor(CourseContext ctx) {
         if (!ctx.canInstruct()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
         }
+    }
+
+    private String enrollmentChangeDenied(String slug, Long id, RedirectAttributes redirectAttributes) {
+        redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_PERMISSION_ERROR);
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
     }
 
     // =========================================================================
@@ -694,7 +701,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -721,6 +730,10 @@ public class InstructorController {
             moveOptions.put(e.getId(), options);
         }
         model.addAttribute("moveOptions", moveOptions);
+        model.addAttribute("canManageEnrollments", ctx.canInstruct());
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENT_PERMISSION_ERROR);
+        }
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -735,7 +748,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return enrollmentChangeDenied(slug, id, redirectAttributes);
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -766,7 +781,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return enrollmentChangeDenied(slug, id, redirectAttributes);
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
@@ -785,7 +802,10 @@ public class InstructorController {
                             @RequestParam("target_run_id") Long targetRunId,
                             @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
         User user = resolveUser(principal);
-        Course course = resolveCourse(slug); requireInstructor(buildContext(user, course));
+        Course course = resolveCourse(slug);
+        if (!buildContext(user, course).canInstruct()) {
+            return enrollmentChangeDenied(slug, id, ra);
+        }
         CourseRun source = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
                 .filter(e -> e.getCourseRun().getId().equals(source.getId())).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
