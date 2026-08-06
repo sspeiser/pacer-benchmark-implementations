@@ -651,3 +651,24 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+
+def get_student_detail_data(db: Session, course_user_id: int) -> tuple[User | None]:
+    """Return a CourseUser entity given its id. The user object for name/email display."""
+    from app.models import User
+
+    cu = (db.query(CourseUser).filter(
+        CourseUser.id == course_user_id
+    ).first())
+
+    if not cu:
+        return None
+    
+    db.flush()  # ensure query was executed before returning entity reference
+    return cu.user
+
+
+def gather_enrolled_runs_for_student(db: Session, student_course_users) -> dict[int | User]:
+    """Return runs the student is enrolled across their history."""
+
+ENDPROG && echo "method draft added to service" 

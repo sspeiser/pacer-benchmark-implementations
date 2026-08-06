@@ -1491,3 +1491,6 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+@router.get("/{slug}/enrollment/course_user/", response_class=HTMLResponse)
+def endpoint():pass
