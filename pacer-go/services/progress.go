@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -568,30 +568,76 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Results belong to a test number, rather than to the run in which they
+	// were recorded.  Keep the most useful result for each course test: a pass
+	// always wins; otherwise the most recent recorded result wins.  This also
+	// means a later ungraded registration cannot hide an earlier result.
+	// Demo-run registrations are deliberately excluded from progression.
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       res.id, res.attended, res.percentage, res.passed, res.notes,
+		       res.recorded_at, res.recorded_by_id
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status <> 'demo'
+		ORDER BY tr.registered_at DESC, tr.id DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
-	var regIDs []int64
 	var testDateIDs []int64
 	for rows.Next() {
 		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var resultID sql.NullInt64
+		var attended sql.NullInt64
+		var percentage sql.NullFloat64
+		var passed sql.NullBool
+		var notes sql.NullString
+		var recordedAt sql.NullTime
+		var recordedBy sql.NullInt64
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt,
+			&resultID, &attended, &percentage, &passed, &notes, &recordedAt, &recordedBy); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
+		var candidate *models.TestResult
+		if resultID.Valid {
+			candidate = &models.TestResult{ID: resultID.Int64, TestRegistrationID: r.ID, Attended: attended.Int64 == 1, Notes: notes.String, RecordedByID: recordedBy.Int64}
+			if percentage.Valid {
+				v := percentage.Float64
+				candidate.Percentage = &v
+			}
+			if passed.Valid {
+				v := passed.Bool
+				candidate.Passed = &v
+			}
+			if recordedAt.Valid {
+				candidate.RecordedAt = recordedAt.Time
+			}
+		}
+		existing := regMap[r.TestID]
+		keepExisting := false
+		if existing != nil {
+			existingResult := resultMap[existing.ID]
+			if existingResult != nil && existingResult.Passed != nil && *existingResult.Passed {
+				keepExisting = true
+			} else if candidate == nil && existingResult != nil {
+				keepExisting = true
+			} else if candidate != nil && candidate.Passed != nil && *candidate.Passed {
+				keepExisting = false
+			} else if existingResult != nil {
+				keepExisting = true
+			}
+		}
+		if !keepExisting {
 			copy := r
 			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
+			if candidate != nil {
+				resultMap[r.ID] = candidate
+			}
 			testDateIDs = append(testDateIDs, r.TestDateID)
 		}
 	}
@@ -599,22 +645,7 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
-		}
-	}
-
-	// Load test dates
+	// Load test dates for the selected registrations.
 	for _, tdID := range testDateIDs {
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
