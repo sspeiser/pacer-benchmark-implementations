@@ -23,7 +23,7 @@
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -44,8 +44,25 @@
                 </select>
             </td>
             <td>
-                <input type="number" name="points_{{$regID}}" min="0" max="100" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Points}}{{derefIntPtr .Result.Points}}{{end}}{{end}}">
+                {{if .Result}}
+                    {{if .Result.Percentage}}
+                        <input type="text" name="percentage_{{$regID}}" min="0" max="100" step="any" style="width:5rem;" 
+                            value="{{printf "%.2f" .Result.Percentage}}"
+                            title="Enter a score from 0 to 100 (percentage)">%
+                    {{else if .Result.Points}}
+                        <input type="text" name="percentage_{{$regID}}" min="0" max="100" step="any" style="width:5rem;" 
+                            value="{{derefIntPtr .Result.Points}}"
+                            title="Enter a score from 0 to 100 (percentage)">%
+                    {{else}}
+                        <input type="text" name="percentage_{{$regID}}" min="0" max="100" step="any" style="width:5rem;" 
+                            placeholder=""
+                            title="Enter a score from 0 to 100 (percentage)">
+                    {{end}}
+                {{else}}
+                    <input type="text" name="percentage_{{$regID}}" min="0" max="100" step="any" style="width:5rem;" 
+                        placeholder=""
+                        title="Enter a score from 0 to 100 (percentage)">
+                {{end}}
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
@@ -71,4 +88,21 @@
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+{{end}}
+
+{{define "footerExtra"}}
+<script>
+// Client-side validation: reject values outside 0-100
+document.addEventListener('input', function(e) {
+    if (e.target.name && e.target.name.startsWith('percentage_')) {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val)) return; // let the server handle invalid input
+        if (val < 0 || val > 100) {
+            e.target.setCustomValidity('Score must be between 0 and 100.');
+        } else {
+            e.target.setCustomValidity('');
+        }
+    }
+});
+</script>
 {{end}}

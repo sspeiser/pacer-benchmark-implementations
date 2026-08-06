@@ -208,7 +208,8 @@ type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Points             *int      // Deprecated: use Percentage instead; legacy field kept for old data
+	Percentage         *float64  // Score expressed as 0-100 percentage, independent of any test scale
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
