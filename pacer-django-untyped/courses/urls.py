@@ -4,6 +4,13 @@ from . import instructor_views, views
 
 app_name = 'courses'
 
+
+# Helper view that always redirects to the new URL for backward compatibility
+def _manage_courseruns_legacy_redirect(request, slug):
+    """Redirect legacy manage_course_runs URL to the new courseruns URL."""
+    return instructor_views.course_run_list(request, slug=slug)
+
+
 urlpatterns = [
     # Course list
     path('', views.course_list, name='list'),
@@ -38,9 +45,26 @@ urlpatterns = [
     path('<slug:slug>/instructor/participants/', instructor_views.manage_participants, name='manage_participants'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/remove/', instructor_views.remove_participant, name='remove_participant'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/change-pace/', instructor_views.change_participant_pace, name='change_participant_pace'),
-    path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
+
+    # Course run management (new URL)
+    path('<slug:slug>/instructor/courseruns/', instructor_views.course_run_list, name='courseruns'),
+    
+    # Legacy alias for manage_course_runs - keeps older references working
+    path('<slug:slug>/instructor/manage-course-runs/', _manage_courseruns_legacy_redirect, name='manage_course_runs'),
+
+    # Course run create/edit URLs
+    path('<slug:slug>/instructor/courseruns/new/', instructor_views.course_run_create, name='courserun_create'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/', instructor_views.course_run_test_dates, name='courserun_details'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='courserun_testdates'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.course_run_edit, name='courserun_edit'),
+
+    # Course run schedule (relocated)
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
+
+    # Test dates creation form
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
+
+    # Other instructor actions
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
 

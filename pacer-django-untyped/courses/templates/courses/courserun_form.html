@@ -1,0 +1,99 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<h2>{% if action == 'create' %}Create course run{% else %}Edit course run{% endif %}</h2>
+
+{% if messages %}
+    {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<form method="post" id="courserun-form">
+    {% csrf_token %}
+    <table>
+        <tbody>
+            <tr>
+                <td><label for="id_title">Title</label></td>
+                <td>
+                    {{ form.title }}
+                    {{ form.title.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_semester">Semester</label></td>
+                <td>
+                    {{ form.semester }}
+                    {{ form.semester.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_study_program">Study program</label></td>
+                <td>
+                    {{ form.study_program }}
+                    {{ form.study_program.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_course_level">Course level</label></td>
+                <td>
+                    {{ form.course_level }}
+                    {{ form.course_level.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_instructor">Instructor</label></td>
+                <td>
+                    {{ form.instructor }}
+                    {{ form.instructor.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_status">Status</label></td>
+                <td>
+                    {{ form.status }}
+                    {{ form.status.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_start_date">Start date</label></td>
+                <td>
+                    {{ form.start_date }}
+                    {{ form.start_date.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_end_date">End date</label></td>
+                <td>
+                    {{ form.end_date }}
+                    {{ form.end_date.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_weeks">Weeks</label></td>
+                <td>
+                    {{ form.weeks }}
+                    {{ form.weeks.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_excluded_weeks">Excluded weeks</label></td>
+                <td>
+                    {{ form.excluded_weeks }}
+                    {{ form.excluded_weeks.errors }}
+                </td>
+            </tr>
+            <tr>
+                <td><label for="id_test_date_count">Test date count</label></td>
+                <td>
+                    {{ form.test_date_count }}
+                    {{ form.test_date_count.errors }}
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    <button type="submit" class="btn-primary">{% if action == 'create' %}Create{% else %}Save{% endif %}</button>
+    <a href="{% url 'courses:courseruns' course.slug %}" class="btn">Cancel</a>
+</form>
+
+{% endblock %}
