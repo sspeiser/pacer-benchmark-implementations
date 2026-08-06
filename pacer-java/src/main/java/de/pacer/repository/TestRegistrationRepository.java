@@ -33,8 +33,9 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
 
-    /** Find test registrations across all non-demo runs for a user in a course. */
-    @Query("SELECT DISTINCT tr FROM TestRegistration tr JOIN FETCH tr.testDate td " +
+    /** Find test registrations across all non-demo runs for a user in a course.
+     * Eagerly loads test and testDate to avoid LazyInitializationException. */
+    @Query("SELECT DISTINCT tr FROM TestRegistration tr JOIN FETCH tr.test t JOIN FETCH tr.testDate td " +
            "WHERE tr.user = :user AND tr.test.course.id = :courseId " +
            "AND (td.courseRun.status IS NULL OR NOT td.courseRun.status = 'demo')")
     List<TestRegistration> findNonDemoByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
@@ -53,4 +54,8 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
 
     /** Check if a registration already exists for the given user, test and test date. */
     boolean existsByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
+
+    /** Find test registrations with result across all runs, eagerly loading test and testDate. */
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
+    List<TestRegistration> findWithTestAndTestDateByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
 }
