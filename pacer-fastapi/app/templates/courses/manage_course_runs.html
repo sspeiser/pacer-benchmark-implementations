@@ -2,50 +2,114 @@
 
 {% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
 
+{% block sidebar %}
+  <nav>
+    <h3>{{ course.title }}</h3>
+    <a href="/courses/{{ course.slug }}" class="{% if request.url.path == '/courses/' + course.slug %}active{% endif %}">Overview</a>
+    <a href="/courses/{{ course.slug }}/units" class="{% if '/units' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Units</a>
+    <a href="/courses/{{ course.slug }}/tests" class="{% if '/tests' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Tests</a>
+    <a href="/courses/{{ course.slug }}/help" class="{% if '/help' in request.url.path %}active{% endif %}">Help</a>
+
+    {% if ctx.is_instructor %}
+      <h4>Instructor</h4>
+      <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path == '/courses/' + course.slug + '/instructor' %}active{% endif %}">Dashboard</a>
+      <a href="/courses/{{ course.slug }}/instructor/overview" class="{% if '/instructor/overview' in request.url.path %}active{% endif %}">Participant Overview</a>
+      <a href="/courses/{{ course.slug }}/instructor/requests" class="{% if '/instructor/requests' in request.url.path %}active{% endif %}">Access Requests</a>
+      <a href="/courses/{{ course.slug }}/instructor/participants" class="{% if '/instructor/participants' in request.url.path %}active{% endif %}">Participants</a>
+      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if '/instructor/courseruns/' in request.url.path or '/instructor/courseruns(' in request.url.path %}active{% endif %}">Course Runs</a>
+    {% endif %}
+  </nav>
+
+  <div style="margin-top:2rem">
+    <a href="/courses/" class="small muted">&larr; All courses</a>
+  </div>
+{% endblock %}
+
 {% block content %}
-<h1>Course Runs</h1>
+<h1>Course runs</h1>
+
+<a class="btn btn-primary mb" href="/courses/{{ course.slug }}/instructor/courseruns/new/">Create course run</a>
+
+<!-- Filters -->
+<div class="mb">
+  <select name="status_filter" id="status_filter" onchange="applyFilters()">
+    <option value="all"{% if status_filter == 'all' %} selected{% endif %}>All</option>
+    <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Active</option>
+    <option value="completed"{% if status_filter == 'completed' %} selected{% endif %}>Completed</option>
+    <option value="demo"{% if status_filter == 'demo' %} selected{% endif %}>Demo</option>
+  </select>
+
+  <select name="scope" id="scope_select" onchange="applyFilters()">
+    <option value="all_runs"{% if scope == 'all_runs' %} selected{% endif %}>All runs</option>
+    <option value="my_runs"{% if scope == 'my_runs' %} selected{% endif %}>My runs</option>
+  </select>
+</div>
 
 {% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+<table class="mb">
+  <thead>
+    <tr>
+      <th>Semester</th>
+      <th>Study program</th>
+      <th>Course level</th>
+      <th>Title</th>
+      <th>Instructor</th>
+      <th>Status</th>
+      <th>Test dates</th>
+      <th>Enrolled</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
+      <tr>
+        <!-- Semester -->
+        <td>{% if run.semester %}{{ run.semester }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
 
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
-      </div>
+        <!-- Study program -->
+        <td>{% if run.study_program %}{{ run.study_program }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
 
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </div>
-  {% endfor %}
+        <!-- Course level -->
+        <td>{% if run.course_level %}{{ run.course_level }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
+
+        <!-- Title -->
+        <td><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/">{{ run.title }}</a></td>
+
+        <!-- Instructor -->
+        <td>{% if run.instructor_id and instructor_map.get(run.instructor_id) %}{{ instructor_map[run.instructor_id] }}{% else %}<span class="muted">Needs review</span>{% endif %}</td>
+
+        <!-- Status badge -->
+        <td>{{ run._status_html | safe }}</td>
+
+        <!-- Test dates count -->
+        <td style="text-align:center;">{{ run.test_dates | length }}</td>
+
+        <!-- Enrolled -->
+        <td style="text-align:center;">{{ run_enrollment_counts.get(run.id, 0) }}</td>
+
+        <!-- Actions -->
+        <td class="actions">
+          <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" style="font-size:0.85rem;padding:0.25rem 0.5rem;">Create test dates</a>
+          <a class="btn btn-primary" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" style="font-size:0.85rem;padding:0.25rem 0.5rem;">Edit</a>
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
 {% else %}
   <p class="muted">No course runs yet.</p>
 {% endif %}
+
+<script>
+function applyFilters() {
+  const status = document.getElementById('status_filter').value;
+  const scope = document.getElementById('scope_select').value;
+  let url = '/courses/{{ course.slug }}/instructor/courseruns/?status_filter=' + encodeURIComponent(status);
+  if (scope != 'all_runs') {
+    url += '\u0026scope=' + encodeURIComponent(scope);
+  }
+  window.location.href = url;
+}
+</script>
+
 {% endblock %}
