@@ -474,14 +474,26 @@ def course_tests(
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=["active", "completed"],
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+    for test in tests:
+        registrations = test.user_registrations
+        passed = next(
+            (registration for registration in registrations if hasattr(registration, "result") and registration.result and registration.result.passed),
+            None,
+        )
+        failed = next(
+            (registration for registration in registrations if hasattr(registration, "result") and registration.result),
+            None,
+        )
+        test.user_registrations = [passed or failed or registrations[0]] if registrations else []
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
