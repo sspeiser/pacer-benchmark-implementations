@@ -36,7 +36,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ProgressCalculator, UnitStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -160,6 +160,81 @@ def instructor_overview(
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base["participants"] = participants
     return _templates().TemplateResponse(request, "courses/participant_overview.html", base)
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404)
+
+    # Check if they are actually a participant in this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+    info = calc._build_participant_info(user, course_user.pace)
+
+    # Course runs the student is enrolled in
+    runs = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    finished_units = [ui for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)]
+    in_progress_units = [ui for ui in unit_infos if ui.status == UnitStatus.IN_PROGRESS or ui.status == UnitStatus.BEHIND]
+
+    # Test history
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            Test.course_id == ctx.course.id,
+            TestRegistration.user_id == user_id,
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    # Find the next not-yet-passed test for statistics
+    next_test = _next_not_yet_passed_test(db, ctx.course, user_id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "user": user,
+            "info": info,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_registrations": test_registrations,
+            "next_test": next_test,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Access requests ----
