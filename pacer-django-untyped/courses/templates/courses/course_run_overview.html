@@ -38,9 +38,10 @@
             <th data-sort="number">Course Runs</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
-            <th data-sort="number">Failed</th>
-            <th data-sort="string">Next Unit</th>
-            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Test failures</th>
+            <th data-sort="number">Open failures</th>
+            <th data-sort="string">Days since last attended</th>
+            <th data-sort="string">Registered ahead</th>
             <th data-sort="number">Status</th>
         </tr>
     </thead>
@@ -66,27 +67,36 @@
                 <br><span class="status status-red">{{ p.overdue_tests }} overdue</span>
                 {% endif %}
             </td>
-            <td>
-                {% if p.tests_failed > 0 %}
-                <span class="status status-red">{{ p.tests_failed }}</span>
+            <td data-sort-value="{{ p.total_test_failures }}">
+                {% if p.total_test_failures > 0 %}
+                <span class="status status-red">{{ p.total_test_failures }}</span>
                 {% else %}
                 <span class="muted">0</span>
                 {% endif %}
             </td>
-            <td>
-                {% if p.next_unit_number %}
-                Unit {{ p.next_unit_number }}
-                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+            <td data-sort-value="{% if p.next_test_number and p.open_failures is not None %}{{ p.open_failures }}{% elif p.next_test_number %}-1{% else %}999{% endif %}">
+                {% if p.next_test_number and p.open_failures is not None %}
+                    {% if p.open_failures > 0 %}
+                        <span class="status status-red">{{ p.open_failures }}</span>
+                    {% else %}
+                        <span class="muted">0</span>
+                    {% endif %}
                 {% else %}
-                <span class="muted">—</span>
+                    <span class="muted">—</span>
                 {% endif %}
             </td>
-            <td>
-                {% if p.next_test_number %}
-                Test {{ p.next_test_number }}
-                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+            <td data-sort-value="{% if p.days_since_last_attended is not None %}{{ p.days_since_last_attended }}{% else %}999{% endif %}">
+                {% if p.days_since_last_attended is not None %}
+                    {{ p.days_since_last_attended }} days
                 {% else %}
-                <span class="muted">—</span>
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td data-sort-value="{% if p.has_future_registration %}{{ 1|add:0 }}{% else %}0{% endif %}">
+                {% if p.has_future_registration %}
+                    <span class="status status-passed" title="Has registration for a future test">&#10003;</span>
+                {% else %}
+                    <span class="muted"></span>
                 {% endif %}
             </td>
             <td data-sort-value="{{ p.status.name }}">
@@ -96,10 +106,39 @@
     {% endfor %}
     </tbody>
 </table>
+
+<div style="margin-top: 1.5rem;">
+    <h3>Next Test Summary</h3>
+    <div style="overflow-x: auto;">
+        <table id="next-test-summary">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th data-sort="number" class="text-right">Up next</th>
+                    <th data-sort="number" class="text-right">2nd+ try</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in next_test_summary %}
+                    <tr>
+                        <td>Test {{ item.test.running_number }}: {{ item.test.title }}</td>
+                        <td class="text-right">{{ item.up_next }}</td>
+                        <td class="text-right">
+                            {% if item.second_plus_try > 0 %}
+                                <span class="status status-yellow">{{ item.second_plus_try }}</span>
+                            {% else %}
+                                {{ item.second_plus_try }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 </div>
 
 <script>
-// Simple table sorting
+// Simple table sorting for main table
 document.addEventListener('DOMContentLoaded', function() {
     const table = document.getElementById('overview-table');
     const headers = table.querySelectorAll('th[data-sort]');
@@ -125,7 +164,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     return isAsc ? bVal - aVal : aVal - bVal;
                 }
 
-                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+                return isAsc ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
             });
 
             header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
@@ -139,6 +178,7 @@ document.addEventListener('DOMContentLoaded', function() {
 th[data-sort]:hover { background: var(--border); }
 th.sort-asc::after { content: ' \2191'; }
 th.sort-desc::after { content: ' \2193'; }
+.text-right { text-align: right; }
 </style>
 
 {% else %}
