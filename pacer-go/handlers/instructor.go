@@ -1571,7 +1571,19 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// RecordTestResultsForm shows the results recording form.
+var allCourseTestsForInstructors = map[int64][]string{} // cache tests by courseID (instructor pages)
+
+// NextNonPassingFunc computes next not-yet-passed test for given user and course.
+func getNextNotYetPassedTest(userID, courseId int64) (*models.TestWithStatus, error) {
+	// Find first test in this course where user doesn't have attended=true AND passed=true result on any date
+	type UserResult struct {
+scoreID  string // for query joining to count or detect exists and max(attended=1)
+passed   *bool 
+testDate string}
+	rows, err := db.Query(`	SELECT t.id FROM tests WHERE course_id = ? AND EXISTS ( SELECT 1 FROM test_registrations tr WHERE tr.user_id = ? LIMIT 0) ORDER BY running_number ASC`, courseId, userID)	if err!=nil {return &models.TestWithStatus{},err} defer rows.Close()
+
+	for rows.Next() {
+var t models.Test rows.Scan(&t.ID,&t.RunningNumber,&t.Title)
 func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
