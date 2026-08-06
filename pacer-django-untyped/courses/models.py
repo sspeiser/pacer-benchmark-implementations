@@ -391,7 +391,29 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    
+    Identity-bearing attributes:
+    - semester: Semester identifier (e.g. "2026-WS")
+    - study_program: Study program code (BIF, BWI)
+    - course_level: Course level (PRO-1, PRO-2)
+    - instructor: Assigned supervisor for this run
+    - status: Current status (Active, Completed, Demo)
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    STUDY_PROGRAM_CHOICES = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVEL_CHOICES = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -399,6 +421,39 @@ class CourseRun(models.Model):
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity-bearing attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester in format YYYY-SS or YYYY-WS (e.g. 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=STUDY_PROGRAM_CHOICES,
+        blank=True,
+        null=True,
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=COURSE_LEVEL_CHOICES,
+        blank=True,
+        null=True,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="supervised_runs",
+        help_text="Assigned instructor/supervisor for this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
