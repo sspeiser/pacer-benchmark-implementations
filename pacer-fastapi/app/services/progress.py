@@ -357,9 +357,39 @@ class ProgressCalculator:
             .filter(Test.course_id == self.course.id)
             .all()
         )
+        
+        # Determine which test_date_ids belong to Demo runs (to exclude their results)
+        enrollment_run_status = {
+            e.course_run_id: e.course_run.status
+            for e in (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user_id,
+                    CourseRun.course_id == self.course.id,
+                )
+                .all()
+            )
+        }
+        demo_test_date_ids: set[int] = set()
+        if enrollment_run_status:
+            demo_run_ids = [rid for rid, status in enrollment_run_status.items() if status == "demo"]
+            if demo_run_ids:
+                demo_test_date_ids = {
+                    td.id
+                    for td in (
+                        self.db.query(TestDate)
+                        .filter(TestDate.course_run_id.in_(demo_run_ids))
+                        .all()
+                    )
+                }
+        
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
+            # Skip registrations linked to demo run test dates
+            if reg.test_date_id in demo_test_date_ids:
+                continue
+            # Keep the most recent non-demo registration per test
             if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
                 reg_by_test[reg.test_id] = reg
 
@@ -398,19 +428,139 @@ class ProgressCalculator:
 
         return result
 
-    def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+    def get_course_runs_count(self, user_id: int) -> int:
+        """
+        Count the number of runs a user is enrolled in,
+        excluding Demo runs. Used for Requirement 5 (Course runs column)."""
+        count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",  # noqa: E712
+            )
+            .count()
+        )
+        return count
+
+    def is_only_demo_enrolled(self, user_id: int) -> bool:
+        """
+        Check if a user has enrollments only in Demo runs for this course.
+        Returns True if they have zero non-demo enrollments."""
+        # First check if ANY enrollment exists
+        any_enrollment = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+            .count()
+        )
+        if any_enrollment == 0:
+            return True
+
+        # Check if all enrollments are in Demo runs
+        non_demo = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",  # noqa: E712
+            )
+            .count()
+        )
+        return non_demo == 0
+
+    def get_candidate_move_runs(self, user_id: int, current_run_id: int) -> list[CourseRun]:
+        """
+        Return course runs that the user could be moved to.
+        Excludes:
+        - Runs the user is already enrolled in (including the current one)
+        Used for the "Move to another run" feature.
+        """
+        # Get run IDs the user is already enrolled in
+        enrolled_run_ids = (
+            self.db.query(CourseRunEnrollment.course_run_id)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+            )
+            .all()
+        )
+        enrolled_set = {r[0] for r in enrolled_run_ids}
+
+        # Get course runs not in that set
+        candidates = (
+            self.db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == self.course.id,
+                ~CourseRun.id.in_(enrolled_set) if enrolled_set else CourseRun.status != "",  # noqa: E712
+            )
+            .order_by(CourseRun.start_date)
+            .all()
+        )
+        return candidates
+
+    def get_participant_overview_for_run(
+        self, course_run_id: int | None = None
+    ) -> list[ParticipantInfo]:
+        """
+        Return overview of participants for a run's overview page.
+        
+        If course_run_id is provided, only shows enrollments for that specific run,
+        but aggregation of progress happens across all runs.
+        
+        Excludes: staff users and demo-only enrollments.
+        """
         from app.models import CourseUser
+
+        # Start with enrollments for this specific run (if specified)
+        if course_run_id is not None:
+            enrollment_ids = (
+                self.db.query(CourseRunEnrollment.user_id)
+                .filter(
+                    CourseRunEnrollment.course_run_id == course_run_id,
+                )
+                .all()
+            )
+        else:
+            enrollment_ids = [
+                (row[0],) for row in (
+                    self.db.query(CourseRunEnrollment.user_id)
+                    .join(CourseRunEnrollment.course_run)
+                    .filter(
+                        CourseRunEnrollment.course_run.course_id == self.course.id,
+                        CourseRunEnrollment.course_run.status != "demo",  # noqa: E712
+                    )
+                    .distinct()
+                )
+            ]
+            enrollment_ids = [(row[0],) for row in enrollment_ids] if isinstance(enrollment_ids, type([])) else enrollment_ids
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                CourseUser.user_id.in_([uid[0] for uid in enrollment_ids]) if enrollment_ids else CourseUser.user_id != -1,
+            )
             .all()
         )
 
         participants = []
         for cu in course_users:
             user = cu.user
+
+            # Filter out staff users entirely (Requirement 6)
+            if user.is_staff:
+                continue
+
+            # Filter out demo-only enrolled users (Requirement 6)
+            if self.is_only_demo_enrolled(user.id):
+                continue
+
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
