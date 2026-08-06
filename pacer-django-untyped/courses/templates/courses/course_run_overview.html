@@ -23,7 +23,7 @@
         <tbody>
         {% for p in participants %}
         <tr>
-            <td><strong>{{ p.display_name }}</strong><div class="muted small">{{ p.email }}</div></td>
+            <td><strong><a href="{% url 'courses:participant_detail' course.slug p.user_id %}">{{ p.username }}</a></strong><div class="muted small">{{ p.email }}</div></td>
             <td>{{ p.course_runs }}</td>
             <td>{{ p.units_completed }}/{{ p.units_due }} ({{ p.units_percentage }}%)</td>
             <td>{{ p.tests_completed }}/{{ p.tests_due }} ({{ p.tests_percentage }}%)</td>
