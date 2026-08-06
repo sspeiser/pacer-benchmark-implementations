@@ -14,6 +14,7 @@
         <th>#</th>
         <th>Test</th>
         <th>Status</th>
+        <th>Score</th>
         <th>Due</th>
         <th>Registered date</th>
         <th></th>
@@ -25,6 +26,7 @@
           <td>{{ ti.test.running_number }}</td>
           <td>{{ ti.test.title }}</td>
           <td><span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span></td>
+          <td>{% if ti.result and ti.result.percentage is not none %}{{ ti.result.percentage }}%{% else %}—{% endif %}</td>
           <td class="muted small">{{ ti.due_date | format_date if ti.due_date else "—" }}</td>
           <td class="muted small">
             {% if ti.registration %}
