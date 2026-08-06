@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -79,7 +79,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -568,11 +568,15 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations from every non-demo run in which the user is enrolled.
+	// Results are aggregated by the course test number (test_id), rather than
+	// treating the run containing the registration as a separate history.
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id AND cr.status != 'demo'
 		WHERE tr.user_id = ? AND t.course_id = ?
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
@@ -580,42 +584,48 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	// Since rows are newest first, retain the newest result by default, but a
+	// pass wins over failures from another run for the same test.
+	var selectedDateIDs []int64
 	for rows.Next() {
 		var r models.TestRegistration
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
+		var res models.TestResult
+		scanErr := p.db.QueryRow(`SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id FROM test_results WHERE test_registration_id = ?`, r.ID).Scan(
+			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed, &res.Notes, &res.RecordedAt, &res.RecordedByID)
+		old, exists := regMap[r.TestID]
+		oldRes := (*models.TestResult)(nil)
+		if old != nil {
+			oldRes = resultMap[old.ID]
+		}
+		choose := !exists
+		if exists && scanErr == nil && oldRes == nil {
+			choose = true
+		}
+		if exists && scanErr == nil && res.Passed != nil && oldRes != nil && oldRes.Passed == nil {
+			choose = true
+		}
+		if exists && scanErr == nil && res.Passed != nil && *res.Passed && (oldRes == nil || oldRes.Passed == nil || !*oldRes.Passed) {
+			choose = true
+		}
+		if choose {
 			copy := r
 			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+			selectedDateIDs = append(selectedDateIDs, r.TestDateID)
+			if scanErr == nil {
+				rc := res
+				resultMap[r.ID] = &rc
+			}
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
-		}
-	}
-
 	// Load test dates
-	for _, tdID := range testDateIDs {
+	for _, tdID := range selectedDateIDs {
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
