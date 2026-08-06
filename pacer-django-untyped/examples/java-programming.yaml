@@ -1,0 +1,367 @@
+course:
+  title: "Java Programmierung"
+  slug: "java-programmierung"
+  description: "Umfassender Kurs zu Java-Programmierung von den Grundlagen bis zu Entwurfsmustern"
+
+units:
+  - running_number: 1
+    title: "Einführung"
+    learning_goals:
+      - description: "Installieren und konfigurieren der JDK-Umgebung"
+        display_order: 0
+      - description: "Erstes Java-Programm erstellen und ausführen"
+        display_order: 1
+    materials:
+      - title: "Java Installation Guide"
+        link: "https://www.java.com/de/download/"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 2
+    title: "Variablen und Datentypen"
+    learning_goals:
+      - description: "Primitive Datentypen verstehen und verwenden"
+        display_order: 0
+      - description: "Variablendeklaration und -initialisierung beherrschen"
+        display_order: 1
+    materials:
+      - title: "Java-Tutorial: Datenstrukturen und Variablen"
+        link: "https://docs.oracle.com/javase/tutorial/java/nutsandbolts/variables.html"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 3
+    title: "Operatoren und Ausdrücke"
+    learning_goals:
+      - description: "Arithmetische, logische und Vergleichsoperatoren kennen"
+        display_order: 0
+      - description: "Ausdrücke korrekt bewerten und Prioritätsregeln anwenden"
+        display_order: 1
+    materials:
+      - title: "Java-Tutorial: Operatoren"
+        link: "https://docs.oracle.com/javase/tutorial/java/nutsandbolts/operators.html"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 4
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "Bedingungen mit if/else und switch verwenden"
+        display_order: 0
+      - description: "Schleifen (for, while, do-while) implementieren"
+        display_order: 1
+    materials:
+      - title: "Kontrollstrukturen in Java"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 5
+    title: "Arrays und Sammlungen"
+    learning_goals:
+      - description: "Eindimensionale Arrays deklarieren und durchlaufen"
+        display_order: 0
+      - description: "Unterschiede zwischen Arrays und Listen verstehen"
+        display_order: 1
+    materials:
+      - title: "Java Collections Framework Übersicht"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 6
+    title: "Methoden und Funktionen"
+    learning_goals:
+      - description: "Eigene Methoden definieren, Parameter übergeben und Rückgabewerte verarbeiten"
+        display_order: 0
+      - description: "Überschreibung und Überladung von Methoden unterscheiden"
+        display_order: 1
+    materials:
+      - title: "Methoden in Java erklärt"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 7
+    title: "Klassen und Objekte"
+    learning_goals:
+      - description: "Klassendefinitionen schreiben und Instanzen erstellen"
+        display_order: 0
+      - description: "Instanz- vs. Klassenmitglieder verstehen"
+        display_order: 1
+    materials:
+      - title: "Objektorientierung Grundlagen für Java"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 8
+    title: "Konstruktoren und this"
+    learning_goals:
+      - description: "Konstruktorinitialisation implementieren"
+        display_order: 0
+      - description: "this-Schlüsselwort in verschiedenen Kontexten verwenden"
+        display_order: 1
+    materials:
+      - title: "Java Constructors Tutorial"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 9
+    title: "Vererbung und Polymorphie"
+    learning_goals:
+      - description: "Vererbungshierarchien mit extends aufbauen"
+        display_order: 0
+      - description: "Polymorphismus bei Methodenaufrufen nutzen"
+        display_order: 1
+    materials:
+      - title: "Vererbung in Java – Oracle Docs"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 10
+    title: "Abstrakte Klassen und Interfaces"
+    learning_goals:
+      - description: "Abstrakte Methoden definieren und unterklassen erzwingen"
+        display_order: 0
+      - description: "Interfaces zur Verträge zwischen Klassen einsetzen"
+        display_order: 1
+    materials:
+      - title: "Abstraction and Interfaces"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 11
+    title: "Generics und Typparameter"
+    learning_goals:
+      - description: "Type-safe generische Klassen und Methoden implementieren"
+        display_order: 0
+      - description: "Typparametergrenzen (bounded type parameters) verwenden"
+        display_order: 1
+    materials:
+      - title: "Generics Tutorial"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 12
+    title: "Exceptions und Fehlerbehandlung"
+    learning_goals:
+      - description: "try/catch/finally-Blöcke für robuste Programme schreiben"
+        display_order: 0
+      - description: "Eigene Exception-Klassen definieren und werfen"
+        display_order: 1
+    materials:
+      - title: "Java Exceptions Guide"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 13
+    title: "String- und Textverarbeitung"
+    learning_goals:
+      - description: "StringBuilder für effiziente String-Manipulation einsetzen"
+        display_order: 0
+      - description: "Pattern-Matching mit Regex durchführen"
+        display_order: 1
+    materials:
+      - title: "Strings in Java – Comprehensive Guide"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 14
+    title: "Datei-E/A und Streams"
+    learning_goals:
+      - description: "Lesen und Schreiben von Text- und Binärdateien mit FileInputStream/Reader"
+        display_order: 0
+      - description: "Resource management mit try-with-resources sichern"
+        display_order: 1
+    materials:
+      - title: "Java NIO.2 File I/O"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 15
+    title: "Lambda-Ausdrücke und Streams API"
+    learning_goals:
+      - description: "Lambda-Ausdrücke für funktionale Interfaces verwenden"
+        display_order: 0
+      - description: "Stream-Pipeline mit map, filter und reduce implementieren"
+        display_order: 1
+    materials:
+      - title: "Java Lambdas and Streams"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 16
+    title: "Optionals und Null-Safety"
+    learning_goals:
+      - description: "NullPointerException-Vermeidung mit Optional beherrschen"
+        display_order: 0
+      - description: "Optional-API für sichere Optionals verwenden"
+        display_order: 1
+    materials:
+      - title: "Working with java.util.Optional"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 17
+    title: "Multithreading und Koncurrency"
+    learning_goals:
+      - description: "Threads manuell erstellen und Lifecycle-Management verstehen"
+        display_order: 0
+      - description: "Thread-Pools für Worker-Architekturen konfigurieren"
+        display_order: 1
+    materials:
+      - title: "Java Concurrency Guide"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "EXPERT"
+
+  - running_number: 18
+    title: "Kollektionen und Datenstrukturen – Fortgeschritten"
+    learning_goals:
+      - description: "HashMap, TreeMap, HashSet richtig einsetzen"
+        display_order: 0
+      - description: "Algorithmen-Performance (Big-O) verstehen"
+        display_order: 1
+    materials:
+      - title: "Java Collections – Data Structures & Algorithms"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 19
+    title: "Reflexion und Annotations"
+    learning_goals:
+      - description: "Reflection-API nutzen für dynamische Klasseninspektion"
+        display_order: 0
+      - description: "Eigene Annotationen erstellen und bei Bedarf interpretieren"
+        display_order: 1
+    materials:
+      - title: "Java Reflection Tutorial"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "TEXT"
+        skill_level: "EXPERT"
+
+  - running_number: 20
+    title: "Module und Build-Tools"
+    learning_goals:
+      - description: "Java-Module mit module-info.java definieren"
+        display_order: 0
+      - description: "Dependency-Managment mit Gradle/Maven einrichten"
+        display_order: 1
+    materials:
+      - title: "Gradle Build Tool Basics"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 21
+    title: "Testing und Qualitätssicherung"
+    learning_goals:
+      - description: "Unit-Tests mit JUnit schreiben und Ausführen (Mockito)"
+        display_order: 0
+      - description: "Code-Coverage analysieren und verbessern"
+        display_order: 1
+    materials:
+      - title: "JUnit5 Documentation"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 22
+    title: "UML und Entwurfsmuster – Grundlagen"
+    learning_goals:
+      - description: "Klassen-, Sequenz- und Objekt-Diagramme lesen/interpretieren"
+        display_order: 0
+      - description: "Singleton, Factory und Observer im Projekt implementieren"
+        display_order: 1
+    materials:
+      - title: "UML for Java – Diagramms and Patterns Basics"
+        link: ""
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+  - running_number: 23
+    title: "Architektur und Best Practices"
+    learning_goals:
+      - description: "SOLID-Prinzipien anwenden"
+        display_order: 0
+      - description: "Clean Code Principles für lesbare Java-Anwendungen nutzen"
+        display_order: 1
+    materials:
+      - title: "Clean Architecture for Enterprise Applications (Java)"
+        link: ""
+        category: "REQUIRED"
+        material_type: "BOOK"
+        skill_level: "EXPERT"
+
+  - running_number: 24
+    title: "Design Patterns und Best Practices"
+    learning_goals:
+      - description: "GoF-Entwurfsmodelle (Creational, Structural, Behavioral) in der Praxis verwenden"
+        display_order: 0
+      - description: "Anti-Pattern erkennen und Lösungen anwenden"
+        display_order: 1
+    materials:
+      - title: "Head First Design Patterns"
+        link: ""
+        category: "REQUIRED"
+        material_type: "BOOK"
+        skill_level: "EXPERT"
+
+tests:
+  - running_number: 1
+    title: "Grundlagen-Test"
+    description: "Variablen, Operatoren, Kontrollstrukturen"
+    after_unit_number: 4
+  - running_number: 2
+    title: "OOP-Grundlagen-Test"
+    description: "Klassen, Objekte, Konstruktoren, Vererbung"
+    after_unit_number: 8
+  - running_number: 3
+    title: "Fortgeschrittene OOP-Test"
+    description: "Interfaces, Generics, Exceptions"
+    after_unit_number: 12
+  - running_number: 4
+    title: "Streams und API-Test"
+    description: "Lambdas, Streams, Optionals, I/O"
+    after_unit_number: 16
+  - running_number: 5
+    title: "Systemprogrammierung-Konzepte-Test"
+    description: "Threading, Collections-Fortgeschritten, Reflection"
+    after_unit_number: 20
+  - running_number: 6
+    title: "Entwurfsmodelle und Architektur-Test"
+    description: "UML, Patterns, Best Practices"
+    after_unit_number: 24

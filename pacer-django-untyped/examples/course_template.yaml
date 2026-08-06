@@ -1,0 +1,102 @@
+course:
+  title: "Grundlagen der Programmierung"
+  slug: "grundlagen-der-programmierung"
+  description: "Einführung in die Programmierung mit Python"
+
+units:
+  - running_number: 1
+    title: "Einführung und Setup"
+    learning_goals:
+      - description: "Python installieren und Konfigurationscheck durchführen"
+        display_order: 0
+      - description: "Grundlegende Syntax-Regeln verstehen (Variablen, Zuweisung)"
+        display_order: 1
+      - description: "Einfache Hello-World-Programme schreiben und ausführen"
+        display_order: 2
+    materials:
+      - title: "Installationanleitung Python 3.12"
+        link: "https://python.org/downloads"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+      - title: "Übersicht: Entwicklungsumgebungen und Editoren"
+        link: "https://docs.python.org/3/tutorial/appendix.html"
+        category: "OPTIONAL"
+        material_type: "ARTICLE"
+        skill_level: "BASIC"
+      - title: "Einführungsvideo: Erste Schritte mit Python"
+        link: ""
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+      - title: "Übungsblatt 1 – Variablen und Datentypen"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "WORKBOOK"
+        skill_level: "BASIC"
+
+  - running_number: 2
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "if/else-Blöcke verwenden und Bedingungen formulieren"
+        display_order: 0
+      - description: "Schleifen (for, while) schreiben und ihre Unterschiede verstehen"
+        display_order: 1
+    materials:
+      - title: "Tutorial: Kontrollstrukturen in Python"
+        link: "https://docs.python.org/3/tutorial/controlflow.html"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+      - title: "Übungen: Verzweigungen und Schleifen"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "WORKBOOK"
+        skill_level: "BASIC"
+
+  - running_number: 3
+    title: "Datenstrukturen"
+    learning_goals:
+      - description: "Listen, Tupel und Dictionaries erstellen und manipulieren"
+        display_order: 0
+      - description: "Angemessene Datenstruktur für ein Problem wählen"
+        display_order: 1
+    materials:
+      - title: "Python Data Structures – Documentation"
+        link: "https://docs.python.org/3/tutorial/datastructures.html"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+      - title: "Quiz: Listen vs. Tupel vs. Dictionaries"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "QUIZ"
+        skill_level: "BASIC"
+
+  - running_number: 4
+    title: "Funktionen und Module"
+    learning_goals:
+      - description: "Eigene Funktionen definieren, Parameter und Rückgabewerte verwenden"
+        display_order: 0
+      - description: "Module importieren und wiederverwendbare Code-Strukturen erstellen"
+        display_order: 1
+    materials:
+      - title: "Kapitel: Funktionen in Python"
+        link: "https://docs.python.org/3/tutorial/controlflow.html#defining-functions"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "INTERMEDIATE"
+
+tests:
+  - running_number: 1
+    title: "Einführungstest – Setup und Syntax"
+    description: "Test zu Unit 1"
+    after_unit_number: 1
+  - running_number: 2
+    title: "Kontrollstrukturen-Test"
+    description: "Test zu Unit 2"
+    after_unit_number: 2
+  - running_number: 3
+    title: "Datenstrukturen-Test"
+    description: "Test zu Unit 3"
+    after_unit_number: 3
