@@ -701,6 +701,39 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail page (read-only view of student's progress)
+    // =========================================================================
+
+    @GetMapping("/courseruns/{runId}/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                 @PathVariable Long runId,
+                                 @PathVariable Long userId,
+                                 @AuthenticationPrincipal UserDetails principal,
+                                 Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Verify the run belongs to this course
+        CourseRun run = resolveRun(runId, course);
+
+        // Get the student's data
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        ProgressService.StudentDetailData detailData = progressService.getStudentDetailData(course, student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("student", student);
+        model.addAttribute("detail", detailData);
+        return "courses/student_detail";
+    }
+
+
+    // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================
 

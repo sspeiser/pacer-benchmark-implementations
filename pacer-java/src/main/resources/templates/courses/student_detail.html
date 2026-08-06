@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student detail')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courserun-' + ${run.id})}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        
+        <h1 th:text="${detail.user().displayName}">Student</h1>
+        <div class="flex mb" style="gap:2rem;">
+            <span>Email: <span th:text="${detail.user().email}">–</span></span>
+            <span>Pace: <span th:text="${detail.pace()}">normal</span></span>
+        </div>
+
+        <!-- Statistics section -->
+        <section class="card mb">
+            <h2>Statistics</h2>
+            <div class="grid grid-2">
+                <div><strong>Course runs:</strong> <span th:text="${detail.courseRunCount()}">0</span></div>
+                <div><strong>Test failures:</strong> <span th:text="${detail.testsFailed()}">0</span></div>
+            </div>
+        </section>
+
+        <!-- Course runs section -->
+        <section class="card mb">
+            <h2>Course runs</h2>
+            <div th:if="${detail.courseRuns.isEmpty()}" class="muted">Not enrolled in any run.</div>
+            <table th:unless="${detail.courseRuns.isEmpty()}">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Dates</th>
+                        <th>Status</th>
+                        <th>Sequence</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="runInfo : ${detail.courseRuns}">
+                        <td th:text="${runInfo.title()}">–</td>
+                        <td th:text="${runInfo.startDateStr()} + ' – ' + ${runInfo.endDateStr()}">–</td>
+                        <td><span class="status" th:text="${runInfo.statusLabel()}">Active</span></td>
+                        <td th:text="${runInfo.sequence()}">1</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Unit progress section -->
+        <section class="card mb">
+            <h2>Unit progress</h2>
+            
+            <!-- Finished units -->
+            <div th:if="${detail.finishedUnits.isEmpty()}" class="muted">No finished units.</div>
+            <table th:unless="${detail.finishedUnits.isEmpty()}">
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Status</th>
+                        <th>Finish date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="unit : ${detail.finishedUnits}">
+                        <td th:text="${unit.unitNumber() + '. ' + unit.title()}">–</td>
+                        <td><span class="status status-green" th:text="'finished'">Finished</span></td>
+                        <td th:text="${unit.finishDateStr()}">–</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- In progress units -->
+            <h3 th:if="${detail.inProgressUnits.isEmpty()}" class="mt">No in-progress units.</h3>
+            <table th:unless="${detail.inProgressUnits.isEmpty()}">
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="unit : ${detail.inProgressUnits}">
+                        <td th:text="${unit.unitNumber() + '. ' + unit.title()}">–</td>
+                        <td><span class="status status-blue" th:text="'in progress'">In progress</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Test history section -->
+        <section class="card mb">
+            <h2>Test history</h2>
+            
+            <div th:if="${detail.testSittings.isEmpty()}" class="muted">No test registrations.</div>
+            <table th:unless="${detail.testSittings.isEmpty()}">
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Date</th>
+                        <th>Attendance</th>
+                        <th>Score (%)</th>
+                        <th>Result</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="sitting : ${detail.testSittings}">
+                        <td th:text="${sitting.testNumber() + '. ' + sitting.testTitle()}">–</td>
+                        <td th:text="${sitting.testDateStr()}">–</td>
+                        <td>
+                            <span th:if="${sitting.attended()} == true" class="status status-green" th:text="'yes'">Yes</span>
+                            <span th:if="${sitting.attended()} == false" class="status status-red" th:text="'no'">No</span>
+                            <span th:if="${sitting.attended() == null}" th:text="'awaiting'">Awaiting</span>
+                        </td>
+                        <td th:text="${sitting.percentage() != null ? sitting.percentage().toString() : ''}">–</td>
+                        <td>
+                            <span th:if="${sitting.passed()} == true" class="status status-passed" th:text="'passed'">Passed</span>
+                            <span th:if="${sitting.passed()} == false" class="status status-red" th:text="'failed'">Failed</span>
+                            <span th:if="${sitting.passed() == null and sitting.attended() != null}" th:text="'—'">–</span>
+                        </td>
+                        <td th:text="${sitting.note()}">–</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
