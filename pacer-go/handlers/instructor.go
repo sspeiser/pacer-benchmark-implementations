@@ -1569,7 +1569,7 @@ func RunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				    SELECT DISTINCT tr2.running_number FROM test_results tr3
 				    JOIN test_registrations tre2 ON tre2.id = tr3.test_registration_id
 				    JOIN tests tr2 ON tr2.id = tre2.test_id
-				    WHERE tre2.user_id = ? AND tr3.passed = 0
+				    WHERE tre2.user_id = ? AND tr3.attended = 1 AND tr3.passed = 0
 				  )
 				  AND t.running_number NOT IN (
 				    SELECT DISTINCT tr4.running_number FROM test_results tr5

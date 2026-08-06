@@ -24,6 +24,7 @@ const (
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -203,23 +204,51 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+// Per spec: Failed only when attended AND graded as fail. Absence is not failure.
+// Ungraded tests (attended but no pass/fail recorded) are pending grade — never overdue.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
+	if reg == nil && result == nil {
+		// Never registered, no result: treat based on due date
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+
+	// Has a registration but no result at all → pending grade (never overdue)
+	if reg != nil && result == nil {
+		return StatusPendingGrade
+	}
+
+	// Has a result — check attendance and grading
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
+		// Attended + pass recorded: passed on time or late (unchanged)
+		if result.Attended && result.Passed != nil && *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+
+		// Attended + explicit fail recorded: failed (only case for failed)
+		if result.Attended && result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+
+		// Absent (not attended): treated as "not taken" — not yet due or overdue
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+
+		// Attended but no pass/fail recorded (or attended with just a score): pending grade
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Fallback: has registration, no result → pending grade
+	return StatusPendingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
