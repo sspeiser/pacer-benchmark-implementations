@@ -96,6 +96,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/{$}", handlers.CourseRunUpdate(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/students/{userID}", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/add/{$}", handlers.CourseRunEnroll(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/remove/{$}", handlers.CourseRunUnenroll(database))
@@ -362,6 +363,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return m
 		},
+		"strToLower": strings.ToLower,
 	}
 
 	// Parse only the base layout; page templates are parsed per-request in DefaultRenderer.Render.

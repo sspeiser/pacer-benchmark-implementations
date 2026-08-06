@@ -2230,3 +2230,256 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+// StudentDetail shows a read-only detail page for a student across their whole history.
+
+// StudentDetail shows a read-only detail page for a student across their whole history.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+		targetUserIDStr := r.PathValue("userID")
+		targetUserID, _ := strconv.ParseInt(targetUserIDStr, 10, 64)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		// Load the target student user
+		var targetUser models.User
+		err := db.QueryRow(`SELECT id, email, username, first_name, last_name FROM users WHERE id = ?`,
+			targetUserID).Scan(&targetUser.ID, &targetUser.Email, &targetUser.Username,
+			&targetUser.FirstName, &targetUser.LastName)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Get the pace for this participant
+		var pace string
+		db.QueryRow(`SELECT COALESCE(pace, 'normal') FROM course_users WHERE user_id = ? AND course_id = ?`,
+			targetUserID, course.ID).Scan(&pace)
+
+		// Create progress calculator
+		pc := services.NewProgressCalculator(db, *course)
+
+		// Statistics: compute units and tests status
+		units, _ := pc.ComputeUnitsWithStatus(targetUserID, pace)
+		totalUnits := len(units)
+		var unitsDone int
+		for _, u := range units {
+			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+				unitsDone++
+			}
+		}
+
+		tests, _ := pc.ComputeTestsWithStatus(targetUserID, pace)
+		totalTests := len(tests)
+		var testsDone int
+		for _, t := range tests {
+			passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
+			if passed {
+				testsDone++
+			}
+		}
+
+		// Get next test info
+		nextTestID, nextTestTitle := getNextTestInfo(db, course.ID, targetUserID)
+
+		// Overall status
+		status, _ := pc.ParticipantStatus(targetUserID, pace)
+
+		// Test failures (total failed sittings across all tests in course)
+		testFailures := countTotalFailedSittings(db, course.ID, targetUserID)
+
+		// Open failures for next test
+		var openFailures string
+		if nextTestID == 0 {
+			openFailures = "" // Empty means no next test (passed all)
+		} else {
+			openFailCount := countOpenFailures(db, targetUserID, nextTestID)
+			openFailures = strconv.Itoa(openFailCount)
+		}
+
+		// Days since last attended
+		daysSinceLast := getDaysSinceLastAttended(db, targetUserID)
+		var daysSinceLastStr string
+		if daysSinceLast < 0 {
+			daysSinceLastStr = "" // Empty means never attended
+		} else {
+			daysSinceLastStr = strconv.Itoa(daysSinceLast)
+		}
+
+		// Has registered ahead (for future test date in the current run)
+		hasRegisteredAhead := hasFutureRegistration(db, targetUserID, runID)
+
+		// Course runs: get all enrolled course runs for this user in this course
+		runRows, err := db.Query(`
+			SELECT cr.id, cr.title, cr.start_date, cr.end_date, cr.status, cre.sequence
+			FROM course_run_enrollments cre
+			JOIN course_runs cr ON cr.id = cre.course_run_id
+			WHERE cre.user_id = ? AND cr.course_id = ?
+			ORDER BY cre.sequence ASC`, targetUserID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		defer runRows.Close()
+
+		type StudentRun struct {
+			ID        int64
+			Title     string
+			StartDate string
+			EndDate   string
+			Status    string
+			Sequence  int
+		}
+		var studentRuns []StudentRun
+		for runRows.Next() {
+			var sr StudentRun
+			runRows.Scan(&sr.ID, &sr.Title, &sr.StartDate, &sr.EndDate, &sr.Status, &sr.Sequence)
+			studentRuns = append(studentRuns, sr)
+		}
+
+		// Unit progress: separate finished and in-progress units
+		type FinishedUnit struct {
+			Unit models.Unit
+			Date time.Time
+		}
+		var finishedUnits []FinishedUnit
+		var inProgressUnits []services.UnitWithStatus
+
+		for _, u := range units {
+			if u.Progress != nil && u.Progress.FinishedAt != nil {
+				finishedUnits = append(finishedUnits, FinishedUnit{
+					Unit: u.Unit,
+					Date: *u.Progress.FinishedAt,
+				})
+			} else if u.Status == services.StatusInProgress || u.Status == services.StatusBehind ||
+				u.Status == services.StatusNotStarted || u.Status == services.StatusNotYetDue {
+				inProgressUnits = append(inProgressUnits, u)
+			}
+		}
+
+		// Test history: get all test registrations with results
+		type TestSitting struct {
+			Registration   models.TestRegistration
+			TestNumber     int
+			TestTitle      string
+			ScheduledAt    time.Time
+			Attended       bool
+			Score          *float64
+			Passed         *bool
+			Notes          string
+			AwaitingResult bool
+		}
+
+		testRows, err := db.Query(`
+			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+			       t.running_number, t.title, td.scheduled_at,
+			       res.attended, res.percentage, res.passed, res.notes
+			FROM test_registrations tr
+			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
+			LEFT JOIN test_dates td ON td.id = tr.test_date_id
+			LEFT JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ?
+			ORDER BY COALESCE(td.scheduled_at, tr.registered_at) ASC, t.running_number ASC`,
+			course.ID, targetUserID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		defer testRows.Close()
+
+		var testHistory []TestSitting
+		for testRows.Next() {
+			var ts TestSitting
+			var registeredAt time.Time
+			var scheduledAt sql.NullTime
+			var attendedInt int
+			var percentage sql.NullFloat64
+			var passedInt sql.NullInt64
+			var notes string
+
+			err := testRows.Scan(&ts.Registration.ID, &ts.Registration.UserID, &ts.Registration.TestID,
+				&ts.Registration.TestDateID, &registeredAt,
+				&ts.TestNumber, &ts.TestTitle, &scheduledAt,
+				&attendedInt, &percentage, &passedInt, &notes)
+			if err != nil {
+				continue
+			}
+
+			ts.Registration.RegisteredAt = registeredAt
+			ts.Notes = notes
+
+			if scheduledAt.Valid {
+				ts.ScheduledAt = scheduledAt.Time
+			}
+
+			// Determine if we have a recorded result (test_result row exists)
+			hasResult := attendedInt != 0 || percentage.Valid || passedInt.Valid
+
+			if hasResult && attendedInt == 1 {
+				ts.Attended = true
+				if percentage.Valid {
+					pct := percentage.Float64
+					ts.Score = &pct
+				}
+				if passedInt.Valid {
+					passedBool := passedInt.Int64 == 1
+					ts.Passed = &passedBool
+				}
+			} else if hasResult && attendedInt == 0 {
+				// They registered but didn't attend (no-show) or marked as not attending
+				ts.Attended = false
+				if percentage.Valid {
+					pct := percentage.Float64
+					ts.Score = &pct
+				}
+				if passedInt.Valid {
+					passedBool := passedInt.Int64 == 1
+					ts.Passed = &passedBool
+				}
+			} else {
+				// No test_result record - awaiting a result
+				ts.AwaitingResult = true
+				ts.Attended = false
+			}
+
+			testHistory = append(testHistory, ts)
+		}
+
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      ConsumeFlash(w, r),
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"TargetUser":          targetUser,
+				"Pace":                pace,
+				"RunID":               runID,
+				"RunCount":            len(studentRuns),
+				"UnitsDone":           unitsDone,
+				"TotalUnits":          totalUnits,
+				"TestsDone":           testsDone,
+				"TotalTests":          totalTests,
+				"TestFailures":        testFailures,
+				"OpenFailures":        openFailures,
+				"DaysSinceLastAtt":    daysSinceLastStr,
+				"HasRegisteredAhead":  hasRegisteredAhead,
+				"NextTestID":          nextTestID,
+				"NextTestTitle":       nextTestTitle,
+				"Status":              status,
+				"CourseRuns":          studentRuns,
+				"FinishedUnits":       finishedUnits,
+				"InProgressUnits":     inProgressUnits,
+				"TestHistory":         testHistory,
+			},
+		})
+	}
+}
+
