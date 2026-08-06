@@ -5,70 +5,70 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
+{{$nextTests := index .Data "NextTests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
+<p><a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a></p>
 
-<p>
-    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
-</p>
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/walk-ins/" class="card">
+    <h2>Add a walk-in</h2>
+    <label>Participant
+        <select name="participant_id" id="walk-in-participant">
+            {{range $participants}}<option value="{{.ID}}" data-next="{{index $nextTests .ID}}">{{.Username}}</option>{{end}}
+        </select>
+    </label>
+    <label>Test
+        <select name="test_id" id="walk-in-test">
+            <option value="">Choose test</option>
+            {{range $tests}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
+        </select>
+    </label>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
 <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Percentage</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
+        <thead><tr><th>Student</th><th>Test</th><th>Change test</th><th>Attended</th><th>Score</th><th>Passed</th><th>Notes</th></tr></thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
         <tr>
+            <td><strong>{{.User.Username}}</strong><br><span class="muted small">{{.User.Email}}</span></td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
-            </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
-            <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
+                <select form="change-test-{{$regID}}" name="test_id" class="change-test" data-next="{{index $nextTests .User.ID}}">
+                    <option value="">Choose test</option>
+                    {{range $tests}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
                 </select>
+                <button form="change-test-{{$regID}}" type="submit" class="btn">Change test</button>
             </td>
-            <td>
-                <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"> %
-            </td>
-            <td>
-                <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
-                </select>
-            </td>
-            <td>
-                <input type="text" name="notes_{{$regID}}" style="width:12rem;"
-                    value="{{if .Result}}{{.Result.Notes}}{{end}}">
-            </td>
+            <td><input type="checkbox" name="attended_{{$regID}}" value="1" {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}} aria-label="Attended"></td>
+            <td><input type="number" min="0" max="100" name="percentage_{{$regID}}" step="any" style="width:5rem;" value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"></td>
+            <td><select name="passed_{{$regID}}" style="width:auto;"><option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>Unset</option><option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Passed</option><option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Failed</option></select></td>
+            <td><input type="text" name="notes_{{$regID}}" style="width:12rem;" value="{{if .Result}}{{.Result.Notes}}{{end}}"></td>
         </tr>
         {{end}}
         </tbody>
     </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-    </div>
+    <div class="mt"><button type="submit" class="btn-primary">Save Results</button></div>
 </form>
+{{range $registrations}}
+<form id="change-test-{{.Reg.ID}}" method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/"><input type="hidden" name="registration_id" value="{{.Reg.ID}}"></form>
 {{end}}
-
-<div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
-</div>
+{{end}}
+<script>
+(function () {
+  function setDefault(participant, test) { if (participant && test && participant.dataset.next) test.value = participant.dataset.next; }
+  var p = document.getElementById('walk-in-participant'), t = document.getElementById('walk-in-test');
+  if (p && t) { setDefault(p.options[p.selectedIndex], t); p.addEventListener('change', function () { setDefault(this.options[this.selectedIndex], t); }); }
+  document.querySelectorAll('.change-test').forEach(function (s) { if (s.dataset.next) s.value = s.dataset.next; });
+}());
+</script>
+<div class="mt"><a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a></div>
 {{end}}
