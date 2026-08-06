@@ -274,12 +274,21 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
+        # Requirement 1 & 2: Failed means attended AND graded as fail.
+        # Absence or no pass/fail recorded means the test was "not taken"
+        # and should fall through to normal registration/due-date logic.
         if result:
-            if result.passed:
+            if result.attended and result.passed is True:
+                # Attended and passed
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.attended and result.passed is False:
+                # Attended and explicitly graded as fail - this is the only "Failed" case
+                return TestStatus.FAILED
+            # Result exists but either not attended or no pass/fail recorded.
+            # Per Requirement 2 (attendance authoritative) and Requirement 3 (ungraded),
+            # treat as "not taken" and fall through to normal logic.
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
