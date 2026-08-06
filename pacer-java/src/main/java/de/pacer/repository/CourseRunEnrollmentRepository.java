@@ -24,4 +24,22 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // without open-in-view.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("run") CourseRun run);
+
+    /** Returns the number of course runs (for one course) that a user is enrolled in. */
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.user = :user AND e.courseRun.course.id = :courseId")
+    long countByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** All course runs for a given course (for the "Move to another run" candidate list). */
+    @Query("SELECT r FROM CourseRun r WHERE r.course.id = :courseId ORDER BY r.startDate DESC")
+    List<CourseRun> findByCourseIdOrderByStartDateDesc(@Param("courseId") Long courseId);
+
+    /** Count of non-demo enrollments in a given course for each participant. */
+    @Query("SELECT e.user.id as userId, COUNT(e) as cnt " +
+           "FROM CourseRunEnrollment e WHERE e.courseRun.course.id = :courseId " +
+           "AND e.courseRun.status != 'demo' GROUP BY e.user.id")
+    List<Object[]> countNonDemoByUser(@Param("courseId") Long courseId);
+
+    /** Count of non-staff-user enrollments in a given run. */
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :run AND e.user.isStaff = false")
+    long countNonStaffByCourseRun(@Param("run") CourseRun run);
 }

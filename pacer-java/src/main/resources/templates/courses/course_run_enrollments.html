@@ -24,7 +24,7 @@
                     <select id="course_user_id" name="course_user_id" required>
                         <option th:each="cu : ${available}"
                                 th:value="${cu.id}"
-                                th:text="${cu.user.username} + ' (' + ${cu.user.email} + ')'">user (email)</option>
+                                th:text="${ cu.user.username } + ' (' + ${ cu.user.email } + ')'">user (email)</option>
                     </select>
                 </div>
                 <button type="submit" class="btn btn-primary">Enroll participant</button>
@@ -39,19 +39,40 @@
                 <tr>
                     <th>Username</th>
                     <th>Email</th>
+                    <th>Course runs</th>
                     <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
-                <tr th:each="e : ${enrollments}">
-                    <td th:text="${e.user.username}">–</td>
-                    <td th:text="${e.user.email}">–</td>
+                <tr th:each="row : ${enrollmentRows}">
+                    <td th:text="${row.enrollment().user.username}">–</td>
+                    <td th:text="${row.enrollment().user.email}">–</td>
+                    <td th:text="${row.courseRunsCount()}">0</td>
                     <td>
-                        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                              method="post">
-                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                            <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
-                        </form>
+                        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                            <!-- Remove from run -->
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${row.enrollment().id})}"
+                                  method="post" style="display:inline;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                            </form>
+
+                            <!-- Move to another run (only if there are candidate runs) -->
+                            <div th:if="${#lists.size(row.candidateCourseRunsForMove())} > 0">
+                                <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/move/(slug=${course.slug},id=${run.id})}"
+                                      method="post" style="display:inline;" class="flex" style="gap:0.25rem;align-items:center;">
+                                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                    <input type="hidden" name="origin_enrollment_id" th:value="${row.enrollment().id}"/>
+                                    <select name="target_run_id" style="width:auto;font-size:0.8rem;">
+                                        <option value="">Move to...</option>
+                                        <option th:each="cr : ${row.candidateCourseRunsForMove()}"
+                                                th:value="${cr.id}"
+                                                th:text="${cr.title}"></option>
+                                    </select>
+                                    <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                                </form>
+                            </div>
+                        </div>
                     </td>
                 </tr>
             </tbody>

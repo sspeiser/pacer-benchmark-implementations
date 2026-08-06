@@ -429,26 +429,82 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // Cross-run test aggregation: collect all registrations across ALL runs
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        // Track which non-demo runs have results for each test
+        Set<Long> nonDemoCourseRunIds = new HashSet<>();
+        for (CourseRunEnrollment e : userEnrollments) {
+            CourseRun cr = e.getCourseRun();
+            if (cr != null && !"demo".equals(cr.getStatus())) {
+                nonDemoCourseRunIds.add(cr.getId());
+            }
+        }
+
+        // Aggregate results by test ID: pass/fail from non-demo runs, union semantics
+        Set<Long> passedTestIds = new HashSet<>();
+        Map<Long, Boolean> aggregatedPassedByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            boolean isNonDemo = nonDemoCourseRunIds.contains(
+                    tr.getTestDate() != null && tr.getTestDate().getCourseRun() != null
+                            ? tr.getTestDate().getCourseRun().getId() : -1L);
+
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (isNonDemo && result != null && result.getPassed() != null) {
+                registrationByTestId.putIfAbsent(testId, tr);
+                if (Boolean.TRUE.equals(result.getPassed())) {
+                    passedTestIds.add(testId);
+                    aggregatedPassedByTestId.put(testId, Boolean.TRUE);
+                }
+            } else if (!isNonDemo) {
+                // Still register for schedule purposes but results don't aggregate
+                registrationByTestId.putIfAbsent(testId, tr);
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
 
         List<TestRow> testRows = new ArrayList<>();
-        for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+        Set<Long> allTestIdSet = new HashSet<>();
+        for (TestRegistration tr : registrations) {
+            allTestIdSet.add(tr.getTest().getId());
+        }
+
+        for (long i = 1; i <= tests.size(); i++) {
+            Test test = null;
+            for (Test t : tests) {
+                if (t.getRunningNumber() == i) { test = t; break; }
             }
-            LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+            if (test == null) continue;
+
+            TestRegistration reg = registrationByTestId.get(test.getId());
+            // Get the best aggregated result: passed from non-demo runs
+            TestResult aggResult = null;
+            if (reg != null && aggregatedPassedByTestId.containsKey(reg.getTest().getId())) {
+                aggResult = new TestResult();
+                aggResult.setPassed(aggregatedPassedByTestId.get(test.getId()));
+            } else {
+                // Fall back to the single registration's result
+                if (reg != null) {
+                    aggResult = testResultRepository.findByTestRegistration(reg).orElse(null);
+                }
+            }
+            boolean passed = aggregatedPassedByTestId.getOrDefault(test.getId(), false);
+            ProgressService.TestStatus status;
+            if (passed) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (reg != null && aggResult != null && aggResult.getPassed() != null) {
+                if (!Boolean.TRUE.equals(aggResult.getPassed())) {
+                    status = ProgressService.TestStatus.FAILED;
+                } else {
+                    status = ProgressService.TestStatus.REGISTERED;
+                }
+            } else {
+                status = progressService.calculateTestStatus(reg, aggResult, testSchedule.get(test.getId()), now);
+            }
+            testRows.add(new TestRow(test, reg, resultFromPassed(passed), testSchedule.get(test.getId()), status));
         }
 
         // Test dates per course run (for enrollment info)
@@ -466,6 +522,12 @@ public class CourseController {
         model.addAttribute("now", now);
         model.addAttribute("currentUser", user);
         return "courses/course_tests";
+    }
+
+    private TestResult resultFromPassed(boolean passed) {
+        TestResult r = new TestResult();
+        r.setPassed(passed);
+        return r;
     }
 
     // =========================================================================
