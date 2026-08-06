@@ -668,13 +668,26 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            # Format open failures - show number or placeholder
+            if p.open_failures is None:
+                open_failures_str = "—"
+            else:
+                open_failures_str = str(p.open_failures)
+            
+            # Format days since last attended - show number or placeholder
+            if p.days_since_last_attended is None:
+                days_attended_str = "—"
+            else:
+                days_attended_str = str(p.days_since_last_attended)
+            
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -685,14 +698,18 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.test_failures,
+                open_failures_str,
+                days_attended_str,
+                "✓" if p.registered_ahead else "",
                 p.status.label,
             ])
 
         return response
 
+    # Get next-test summary for the run overview
+    test_summary = calc.get_next_test_summary()
+    
     return render(
         request,
         "courses/course_run_overview.html",
@@ -702,6 +719,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
         },
     )
 
