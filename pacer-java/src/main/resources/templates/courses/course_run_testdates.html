@@ -16,6 +16,10 @@
 
         <div th:if="${testDates.isEmpty()}" class="card muted mb">No test dates yet for this run.</div>
 
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info mb">
+            Only instructors can change enrollments.
+        </div>
+
         <table th:unless="${testDates.isEmpty()}" class="mb">
             <thead>
                 <tr>
@@ -34,7 +38,7 @@
                         <span th:unless="${td.registrationDeadline != null}" class="muted">—</span>
                     </td>
                     <td th:text="${registrationCounts[td.id] ?: 0}">0</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${td.id})}"
@@ -44,7 +48,7 @@
             </tbody>
         </table>
 
-        <div class="card container-md">
+        <div class="card container-md" th:if="${ctx.canInstruct()}">
             <h2>Create test dates</h2>
             <p class="muted small">
                 This <strong>replaces the existing test dates</strong> for this run with newly generated ones.

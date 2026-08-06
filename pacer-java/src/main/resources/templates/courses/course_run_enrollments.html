@@ -14,7 +14,11 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info mb">
+            Only instructors can change enrollments.
+        </div>
+
+        <div class="card container-md mb" th:if="${ctx.canInstruct()}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -46,7 +50,7 @@
                 <tr th:each="e : ${enrollments}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                                   method="post">
