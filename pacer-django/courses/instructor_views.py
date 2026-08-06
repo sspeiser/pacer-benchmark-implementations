@@ -740,11 +740,17 @@ def course_run_enrollments(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
 
+    # Get enrolled user_ids and all enrollments for run (including demo/staff for filtering later)
     enrolled_user_ids = list(
         CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
             "user_id", flat=True
         )
     )
+
+    demorun_ids = set(
+        CourseRun.objects.filter(status=CourseRun.Status.DEMO).values_list("id", flat=True)
+    )
+    staff_user_ids = set(User.objects.filter(is_staff=True).values_list("id", flat=True))
 
     enrolled = (
         CourseUser.objects.filter(
@@ -761,6 +767,45 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Compute course_runs_count per enrolled user and move candidates -- Req 4 & 5
+    all_my_enrs = CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids,
+        course_run__course=course,
+    ).select_related("user", "course_run")
+
+    course_runs_map: dict[int, int] = {}  # user_id -> count of non-demo enrollments
+    
+    for enr in all_my_enrs:
+        uid = enr.user_id
+        if uid not in demorun_ids and uid not in staff_user_ids:
+            pass  # we check run status below
+        elif enr.course_run_id in demorun_ids or enr.user_id in staff_user_ids:
+            continue  # these don't count
+        
+    course_runs_map = {uid: 0 for uid in enrolled_user_ids}
+    held_runs: dict[int, set[int]] = {uid: set() for uid in enrolled_user_ids}
+
+    for enr in all_my_enrs:
+        uid = enr.user_id
+        if uid not in course_runs_map:
+            continue
+        if uid in staff_user_ids or enr.course_run_id in demorun_ids:
+            continue
+        course_runs_map[uid] += 1
+        held_runs[uid].add(enr.course_run_id)
+
+    other_non_demo = [
+        run for run in CourseRun.objects.filter(course=course)
+        if run.status != CourseRun.Status.DEMO and run.id != course_run_id
+    ]
+
+    move_candidates: dict[int, list[tuple[int, str]]] = {}
+    for cu in enrolled:
+        uid = cu.user_id
+        held = held_runs.get(uid, set())
+        candidates = [(r.id, r.title) for r in other_non_demo if r.id not in held]
+        move_candidates[uid] = candidates
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -771,6 +816,8 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled,
             "available": available,
+            "move_candidates": move_candidates,
+            "user_cr_count": course_runs_map,
         },
     )
 
@@ -808,6 +855,68 @@ def remove_from_run(
         messages.success(
             request,
             f"Removed {course_user.user.username} from {course_run.title}.",
+        )
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+    )
+
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_to_another_run(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Move a participant from one run to another. (Req 3, 4, and messages.)
+
+    POST parameters: target_run_id, course_user_id.  Deletes the source
+    enrollment and creates/re-uses one in the target run; test results stay.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    source_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    target_run_id = request.POST.get("target_run_id")
+    course_user_id_str = request.POST.get("course_user_id")
+
+    if not target_run_id or not course_user_id_str:
+        messages.error(request, "Missing parameters.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    target_run = get_object_or_404(CourseRun, id=int(target_run_id), course=course)
+
+    course_user = get_object_or_404(
+        CourseUser, id=int(course_user_id_str), course=course
+    )
+
+    # Delete source enrollment (results stay intact -- Req 3)
+    enrollment = CourseRunEnrollment.objects.filter(
+        user=course_user.user, course_run=source_run
+    ).first()
+    if enrollment is not None:
+        enrollment.delete()
+
+    # Create new enrollment in target run (never duplicate -- Req 4)
+    _, created = CourseRunEnrollment.objects.get_or_create(
+        user=course_user.user, course_run=target_run
+    )
+    if created:
+        messages.success(
+            request, f"Moved {course_user.user.username} to {target_run.title}."
         )
 
     return redirect(

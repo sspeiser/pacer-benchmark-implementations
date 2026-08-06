@@ -35,6 +35,7 @@
             <tr>
                 <th>Participant</th>
                 <th>Email</th>
+                <th>Course runs</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -43,15 +44,30 @@
             <tr>
                 <td>{{ cu.user.username }}</td>
                 <td>{{ cu.user.email }}</td>
+                <td>{{ user_cr_count|get_item:cu.user.id|default:"0" }}</td>
                 <td>
                     <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
+                    {% with cands=move_candidates|get_item:cu.user.id %}
+                    {% if cands and cands|length > 0 %}
+                    <form method="post" action="{% url 'courses:move_to_another_run' course.slug course_run.id %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="course_user_id" value="{{ cu.id }}">
+                        <select name="target_run_id">
+                            {% for rid, rtitle in cands %}
+                            <option value="{{ rid }}">{{ rtitle }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
+                    {% endwith %}
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="3" class="muted">No participants enrolled in this run.</td></tr>
+            <tr><td colspan="4" class="muted">No participants enrolled in this run.</td></tr>
             {% endfor %}
         </tbody>
     </table>
