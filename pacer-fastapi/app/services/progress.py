@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -128,6 +129,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    course_runs: int = 0
 
 
 class ProgressCalculator:
@@ -326,7 +328,7 @@ class ProgressCalculator:
         return result
 
     def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+        """Return tests aggregated by test number across non-demo run history."""
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -353,17 +355,26 @@ class ProgressCalculator:
         unit_schedule = self._build_schedule(pace, runs)
 
         # Build test registrations and results
+        # Results are historical: moving/removing an enrollment must not erase
+        # them.  Demo-run registrations are deliberately not progression data.
         registrations = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            old = reg_by_test.get(reg.test_id)
+            # A pass wins over failures from another run; otherwise retain the
+            # latest recorded attempt for the useful badge and score.
+            if old is None or (reg.result and reg.result.passed and not (old.result and old.result.passed)) or reg.registered_at > old.registered_at:
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -406,7 +417,12 @@ class ProgressCalculator:
         from app.models import CourseUser
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,  # noqa: E712
+                course_run.status != "demo",
+            )
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
@@ -425,12 +441,22 @@ class ProgressCalculator:
             ).all()} if self.course.units else {}
             units = [UnitInfo(u, self._calculate_unit_status(progresses.get(u.id), schedule.get(u.id), now), schedule.get(u.id), progresses.get(u.id)) for u in self.course.units]
             dates = self.db.query(TestDate).filter(TestDate.course_run_id == course_run.id).all()
-            date_ids = [d.id for d in dates]
-            regs = self.db.query(TestRegistration).filter(
-                TestRegistration.user_id == user.id,
-                TestRegistration.test_date_id.in_(date_ids),
-            ).all() if date_ids else []
-            reg_by_test = {r.test_id: r for r in regs}
+            regs = (
+                self.db.query(TestRegistration)
+                .join(TestRegistration.test)
+                .join(TestRegistration.test_date)
+                .join(TestDate.course_run)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    Test.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                ).all()
+            )
+            reg_by_test: dict[int, TestRegistration] = {}
+            for reg in regs:
+                old = reg_by_test.get(reg.test_id)
+                if old is None or (reg.result and reg.result.passed and not (old.result and old.result.passed)) or reg.registered_at > old.registered_at:
+                    reg_by_test[reg.test_id] = reg
             tests = [TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, dates) for t in self.course.tests]
             overdue_units = sum(u.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) for u in units)
             overdue_tests = sum(t.status == TestStatus.OVERDUE for t in tests)
@@ -440,7 +466,12 @@ class ProgressCalculator:
             status = ParticipantStatus.RED if overdue_units >= 4 or overdue_tests >= 2 else ParticipantStatus.YELLOW if overdue_units >= 2 or overdue_tests >= 1 else ParticipantStatus.GREEN
             next_u = next((u.unit.title for u in units if u.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)), "—")
             next_t = next((t.test.title for t in tests if t.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)), "—")
-            result.append(ParticipantInfo(user.id, user.email, user.full_name, pace, overdue_units, overdue_tests, status, completed, len(units), passed, len(tests), failed, next_u, next_t))
+            run_count = self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            ).count()
+            result.append(ParticipantInfo(user.id, user.email, user.full_name, pace, overdue_units, overdue_tests, status, completed, len(units), passed, len(tests), failed, next_u, next_t, run_count))
         return result
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -449,7 +480,12 @@ class ProgressCalculator:
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
@@ -498,6 +534,11 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    course_runs=self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(
+                        CourseRunEnrollment.user_id == user.id,
+                        CourseRun.course_id == self.course.id,
+                        CourseRun.status != "demo",
+                    ).count(),
                 )
             )
 

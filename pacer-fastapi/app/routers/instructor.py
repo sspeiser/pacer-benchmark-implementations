@@ -401,15 +401,48 @@ def manage_course_runs(
         query = query.filter(CourseRun.instructor_id == current_user.id)
 
     course_runs = _sort_course_runs(query.all())
+    enrolled_counts = {
+        run.id: db.query(CourseRunEnrollment).join(CourseRunEnrollment.user).filter(
+            CourseRunEnrollment.course_run_id == run.id,
+            User.is_staff == False,  # noqa: E712
+            run.status != "demo",
+        ).count()
+        for run in course_runs
+    }
 
     base.update(
         {
             "course_runs": course_runs,
+            "enrolled_counts": enrolled_counts,
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "my" if scope == "my" else "all",
         }
     )
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move")
+async def course_run_move(
+    slug: str, course_run_id: int, enrollment_id: int, request: Request,
+    target_run_id: int = Form(...), csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    source = db.get(CourseRun, course_run_id)
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    target = db.get(CourseRun, target_run_id)
+    if not source or not target or source.course_id != ctx.course.id or target.course_id != ctx.course.id or not enrollment or enrollment.course_run_id != source.id:
+        raise HTTPException(status_code=404)
+    if db.query(CourseRunEnrollment).filter_by(user_id=enrollment.user_id, course_run_id=target.id).first():
+        raise HTTPException(status_code=400, detail="Already enrolled")
+    username = enrollment.user.username
+    db.delete(enrollment)
+    db.add(CourseRunEnrollment(user_id=enrollment.user_id, course_run_id=target.id, sequence=1))
+    db.commit()
+    redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{source.id}/enrollments/", status_code=302)
+    add_flash(redirect, request, f"Moved {username} to {target.title}.", "success")
+    return redirect
 
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/overview/", response_class=HTMLResponse)
@@ -441,9 +474,19 @@ def course_run_enrollments(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id: raise HTTPException(status_code=404)
     enrolled_ids = {e.user_id for e in course_run.enrollments}
-    participants = [cu for cu in db.query(CourseUser).filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True).all() if cu.user_id not in enrolled_ids]
+    participants = [cu for cu in db.query(CourseUser).join(CourseUser.user).filter(
+        CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True, User.is_staff == False
+    ).all() if cu.user_id not in enrolled_ids]
+    all_runs = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).order_by(CourseRun.start_date).all()
+    enrolled_run_ids: dict[int, set[int]] = {}
+    for e in db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(CourseRun.course_id == ctx.course.id).all():
+        enrolled_run_ids.setdefault(e.user_id, set()).add(e.course_run_id)
+    move_options = {
+        e.id: [r for r in all_runs if r.id != course_run.id and r.id not in enrolled_run_ids.get(e.user_id, set())]
+        for e in course_run.enrollments if not e.user.is_staff
+    }
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "enrollments": course_run.enrollments, "available_participants": participants})
+    base.update({"course_run": course_run, "enrollments": course_run.enrollments, "available_participants": participants, "move_options": move_options})
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
 
