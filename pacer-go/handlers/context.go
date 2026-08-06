@@ -28,6 +28,7 @@ type PageData struct {
 	User       *models.User
 	CourseUser *models.CourseUser
 	Course     *models.Course
+	ActiveRuns []models.CourseRun
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
