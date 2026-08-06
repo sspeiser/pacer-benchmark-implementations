@@ -84,6 +84,7 @@ func main() {
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/students/{userID}", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
@@ -280,7 +281,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",

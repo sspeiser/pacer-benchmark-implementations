@@ -1138,6 +1138,148 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
+type studentDetailRun struct {
+	Title, StartDate, EndDate, Status string
+	StatusLabel                       string
+	Sequence                          int
+}
+
+type studentDetailUnit struct {
+	Number                int
+	Title                 string
+	Finished              bool
+	StartedAt, FinishedAt *time.Time
+}
+
+type studentDetailTest struct {
+	Number     int
+	Title      string
+	Date       time.Time
+	HasResult  bool
+	Attended   bool
+	Percentage sql.NullFloat64
+	Passed     sql.NullBool
+	Notes      string
+}
+
+// StudentDetail shows an instructor a participant's complete, read-only history.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		id, err := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+		var student models.User
+		if err := db.QueryRow(`SELECT id,email,username,first_name,last_name FROM users WHERE id=? AND is_staff=0`, id).Scan(&student.ID, &student.Email, &student.Username, &student.FirstName, &student.LastName); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		var pace string
+		if err := db.QueryRow(`SELECT pace FROM course_users WHERE user_id=? AND course_id=? AND is_participant=1`, id, course.ID).Scan(&pace); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		var runs []studentDetailRun
+		rrows, _ := db.Query(`SELECT cr.title,cr.start_date,cr.end_date,cr.status,cre.sequence FROM course_run_enrollments cre JOIN course_runs cr ON cr.id=cre.course_run_id WHERE cre.user_id=? AND cr.course_id=? ORDER BY cre.sequence`, id, course.ID)
+		if rrows != nil {
+			defer rrows.Close()
+			for rrows.Next() {
+				var x studentDetailRun
+				rrows.Scan(&x.Title, &x.StartDate, &x.EndDate, &x.Status, &x.Sequence)
+				x.StatusLabel = strings.Title(x.Status)
+				runs = append(runs, x)
+			}
+		}
+
+		var units []studentDetailUnit
+		urows, _ := db.Query(`SELECT u.running_number,u.title,up.started_at,up.finished_at FROM units u LEFT JOIN unit_progress up ON up.unit_id=u.id AND up.user_id=? WHERE u.course_id=? AND up.started_at IS NOT NULL ORDER BY u.running_number`, id, course.ID)
+		if urows != nil {
+			defer urows.Close()
+			for urows.Next() {
+				var x studentDetailUnit
+				urows.Scan(&x.Number, &x.Title, &x.StartedAt, &x.FinishedAt)
+				x.Finished = x.FinishedAt != nil
+				units = append(units, x)
+			}
+		}
+
+		var sittings []studentDetailTest
+		trows, _ := db.Query(`SELECT t.running_number,t.title,td.scheduled_at,res.id,res.attended,res.percentage,res.passed,res.notes FROM test_registrations tr JOIN tests t ON t.id=tr.test_id JOIN test_dates td ON td.id=tr.test_date_id LEFT JOIN test_results res ON res.test_registration_id=tr.id WHERE tr.user_id=? AND t.course_id=? ORDER BY td.scheduled_at,t.running_number,tr.id`, id, course.ID)
+		if trows != nil {
+			defer trows.Close()
+			for trows.Next() {
+				var x studentDetailTest
+				var resultID sql.NullInt64
+				var attended sql.NullInt64
+				var notes sql.NullString
+				x.Percentage = sql.NullFloat64{}
+				x.Passed = sql.NullBool{}
+				if trows.Scan(&x.Number, &x.Title, &x.Date, &resultID, &attended, &x.Percentage, &x.Passed, &notes) == nil {
+					x.HasResult = resultID.Valid
+					x.Attended = attended.Valid && attended.Int64 != 0
+					x.Notes = notes.String
+					sittings = append(sittings, x)
+				}
+			}
+		}
+
+		pc := services.NewProgressCalculator(db, *course)
+		computedUnits, _ := pc.ComputeUnitsWithStatus(id, pace)
+		computedTests, _ := pc.ComputeTestsWithStatus(id, pace)
+		unitsDone := 0
+		for _, x := range computedUnits {
+			if x.Status == services.StatusCompleted || x.Status == services.StatusCompletedLate {
+				unitsDone++
+			}
+		}
+		testsDone := 0
+		for _, x := range computedTests {
+			if x.Status == services.StatusPassedOnTime || x.Status == services.StatusPassedLate {
+				testsDone++
+			}
+		}
+		failures := 0
+		open := 0
+		for _, x := range sittings {
+			if x.HasResult && x.Attended && x.Passed.Valid && !x.Passed.Bool {
+				failures++
+			}
+		}
+		for _, t := range computedTests {
+			if t.Status == services.StatusFailed {
+				open++
+			}
+		}
+		next := "None"
+		for _, t := range computedTests {
+			if t.Status != services.StatusPassedOnTime && t.Status != services.StatusPassedLate {
+				next = fmt.Sprintf("Test %d: %s", t.Test.RunningNumber, t.Test.Title)
+				break
+			}
+		}
+		days := "—"
+		var last time.Time
+		if db.QueryRow(`SELECT td.scheduled_at FROM test_registrations tr JOIN test_dates td ON td.id=tr.test_date_id JOIN test_results res ON res.test_registration_id=tr.id WHERE tr.user_id=? AND res.attended=1 ORDER BY td.scheduled_at DESC LIMIT 1`, id).Scan(&last) == nil {
+			days = strconv.Itoa(int(time.Since(last).Hours() / 24))
+		}
+		var ahead int
+		db.QueryRow(`SELECT COUNT(*) FROM test_registrations tr JOIN test_dates td ON td.id=tr.test_date_id JOIN tests t ON t.id=tr.test_id WHERE tr.user_id=? AND t.course_id=? AND td.scheduled_at>?`, id, course.ID, time.Now()).Scan(&ahead)
+		status, _ := pc.ParticipantStatus(id, pace)
+		statusLabel, statusClass := participantStatusBadge(status)
+		tmpl.Render(w, "courses/student_detail.html", PageData{User: user, Course: course, CourseUser: cu, ActiveTab: "instructor", Data: map[string]any{
+			"Student": student, "Pace": pace, "Runs": runs, "Units": units, "Sittings": sittings, "RunCount": len(runs), "UnitsDone": unitsDone, "TotalUnits": len(computedUnits), "TestsDone": testsDone, "TotalTests": len(computedTests), "Failures": failures, "OpenFailures": open, "DaysSince": days, "RegisteredAhead": ahead > 0, "NextTest": next, "StatusLabel": statusLabel, "StatusClass": statusClass,
+		}})
+	}
+}
+
 // CourseRunEnrollments lists a run's enrolled participants and offers
 // enroll/remove controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {

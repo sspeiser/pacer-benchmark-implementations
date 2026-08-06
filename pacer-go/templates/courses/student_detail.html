@@ -1,0 +1,33 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+{{define "title"}}{{(index .Data "Student").Username}} – {{.Course.Title}} – Pacer{{end}}
+{{define "content"}}
+{{$s := index .Data "Student"}}
+<main>
+<h1>{{$s.Username}}</h1>
+<p><strong>Email:</strong> {{$s.Email}} &nbsp; <strong>Pace:</strong> {{index .Data "Pace"}}</p>
+<h2>Statistics</h2>
+<dl>
+<dt>Course runs</dt><dd>{{index .Data "RunCount"}}</dd>
+<dt>Units</dt><dd>{{index .Data "UnitsDone"}} / {{index .Data "TotalUnits"}}</dd>
+<dt>Tests</dt><dd>{{index .Data "TestsDone"}} / {{index .Data "TotalTests"}}</dd>
+<dt>Test failures</dt><dd>{{index .Data "Failures"}}</dd>
+<dt>Open failures</dt><dd>{{index .Data "OpenFailures"}}</dd>
+<dt>Days since last attended</dt><dd>{{index .Data "DaysSince"}}</dd>
+<dt>Registered ahead</dt><dd>{{if index .Data "RegisteredAhead"}}yes{{else}}no{{end}}</dd>
+<dt>Next test</dt><dd>{{index .Data "NextTest"}}</dd>
+<dt>Pace</dt><dd>{{index .Data "Pace"}}</dd>
+<dt>Overall status</dt><dd><span class="status {{index .Data "StatusClass"}}">{{index .Data "StatusLabel"}}</span></dd>
+</dl>
+<h2>Course runs</h2>
+{{if not (index .Data "Runs")}}<p>None</p>{{else}}<ul>{{range index .Data "Runs"}}<li><strong>{{.Title}}</strong> ({{.StartDate}} – {{.EndDate}}), {{.StatusLabel}}, sequence {{.Sequence}}</li>{{end}}</ul>{{end}}
+<h2>Unit progress</h2>
+<table><thead><tr><th>Unit</th><th>Status</th></tr></thead><tbody>
+{{range index .Data "Units"}}<tr><td>Unit {{.Number}}: {{.Title}}</td><td>{{if .Finished}}finished ({{formatDatePtr .FinishedAt}}){{else}}in progress{{end}}</td></tr>{{else}}<tr><td colspan="2">No started units</td></tr>{{end}}
+</tbody></table>
+<h2>Test history</h2>
+<table><thead><tr><th>Test</th><th>Date</th><th>Attendance</th><th>Score (%)</th><th>Pass/fail</th><th>Note</th></tr></thead><tbody>
+{{range index .Data "Sittings"}}<tr><td>Test {{.Number}}: {{.Title}}</td><td>{{formatDateTime .Date}}</td>{{if .HasResult}}<td>{{if .Attended}}yes{{else}}no{{end}}</td><td>{{if .Percentage.Valid}}{{.Percentage.Float64}}{{else}}—{{end}}</td><td>{{if .Passed.Valid}}{{if .Passed.Bool}}passed{{else}}failed{{end}}{{else}}—{{end}}</td><td>{{.Notes}}</td>{{else}}<td colspan="4">awaiting a result</td>{{end}}</tr>{{else}}<tr><td colspan="6">No test sittings</td></tr>{{end}}
+</tbody></table>
+</main>
+<div class="mt"><a href="/courses/{{.Course.Slug}}/instructor/overview">← Participant overview</a></div>
+{{end}}
