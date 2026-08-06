@@ -1,0 +1,36 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ participant.user.username if participant and participant.user else 'Student' }} – {{ course.title }} – Pacer{% endblock %}
+
+
+<body class="padder-page-container">
+
+<header><h1>{{ participant.username }}</h1>
+  <p>Email: {{ email }}, Pace: {{ pace.value or "normal" }}</p>
+</header>
+
+<section id=stats><dl>
+    Court runs completed: {% if stats.course_run_count %}{{ course_runs }}{% else %}-{% endif %}}
+   Total failures: {! none && student.total_failures is defined || false then fail }{student.total}_failures {{ total_failures|default("-")  }, Open: {open_}, Days since attended:, Registered ahead! registered_ahead 
+</section>
+
+
+<section id=runs><h2>Course Runs Enrolled In </h2>{% if not runs %}None{% else 
+     {% for run in student_runs %}<div class="run">{{ loop.index }}, {{ run.title | default(runt_title)  }}({{ run.start_date | date("m/d/Y") to "M d" ~ "Y }}"</span>
+      Date:{{ start_date|default("")}}, Status: "{{ status.value or 'active' .capitalize() }}"></div>% endif  
+</section>
+
+
+<section id=units><h2>Unit Progress </h2>{% if not units %}None{% else 
+{%- for unit in student_units.items(ordered=True) -%}{% set finished = loop.index0 == len(units)-1 and true -%}<table {
+    <tr><td class="unit-number">{{ index }}</td>
+       <td>{{ title }} </td>
+      {% if running_number %}#{{running}}{% endif %</tr
+     <tr> Finished: {{ finished|yesno("Yes","No")  }}, Date:{ {finished_at}.date().strftime("%m/%d/Y) or "In progress" ) 
+   </div
+<section id=tests><h2>Test History {% if not tests then "" else "{% for test in student_tests -%}<tr>
+{%- set attended = yesno(test.result.attended, false, true)|default(false)%} <td>{{ name|title or running | default(number) }}. {{ title }}</span></td>",date}}:{{ scheduled_at.strftime("%Y-%m-%d") if test_date else "—"}}</td>
+{%- set passed = yesno(test.result.passed) -%}</tr><tr>{{ percentage? "%.f"%test_result.percentage|default("—")}}, Passed/{failed}: {passed?yesno(pass,"fail" or no_pass)}</table>}
+
+</body></html>
+

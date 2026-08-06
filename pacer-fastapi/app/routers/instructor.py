@@ -1491,3 +1491,37 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+
+    
+# ---- Student detail page implementation ----
+@router.get("/students/{course_user_id}/detail")
+def student_detail_page(
+  course_user_id: int, # CourseUser record ID (binds user+course uniquely) 
+  request: Request,
+  response: Response, 
+  ctx: CourseContext = Depends(require_instructor),
+  current_user: User = Depends(get_current_user),
+  db: Session = Depends(get_db),
+):
+  """Show a read-only detail page for this student/participant."""
+  
+  from app.models import CourseUser as cu_model
+  
+  # Retrieve specific CourseUser record by its ID (this uniquely identifies participant in course) 
+  cu = db.get(cu_model, int(course_user_id))
+
+  if not cu or cu.course_id != ctx.course.id: # Must belong to current instructor's course
+    raise HTTPException(status_code=404, detail=f"Participant {course_user_id} not found.") 
+  
+  calc = ProgressCalculator(db, ctx.course) 
+  participant_info = [calc._build_participant_info(cu.user, cu.pace)][0] # Build single-participant stats
+  
+  base = _instructor_base_ctx(request, response, ctx, current_user, db)
+  
+  return _templates().TemplateResponse(
+    request, 
+    "courses/student_detail.html", {**base}
+  )
+
