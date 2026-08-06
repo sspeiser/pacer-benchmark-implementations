@@ -523,6 +523,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        boolean anySaved = false;
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +536,25 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            // Score (percentage): read from "score" param, validate 0-100
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double score = Double.parseDouble(scoreStr.trim());
+                    if (score < 0 || score > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score must be between 0 and 100. Value was '" + scoreStr.trim() + "'.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setPercentageScore(score);
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Invalid score value: '" + scoreStr.trim() + "'.");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            } else {
+                // Blank means clearing the score (ungraded remains null)
+                result.setPercentageScore(null);
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -551,9 +566,12 @@ public class InstructorController {
             result.setNotes(notes);
 
             testResultRepository.save(result);
+            anySaved = true;
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (anySaved) {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }

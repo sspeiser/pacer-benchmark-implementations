@@ -18,6 +18,17 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    /**
+     * Score as a percentage in the range 0–100. Stored as Double to support
+     * fractional values (e.g. 71.67). Null means "not yet graded".
+     */
+    @Column(name = "percentage_score")
+    private Double percentageScore;
+
+    /**
+     * @deprecated Legacy field kept for the one-time migration only. Will be removed after migration completes.
+     */
+    @Deprecated(since = "use percentageScore instead")
     @Column
     private Integer points;
 
@@ -45,8 +56,20 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    /**
+     * @deprecated Use {@link #getPercentageScore()} instead.
+     */
+    @Deprecated(since = "use getPercentageScore()")
     public Integer getPoints() { return points; }
+
+    /**
+     * @deprecated Use {@link #setPercentageScore(Double)} instead.
+     */
+    @Deprecated(since = "use setPercentageScore(Double)")
     public void setPoints(Integer points) { this.points = points; }
+
+    public Double getPercentageScore() { return percentageScore; }
+    public void setPercentageScore(Double percentageScore) { this.percentageScore = percentageScore; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
