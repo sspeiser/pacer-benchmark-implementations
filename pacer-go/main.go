@@ -89,6 +89,12 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new/", handlers.CourseRunForm(database, renderer, false))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/", handlers.CourseRunSave(database, false))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.CourseRunForm(database, renderer, true))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.CourseRunSave(database, true))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CreateTestDatesForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -186,6 +192,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/(new|[^/]+/edit)/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
@@ -257,6 +265,13 @@ func parseTemplates() (*template.Template, error) {
 			default:
 				return "status-grey"
 			}
+		},
+		"lower": strings.ToLower,
+		"title": func(s string) string {
+			if s == "" {
+				return s
+			}
+			return strings.ToUpper(s[:1]) + strings.ToLower(s[1:])
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{

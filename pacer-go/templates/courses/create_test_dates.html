@@ -16,7 +16,7 @@
         <thead>
             <tr>
                 <th>Date</th>
-                <th>Registration Deadline</th>
+                <th>Registration Deadline</th><th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -24,6 +24,7 @@
         <tr>
             <td>{{formatDateTime .ScheduledAt}}</td>
             <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td><a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/results/">Record results</a> <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/export/">Export CSV</a></td>
         </tr>
         {{end}}
         </tbody>
@@ -66,7 +67,7 @@
                 Remove existing test dates (only those without registrations)
             </label>
         </div>
-        <button type="submit" class="btn-primary">Generate {{$run.TestDateCount}} Test Dates</button>
+        <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
 

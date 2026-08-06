@@ -407,10 +407,23 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks,
-			       test_date_count, enrollment_open
-			FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
+		statusFilter := r.URL.Query().Get("status")
+		scope := r.URL.Query().Get("scope")
+		query := `
+			SELECT cr.id, cr.course_id, cr.title, cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status, cr.start_date, cr.end_date, cr.weeks, cr.excluded_weeks,
+			       cr.test_date_count, cr.enrollment_open, COALESCE(u.username, '')
+			FROM course_runs cr LEFT JOIN users u ON u.id = cr.instructor_id WHERE cr.course_id = ?`
+		args := []any{course.ID}
+		if statusFilter == "active" || statusFilter == "completed" || statusFilter == "demo" {
+			query += " AND lower(cr.status) = ?"
+			args = append(args, statusFilter)
+		}
+		if scope == "mine" {
+			query += " AND cr.instructor_id = ?"
+			args = append(args, user.ID)
+		}
+		query += " ORDER BY cr.semester IS NULL, cr.semester DESC, cr.study_program, cr.course_level"
+		rows, err := db.Query(query, args...)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
 			return
@@ -431,8 +444,8 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			var item RunItem
 			var excludedJSON string
 			if err := rows.Scan(
-				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
-				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
+				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.Semester, &item.Run.StudyProgram, &item.Run.CourseLevel, &item.Run.InstructorID, &item.Run.Status, &item.Run.StartDate, &item.Run.EndDate,
+				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen, &item.Run.InstructorName,
 			); err != nil {
 				continue
 			}

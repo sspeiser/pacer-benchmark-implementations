@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -145,6 +146,12 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       sql.NullString
+	StudyProgram   sql.NullString
+	CourseLevel    sql.NullString
+	InstructorID   sql.NullInt64
+	InstructorName string
+	Status         string
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
