@@ -1013,7 +1013,7 @@ class _RunParticipantRow:
     def __init__(self, user_id, username, email, units_completed,
                  units_due, tests_completed, tests_failed,
                  next_unit_number, next_unit_title, next_test_number,
-                 next_test_title, status, tests_due):
+                 next_test_title, status, tests_due, course_runs_count=0):
         self.user_id = user_id
         self.username = username
         self.email = email
@@ -1027,6 +1027,7 @@ class _RunParticipantRow:
         self.next_test_number = next_test_number
         self.next_test_title = next_test_title
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -1088,7 +1089,7 @@ def course_run_overview(
         # Build ordered list by enrollment order (or alpha fallback)
         by_id = {r.user_id: r for r in overview_for_run}
         for e in enrollments:
-            if e.user_id in by_id:
+            if e.user_id in by_id and not getattr(e.user, "is_staff", False):
                 participants.append(by_id[e.user_id])
     else:
         # Still need stats for the header even when there are no participants.
@@ -1176,7 +1177,9 @@ def course_run_overview(
 
 def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
     """
-    Compute per-participant stats scoped to *course_run* only.
+    Aggregate progress by test number across ALL runs a participant is enrolled
+    in.  Staff-role users are silently excluded from progression figures; Demo
+    enrollments also never contribute to any progression figure.
     """
     units = list(Unit.objects.filter(course=course).order_by("running_number"))
     tests = list(Test.objects.filter(course=course).order_by("running_number"))
@@ -1193,6 +1196,28 @@ def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
         if uid not in pace_map:
             pace_map[uid] = "normal"
 
+    # Enrollment counts across the entire course (each user → total runs held).
+    cr_qs = (
+        CourseRunEnrollment.objects.filter(
+            user_id__in=user_ids_list,
+            course_run__course=course,
+        )
+        .values("user_id")
+        .annotate(c=Count("id"))
+    )
+    enrollment_counts = {row["user_id"]: row["c"] for row in cr_qs}
+
+    # Exclude Demo-run enrollments from result aggregation.
+    all_user_run_ids = set(
+        CourseRunEnrollment.objects.filter(
+            user_id__in=user_ids_list, course_run__course=course
+        ).values_list("course_run_id", flat=True)
+    )
+    demo_ids = set(CourseRun.objects.filter(
+        id__in=all_user_run_ids, status=CourseRun.Status.DEMO
+    ).values_list("id", flat=True))
+    non_demo_ids = all_user_run_ids - demo_ids
+
     progress_records = UnitProgress.objects.filter(
         unit__course=course,
         user_id__in=user_ids_list,
@@ -1201,14 +1226,23 @@ def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
     for pr in progress_records:
         progress_by_user.setdefault(pr.user_id, {})[pr.unit_id] = pr
 
+    # Results keyed by test_number; only from non-Demo runs.
     reg_qs = TestRegistration.objects.filter(
         user_id__in=user_ids_list,
         test__course=course,
+        test_date__course_run_id__in=non_demo_ids,
     ).select_related("test", "result")
-    registrations_by_user = {}
+    registrations_by_user_test = {}  # uid → {test_number: reg}
     for r in reg_qs:
-        if hasattr(r, "result") and r.result is not None:
-            registrations_by_user.setdefault(r.user_id, {})[r.test_id] = r
+        uid = r.user_id
+        tn = r.test.running_number
+        m = registrations_by_user_test.get(uid)
+        if m is None:
+            m = {}
+            registrations_by_user_test[uid] = m
+        cur = m.get(tn)
+        if cur is None or (cur.result and r.result and r.recorded_at > cur.result.recorded_at):
+            m[tn] = r
 
     now = timezone.now()
     results = []
@@ -1224,7 +1258,7 @@ def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
         test_schedule = calc._build_test_schedule(pace, runs=sched_runs)
 
         progress_for_user = progress_by_user.get(user_id, {})
-        regs_for_user = registrations_by_user.get(user_id, {})
+        regs_for_user = registrations_by_user_test.get(user_id, {})  # keyed by test_number
 
         units_completed = 0
         units_due = 0
@@ -1257,7 +1291,7 @@ def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
 
         for test in tests:
             due_date = test_schedule.get(test.id)
-            reg = regs_for_user.get(test.id)
+            reg = regs_for_user.get(test.running_number)  # keyed by test_number!
             
             # Check result: must have one, it must not be None, and passed cannot be None
             has_passed = False
@@ -1290,6 +1324,7 @@ def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
         else:
             status = ParticipantStatus.GREEN
 
+        cr_count = enrollment_counts.get(user_id, 0)
         results.append(_RunParticipantRow(
             user_id=user_id,
             username=username,
@@ -1304,6 +1339,7 @@ def _compute_run_participants(course, enrolled_user_ids, course_run, calc):
             next_test_title=next_test_title,
             status=status,
             tests_due=tests_due,
+            course_runs_count=cr_count,
         ))
 
     return results
@@ -1321,7 +1357,8 @@ def course_run_enrollments(
     Enroll-remove participants on the run's own enrollments page.
 
     GET shows existing rosters + enrollment form.
-    POST enrolls (add *course_user_id*) or removes (POST per row).
+    POST handles: add (course_user_id), remove (_remove_user_id), and move
+    (_transfer_from_user_id + target_run_id).
     """
     assert ctx is not None
     course = ctx.course
@@ -1351,8 +1388,50 @@ def course_run_enrollments(
         cu for cu in all_participants if cu.user_id not in enrolled_user_ids
     ]
 
+    # Compute move targets per participant: other runs they're NOT in.
+    all_other_runs = CourseRun.objects.filter(course=course).exclude(id=course_run_id)
+    targets_for_move = []
+    for e in enrollments:
+        uid = e.user_id
+        their_others = {
+            ce.course_run_id
+            for ce in CourseRunEnrollment.objects.filter(
+                user_id=uid, course_run__course=course
+            )
+        } - {course_run_id}
+        targets_for_move.append((uid, [r for r in all_other_runs if r.id not in their_others]))
+
     if request.method == "POST":
-        # Check remove action first.
+        # ----- Move to another run (highest priority) -----
+        from_uid_str = request.POST.get("_transfer_from_user_id")
+        target_run_id_str = request.POST.get("target_run_id")
+        if from_uid_str and target_run_id_str:
+            new_run = get_object_or_404(
+                CourseRun, id=int(target_run_id_str), course=course
+            )
+            old_enrollment = get_object_or_404(
+                CourseRunEnrollment,
+                user_id=int(from_uid_str),
+                course_run=course_run,
+            )
+            username = old_enrollment.user.username
+
+            CourseRunEnrollment.objects.create(
+                user=old_enrollment.user,
+                course_run=new_run,
+            )
+            old_enrollment.delete()
+
+            messages.success(
+                request, f"Moved {username} to {new_run.title}."
+            )
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
+
+        # ----- Remove action -----
         removed_id_str = request.POST.get("_remove_user_id")
         if removed_id_str:
             enrollment = get_object_or_404(
@@ -1371,7 +1450,7 @@ def course_run_enrollments(
                 course_run_id=course_run_id,
             )
 
-        # Check enroll action.
+        # ----- Enroll action -----
         course_user_id_str = request.POST.get("course_user_id")
         if course_user_id_str:
             try:
@@ -1411,5 +1490,6 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollments": enrollments,
             "available_for_enrollment": available_for_enrollment,
+            "targets_for_move": move_targets,
         },
     )
