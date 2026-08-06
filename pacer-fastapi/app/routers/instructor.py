@@ -490,6 +490,13 @@ def course_run_schedule_detail(
 # ---- Course run overview and enrollments ----
 
 
+ENROLLMENT_PERMISSION_MESSAGE = "Only instructors can change enrollments."
+
+
+def _can_change_enrollments(ctx: CourseContext, current_user: User) -> bool:
+    return ctx.is_instructor or current_user.is_staff
+
+
 def _course_run_or_404(db: Session, course_id: int, course_run_id: int) -> CourseRun:
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != course_id:
@@ -530,11 +537,12 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = _course_run_or_404(db, ctx.course.id, course_run_id)
+    can_change_enrollments = _can_change_enrollments(ctx, current_user)
     enrolled_ids = [enrollment.user_id for enrollment in course_run.enrollments]
     available_participants = db.query(CourseUser).filter(
         CourseUser.course_id == ctx.course.id,
@@ -562,6 +570,7 @@ def course_run_enrollments(
         "course_run": course_run,
         "available_participants": available_participants,
         "move_candidates": move_candidates,
+        "can_change_enrollments": can_change_enrollments,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -569,11 +578,15 @@ def course_run_enrollments(
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/")
 def enroll_participant_in_run(
     slug: str, course_run_id: int, request: Request, course_user_id: int = Form(...), csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403)
     course_run = _course_run_or_404(db, ctx.course.id, course_run_id)
+    if not _can_change_enrollments(ctx, current_user):
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run.id}/enrollments/", status_code=303)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id or not course_user.is_participant:
         raise HTTPException(status_code=404)
@@ -592,11 +605,15 @@ def enroll_participant_in_run(
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/remove")
 def remove_participant_from_run(
     slug: str, course_run_id: int, enrollment_id: int, request: Request, csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403)
     course_run = _course_run_or_404(db, ctx.course.id, course_run_id)
+    if not _can_change_enrollments(ctx, current_user):
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run.id}/enrollments/", status_code=303)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run.id:
         raise HTTPException(status_code=404)
@@ -612,12 +629,16 @@ def remove_participant_from_run(
 def move_participant_to_run(
     slug: str, course_run_id: int, enrollment_id: int, request: Request,
     target_run_id: int = Form(...), csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403)
     course_run = _course_run_or_404(db, ctx.course.id, course_run_id)
+    if not _can_change_enrollments(ctx, current_user):
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run.id}/enrollments/", status_code=303)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+        return redirect
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     target_run = _course_run_or_404(db, ctx.course.id, target_run_id)
     if not enrollment or enrollment.course_run_id != course_run.id:
