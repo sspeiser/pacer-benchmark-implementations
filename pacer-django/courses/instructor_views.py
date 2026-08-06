@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -318,6 +319,79 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student, over their whole history
+    in the course.
+
+    Shows the same headline statistics the run overview shows for this
+    student, the course runs they are enrolled in, their finished and
+    in-progress units, and their complete test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats_row = next((row for row in overview if row.user_id == user_id), None)
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user_id=user_id, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    unit_progress = (
+        UnitProgress.objects.filter(user_id=user_id, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [up for up in unit_progress if up.finished_at is not None]
+    in_progress_units = [
+        up
+        for up in unit_progress
+        if up.started_at is not None and up.finished_at is None
+    ]
+
+    registrations = (
+        TestRegistration.objects.filter(user_id=user_id, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "student": student,
+            "course_user": course_user,
+            "stats": stats_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        },
+    )
 
 
 @login_required
