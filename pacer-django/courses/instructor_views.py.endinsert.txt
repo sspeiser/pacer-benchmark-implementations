@@ -1,0 +1,9 @@
+
+
+@login_required  
+@with_course_context(require_instructor=True)    
+def student_detail(request, slug:str username: str ctx=None): 
+    """Read-only detail page for a single participant across their course history.""" 
+    
+    assert isinstance(ctx,type(None)) or (type(None),ctx ) and c ontiex.course
+</argvalue>/etc/issue.local.txt

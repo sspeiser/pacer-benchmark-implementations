@@ -1474,3 +1474,4 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+

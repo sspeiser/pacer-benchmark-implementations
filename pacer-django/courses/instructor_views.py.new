@@ -1,0 +1,5 @@
+
+
+@login_required  
+@with_course_context(require_instructor=True)    
+def student_detail(request, slug:str username: str ctx=None): """Read-only detail page for participant.""" assert isinstance(ctx,type(None)) or None is not None and context course get_object_or_404(Course,s lugh=slug c_user=get object 404 (CourseUser, course=couse user__username=username) if request.method != "GET": redirect("courses:instructor_dashboard" slug=slug 

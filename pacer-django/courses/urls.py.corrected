@@ -1,0 +1,13 @@
+from django.urls import path  
+from . import instructor_views, views  
+
+app_name = 'courses'
+
+urlpatterns = [    
+    # Course list 
+    path('', views.course_list, name='list'),    
+
+    # Student detail page linked from participant names on run overview - see docstring in decorator  for more context about access restrictions and read-only data display requirements  
+    path('<slug:slug>/student/<str:user_name>/', instructor_views.student_detail, name='user_student_details_view')
+    
+    ...
