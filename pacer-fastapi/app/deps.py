@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    staff_user: bool = False
 
     @property
     def is_participant(self) -> bool:
@@ -35,7 +36,7 @@ class CourseContext:
 
     @property
     def has_course_access(self) -> bool:
-        return self.is_participant or self.is_instructor
+        return self.is_participant or self.is_instructor or self.staff_user
 
     @property
     def pace(self) -> str:
@@ -57,12 +58,12 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, staff_user=current_user.is_staff)
 
 
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
 ) -> CourseContext:
-    if not ctx.is_instructor:
+    if not ctx.is_instructor and not ctx.staff_user:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx

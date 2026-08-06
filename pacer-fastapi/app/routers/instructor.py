@@ -326,6 +326,11 @@ STUDY_PROGRAMS = ["BIF", "BWI"]
 COURSE_LEVELS = ["PRO-1", "PRO-2"]
 RUN_STATUSES = ["active", "completed", "demo"]
 SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
+ENROLLMENT_PERMISSION_ERROR = "Only instructors can change enrollments."
+
+
+def _can_manage_enrollments(ctx: CourseContext, current_user: User) -> bool:
+    return ctx.is_instructor or current_user.is_staff
 
 
 def _instructor_candidates(db: Session, ctx: CourseContext) -> list[User]:
@@ -441,13 +446,16 @@ def course_run_overview(
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments(
     slug: str, course_run_id: int, request: Request, response: Response,
-    ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    ctx: CourseContext = Depends(get_course_context), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id: raise HTTPException(status_code=404)
     enrolled_ids = {e.user_id for e in course_run.enrollments}
     participants = [cu for cu in db.query(CourseUser).join(CourseUser.user).filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True, User.is_staff == False).all() if cu.user_id not in enrolled_ids]
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    if not _can_manage_enrollments(ctx, current_user):
+        base["messages"].append({"type": "warning", "message": ENROLLMENT_PERMISSION_ERROR})
+    base["can_manage_enrollments"] = _can_manage_enrollments(ctx, current_user)
     enrollment_users = {e.user_id for e in course_run.enrollments}
     candidates_by_user: dict[int, list[CourseRun]] = {}
     for e in course_run.enrollments:
@@ -464,6 +472,10 @@ async def course_run_enroll(
     ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token): raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_ERROR, "error")
+        return redirect
     run = db.get(CourseRun, course_run_id); cu = db.get(CourseUser, course_user_id)
     if not run or run.course_id != ctx.course.id or not cu or cu.course_id != ctx.course.id: raise HTTPException(status_code=404)
     if cu.user.is_staff:
@@ -481,6 +493,10 @@ async def course_run_move(
     ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token): raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_ERROR, "error")
+        return redirect
     source = db.get(CourseRun, course_run_id); enrollment = db.get(CourseRunEnrollment, enrollment_id); target = db.get(CourseRun, target_run_id)
     if not source or not enrollment or enrollment.course_run_id != source.id or not target or target.course_id != ctx.course.id or target.id == source.id:
         raise HTTPException(status_code=404)
@@ -502,6 +518,10 @@ async def course_run_unenroll(
     ctx: CourseContext = Depends(require_instructor), current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token): raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not _can_manage_enrollments(ctx, current_user):
+        redirect = RedirectResponse(f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        add_flash(redirect, request, ENROLLMENT_PERMISSION_ERROR, "error")
+        return redirect
     run = db.get(CourseRun, course_run_id); enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not run or not enrollment or enrollment.course_run_id != run.id: raise HTTPException(status_code=404)
     username = enrollment.user.username; db.delete(enrollment); db.commit()
