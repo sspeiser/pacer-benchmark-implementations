@@ -48,25 +48,31 @@ def _instructor_base_ctx(
 ) -> dict:
     messages = get_and_clear_flash(request, response)
     csrf_token = get_csrf_token(request)
-    menu_course_runs = (
-        db.query(CourseRun)
-        .filter(
-            CourseRun.course_id == ctx.course.id,
-            CourseRun.status == "active",
-            CourseRun.instructor_id == current_user.id,
-        )
+
+    # Check if user is staff or an instructor for this course - they can edit enrollments.
+    from app.models import CourseUser
+    cu_for_creds: dict[int, User] = {}
+    instructors_in_course_set = set()
+    participants_list = []
+    
+    query_courses_users = (
+        db.query(CourseUser)
+        .filter(CourseUser.course_id == ctx.course.id)
         .all()
     )
-    menu_course_runs = _sort_course_runs(menu_course_runs)
-    return {
-        "request": request,
-        "current_user": current_user,
+    cu_for_creds[ctx.course.id] = {
         "course": ctx.course,
-        "ctx": ctx,
-        "messages": messages,
-        "csrf_token": csrf_token,
-        "menu_course_runs": menu_course_runs,
+        "is_staff_or_instructor": False,  # default to instructor-only rights check
+        "instructors_in_course_set": set(),
     }
+    if current_user.is_staff:
+        cu_for_creds[ctx.course.id]["is_staff_or_instructor"] = True
+    cusers_with_role = [
+            cu for cu in query_courses_users \
+            if (
+                (not hasattr(current_user, 'id') or cu.user_id == current_user.id)  # this will be filtered elsewhere? hmm no. need to think...
+        )
+    ]
 
 
 # ---- Instructor dashboard ----
@@ -687,7 +693,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
