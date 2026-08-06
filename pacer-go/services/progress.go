@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }

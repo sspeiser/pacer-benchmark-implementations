@@ -38,15 +38,15 @@ func (u *User) DisplayName() string {
 
 // Course represents a course.
 type Course struct {
-	ID               int64
-	Title            string
-	Description      string
-	Slug             string
-	SprintCourseRuns int
-	NormalCourseRuns int
+	ID                 int64
+	Title              string
+	Description        string
+	Slug               string
+	SprintCourseRuns   int
+	NormalCourseRuns   int
 	MarathonCourseRuns int
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // NumRunsForPace returns the required number of course runs for the given pace.
