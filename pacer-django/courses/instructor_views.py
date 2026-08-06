@@ -652,6 +652,12 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Prepare aggregate stats (green / yellow / red) even for this narrow scope.
+    total = len(participants)
+    green_count = sum(1 for p in participants if p.status.name == "GREEN")
+    yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
+    red_count = sum(1 for p in participants if p.status.name == "RED")
+
     # Next-test distribution across this run's participants: for every test of
     # the course, how many participants have it up next and how many of those
     # are on a second-or-later try (have already failed it at least once).
@@ -720,6 +726,12 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+            "stats": {
+                "total": total,
+                "green": green_count,
+                "yellow": yellow_count,
+                "red": red_count,
+            },
         },
     )
 
