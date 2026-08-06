@@ -18,8 +18,9 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    /** Percentage score (0-100 for newly recorded results). */
     @Column
-    private Integer points;
+    private java.math.BigDecimal percentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +46,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public java.math.BigDecimal getPercentage() { return percentage; }
+    public void setPercentage(java.math.BigDecimal percentage) { this.percentage = percentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }

@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.math.BigDecimal;
 
 @Controller
 @RequestMapping("/courses/{slug}/instructor")
@@ -535,11 +536,23 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    BigDecimal percentage = new BigDecimal(percentageStr.trim());
+                    if (percentage.compareTo(BigDecimal.ZERO) < 0 || percentage.compareTo(BigDecimal.valueOf(100)) > 0) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score for " + reg.getUser().getDisplayName() + " was not saved: percentage must be between 0 and 100.");
+                        continue;
+                    }
+                    result.setPercentage(percentage);
+                } catch (NumberFormatException ignored) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Score for " + reg.getUser().getDisplayName() + " was not saved: enter a number between 0 and 100.");
+                    continue;
+                }
+            } else {
+                result.setPercentage(null);
             }
 
             String passedStr = params.get(prefix + "passed");
