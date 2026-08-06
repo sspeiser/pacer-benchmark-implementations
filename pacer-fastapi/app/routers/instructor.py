@@ -28,7 +28,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ParticipantStatus, ProgressCalculator, TestStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -868,3 +868,270 @@ async def test_results_post(
     )
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect
+
+
+# ---- Course-run overview ----
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/overview/", response_class=HTMLResponse)
+def course_run_overview(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    format: str = "html",  # noqa: A002
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Get only the enrollments for *this* run
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .filter(CourseRunEnrollment.course_run_id == course_run_id)
+        .order_by(CourseRunEnrollment.enrolled_at)
+        .all()
+    )
+
+    # Get progress data for each enrolled participant
+    calc = ProgressCalculator(db, ctx.course)
+    participants = []
+    for enrollment in enrollments:
+        user = enrollment.user
+        unit_infos = calc.get_unit_progress_for_user(user.id)
+        test_infos = calc.get_test_progress_for_user(user.id)
+
+        overdue_units = sum(
+            1 for ui in unit_infos if ui.status.value in ("not_started", "behind")
+        )
+        overdue_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+        )
+
+        completed_units = sum(
+            1 for ui in unit_infos if ui.status.value in ("completed", "completed_late")
+        )
+        passed_tests = sum(
+            1 for ti in test_infos if ti.status.value in ("passed_on_time", "passed_late")
+        )
+        failed_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.FAILED
+        )
+
+        # Next unit: first unit not completed (or None if all done)
+        next_unit_info = None
+        for ui in unit_infos:
+            if ui.status.value not in ("completed", "completed_late"):
+                next_unit_info = ui.unit.running_number
+                break
+
+        # Next test: first test not passed (or None if all done)
+        next_test_info = None
+        for ti in test_infos:
+            if ti.status.value not in ("passed_on_time", "passed_late"):
+                next_test_info = ti.test.running_number
+                break
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+            status_label = "At risk"
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+            status_label = "Behind"
+        else:
+            status = ParticipantStatus.GREEN
+            status_label = "On track"
+
+        participants.append({
+            "user": user,
+            "enrollment": enrollment,
+            "completed_units": completed_units,
+            "total_units": len(unit_infos),
+            "passed_tests": passed_tests,
+            "failed_tests": failed_tests,
+            "total_tests": len(test_infos),
+            "next_unit": next_unit_info,
+            "next_test": next_test_info,
+            "status_value": status.value,
+            "status_label": status_label,
+        })
+
+    if format == "csv":
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(
+            ["Name", "Email", "Units", "Tests", "Failed", "Next Unit", "Next Test", "Status"]
+        )
+        for p in participants:
+            writer.writerow(
+                [
+                    p["user"].username,
+                    p["user"].email,
+                    f"{p['completed_units']} / {p['total_units']}",
+                    f"{p['passed_tests'] + p['failed_tests']} / {p['total_tests']}",
+                    p["failed_tests"],
+                    p["next_unit"] if p["next_unit"] else "—",
+                    p["next_test"] if p["next_test"] else "—",
+                    p["status_label"],
+                ]
+            )
+        output.seek(0)
+        return StreamingResponse(
+            io.BytesIO(output.getvalue().encode()),
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename={course_run.title}-overview.csv"},
+        )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "course_run": course_run,
+        "participants": participants,
+    })
+    return _templates().TemplateResponse(
+        request, "courses/course_run_overview.html", base
+    )
+
+
+# ---- Course-run enrollments ----
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
+def course_run_enrollments_get(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Participants enrolled in this run
+    enrolled = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.user)
+        .filter(CourseRunEnrollment.course_run_id == course_run_id)
+        .order_by(CourseRunEnrollment.enrolled_at)
+        .all()
+    )
+    enrolled_user_ids = {e.user_id for e in enrolled}
+
+    # All participants of the course not yet enrolled in this run
+    all_course_users = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .all()
+    )
+    candidates = [
+        cu for cu in all_course_users if cu.user_id not in enrolled_user_ids
+    ]
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "course_run": course_run,
+        "enrolled": enrolled,
+        "candidates": candidates,
+    })
+    return _templates().TemplateResponse(
+        request, "courses/course_run_enrollments.html", base
+    )
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enroll/")
+async def enroll_in_course_run(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    course_user_id: int = Form(...),  # noqa: A002
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    course_user = db.get(CourseUser, course_user_id)
+    if not course_user or course_user.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Check already enrolled in this run
+    existing = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == course_user.user_id,
+            CourseRunEnrollment.course_run_id == course_run.id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, f"User {course_user.user.username} is already enrolled in this run.", "error")
+        return redirect
+
+    enrollment = CourseRunEnrollment(
+        user_id=course_user.user_id,
+        course_run_id=course_run.id,
+    )
+    db.add(enrollment)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+    )
+    add_flash(redirect, request, f"Enrolled {course_user.user.username} in {course_run.title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/unenroll/")
+async def unenroll_from_course_run(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    user_id: int = Form(...),  # noqa: A002
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRunEnrollment.course_run_id == course_run.id,
+        )
+        .first()
+    )
+    if not enrollment:
+        raise HTTPException(status_code=404)
+
+    username = enrollment.user.username
+    db.delete(enrollment)
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+    )
+    add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
+    return redirect
+
