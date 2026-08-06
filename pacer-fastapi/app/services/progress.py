@@ -71,7 +71,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,12 +266,24 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
+        # Attendance is authoritative. An absent student has not taken the test,
+        # even if a contradictory outcome was entered against the registration.
+        if result and not result.attended:
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        # A pass/fail decision, rather than a score or result record alone, is
+        # required before reporting an outcome.
+        if result and result.passed is not None:
             if result.passed:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
             return TestStatus.FAILED
+
+        # A registration or attendance without a decision is awaiting grading,
+        # regardless of whether its due date has passed.
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
