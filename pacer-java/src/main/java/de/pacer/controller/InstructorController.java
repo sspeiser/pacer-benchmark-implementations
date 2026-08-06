@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -156,6 +159,56 @@ public class InstructorController {
         model.addAttribute("rows", rows);
         model.addAttribute("currentUser", user);
         return "courses/participant_overview";
+    }
+
+    /** Read-only, aggregate history for one participant. */
+    @GetMapping("/participants/{userId}")
+    @Transactional(readOnly = true)
+    public String participantDetail(@PathVariable String slug,
+                                    @PathVariable Long userId,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model) {
+        User instructor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructor, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        CourseUser courseUser = courseUserRepository.findByUserAndCourse(student, course)
+                .filter(CourseUser::isParticipant)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        ProgressService.ParticipantOverviewRow statistics = progressService
+                .getInstructorOverview(course, List.of(courseUser), true).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<CourseRunEnrollment> runEnrollments = new ArrayList<>(
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()));
+        runEnrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+
+        List<UnitProgress> unitProgress = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        unitProgress.sort(Comparator.comparing(up -> up.getUnit().getRunningNumber()));
+
+        List<TestRegistration> registrations = new ArrayList<>(
+                testRegistrationRepository.findByUserAndCourseId(student, course.getId()));
+        registrations.sort(Comparator.comparing(r -> r.getTestDate().getScheduledAt()));
+        Map<Long, TestResult> results = new HashMap<>();
+        for (TestRegistration registration : registrations) {
+            testResultRepository.findByTestRegistration(registration)
+                    .ifPresent(result -> results.put(registration.getId(), result));
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("statistics", statistics);
+        model.addAttribute("runEnrollments", runEnrollments);
+        model.addAttribute("unitProgress", unitProgress);
+        model.addAttribute("registrations", registrations);
+        model.addAttribute("results", results);
+        model.addAttribute("currentUser", instructor);
+        return "courses/participant_detail";
     }
 
     // =========================================================================
