@@ -7,8 +7,14 @@
 <section>
     <div class="flex flex-between mb">
         <h1>{{ course_run.title }}</h1>
+        {% if ctx.is_instructor %}
         <a href="?format=csv" class="btn">Export CSV</a>
+        {% endif %}
     </div>
+
+    {% if not ctx.is_instructor %}
+    <div class="alert alert-info">Only instructors can change enrollments.</div>
+    {% endif %}
 
     <p class="muted">
         Instructor: {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}

@@ -5,13 +5,19 @@
 <section>
     <h2>{{ heading }}</h2>
 
+    {% if not ctx.is_instructor %}
+    <div class="alert alert-info">Only instructors can change enrollments.</div>
+    {% endif %}
+
     <form method="post">
         {% csrf_token %}
         <table>
             {{ form.as_table }}
         </table>
         <div class="mt">
+            {% if ctx.is_instructor %}
             <button type="submit" class="btn-primary">Save</button>
+            {% endif %}
             <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
         </div>
     </form>
