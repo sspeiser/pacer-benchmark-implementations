@@ -927,17 +927,98 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	RunCount    int
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+	User               models.User
+	RunCount           int
+	UnitsDone          int
+	TotalUnits         int
+	TestsDone          int
+	TotalTests         int
+	TestFailures       int  // Total failed sittings across all tests in course
+	OpenFailures       string // Failed sittings of next test (or placeholder)
+	DaysSinceLastAtt   string // Days since last attended or placeholder
+	HasRegisteredAhead bool   // Has registration for future test date
+	StatusLabel        string
+	StatusClass        string
+}
+
+// countTotalFailedSittings returns the total number of failed sittings (attended and failed) 
+// that a user has had on any test in this course.
+func countTotalFailedSittings(db *sql.DB, courseID, userID int64) int {
+	var count int
+	db.QueryRow(`SELECT COUNT(*) FROM test_results res JOIN test_registrations tr ON tr.id = res.test_registration_id JOIN tests t ON t.id = tr.test_id WHERE res.attended = 1 AND res.passed = 0 AND tr.user_id = ? AND t.course_id = ?`,
+		userID, courseID).Scan(&count)
+	return count
+}
+
+// getNextTestInfo returns the next test ID and title for a user.
+// Returns (0, "") if the user has passed all tests.
+func getNextTestInfo(db *sql.DB, courseID, userID int64) (int64, string) {
+	passed := make(map[int64]bool)
+	pRows, err := db.Query(`SELECT DISTINCT tr.test_id FROM test_registrations tr JOIN test_results res ON res.test_registration_id = tr.id JOIN tests t ON t.id = tr.test_id WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 1`,
+		userID, courseID)
+	if err == nil {
+		for pRows.Next() {
+			var id int64
+			pRows.Scan(&id)
+			passed[id] = true
+		}
+		pRows.Close()
+	}
+
+	tRows, err := db.Query(`SELECT id, title FROM tests WHERE course_id = ? ORDER BY running_number ASC`, courseID)
+	if err != nil {
+		return 0, ""
+	}
+	defer tRows.Close()
+	for tRows.Next() {
+		var id int64
+		var title string
+		tRows.Scan(&id, &title)
+		if !passed[id] {
+			return id, title
+		}
+	}
+	return 0, ""
+}
+
+// countOpenFailures returns the number of failed sittings for a specific test.
+func countOpenFailures(db *sql.DB, userID int64, testID int64) int {
+	var count int
+	db.QueryRow(`SELECT COUNT(*) FROM test_results res JOIN test_registrations tr ON tr.id = res.test_registration_id WHERE res.attended = 1 AND res.passed = 0 AND tr.user_id = ? AND tr.test_id = ?`,
+		userID, testID).Scan(&count)
+	return count
+}
+
+// hasFailedTest returns true if the user has ever failed this specific test.
+func hasFailedTest(db *sql.DB, userID int64, testID int64) bool {
+	var count int
+	db.QueryRow(`SELECT COUNT(*) FROM test_results res JOIN test_registrations tr ON tr.id = res.test_registration_id WHERE res.attended = 1 AND res.passed = 0 AND tr.user_id = ? AND tr.test_id = ?`,
+		userID, testID).Scan(&count)
+	return count > 0
+}
+
+// getDaysSinceLastAttended returns the number of days since the user's most recent attended test.
+// Returns -1 if never attended a test.
+func getDaysSinceLastAttended(db *sql.DB, userID int64) int {
+	var lastRecordedAt sql.NullTime
+	db.QueryRow(`SELECT MAX(res.recorded_at) FROM test_results res JOIN test_registrations tr ON tr.id = res.test_registration_id WHERE res.attended = 1 AND tr.user_id = ?`,
+		userID).Scan(&lastRecordedAt)
+
+	if !lastRecordedAt.Valid {
+		return -1 // Never attended a test
+	}
+
+	hours := time.Since(lastRecordedAt.Time).Hours()
+	return int(hours / 24)
+}
+
+// hasFutureRegistration checks if the user has any registration for a future test date.
+func hasFutureRegistration(db *sql.DB, userID int64, runID int64) bool {
+	var count int
+	now := time.Now().UTC()
+	db.QueryRow(`SELECT COUNT(*) FROM test_registrations tr JOIN test_dates td ON td.id = tr.test_date_id WHERE tr.user_id = ? AND td.course_run_id = ? AND td.scheduled_at > ?`,
+		userID, runID, now).Scan(&count)
+	return count > 0
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
@@ -976,6 +1057,27 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 		defer rows.Close()
 
+		// Load all tests for the course (for summary table)
+		allTests, _ := db.Query(`SELECT id, title FROM tests WHERE course_id = ? ORDER BY running_number ASC`, course.ID)
+		var testTitles []struct {
+			ID    int64
+			Title string
+		}
+		for allTests.Next() {
+			var t struct {
+				ID    int64
+				Title string
+			}
+			allTests.Scan(&t.ID, &t.Title)
+			testTitles = append(testTitles, t)
+		}
+
+		// Track next-test distribution for summary (per test: count of participants who have it as next test, and how many are on 2nd+ try)
+		nextTestDistribution := make(map[int64]struct {
+			Total       int
+			OnSecondTry int
+		})
+
 		pc := services.NewProgressCalculator(db, *course)
 		var participants []runOverviewParticipant
 		for rows.Next() {
@@ -1001,8 +1103,6 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			for _, u := range units {
 				if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 					p.UnitsDone++
-				} else if p.NextUnit == "" {
-					p.NextUnit = u.Unit.Title
 				}
 			}
 
@@ -1012,16 +1112,48 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
 				if passed {
 					p.TestsDone++
-				} else if p.NextTest == "" {
-					p.NextTest = t.Test.Title
-				}
-				if t.Status == services.StatusFailed {
-					p.Failed++
 				}
 			}
 
 			status, _ := pc.ParticipantStatus(p.User.ID, pace)
 			p.StatusLabel, p.StatusClass = participantStatusBadge(status)
+
+			// NEW METRICS: Test failures (total failed sittings across all tests in course)
+			p.TestFailures = countTotalFailedSittings(db, course.ID, p.User.ID)
+
+			// NEW METRICS: Get next test info and compute Open Failures
+			nextTestID, _ := getNextTestInfo(db, course.ID, p.User.ID)
+			if nextTestID == 0 {
+				// User has passed all tests - show placeholder for open failures (empty string means no next test)
+				p.OpenFailures = "" // Empty string as placeholder
+			} else {
+				openFailCount := countOpenFailures(db, p.User.ID, nextTestID)
+				p.OpenFailures = strconv.Itoa(openFailCount)
+			}
+
+			// NEW METRICS: Days since last attended (or placeholder if never)
+			daysSinceLast := getDaysSinceLastAttended(db, p.User.ID)
+			if daysSinceLast < 0 {
+				p.DaysSinceLastAtt = "" // Empty string as placeholder for "never"
+			} else {
+				p.DaysSinceLastAtt = strconv.Itoa(daysSinceLast)
+			}
+
+			// NEW METRICS: Has registered ahead (for future test date)
+			p.HasRegisteredAhead = hasFutureRegistration(db, p.User.ID, runID)
+
+			// Track next-test distribution for summary table (only if user has a next test)
+			if nextTestID != 0 {
+				val := nextTestDistribution[nextTestID]
+				val.Total++
+				nextTestDistribution[nextTestID] = val
+				// Check if this participant has at least one failed sitting of the next test
+				if hasFailedTest(db, p.User.ID, nextTestID) {
+					val2 := nextTestDistribution[nextTestID]
+					val2.OnSecondTry++
+					nextTestDistribution[nextTestID] = val2
+				}
+			}
 
 			participants = append(participants, p)
 		}
@@ -1030,13 +1162,19 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Test Failures", "Open Failures", "Days Since Last Attended", "Registered Ahead", "Status"})
 			for _, p := range participants {
+				regAhead := ""
+				if p.HasRegisteredAhead {
+					regAhead = "Yes"
+				}
 				cw.Write([]string{
 					p.User.Username, p.User.Email,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.StatusLabel,
+					strconv.Itoa(p.TestFailures), p.OpenFailures, p.DaysSinceLastAtt, 
+					regAhead,
+					p.StatusLabel,
 				})
 			}
 			cw.Flush()
@@ -1044,6 +1182,28 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		statusLabel := run.StatusLabel()
+
+		// Build summary data for next-test distribution table
+		var testSummary []struct {
+			ID        int64
+			Title     string
+			UpNext    int
+			SecondTry int
+		}
+		for _, t := range testTitles {
+			testSummary = append(testSummary, struct {
+				ID        int64
+				Title     string
+				UpNext    int
+				SecondTry int
+			}{
+				ID:        t.ID,
+				Title:     t.Title,
+				UpNext:    nextTestDistribution[t.ID].Total,
+				SecondTry: nextTestDistribution[t.ID].OnSecondTry,
+			})
+		}
+
 		tmpl.Render(w, "courses/course_run_overview.html", PageData{
 			User:       user,
 			Course:     course,
@@ -1056,6 +1216,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"StatusLabel":    statusLabel,
 				"StatusClass":    "status-" + run.Status,
 				"Participants":   participants,
+				"TestSummary":    testSummary,
 			},
 		})
 	}
