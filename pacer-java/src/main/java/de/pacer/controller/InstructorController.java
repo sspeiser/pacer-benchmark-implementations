@@ -695,7 +695,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -727,6 +726,8 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("enrollments", enrollments);
+        model.addAttribute("enrollmentControlsAvailable", ctx.canInstruct());
+        model.addAttribute("courseRunEnrollmentsMessage", !ctx.canInstruct() ? "Only instructors can change enrollments." : null);
         model.addAttribute("available", available);
         model.addAttribute("moveCandidates", moveCandidates);
         model.addAttribute("currentUser", user);
