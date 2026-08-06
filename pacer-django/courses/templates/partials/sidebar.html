@@ -4,7 +4,7 @@
     <nav>
         <a href="{% url 'courses:detail' course.slug %}"
            class="{% if active_tab == 'overview' %}active{% endif %}">Overview</a>
-        <a href=" {% url 'courses:units' course.slug %}"
+        <a href="{% url 'courses:units' course.slug %}"
            class="{% if active_tab == 'units' %}active{% endif %}">Units</a>
         <a href="{% url 'courses:tests' course.slug %}"
            class="{% if active_tab == 'tests' %}active{% endif %}">Tests</a>
@@ -18,7 +18,7 @@
         <a href="{% url 'courses:participant_overview' course.slug %}"
            class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
-           class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
+           class="{% if active_tab == 'manage_course_runs' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
            class="{% if active_tab == 'manage_access' %}active{% endif %}">Access requests</a>
         <a href="{% url 'courses:manage_participants' course.slug %}"
