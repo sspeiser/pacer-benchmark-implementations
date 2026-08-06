@@ -69,6 +69,10 @@ def with_course_context(
         ):
             ctx = CourseContext.from_request(request, course_slug=slug)
 
+            # Make course accessible for template context processors
+            if ctx and ctx.course:
+                request.course = ctx.course
+
             if require_instructor and not ctx.is_instructor:
                 raise PermissionDenied("Only instructors can access this.")
 

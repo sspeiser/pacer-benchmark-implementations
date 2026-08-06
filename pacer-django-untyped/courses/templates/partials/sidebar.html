@@ -2,26 +2,40 @@
     {% if course %}
     <h3>{{ course.title }}</h3>
     <nav>
-        <a href="{% url 'courses:detail' course.slug %}"
+        {% url 'courses:detail' course.slug as overview_url %}
+        <a href="{{ overview_url }}"
            class="{% if active_tab == 'overview' %}active{% endif %}">Overview</a>
-        <a href=" {% url 'courses:units' course.slug %}"
+        {% url 'courses:units' course.slug as units_url %}
+        <a href=" {{ units_url }}"
            class="{% if active_tab == 'units' %}active{% endif %}">Units</a>
-        <a href="{% url 'courses:tests' course.slug %}"
+        {% url 'courses:tests' course.slug as tests_url %}
+        <a href="{{ tests_url }}"
            class="{% if active_tab == 'tests' %}active{% endif %}">Tests</a>
-        <a href="{% url 'courses:help' course.slug %}"
+        {% url 'courses:help' course.slug as help_url %}
+        <a href="{{ help_url }}"
            class="{% if active_tab == 'help' %}active{% endif %}">Help</a>
 
         {% if ctx.is_instructor %}
         <h4>Instructor</h4>
-        <a href="{% url 'courses:instructor_dashboard' course.slug %}"
+        {% url 'courses:instructor_dashboard' course.slug as dash_url %}
+        <a href="{{ dash_url }}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}"
+
+        {% for run in active_runs_for_instructor %}
+            {% url 'courses:course_run_overview' course.slug run.id as run_url %}
+            <a href="{{ run_url }}">{{ run.title }}</a>
+        {% endfor %}
+
+        {% url 'courses:manage_course_runs' course.slug as runs_url %}
+        <a href="{{ runs_url }}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
-        <a href="{% url 'courses:manage_access_requests' course.slug %}"
+
+        {% url 'courses:manage_access_requests' course.slug as access_url %}
+        <a href="{{ access_url }}"
            class="{% if active_tab == 'manage_access' %}active{% endif %}">Access requests</a>
-        <a href="{% url 'courses:manage_participants' course.slug %}"
+
+        {% url 'courses:manage_participants' course.slug as participants_url %}
+        <a href="{{ participants_url }}"
            class="{% if active_tab == 'manage_participants' %}active{% endif %}">Participants</a>
 
         {% endif %}
