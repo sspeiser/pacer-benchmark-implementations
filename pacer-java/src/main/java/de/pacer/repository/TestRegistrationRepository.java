@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface TestRegistrationRepository extends JpaRepository<TestRegistration, Long> {
     Optional<TestRegistration> findByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
@@ -43,4 +44,13 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
            "WHERE tr.user = :user AND tr.test.course.id = :courseId " +
            "AND (td.courseRun.status IS NULL OR NOT td.courseRun.status = 'demo')")
     long countDistinctNonDemoTestIdsByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** Find test IDs the user has a passing result for. A passing result requires attendance and passed=true. */
+    @Query("SELECT DISTINCT tr.test.id FROM TestRegistration tr " +
+           "JOIN TestResult r ON r.testRegistration.id = tr.id " +
+           "WHERE tr.user = :user AND r.attended = true AND r.passed = true")
+    Set<Long> findPassedTestIdsByUser(@Param("user") User user);
+
+    /** Check if a registration already exists for the given user, test and test date. */
+    boolean existsByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
 }
