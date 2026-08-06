@@ -210,8 +210,23 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
+
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
+		// Attendance is authoritative. An absent registration is a test that was
+		// not taken, regardless of any contradictory outcome stored with it.
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+
+		// A score alone is not a grading decision. Until pass/fail is recorded,
+		// the result remains outstanding and is never overdue.
+		if result.Passed == nil {
+			return StatusRegisteredNotGraded
+		}
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
