@@ -8,10 +8,10 @@
     <a href="/courses/{{ course.slug }}/tests" class="{% if '/tests' in request.url.path and '/instructor' not in request.url.path %}active{% endif %}">Tests</a>
     <a href="/courses/{{ course.slug }}/help" class="{% if '/help' in request.url.path %}active{% endif %}">Help</a>
 
-    {% if ctx.is_instructor %}
+    {% if ctx.is_instructor or current_user.is_staff %}
       <h4>Instructor</h4>
       <a href="/courses/{{ course.slug }}/instructor" class="{% if request.url.path == '/courses/' + course.slug + '/instructor' %}active{% endif %}">Dashboard</a>
-      {% for run in course.course_runs if run.status == 'active' and run.instructor_id == current_user.id %}
+      {% for run in course.course_runs if run.status == 'active' and (current_user.is_staff or run.instructor_id == current_user.id) %}
         <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/">{{ run.title }}</a>
       {% endfor %}
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="{% if '/instructor/courseruns' in request.url.path %}active{% endif %}">Course runs</a>
