@@ -125,6 +125,9 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit: str = "—"
+    next_test: str = "—"
 
 
 class ProgressCalculator:
@@ -396,6 +399,48 @@ class ProgressCalculator:
                 )
             )
 
+        return result
+
+    def get_participant_overview_for_run(self, course_run: CourseRun) -> list[ParticipantInfo]:
+        """Return progress for precisely the participants enrolled in one run."""
+        from app.models import CourseUser
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .order_by(CourseRunEnrollment.enrolled_at)
+            .all()
+        )
+        now = datetime.now(tz=BERLIN_TZ)
+        result: list[ParticipantInfo] = []
+        for enrollment in enrollments:
+            user = enrollment.user
+            cu = self.db.query(CourseUser).filter(
+                CourseUser.user_id == user.id, CourseUser.course_id == self.course.id
+            ).first()
+            pace = cu.pace if cu else "normal"
+            schedule = self._build_schedule(pace, [course_run])
+            progresses = {p.unit_id: p for p in self.db.query(UnitProgress).filter(
+                UnitProgress.user_id == user.id,
+                UnitProgress.unit_id.in_([u.id for u in self.course.units]),
+            ).all()} if self.course.units else {}
+            units = [UnitInfo(u, self._calculate_unit_status(progresses.get(u.id), schedule.get(u.id), now), schedule.get(u.id), progresses.get(u.id)) for u in self.course.units]
+            dates = self.db.query(TestDate).filter(TestDate.course_run_id == course_run.id).all()
+            date_ids = [d.id for d in dates]
+            regs = self.db.query(TestRegistration).filter(
+                TestRegistration.user_id == user.id,
+                TestRegistration.test_date_id.in_(date_ids),
+            ).all() if date_ids else []
+            reg_by_test = {r.test_id: r for r in regs}
+            tests = [TestInfo(t, self._calculate_test_status(t, schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, now), schedule.get(t.after_unit_id) if t.after_unit_id else None, reg_by_test.get(t.id), reg_by_test.get(t.id).result if reg_by_test.get(t.id) else None, dates) for t in self.course.tests]
+            overdue_units = sum(u.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) for u in units)
+            overdue_tests = sum(t.status == TestStatus.OVERDUE for t in tests)
+            failed = sum(t.status == TestStatus.FAILED for t in tests)
+            completed = sum(u.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE) for u in units)
+            passed = sum(t.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE) for t in tests)
+            status = ParticipantStatus.RED if overdue_units >= 4 or overdue_tests >= 2 else ParticipantStatus.YELLOW if overdue_units >= 2 or overdue_tests >= 1 else ParticipantStatus.GREEN
+            next_u = next((u.unit.title for u in units if u.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)), "—")
+            next_t = next((t.test.title for t in tests if t.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)), "—")
+            result.append(ParticipantInfo(user.id, user.email, user.full_name, pace, overdue_units, overdue_tests, status, completed, len(units), passed, len(tests), failed, next_u, next_t))
         return result
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
