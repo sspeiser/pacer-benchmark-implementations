@@ -438,9 +438,12 @@ public class CourseController {
             TestRegistration current = registrationByTestNumber.get(tr.getTest().getRunningNumber());
             TestResult candidateResult = testResultRepository.findByTestRegistration(tr).orElse(null);
             TestResult currentResult = current == null ? null : testResultRepository.findByTestRegistration(current).orElse(null);
-            // Passing any attempt means the numbered test is passed.
-            if (current == null || (candidateResult != null && Boolean.TRUE.equals(candidateResult.getPassed())
-                    && (currentResult == null || !Boolean.TRUE.equals(currentResult.getPassed())))) {
+            // Passing any attended attempt means the numbered test is passed.
+            // Outcomes on an absence are contradictory data and must not resolve it.
+            if (current == null || (candidateResult != null && candidateResult.isAttended()
+                    && Boolean.TRUE.equals(candidateResult.getPassed())
+                    && (currentResult == null || !currentResult.isAttended()
+                    || !Boolean.TRUE.equals(currentResult.getPassed())))) {
                 registrationByTestNumber.put(tr.getTest().getRunningNumber(), tr);
             }
         }
