@@ -1,0 +1,16 @@
+{% extends "courses/course_base.html" %}
+{% block title %}{{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+<p><strong>Instructor:</strong> {{ course_run.instructor.username if course_run.instructor and course_run.instructor.username else "Needs review" }}</p>
+<p><span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize }}</span></p>
+<div class="flex mb">
+  <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/">View schedule</a>
+  <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">Test dates</a>
+  <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">Enrollments</a>
+  <a class="btn" href="?format=csv">Export CSV</a>
+</div>
+{% if participant_rows %}<table><thead><tr><th>Name</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead><tbody>
+{% for row in participant_rows %}{% set p = row.info %}<tr><td>{{ p.full_name }}</td><td>{{ p.email }}</td><td>{{ p.completed_units }} / {{ p.total_units }}</td><td>{{ p.passed_tests }} / {{ p.total_tests }}</td><td>{{ row.failed }}</td><td>{{ row.next_unit }}</td><td>{{ row.next_test }}</td><td><span class="status status-{{ p.status.value }}">{% if p.status.value == 'green' %}On track{% elif p.status.value == 'yellow' %}Behind{% else %}At risk{% endif %}</span></td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="muted">No participants enrolled yet.</p>{% endif %}
+{% endblock %}
