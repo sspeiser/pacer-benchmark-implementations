@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -145,12 +146,50 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       *string // nullable, matches ^\d{4}-(SS|WS)$ for non-Demo runs
+	StudyProgram   *string // nullable: BIF or BWI
+	CourseLevel    *string // nullable: PRO-1 or PRO-2
+	InstructorID   sql.NullInt64
+	Status         string  // "active", "completed", or "demo"
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// StatusLabel returns the display label for this run's status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// StatusBadgeClass returns the CSS class for the status badge.
+func (cr *CourseRun) StatusBadgeClass() string {
+	switch cr.Status {
+	case "active":
+		return "status-progress"
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-registered"
+	default:
+		return "status-grey"
+	}
+}
+
+// NeedsReview returns true when any of the three required identity attributes is missing.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.Semester == nil || cr.StudyProgram == nil || cr.CourseLevel == nil
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

@@ -9,7 +9,10 @@ import (
 // RunMigration performs any needed database migrations.
 // It is idempotent: safe to call multiple times.
 func RunMigration(db *sql.DB) error {
-	return migrateTestresultsScore(db)
+	if err := migrateTestresultsScore(db); err != nil {
+		return err
+	}
+	return migrateCourseRunIdentity(db)
 }
 
 // migrateTestresultsScore converts the legacy 'points' column (integer out of per-test max)
@@ -176,4 +179,76 @@ func getTableColumns(db *sql.DB, tableName string) ([]string, error) {
 		columns = append(columns, name)
 	}
 	return columns, rows.Err()
+}
+
+// migrateCourseRunIdentity adds identity and status columns to course_runs.
+// For existing runs: status is set based on end_date (Completed if ended).
+// All other new columns are left NULL so they show as "Needs review".
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if the semester column already exists via PRAGMA table_info
+	columns, err := getTableColumns(db, "course_runs")
+	if err != nil {
+		return fmt.Errorf("checking course_runs columns: %w", err)
+	}
+
+	hasSemesterCol := false
+	for _, col := range columns {
+		if col == "semester" {
+			hasSemesterCol = true
+			break
+		}
+	}
+
+	if hasSemesterCol {
+		log.Println("Migration: course_runs already has identity/status columns, skipping.")
+		return nil
+	}
+
+	// Add semester column
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`); err != nil {
+		return fmt.Errorf("adding semester column: %w", err)
+	}
+
+	// Add study_program column (nullable for existing rows)
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`); err != nil {
+		return fmt.Errorf("adding study_program column: %w", err)
+	}
+
+	// Add course_level column (nullable for existing rows)
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`); err != nil {
+		return fmt.Errorf("adding course_level column: %w", err)
+	}
+
+	// Add instructor_id column (nullable foreign key reference, no NOT NULL constraint)
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil {
+		return fmt.Errorf("adding instructor_id column: %w", err)
+	}
+
+	// Add status column with default NULL (will be set for existing rows)
+	if _, err := db.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT DEFAULT 'active'`); err != nil {
+		return fmt.Errorf("adding status column: %w", err)
+	}
+
+		// Set status on existing runs: Completed if end_date <= today, Active otherwise.
+	// First mark ended runs as completed
+	_, err = db.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE end_date IS NOT NULL AND CAST(end_date AS TEXT) <= CAST(CURRENT_DATE AS TEXT)
+		AND (status IS NULL OR status = '' OR status != 'completed')
+	`)
+	if err != nil {
+		return fmt.Errorf("setting status on existing runs: %w", err)
+	}
+	// Then mark non-ended runs as active
+	_, err = db.Exec(`
+		UPDATE course_runs SET status = 'active'
+		WHERE (end_date IS NULL OR CAST(end_date AS TEXT) > CAST(CURRENT_DATE AS TEXT))
+		AND (status IS NULL OR status = '' OR status != 'active')
+	`)
+	if err != nil {
+		return fmt.Errorf("setting status on existing runs: %w", err)
+	}
+
+	log.Println("Migration: course_runs identity/status columns added.")
+	return nil
 }
