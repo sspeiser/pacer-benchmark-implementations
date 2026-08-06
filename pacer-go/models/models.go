@@ -142,14 +142,19 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 
 // CourseRun represents a course run (a scheduled occurrence of a course).
 type CourseRun struct {
-	ID             int64
-	CourseID       int64
-	Title          string
-	StartDate      string // stored as TEXT (YYYY-MM-DD)
-	EndDate        string
-	Weeks          int
-	ExcludedWeeks  ExcludedWeeks
-	TestDateCount  int
+	ID            int64
+	CourseID      int64
+	Title         string
+	Semester      *string
+	StudyProgram  *string
+	CourseLevel   *string
+	InstructorID  *int64
+	Status        string
+	StartDate     string // stored as TEXT (YYYY-MM-DD)
+	EndDate       string
+	Weeks         int
+	ExcludedWeeks ExcludedWeeks
+	TestDateCount int
 	EnrollmentOpen bool
 }
 

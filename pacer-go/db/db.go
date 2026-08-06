@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,10 @@ func Open(path string) (*sql.DB, error) {
 
 	if err := migrateScorePercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate score percentage: %w", err)
+	}
+
+	if err := migrateCourseRunsIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs identity: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -107,3 +112,64 @@ func migrateScorePercentage(db *sql.DB) error {
 
 	return nil
 }
+
+func migrateCourseRunsIdentity(db *sql.DB) error {
+	// 1. Add new columns if they don't exist
+	columnsToAdd := []struct {
+		name string
+		def  string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id)"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	for _, col := range columnsToAdd {
+		var count int
+		err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('course_runs') WHERE name=?`, col.name).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("check column %s: %v", col.name, err)
+		}
+
+		if count == 0 {
+			log.Printf("Adding column %s to course_runs...", col.name)
+			_, err = db.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s %s`, col.name, col.def))
+			if err != nil {
+				return fmt.Errorf("add column %s: %w", col.name, err)
+			}
+		}
+	}
+
+	// 2. Update status of pre-existing runs based on end_date
+	log.Println("Updating course run statuses...")
+	now := time.Now().Format("2006-01-02")
+	
+	rows, err := db.Query(`SELECT id, end_date FROM course_runs`)
+	if err != nil {
+		return fmt.Errorf("query runs for status migration: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id int64
+		var endDate string
+		if err := rows.Scan(&id, &endDate); err != nil {
+			return fmt.Errorf("scan run for status migration: %w", err)
+		}
+
+		status := "active"
+		if endDate < now {
+			status = "completed"
+		}
+
+		_, err = db.Exec(`UPDATE course_runs SET status = ? WHERE id = ?`, status, id)
+		if err != nil {
+			return fmt.Errorf("update run %d status: %w", id, err)
+		}
+	}
+
+	return nil
+}
+
