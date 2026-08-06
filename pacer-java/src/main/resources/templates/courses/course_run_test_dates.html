@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Test dates')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1 th:text="'Test dates for ' + ${run.title}">Test dates</h1>
+
+        <div class="flex mb" style="gap:1rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug}, id=${run.id})}" class="btn-secondary">Back to Schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug}, id=${run.id})}" class="btn-primary">Create test dates</a>
+        </div>
+
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Registration Deadline</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="td : ${testDates}">
+                    <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}"></td>
+                    <td th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></td>
+                    <td class="flex" style="gap:0.5rem;">
+                        <a th:href="@{/courses/{slug}/instructor/test-dates/{tdId}/results(slug=${course.slug}, tdId=${td.id})}" 
+                           class="btn-secondary btn-small">Record results</a>
+                        <a th:href="@{/courses/{slug}/instructor/test-dates/{tdId}/export(slug=${course.slug}, tdId=${td.id})}" 
+                           class="btn-secondary btn-small">Export CSV</a>
+                    </td>
+                </tr>
+                <tr th:if="${testDates.isEmpty()}">
+                    <td colspan="3" class="text-center muted">No test dates scheduled for this run.</td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+</body>
+</html>
