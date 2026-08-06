@@ -444,7 +444,7 @@ def edit_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_test_dates(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -626,7 +626,7 @@ def export_test_date_registrations(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -705,7 +705,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -718,6 +718,11 @@ def course_run_enrollments(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -1138,7 +1143,7 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_schedule(
     request: HttpRequest,
     slug: str,

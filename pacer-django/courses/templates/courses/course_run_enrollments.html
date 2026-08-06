@@ -19,6 +19,11 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if not ctx.is_instructor %}
+    <p class="alert alert-info">Only instructors can change enrollments.</p>
+    {% endif %}
+
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
         {% csrf_token %}
@@ -35,7 +40,7 @@
             <tr>
                 <th>Participant</th>
                 <th>Email</th>
-                <th>Actions</th>
+                {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -43,6 +48,7 @@
             <tr>
                 <td>{{ row.course_user.user.username }}</td>
                 <td>{{ row.course_user.user.email }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id row.course_user.id %}">
                         {% csrf_token %}
@@ -60,12 +66,33 @@
                     </form>
                     {% endif %}
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
-            <tr><td colspan="3" class="muted">No participants enrolled in this run.</td></tr>
+            <tr><td colspan="{% if ctx.is_instructor %}3{% else %}2{% endif %}" class="muted">No participants enrolled in this run.</td></tr>
             {% endfor %}
         </tbody>
     </table>
+    {% else %}
+    <table>
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Email</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in enrolled_rows %}
+            <tr>
+                <td>{{ row.course_user.user.username }}</td>
+                <td>{{ row.course_user.user.email }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="2" class="muted">No participants enrolled in this run.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
 </section>
 
 {% endblock %}

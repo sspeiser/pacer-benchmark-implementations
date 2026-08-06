@@ -14,6 +14,10 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if not ctx.is_instructor %}
+    <p class="alert alert-info">Only instructors can change enrollments.</p>
+    {% endif %}
+
     {% if weeks %}
     <div style="overflow-x: auto;">
         <table class="schedule-table">
