@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -331,7 +331,11 @@ def manage_course_runs(
         course_runs = course_runs.filter(instructor=request.user)
     course_runs = course_runs.annotate(
         num_test_dates=Count("test_dates", distinct=True),
-        num_enrolled=Count("enrollments", distinct=True),
+        num_enrolled=Count(
+            "enrollments",
+            filter=Q(enrollments__user__is_staff=False) & ~Q(enrollments__course_run__status=CourseRun.Status.DEMO),
+            distinct=True,
+        ),
     ).order_by("-semester", "study_program", "course_level")
 
     return render(
@@ -411,8 +415,9 @@ def course_run_overview(request, slug, course_run_id, ctx = None):
         course=ctx.course,
     )
     enrolled_user_ids = CourseRunEnrollment.objects.filter(
-        course_run=course_run
-    ).values_list("user_id", flat=True)
+        course_run=course_run,
+        user__is_staff=False,
+    ).exclude(course_run__status=CourseRun.Status.DEMO).values_list("user_id", flat=True)
     participants = [
         participant
         for participant in ProgressCalculator(ctx.course).get_instructor_overview()
@@ -460,6 +465,17 @@ def course_run_enrollments(request, slug, course_run_id, ctx = None):
         "user"
     ).order_by("user__username")
     enrolled_user_ids = enrollments.values_list("user_id", flat=True)
+    enrolled_run_ids_by_user = {}
+    for enrollment in CourseRunEnrollment.objects.filter(
+        course_run__course=ctx.course, user_id__in=enrolled_user_ids
+    ):
+        enrolled_run_ids_by_user.setdefault(enrollment.user_id, set()).add(enrollment.course_run_id)
+    all_runs = list(CourseRun.objects.filter(course=ctx.course).order_by("start_date", "title"))
+    for enrollment in enrollments:
+        enrollment.target_runs = [
+            run for run in all_runs
+            if run.id not in enrolled_run_ids_by_user[enrollment.user_id]
+        ]
     available_participants = CourseUser.objects.filter(
         course=ctx.course,
         is_participant=True,
@@ -492,6 +508,34 @@ def enroll_course_run_participant(request, slug, course_run_id, ctx = None):
         )
         messages.success(request, f"Enrolled {course_user.user.username} in {course_run.title}.")
     return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run.id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_course_run_participant(request, slug, course_run_id, enrollment_id, ctx = None):
+    assert ctx is not None
+    enrollment = get_object_or_404(
+        CourseRunEnrollment.objects.select_related("user", "course_run"),
+        id=enrollment_id,
+        course_run_id=course_run_id,
+        course_run__course=ctx.course,
+    )
+    if request.method == "POST":
+        target_run = get_object_or_404(
+            CourseRun,
+            id=request.POST.get("target_run_id"),
+            course=ctx.course,
+        )
+        already_enrolled = CourseRunEnrollment.objects.filter(
+            user=enrollment.user, course_run=target_run
+        ).exists()
+        if target_run != enrollment.course_run and not already_enrolled:
+            username = enrollment.user.username
+            user_id = enrollment.user_id
+            enrollment.delete()
+            CourseRunEnrollment.objects.create(user_id=user_id, course_run=target_run)
+            messages.success(request, f"Moved {username} to {target_run.title}.")
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
 
 @login_required
