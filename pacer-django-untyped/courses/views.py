@@ -91,7 +91,10 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
     ).count()
 
     # Log activity
@@ -484,16 +487,8 @@ def course_tests(
         .order_by("running_number")
     )
     for test in tests:
-        registrations = test.user_registrations
-        passed = next(
-            (registration for registration in registrations if hasattr(registration, "result") and registration.result and registration.result.passed),
-            None,
-        )
-        failed = next(
-            (registration for registration in registrations if hasattr(registration, "result") and registration.result),
-            None,
-        )
-        test.user_registrations = [passed or failed or registrations[0]] if registrations else []
+        registration = calc._get_aggregate_registration(test.user_registrations)
+        test.user_registrations = [registration] if registration else []
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
