@@ -660,6 +660,23 @@ public class InstructorController {
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<Test> overviewTests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<Map<String, Object>> nextTestSummary = new ArrayList<>();
+        for (Test test : overviewTests) {
+            int upNext = 0;
+            int repeat = 0;
+            for (ProgressService.ParticipantOverviewRow row : rows) {
+                if (test.getId().equals(row.nextTestId())) {
+                    upNext++;
+                    if (row.openFailures() != null && row.openFailures() > 0) repeat++;
+                }
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("test", test);
+            item.put("upNext", upNext);
+            item.put("repeat", repeat);
+            nextTestSummary.add(item);
+        }
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
@@ -681,6 +698,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("nextTestSummary", nextTestSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
