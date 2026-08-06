@@ -1,0 +1,118 @@
+{% extends 'courses/course_base.html' %}
+
+{% load static %}
+
+{% block title %}{{ heading }} - {{ course.title }} - Pacer{% endblock %}
+
+{% block course_content %}
+
+<div class="container-md">
+    <h1>{{ heading }}</h1>
+
+    {% if form.errors %}
+    <div class="alert-error">
+        Please correct the errors below.
+    </div>
+    {% endif %}
+
+    <form method="post" action="">
+        {% csrf_token %}
+
+        <div class="field">
+            <label for="id_title">Title</label>
+            {{ form.title }}
+            {% if form.title.errors %}
+            <span class="alert-error small">{{ form.title.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_semester">Semester</label>
+            {{ form.semester }}
+            {% if form.semester.errors %}
+            <span class="alert-error small">{{ form.semester.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_study_program">Study program</label>
+            {{ form.study_program }}
+            {% if form.study_program.errors %}
+            <span class="alert-error small">{{ form.study_program.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_course_level">Course level</label>
+            {{ form.course_level }}
+            {% if form.course_level.errors %}
+            <span class="alert-error small">{{ form.course_level.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_instructor">Instructor</label>
+            {{ form.instructor }}
+            {% if form.instructor.errors %}
+            <span class="alert-error small">{{ form.instructor.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_status">Status</label>
+            {{ form.status }}
+            {% if form.status.errors %}
+            <span class="alert-error small">{{ form.status.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="id_start_date">Start date</label>
+                {{ form.start_date }}
+                {% if form.start_date.errors %}
+                <span class="alert-error small">{{ form.start_date.errors.0 }}</span>
+                {% endif %}
+            </div>
+
+            <div class="field">
+                <label for="id_end_date">End date</label>
+                {{ form.end_date }}
+                {% if form.end_date.errors %}
+                <span class="alert-error small">{{ form.end_date.errors.0 }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="id_weeks">Weeks</label>
+            {{ form.weeks }}
+            {% if form.weeks.errors %}
+            <span class="alert-error small">{{ form.weeks.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_excluded_weeks">Excluded weeks</label>
+            {{ form.excluded_weeks }}
+            <small>{{ form.excluded_weeks.help_text }}</small>
+            {% if form.excluded_weeks.errors %}
+            <span class="alert-error small">{{ form.excluded_weeks.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="id_test_date_count">Test date count</label>
+            {{ form.test_date_count }}
+            {% if form.test_date_count.errors %}
+            <span class="alert-error small">{{ form.test_date_count.errors.0 }}</span>
+            {% endif %}
+        </div>
+
+        <br>
+        <button type="submit" class="btn-primary">Save</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+    </form>
+</div>
+
+{% endblock %}

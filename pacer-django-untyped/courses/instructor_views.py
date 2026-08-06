@@ -18,12 +18,13 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.contrib.auth import get_user_model
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -314,16 +315,34 @@ def manage_course_runs(
     request, slug, ctx = None
 ):
     """
-    View and manage course runs.
-
-    Lists all course runs with test date counts and allows CSV export.
+    List all course runs for a course, with sorting and filtering.
+    
+    Supports status filter (Active/Completed/Demo/All) and scope
+    filter (My runs / All runs). Sorted by semester desc, then study
+    program asc, then course_level asc.
     """
     assert ctx is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+    qs = CourseRun.objects.filter(course=ctx.course).annotate(
+        num_test_dates=Count("test_dates"),
+        enrolled_count=Count("enrollments"),
+    )
+
+    # Status filter
+    status_filter = request.GET.get("status", "")
+    if status_filter in ("active", "completed", "demo"):
+        qs = qs.filter(status=status_filter)
+
+    # Scope filter: "My runs" shows only runs assigned to the current user
+    scope_filter = request.GET.get("scope", "")
+    if scope_filter == "my_runs":
+        qs = qs.filter(instructor=ctx.user)
+
+    # Sort order: semester DESC (unset sorts last), study_program ASC, course_level ASC
+    qs = qs.order_by(
+        "-semester",
+        "study_program",
+        "course_level",
     )
 
     return render(
@@ -333,7 +352,187 @@ def manage_course_runs(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": qs,
+            "current_status_filter": status_filter or "all",
+            "current_scope_filter": scope_filter or "all",
+        },
+    )
+
+
+def _build_course_instructors(course):
+    """Return a queryset of every staff user plus every instructor of the given course."""
+    user_model = get_user_model()
+    course_instructor_ids = (
+        CourseUser.objects.filter(course=course, is_instructor=True)
+        .select_related("user")
+        .values_list("user__id", flat=True)
+    )
+    return user_model.objects.filter(
+        models.Q(is_staff=True) | models.Q(id__in=course_instructor_ids)
+    ).distinct()
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request, slug, ctx = None
+):
+    """
+    Create a new course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    instructor_qs = _build_course_instructors(course)
+
+    if request.method == "POST":
+        form = CourseRunForm(
+            request.POST,
+            instructor_qs=instructor_qs,
+        )
+        if form.is_valid():
+            run = CourseRun(course=course)
+            run.title = form.cleaned_data["title"]
+            run.semester = form.cleaned_data["semester"] or ""
+            run.study_program = form.cleaned_data["study_program"] or ""
+            run.course_level = form.cleaned_data["course_level"] or ""
+            run.instructor = form.cleaned_data["instructor"]
+            run.status = form.cleaned_data["status"]
+            run.start_date = form.cleaned_data["start_date"]
+            run.end_date = form.cleaned_data["end_date"]
+            run.weeks = form.cleaned_data["weeks"]
+            run.excluded_weeks = form.cleaned_data["excluded_weeks"] or []
+            run.test_date_count = form.cleaned_data["test_date_count"]
+            run.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        initial = {
+            "weeks": 12,
+            "test_date_count": 6,
+        }
+        form = CourseRunForm(
+            instructor_qs=instructor_qs,
+            initial=initial,
+        )
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "heading": "Create course run",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Edit an existing course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    instructor_qs = _build_course_instructors(course)
+
+    if request.method == "POST":
+        form = CourseRunForm(
+            request.POST,
+            instructor_qs=instructor_qs,
+        )
+        if form.is_valid():
+            run.title = form.cleaned_data["title"]
+            run.semester = form.cleaned_data["semester"] or ""
+            run.study_program = form.cleaned_data["study_program"] or ""
+            run.course_level = form.cleaned_data["course_level"] or ""
+            run.instructor = form.cleaned_data["instructor"]
+            run.status = form.cleaned_data["status"]
+            run.start_date = form.cleaned_data["start_date"]
+            run.end_date = form.cleaned_data["end_date"]
+            run.weeks = form.cleaned_data["weeks"]
+            run.excluded_weeks = form.cleaned_data["excluded_weeks"] or []
+            run.test_date_count = form.cleaned_data["test_date_count"]
+            run.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        initial = {
+            "title": run.title,
+            "semester": run.semester or "",
+            "study_program": run.study_program or "",
+            "course_level": run.course_level,
+            "instructor": run.instructor_id,
+            "status": run.status,
+            "start_date": run.start_date,
+            "end_date": run.end_date,
+            "weeks": run.weeks,
+            "test_date_count": run.test_date_count,
+        }
+        if run.excluded_weeks:
+            initial["excluded_weeks"] = ",".join(str(w) for w in run.excluded_weeks)
+        else:
+            initial["excluded_weeks"] = ""
+        form = CourseRunForm(
+            instructor_qs=instructor_qs,
+            initial=initial,
+        )
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "form": form,
+            "heading": "Edit course run",
+            "run": run,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_testdates(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    List all test dates for a specific course run.
+
+    Provides links to record results and export CSV for each test date,
+    plus a link to generate new test dates.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    test_dates = (
+        TestDate.objects.filter(course_run=run)
+        .prefetch_related(
+            "registrations__user",
+            "registrations__test",
+            "registrations__result",
+        )
+        .order_by("scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/course_run_testdates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "run": run,
+            "test_dates": test_dates,
         },
     )
 
