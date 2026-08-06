@@ -125,6 +125,9 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int
+    next_unit: str
+    next_test: str
 
 
 class ProgressCalculator:
@@ -398,8 +401,8 @@ class ProgressCalculator:
 
         return result
 
-    def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+    def get_participant_overview(self, user_ids: set[int] | None = None) -> list[ParticipantInfo]:
+        """Return participant figures, optionally restricted to a roster."""
         from app.models import CourseUser
 
         course_users = (
@@ -411,6 +414,8 @@ class ProgressCalculator:
         participants = []
         for cu in course_users:
             user = cu.user
+            if user_ids is not None and user.id not in user_ids:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -432,6 +437,9 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+            next_unit = next((ui.unit.title for ui in unit_infos if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)), "—")
+            next_test = next((ti.test.title for ti in test_infos if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE, TestStatus.FAILED)), "—")
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -453,6 +461,9 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit,
+                    next_test=next_test,
                 )
             )
 

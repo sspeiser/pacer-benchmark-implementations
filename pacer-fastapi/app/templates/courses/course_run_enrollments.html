@@ -1,0 +1,10 @@
+{% extends "courses/course_base.html" %}
+{% block title %}Enrollments — {{ course_run.title }}{% endblock %}
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+<form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="card mb">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><select name="course_user_id" required><option value="">Select participant</option>{% for cu in available_participants %}<option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>{% endfor %}</select><button type="submit" class="btn btn-primary">Enroll</button>
+</form>
+{% for enrollment in enrollments %}<div class="card mb"><strong>{{ enrollment.user.username }}</strong> ({{ enrollment.user.email }}) <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn">Remove from run</button></form></div>{% else %}<p class="muted">No participants enrolled yet.</p>{% endfor %}
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">Back to course run</a></p>
+{% endblock %}
