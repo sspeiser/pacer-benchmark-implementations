@@ -1,0 +1,89 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course Run Form – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<div style="margin-bottom:1rem;">
+    <p class="muted">Course: {{.Course.Title}}</p>
+</div>
+
+{{if $.Flash}}{{range $.Flash}}<div class="alert alert-{{.Type}}" style="margin-bottom:0.5rem;">{{.Message}}</div>{{end}}{{end}}
+
+<input type="hidden" name="_csrf_token">
+
+<h2>
+    {{if and .Run (not (eq .Run.Title ""))}}Edit course run{{else}}Create course run{{end}}
+</h2>
+
+<form method="post" style="max-width:600px;">
+    <!-- Title -->
+    <div class="field">
+        <label for="title">Title</label>
+        <input type="text" name="title" id="title" value="{{if .Run}}{{.Run.Title}}{{end}}">
+    </div>
+
+    <!-- Semester -->
+    <div class="field">
+        <label for="semester">Semester</label>
+        <input type="text" name="semester" id="semester" value="{{if .Run}}{{.Run.Semester}}{{end}}">
+    </div>
+
+    <!-- Study program -->
+    <div class="field">
+        <label for="study_program">Study program</label>
+        <select name="study_program" id="study_program">
+            {{if and .Run (eq .Run.StudyProgram "")}}<option value="">— default —</option>{{end}}
+            <option value="BIF"{{if and .Run (eq .Run.StudyProgram "BIF")}} selected{{end}}>BIF</option>
+            <option value="BWI"{{if and .Run (eq .Run.StudyProgram "BWI")}} selected{{end}}>BWI</option>
+        </select>
+    </div>
+
+    <!-- Course level -->
+    <div class="field">
+        <label for="course_level">Course level</label>
+        <select name="course_level" id="course_level">
+            {{if and .Run (eq .Run.CourseLevel "")}}<option value="">— default —</option>{{end}}
+            <option value="PRO-1"{{if and .Run (eq .Run.CourseLevel "PRO-1")}} selected{{end}}>PRO-1</option>
+            <option value="PRO-2"{{if and .Run (eq .Run.CourseLevel "PRO-2")}} selected{{end}}>PRO-2</option>
+        </select>
+    </div>
+
+    <!-- Instructor -->
+    <div class="field">
+        <label for="instructor">Instructor</label>
+        <select name="instructor" id="instructor">
+            {{if and .Run (eq .Run.InstructorID nil)}}<option value="">— default —</option>{{end}}
+            {{range $.Instructors}}
+            <option value="{{.ID}}"{{if and .Run $.Run.InstructorID (eq $.Run.InstructorID .ID)}} selected{{end}}>{{.Name}}</option>
+            {{end}}
+        </select>
+    </div>
+
+    <!-- Status -->
+    <div class="field">
+        <label for="status">Status</label>
+        <select name="status" id="status">
+            <option value="active"{{if and .Run (eq .DisplayStatus "active")}} selected{{end}}>Active</option>
+            <option value="completed"{{if and .Run (eq .DisplayStatus "completed")}} selected{{end}}>Completed</option>
+            <option value="demo"{{if and .Run (eq .DisplayStatus "demo")}} selected{{end}}>Demo</option>
+        </select>
+    </div>
+
+    <!-- Start date -->
+    <div class="field">
+        <label for="start_date">Start date</label>
+        <input type="date" name="start_date" id="start_date" value="{{if .Run}}{{.Run.StartDate}}{{end}}">
+    </div>
+
+    <!-- End date -->
+    <div class="field">
+        <label for="end_date">End date</label>
+        <input type="date" name="end_date" id="end_date" value="{{if .Run}}{{.Run.EndDate}}{{end}}">
+    </div>
+
+    <div style="margin-top:1rem;">
+        {{if and .Run (not (eq .Run.Title ""))}}<button type="submit" class="btn btn-primary">Save changes</button>{{else}}<button type="submit" class="btn btn-primary">Create course run</button>{{end}}
+        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/" class="btn btn-secondary" style="margin-left:0.5rem;">Cancel</a>
+    </div>
+</form>
+{{end}}

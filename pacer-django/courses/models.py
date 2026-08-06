@@ -402,10 +402,46 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    # Identity fields
+    semester = models.CharField(
+        max_length=255, blank=True, default="",
+        help_text='Four-digit year + hyphen + SS or WS, e.g. "2026-WS"',
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("BIF", "BIF"), ("BWI", "BWI")],
+        default="",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        choices=[("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        default="",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -438,6 +474,23 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def display_status(self) -> str:
+        """Return the human-readable status label."""
+        return dict(self.Status.choices).get(self.status, self.status)
+
+    @property
+    def needs_review(self) -> list[str]:
+        """Return a list of attribute names that are missing (need review)."""
+        missing = []
+        if not self.semester:
+            missing.append("semester")
+        if not self.study_program:
+            missing.append("study_program")
+        if not self.course_level:
+            missing.append("course_level")
+        return missing
 
     def generate_test_dates(
         self,

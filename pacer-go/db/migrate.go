@@ -4,12 +4,16 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"time"
 )
 
 // RunMigration performs any needed database migrations.
 // It is idempotent: safe to call multiple times.
 func RunMigration(db *sql.DB) error {
-	return migrateTestresultsScore(db)
+	if err := migrateTestresultsScore(db); err != nil {
+		return fmt.Errorf("migrating test_results score: %w", err)
+	}
+	return migrateCourseRunIdentity(db)
 }
 
 // migrateTestresultsScore converts the legacy 'points' column (integer out of per-test max)
@@ -176,4 +180,73 @@ func getTableColumns(db *sql.DB, tableName string) ([]string, error) {
 		columns = append(columns, name)
 	}
 	return columns, rows.Err()
+}
+
+// migrateCourseRunIdentity adds the identity fields (semester, study_program,
+// course_level, instructor_id, status) to the course_runs table, and assigns
+// every pre-existing run a status of "completed" if its end_date has already
+// passed, otherwise "active".  A second invocation is a no-op.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	cols, err := getTableColumns(db, "course_runs")
+	if err != nil {
+		return fmt.Errorf("checking course_runs columns: %w", err)
+	}
+
+	hasFields := false
+	for _, c := range cols {
+		if c == "semester" || c == "study_program" || c == "course_level" ||
+			c == "instructor_id" || c == "status" {
+			hasFields = true
+			break
+		}
+	}
+	if hasFields {
+		log.Println("Migration: course_runs already has identity columns, skipping.")
+		return nil
+	}
+
+	for _, colDef := range []string{
+		"semester TEXT NOT NULL DEFAULT ''",
+		"study_program TEXT NOT NULL DEFAULT ''",
+		"course_level TEXT NOT NULL DEFAULT ''",
+		"instructor_id INTEGER REFERENCES users(id)",
+		"status TEXT NOT NULL DEFAULT 'active'",
+	} {
+		if _, err := db.Exec("ALTER TABLE course_runs ADD COLUMN " + colDef); err != nil {
+			return fmt.Errorf("adding column to course_runs: %w", err)
+		}
+	}
+
+	// Assign status based on whether end_date is in the past.
+	todayStr := time.Now().Format("2006-01-02")
+	rows, err := db.Query(`SELECT id, end_date FROM course_runs`)
+	if err != nil {
+		return fmt.Errorf("querying course_runs: %w", err)
+	}
+	defer rows.Close()
+
+	var runIDs []int64
+	for rows.Next() {
+		var id int64
+		var endDate string
+		rows.Scan(&id, &endDate)
+		runIDs = append(runIDs, id)
+	}
+
+	for _, id := range runIDs {
+		status := "active"
+		// Find end_date for this run again (simple but sufficient for migration).
+		var endDate string
+		if err := db.QueryRow(`SELECT end_date FROM course_runs WHERE id=?`, id).Scan(&endDate); err == nil {
+			if endDate <= todayStr {
+				status = "completed"
+			}
+		}
+		if _, err := db.Exec("UPDATE course_runs SET status=? WHERE id=?", status, id); err != nil {
+			return fmt.Errorf("updating run %d: %w", id, err)
+		}
+	}
+
+	log.Println("Migration: course run identity columns added and status populated.")
+	return nil
 }

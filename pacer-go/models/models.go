@@ -145,12 +145,44 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string  // e.g. "2026-WS"
+	StudyProgram   string  // "BIF", "BWI"
+	CourseLevel    string  // "PRO-1", "PRO-2"
+	InstructorID   *int64
+	Status         string  // "active", "completed", or "demo"
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+func (cr *CourseRun) DisplayStatus() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return ""
+	}
+}
+
+func (cr *CourseRun) NeedsReview() []string {
+	var missing []string
+	if cr.Semester == "" {
+		missing = append(missing, "semester")
+	}
+	if cr.StudyProgram == "" {
+		missing = append(missing, "study_program")
+	}
+	if cr.CourseLevel == "" {
+		missing = append(missing, "course_level")
+	}
+	return missing
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
