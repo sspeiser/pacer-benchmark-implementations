@@ -1,0 +1,41 @@
+{{define "courses/edit_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Edit course run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Edit course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{index .Data "Run"}.Title}</h2>
+
+{{range .Flash}}<div class="alert alert-{{.Type}}">{{.Message}}</div>{{end}}
+
+{{$r := index .Data "Run"}}
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$r.ID}}/edit/">
+    <div class="grid grid-2">
+        <div class="field"><label for="title">Title</label><input type="text" id="title" name="title" value="{{$r.Title}}" required></div>
+        <div class="field"><label for="semester">Semester</label><input type="text" id="semester" name="semester" placeholder="e.g. 2026-WS" value="{{$r.Semester.String}}"></div>
+        <div class="field"><label for="study_program">Study program</label>
+            <select id="study_program" name="study_program"><option value="">— Select —</option><option value="BIF"{{if eq $r.StudyProgram.String "BIF"}} selected{{end}}>BIF</option><option value="BWI"{{if eq $r.StudyProgram.String "BWI"}} selected{{end}}>BWI</option></select>
+        </div>
+        <div class="field"><label for="course_level">Course level</label>
+            <select id="course_level" name="course_level"><option value="">— Select —</option><option value="PRO-1"{{if eq $r.CourseLevel.String "PRO-1"}} selected{{end}}>PRO-1</option><option value="PRO-2"{{if eq $r.CourseLevel.String "PRO-2"}} selected{{end}}>PRO-2</option></select>
+        </div>
+        <div class="field" style="grid-column:span 2;"><label for="instructor">Instructor</label>
+            <select id="instructor" name="instructor"><option value="">— Select —</option>{{range $c := index .Data "InstructorCandidates"}}<option value="{{$c.ID}}"{{if eq (printf "%d" $c.ID) ($.Run.InstructorID.Int64)}} selected{{end}}>{{$c.Username}}</option>{{end}}</select>
+        </div>
+        <div class="field"><label for="status">Status</label>
+            <select id="status" name="status">
+                {{if eq $r.Status "active"}}<option value="active" selected>Active</option><option value="completed">Completed</option><option value="demo">Demo</option>{{else if eq $r.Status "completed"}}<option value="active">Active</option><option value="completed" selected>Completed</option><option value="demo">Demo</option>
+                {{else}}<option value="active">Active</option><option value="completed">Completed</option><option value="demo" selected>Demo</option>{{end}}
+            </select>
+        </div>
+        <div class="field"><label for="start_date">Start date</label><input type="date" id="start_date" name="start_date" value="{{$r.StartDate}}" required></div>
+        <div class="field"><label for="end_date">End date</label><input type="date" id="end_date" name="end_date" value="{{$r.EndDate}}" required></div>
+        <div class="field"><label for="weeks">Weeks</label><input type="number" id="weeks" name="weeks" value="{{$r.Weeks}}"></div>
+        <div class="field"><label for="test_date_count">Test date count</label><input type="number" id="test_date_count" name="test_date_count" value="{{$r.TestDateCount}}"></div>
+    </div>
+    <button type="submit" class="btn-primary">Save changes</button>
+</form>
+
+<div class="mt"><a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a></div>
+{{end}}
+

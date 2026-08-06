@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -142,16 +143,22 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 
 // CourseRun represents a course run (a scheduled occurrence of a course).
 type CourseRun struct {
-	ID             int64
-	CourseID       int64
-	Title          string
-	StartDate      string // stored as TEXT (YYYY-MM-DD)
-	EndDate        string
-	Weeks          int
-	ExcludedWeeks  ExcludedWeeks
-	TestDateCount  int
-	EnrollmentOpen bool
+	ID              int64
+	CourseID        int64
+	Title           string
+	Semester        sql.NullString // format: YYYY-(SS|WS)
+	StudyProgram    sql.NullString // BIF, BWI
+	CourseLevel     sql.NullString // PRO-1, PRO-2
+	InstructorID    sql.NullInt64  // user id of run's assigned instructor
+	Status          string         // active, completed, demo
+	StartDate       string
+	EndDate         string
+	Weeks           int
+	ExcludedWeeks   ExcludedWeeks
+	TestDateCount   int
+	EnrollmentOpen  bool
 }
+func (cr *CourseRun) StartDateParsed() (time.Time, error) { return time.Parse("2006-01-02", cr.StartDate) }
 
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
