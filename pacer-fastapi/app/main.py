@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
@@ -19,6 +20,36 @@ Base.metadata.create_all(bind=engine)
 BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
+
+
+# --- Auto-apply alembic migrations on startup ----
+
+def _ensure_migrations() -> None:
+    """Auto-run any pending Alembic migrations on application startup."""
+    from alembic import command
+    from alembic.config import Config as AlembicConfig
+
+    alembic_ini_path = str(BASE_DIR.parent / "alembic.ini")
+    if not os.path.exists(alembic_ini_path):
+        return  # no migrations to apply
+
+    alembic_cfg = AlembicConfig(alembic_ini_path)
+
+    from alembic.script import ScriptDirectory
+    script = ScriptDirectory.from_config(alembic_cfg)
+    head = script.get_current_head()
+    try:
+        db_version = engine.connect().execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar()
+    except Exception:
+        db_version = None
+
+    if db_version != head:
+        command.upgrade(alembic_cfg, "head")
+
+
+_ensure_migrations()
 
 # Static files
 app.mount("/static", StaticFiles(directory=str(BASE_DIR.parent / "static")), name="static")

@@ -577,23 +577,39 @@ async def test_results_post(
         .all()
     )
 
+    has_any_error = False
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Validate score range 0-100 — each registration handles its own validation.
+        has_error_for_row = False
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                score_value = float(score_str)
+                if 0 <= score_value <= 100:
+                    score = score_value
+                else:
+                    add_flash(
+                        response, request,
+                        f"Score for {reg.user.full_name} must be between 0 and 100, got {score_value}.",
+                        "error",
+                    )
+                    has_any_error = True
+                    has_error_for_row = True
             except ValueError:
-                pass
+                add_flash(response, request, f"Invalid score value for {reg.user.full_name}.", "error")
+                has_any_error = True
+                has_error_for_row = True
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,27 +619,34 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            # Only write score when it validated successfully for this row; otherwise leave old value.
+            if not has_error_for_row:
+                reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
-            result = TestResult(
-                test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
-                recorded_at=datetime.utcnow(),
-                recorded_by_id=current_user.id,
-            )
-            db.add(result)
+            # New result – only create when we have valid data for this row.
+            if score is not None or attended or passed is not None or notes.strip():
+                result_obj = TestResult(
+                    test_registration_id=reg.id,
+                    attended=attended,
+                    score=score,
+                    passed=passed,
+                    notes=notes,
+                    recorded_at=datetime.utcnow(),
+                    recorded_by_id=current_user.id,
+                )
+                db.add(result_obj)
 
     db.commit()
 
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+    if has_any_error:
+        add_flash(redirect, request, "Test results partially saved.", "warning")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect
