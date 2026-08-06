@@ -1,0 +1,53 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ course_run.title }}</h1>
+
+<div class="mb">
+  <p>Instructor: {% if course_run.instructor %}{{ course_run.instructor.username or course_run.instructor.full_name }}{% else %}Needs review{% endif %}</p>
+  <span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize }}</span>
+</div>
+
+<div class="flex mb" style="gap:1rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn btn-sm">View schedule</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn btn-sm">Test dates</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn btn-sm">Enrollments</a>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Participant</th>
+      <th>Units</th>
+      <th>Tests</th>
+      <th>Failed</th>
+      <th>Next Unit</th>
+      <th>Next Test</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in participants %}
+      <tr>
+        <td>{{ p.full_name }} ({{ p.email }})</td>
+        <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+        <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+        <td>{{ p.failed_tests }}</td>
+        <td>{{ p.next_unit or "-" }}</td>
+        <td>{{ p.next_test or "-" }}</td>
+        <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if not participants %}
+  <p class="muted">No participants enrolled in this run.</p>
+{% endif %}
+
+<div style="margin-top:1rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn btn-sm">Export CSV</a>
+</div>
+{% endblock %}
