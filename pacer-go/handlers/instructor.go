@@ -125,6 +125,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
+			FailedTests int
 			User      models.User
 			Pace      string
 			GrantedAt time.Time
@@ -154,6 +155,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
 				p.User.ID, course.ID).Scan(&p.UnitsDone)
 
+
+			// Count failed tests: attended AND graded as fail (requirement 1)
+			db.QueryRow(`
+				SELECT COUNT(DISTINCT tr2.running_number) FROM test_results tr3
+				JOIN test_registrations tre2 ON tre2.id = tr3.test_registration_id
+				JOIN tests tr2 ON tr2.id = tre2.test_id
+				WHERE tre2.user_id = ? AND tr2.course_id = ? AND tr3.attended = 1 AND tr3.passed = 0`,
+				p.User.ID, course.ID).Scan(&p.FailedTests)
 			// Compute RAG status
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
@@ -1560,24 +1569,13 @@ func RunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tre.user_id = ? AND t.course_id = ? AND tr.passed = 1`,
 				p.User.ID, course.ID).Scan(&p.TestsDone)
 
-			// Count failed tests - tests where the user has a result but never passed
-			// (i.e., they have results for this test number but no pass result exists)
-			db.QueryRow(`
-				SELECT COUNT(DISTINCT t.running_number) FROM tests t
-				WHERE t.course_id = ?
-				  AND t.running_number IN (
-				    SELECT DISTINCT tr2.running_number FROM test_results tr3
-				    JOIN test_registrations tre2 ON tre2.id = tr3.test_registration_id
-				    JOIN tests tr2 ON tr2.id = tre2.test_id
-				    WHERE tre2.user_id = ? AND tr3.passed = 0
-				  )
-				  AND t.running_number NOT IN (
-				    SELECT DISTINCT tr4.running_number FROM test_results tr5
-				    JOIN test_registrations tre3 ON tre3.id = tr5.test_registration_id
-				    JOIN tests tr4 ON tr4.id = tre3.test_id
-				    WHERE tre3.user_id = ? AND tr5.passed = 1
-				  )`,
-				course.ID, p.User.ID, p.User.ID).Scan(&p.FailedTests)
+			// Count failed tests: attended AND graded as fail (requirement 1)
+				db.QueryRow(`
+					SELECT COUNT(DISTINCT tr2.running_number) FROM test_results tr3
+					JOIN test_registrations tre2 ON tre2.id = tr3.test_registration_id
+					JOIN tests tr2 ON tr2.id = tre2.test_id
+					WHERE tre2.user_id = ? AND tr3.attended = 1 AND tr3.passed = 0`,
+					p.User.ID).Scan(&p.FailedTests)
 
 			// Course runs count: number of non-demo runs the participant is enrolled in
 			db.QueryRow(`
