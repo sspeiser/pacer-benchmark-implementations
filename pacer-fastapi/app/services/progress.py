@@ -277,13 +277,14 @@ class ProgressCalculator:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        # Get enrollments and their runs
+        # Get enrollments and their runs — exclude demo runs.
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -323,7 +324,12 @@ class ProgressCalculator:
         return result
 
     def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+        """Return TestInfo list for a participant — aggregated by test number.
+        
+        Results are aggregated across ALL non-demo runs the user is enrolled in.
+        A test result from any run counts toward the same course progress regardless
+        of which run's overview is currently open or whether the participant has been moved.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -332,6 +338,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()

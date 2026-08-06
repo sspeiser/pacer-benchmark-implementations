@@ -35,6 +35,7 @@
     <tr>
       <th>Name</th>
       <th>Email</th>
+      <th>Course runs</th>
       <th>Units</th>
       <th>Tests</th>
       <th>Failed</th>
@@ -48,6 +49,7 @@
     <tr>
       <td>{{ p.user.full_name }}</td>
       <td>{{ p.user.email }}</td>
+      <td>{{ p.total_runs }}</td>
       <td>{{ p.completed_units }} / {{ p.total_units }}</td>
       <td>{{ p.passed_tests + p.failed_tests }} / {{ p.total_tests }}</td>
       <td>{{ p.failed_tests }}</td>
