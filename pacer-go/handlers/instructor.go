@@ -15,8 +15,9 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// requireInstructor checks that the current user is an instructor for the
+// course, or a staff user (who may act on any course). Returns course and
+// courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,8 +25,46 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// requireRunInstructor checks that the current user may enroll, move or
+// remove a participant on a course run (or create/edit one): any instructor
+// of the course, or any staff user (Requirement R11). Anyone else is refused
+// with the same message the enrollments page already showed them before they
+// tried, via flash + redirect back to backURL, rather than a bare error.
+func requireRunInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug, backURL string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, backURL, http.StatusSeeOther)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// courseAccessOrNotFound loads the course and course-user for viewing a run
+// page, allowing any participant or instructor of the course, or any staff
+// user, to proceed. Anyone else gets a 404, mirroring the general course
+// access rule used elsewhere in the application.
+func courseAccessOrNotFound(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !user.IsStaff && (cu == nil || (!cu.IsParticipant && !cu.IsInstructor)) {
+		http.NotFound(w, r)
 		return nil, nil
 	}
 	return course, cu
@@ -1029,10 +1068,11 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := courseAccessOrNotFound(w, r, db, slug)
 		if course == nil {
 			return
 		}
+		canManage := user.IsStaff || (cu != nil && cu.IsInstructor)
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1118,6 +1158,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":  canManage,
 			},
 		})
 	}
@@ -1128,8 +1169,9 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireRunInstructor(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -1139,8 +1181,6 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -1185,8 +1225,9 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireRunInstructor(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -1196,8 +1237,6 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
 		var username string
 		if err := db.QueryRow(`SELECT username FROM users WHERE id = ?`, targetUserID).Scan(&username); err != nil {
@@ -1221,8 +1260,9 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireRunInstructor(w, r, db, slug, backURL)
 		if course == nil {
 			return
 		}
@@ -1231,8 +1271,6 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-
-		backURL := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID)
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
