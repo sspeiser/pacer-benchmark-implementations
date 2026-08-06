@@ -707,7 +707,10 @@ public class InstructorController {
             if (!enrolledUserIds.contains(cu.getUser().getId())) available.add(cu);
         }
 
-        // Move destinations per enrollment: the course's other runs this participant is
+                CourseContext ctx = buildContext(user, course);
+
+// Show enrollments view to participants without instructor role. They see roster but not controls.
+
         // not already enrolled in (Requirement 4) — never the current run, never one they hold.
         List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
         Map<Long, List<CourseRun>> moveCandidates = new HashMap<>();
