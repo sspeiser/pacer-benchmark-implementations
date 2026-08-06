@@ -29,10 +29,12 @@
           <tr>
             <th>Participant</th>
             <th>Email</th>
+            <th>Test</th>
             <th>Attended</th>
             <th>Percentage</th>
             <th>Passed</th>
             <th>Notes</th>
+            <th>Change Test</th>
           </tr>
         </thead>
         <tbody>
@@ -40,6 +42,7 @@
             <tr>
               <td>{{ reg.user.full_name }}</td>
               <td>{{ reg.user.email }}</td>
+              <td>{{ reg.test.title if reg.test else "—" }}</td>
               <td style="text-align:center">
                 <input type="checkbox" name="attended_{{ reg.id }}"
                   {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -60,6 +63,18 @@
                 <input type="text" name="notes_{{ reg.id }}"
                   value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
               </td>
+              <td>
+                <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/change-test" style="display:inline; margin:0">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                  <select name="test_id">
+                    {% for t in tests %}
+                      <option value="{{ t.id }}" {% if next_tests[reg.id] == t.id %}selected{% endif %}>{{ t.title }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn small" title="Change test">Change test</button>
+                </form>
+              </td>
             </tr>
           {% endfor %}
         </tbody>
@@ -70,6 +85,55 @@
         <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
       </div>
     </form>
+
+    <div class="card mt">
+      <h3>Add Participant</h3>
+      <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/add-walkin" id="add-participant-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="flex gap">
+          <div>
+            <label>Participant</label><br>
+            <select name="course_user_id" id="walkin-user" required>
+              <option value="">— Select Participant —</option>
+              {% for cu in course_participants %}
+                <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Test</label><br>
+            <select name="test_id" id="walkin-test">
+              <option value="">— Select Test —</option>
+              {% for t in tests %}
+                <option value="{{ t.id }}">{{ t.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div style="align-self: flex-end">
+            <button type="submit" class="btn btn-primary">Add participant</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      (function() {
+        const nextTests = {{ participant_next_tests | tojson }};
+        const userSelect = document.getElementById('walkin-user');
+        const testSelect = document.getElementById('walkin-test');
+
+        userSelect.addEventListener('change', function() {
+          const userId = this.value;
+          const nextTestId = nextTests[userId];
+          if (nextTestId) {
+            testSelect.value = nextTestId;
+          } else {
+            testSelect.value = "";
+          }
+        });
+      })();
+    </script>
+
   {% else %}
     <div class="alert alert-info">You can view results, but cannot edit them.</div>
     <table style="pointer-events:none; opacity:0.7">
@@ -77,6 +141,7 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -88,6 +153,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else "—" }}</td>
             <td style="text-align:center">{{ "Yes" if reg.result and reg.result.attended else "No" }}</td>
             <td>{{ reg.result.percentage if reg.result and reg.result.percentage is not none else "" }}%</td>
             <td>{{ "Passed" if reg.result and reg.result.passed else ("Failed" if reg.result and reg.result.passed == false else "—") }}</td>
@@ -96,7 +162,7 @@
         {% endfor %}
       </tbody>
     </table>
-    <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a></p>
+    <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to course runs</a></p>
   {% endif %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>

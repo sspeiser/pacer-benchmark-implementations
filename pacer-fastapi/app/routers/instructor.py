@@ -1168,8 +1168,34 @@ def test_results_get(
         .all()
     )
 
+    course_participants = (
+        db.query(CourseUser)
+        .join(CourseUser.user)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712,
+        )
+        .order_by(User.username)
+        .all()
+    )
+
+    tests = ctx.course.tests
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Pre-calculate next not-yet-passed test for each registration to use as default in UI
+    next_tests: dict[int, int | None] = {}
+    for reg in registrations:
+        test = calc.get_next_not_yet_passed_test(reg.user_id)
+        next_tests[reg.id] = test.id if test else None
+
+    # Pre-calculate next not-yet-passed test for all participants to use as default in "Add Participant" form
+    participant_next_tests: dict[int, int | None] = {}
+    for cu in course_participants:
+        test = calc.get_next_not_yet_passed_test(cu.user_id)
+        participant_next_tests[cu.user_id] = test.id if test else None
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update({"test_date": test_date, "registrations": registrations, "course_participants": course_participants, "tests": tests, "next_tests": next_tests, "participant_next_tests": participant_next_tests})
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 
@@ -1271,4 +1297,176 @@ async def test_results_post(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
     add_flash(redirect, request, "Test results saved.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/add-walkin")
+async def add_walkin(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    course_user_id: int = Form(...),
+    test_id: str | None = Form(None),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not ctx.is_authorized_instructor(current_user):
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    course_user = db.get(CourseUser, course_user_id)
+    if not course_user or course_user.course_id != ctx.course.id or not course_user.is_participant:
+        raise HTTPException(status_code=404)
+
+    # Determine test_id
+    actual_test_id = None
+    if test_id and test_id.strip():
+        try:
+            actual_test_id = int(test_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid test ID")
+
+    if actual_test_id is None:
+        calc = ProgressCalculator(db, ctx.course)
+        test = calc.get_next_not_yet_passed_test(course_user.user_id)
+        if not test:
+            redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+            add_flash(redirect, request, "Participant has already passed all tests.", "warning")
+            return redirect
+        actual_test_id = test.id
+    else:
+        test = db.get(Test, actual_test_id)
+        if not test or test.course_id != ctx.course.id:
+            raise HTTPException(status_code=404)
+
+    # Check duplicate registration on this date for this test
+    existing = (
+        db.query(TestRegistration)
+        .filter(
+            TestRegistration.user_id == course_user.user_id,
+            TestRegistration.test_date_id == test_date_id,
+            TestRegistration.test_id == actual_test_id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+        add_flash(
+            redirect, 
+            request, 
+            f"Participant {course_user.user.username} is already registered for {db.get(Test, actual_test_id).title} on this date.", 
+            "warning"
+        )
+        return redirect
+
+    reg = TestRegistration(
+        user_id=course_user.user_id,
+        test_date_id=test_date_id,
+        test_id=actual_test_id,
+        registered_at=datetime.utcnow(),
+    )
+    db.add(reg)
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+    add_flash(
+        redirect, 
+        request, 
+        f"Registered {course_user.user.username} for {db.get(Test, actual_test_id).title}.", 
+        "success"
+    )
+    return redirect
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/change-test")
+async def change_test(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    registration_id: int = Form(...),
+    test_id: str | None = Form(None),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not ctx.is_authorized_instructor(current_user):
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    reg = db.get(TestRegistration, registration_id)
+    if not reg or reg.test_date_id != test_date_id:
+        raise HTTPException(status_code=404)
+
+    # Determine new test_id
+    actual_test_id = None
+    if test_id and test_id.strip():
+        try:
+            actual_test_id = int(test_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid test ID")
+
+    if actual_test_id is None:
+        calc = ProgressCalculator(db, ctx.course)
+        test = calc.get_next_not_yet_passed_test(reg.user_id)
+        if not test:
+            redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+            add_flash(redirect, request, "Participant has already passed all tests.", "warning")
+            return redirect
+        actual_test_id = test.id
+    else:
+        test = db.get(Test, actual_test_id)
+        if not test or test.course_id != ctx.course.id:
+            raise HTTPException(status_code=404)
+
+    # Check duplicate registration on this date for the new test
+    existing = (
+        db.query(TestRegistration)
+        .filter(
+            TestRegistration.user_id == reg.user_id,
+            TestRegistration.test_date_id == test_date_id,
+            TestRegistration.test_id == actual_test_id,
+        )
+        .first()
+    )
+    if existing:
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+        add_flash(
+            redirect, 
+            request, 
+            f"Participant {reg.user.username} is already registered for {db.get(Test, actual_test_id).title} on this date.", 
+            "warning"
+        )
+        return redirect
+
+    old_test_title = reg.test.title if reg.test else "Unknown"
+    new_test_title = db.get(Test, actual_test_id).title
+    reg.test_id = actual_test_id
+    db.commit()
+
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
+    add_flash(
+        redirect, 
+        request, 
+        f"Moved registration for {reg.user.username} from {old_test_title} to {new_test_title}.", 
+        "success"
+    )
     return redirect

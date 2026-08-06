@@ -517,6 +517,14 @@ class ProgressCalculator:
 
         return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
 
+    def get_next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """Return the first test for which the user has no recorded passing result."""
+        test_infos = self.get_test_progress_for_user(user_id)
+        for ti in test_infos:
+            if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                return ti.test
+        return None
+
     def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
         """Return an overview scoped to the participants enrolled in one run."""
         from app.models import CourseUser, User
