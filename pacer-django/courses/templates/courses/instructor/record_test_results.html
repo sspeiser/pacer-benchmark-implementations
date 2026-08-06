@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -18,8 +19,9 @@
 {% endif %}
 
 {% if registrations %}
-<form method="post">
+<form method="post" id="results-form">
     {% csrf_token %}
+    <input type="hidden" name="action" value="save">
     <table>
         <thead>
             <tr>
@@ -29,6 +31,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change Test</th>
             </tr>
         </thead>
         <tbody>
@@ -62,6 +65,23 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {% with next_test_id=next_test_map|get_item:reg.user.id %}
+                    <form method="post" style="display: inline;" action="">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="change_registration_id" value="{{ reg.id }}">
+                        <select name="change_test_id">
+                            {% for test in course_tests %}
+                            <option value="{{ test.id }}" {% if test.id == next_test_id %}selected{% endif %}>
+                                {{ test.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit">Change test</button>
+                    </form>
+                    {% endwith %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -71,9 +91,61 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<!-- Add participant (walk-in) form -->
+<div class="mt">
+    <h2>Add Walk-in</h2>
+    <form method="post" id="add-participant-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <label for="walk_in_user_id">Participant:</label>
+        <select name="walk_in_user_id" id="walk_in_user_id">
+            <option value="">— Select participant —</option>
+            {% for cu in course_participants %}
+            <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="walk_in_test_id">Test:</label>
+        <select name="walk_in_test_id" id="walk_in_test_id">
+            <option value="">— Select test —</option>
+            {% for test in course_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
+<script>
+// Update default test selection when a participant is chosen for walk-in form
+document.addEventListener('DOMContentLoaded', function() {
+    var participantSelect = document.getElementById('walk_in_user_id');
+    var testSelect = document.getElementById('walk_in_test_id');
+
+    // Build map from server-side data: user_id -> next_not_passed_test_id
+    var nextNotPassedMap = {};
+    {% for participant_id, test_id in next_test_map.items %}
+    nextNotPassedMap[{{ participant_id }}] = {{ test_id|default:"null" }};
+    {% endfor %}
+
+    if (participantSelect && testSelect) {
+        participantSelect.addEventListener('change', function() {
+            var userId = parseInt(this.value);
+            if (userId && nextNotPassedMap[userId]) {
+                testSelect.value = nextNotPassedMap[userId];
+            } else {
+                testSelect.value = '';
+            }
+        });
+    }
+});
+</script>
 
 {% endblock %}
