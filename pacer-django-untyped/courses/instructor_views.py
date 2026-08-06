@@ -35,7 +35,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ProgressCalculator, UnitStatus
 
 
 @login_required
@@ -1514,8 +1514,68 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
         render_context,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, course_user_id, ctx = None
+):
+    """
+    Read-only detail page for a student across their whole history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+    # Reuse the overview logic to ensure statistics match exactly.
+    all_stats = calc.get_instructor_overview()
+    stats = next((p for p in all_stats if p.user_id == course_user_id), None)
+
+    # Course runs - total history
+    runs = CourseRunEnrollment.objects.filter(
+        user=user, course_run__course=course
+    ).select_related("course_run").order_by("sequence")
+
+    # Unit progress - across whole history
+    unit_statuses = calc.get_statuses_for_user(user)
+    finished_units = [
+        s for s in unit_statuses 
+        if s.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    ]
+    in_progress_units = [
+        s for s in unit_statuses 
+        if s.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND)
+    ]
+
+    # Test history - all registrations and results
+    test_history = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "course_user": course_user,
+            "user": user,
+            "stats": stats,
+            "runs": runs, 
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
     )
