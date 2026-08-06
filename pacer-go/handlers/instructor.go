@@ -894,6 +894,7 @@ type runOverviewParticipant struct {
 	NextTest    string
 	StatusLabel string
 	StatusClass string
+	CourseRuns  int
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
@@ -936,7 +937,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			var p runOverviewParticipant
 			var pace string
 			if err := rows.Scan(&p.User.ID, &p.User.Email, &p.User.Username,
-				&p.User.FirstName, &p.User.LastName, &pace); err != nil {
+				&p.User.FirstName, &p.User.LastName, &pace); err != nil { continue }	// read 6 base fields plus is_staf in next line below
 				continue
 			}
 
