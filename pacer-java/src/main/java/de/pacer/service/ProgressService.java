@@ -212,12 +212,13 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "registered";
+                case PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -227,6 +228,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -250,11 +252,26 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
+
+        // Attended with pass/fail recorded — authoritative result
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
-        return TestStatus.REGISTERED;
+
+        // Attended but no pass/fail recorded: awaiting a grade, never overdue or failed
+        if (result != null && result.isAttended() && result.getPassed() == null) {
+            return TestStatus.PENDING_GRADE;
+        }
+
+        // No result at all (registered but nothing recorded): awaiting processing, never overdue
+        if (result == null) {
+            return TestStatus.REGISTERED;
+        }
+
+        // Absent or stale result without attendance: treat as "not taken" — overdue when past due date
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        return overdue ? TestStatus.OVERDUE : TestStatus.REGISTERED;
     }
 
     // =========================================================================
@@ -395,7 +412,7 @@ public class ProgressService {
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
                     testCompleted++;
-                    if (Boolean.FALSE.equals(result.get().getPassed())) testFailed++;
+                    if (result.get().isAttended() && Boolean.FALSE.equals(result.get().getPassed())) testFailed++;
                 }
             }
 

@@ -668,11 +668,13 @@ public class CourseController {
         return null;
     }
 
-    /** Rank a test result for comparison: 2 = passed, 1 = failed, 0 = no result/attended only. */
+    /** Rank a test result for comparison when choosing best registration per test.
+     *  Higher is better: passed > attended-but-ungraded > absent-with-result > no result. */
     private static int rankResult(TestResult result) {
         if (result == null) return 0;
-        if (Boolean.TRUE.equals(result.getPassed())) return 2;
-        if (Boolean.FALSE.equals(result.getPassed())) return 1;
-        return 0;
+        if (Boolean.TRUE.equals(result.getPassed())) return 3;
+        if (result.isAttended()) return 2;  // attended, no pass/fail yet
+        if (result.getPassed() != null) return 1;  // absent with stale result
+        return 0;  // has result but not attended and no pass/fail
     }
 }
