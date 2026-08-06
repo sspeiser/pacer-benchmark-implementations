@@ -15,6 +15,30 @@
     {% endfor %}
 {% endif %}
 
+{# Add participant (walk-in) control #}
+<div class="add-participant">
+    <h2>Add a walk-in</h2>
+    <form method="post" style="display: inline;">
+        {% csrf_token %}
+        <input type="hidden" name="add_participant" value="1">
+        <label for="walkin_user_id">Participant:</label>
+        <select name="walkin_user_id" id="walkin_user_id" class="walkin-user-select">
+            <option value="">— choose participant —</option>
+            {% for user in course_participants %}
+            <option value="{{ user.id }}">{{ user.username }}</option>
+            {% endfor %}
+        </select>
+        <label for="walkin_test_id">Test:</label>
+        <select name="walkin_test_id" id="walkin_test_id" required>
+            <option value="">— choose test —</option>
+            {% for test in course_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -23,6 +47,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -30,12 +55,26 @@
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for row in rows %}
+            {% with reg=row.registration %}
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <form method="post" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="change_test" value="1">
+                        <input type="hidden" name="change_test_reg_id" value="{{ reg.id }}">
+                        <select name="change_test_new_test_id" class="change-test-select" data-user-id="{{ reg.user_id }}" data-next-test-id="{{ row.next_test_id|default:'' }}">
+                            {% for test in course_tests %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Change test</button>
+                    </form>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -63,6 +102,7 @@
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
@@ -75,5 +115,50 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    // Defaults mapping: user_id -> next_not_yet_passed_test_id (or null)
+    var defaultsMap = {{ walkin_defaults|safe }};
+    
+    function setSelectToDefault(selectEl, userId) {
+        var defaultVal = defaultsMap[userId];
+        if (defaultVal != null && defaultVal !== undefined) {
+            // Set to the default test
+            for (var i = 0; i < selectEl.options.length; i++) {
+                if (selectEl.options[i].value === String(defaultVal)) {
+                    selectEl.selectedIndex = i;
+                    return;
+                }
+            }
+        }
+        // If no default, leave at first option (the placeholder "— choose test —" for walk-in)
+    }
+
+    // Set change-test select defaults for existing registrations
+    document.querySelectorAll('.change-test-select').forEach(function(select) {
+        var userId = select.getAttribute('data-user-id');
+        if (userId) {
+            setSelectToDefault(select, userId);
+        }
+    });
+
+    // When walk-in participant changes, update test dropdown default
+    var walkinUserSelect = document.getElementById('walkin_user_id');
+    var walkinTestSelect = document.getElementById('walkin_test_id');
+    
+    if (walkinUserSelect && walkinTestSelect) {
+        walkinUserSelect.addEventListener('change', function() {
+            var userId = this.value;
+            if (userId) {
+                setSelectToDefault(walkinTestSelect, userId);
+            } else {
+                // If no user selected, reset to placeholder
+                walkinTestSelect.selectedIndex = 0;
+            }
+        });
+    }
+})();
+</script>
 
 {% endblock %}
