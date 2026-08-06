@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -691,6 +694,120 @@ public class InstructorController {
         model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    @GetMapping("/student/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User instructor = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructor, course);
+        requireInstructor(ctx);
+
+        // Resolve the student
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Check they are a participant of this course
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        if (cu == null || !cu.isParticipant()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a participant of this course");
+        }
+
+        // Gather data for the page
+        StudentDetailData detail = buildStudentDetail(course, student, cu);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", instructor);
+        return "courses/student_detail";
+    }
+
+    /** Data for the student detail page. */
+    private record StudentDetailData(
+            String pace,
+            List<ProgressService.ParticipantOverviewRow> overviewRows,
+            List<CourseRunEnrollment> enrollments,
+            List<UnitProgress> finishedUnits,
+            List<UnitProgress> inProgressUnits,
+            List<TestSitting> testSitings
+    ) {}
+
+    /** A single test sitting (registration + optional result). */
+    private record TestSitting(
+            Long registrationId,
+            int testNumber,
+            String testTitle,
+            LocalDateTime testDate,
+            Boolean attended,
+            Double percentage,
+            Boolean passed,
+            String notes
+    ) {}
+
+    /** Build all data needed for the student detail page. */
+    private StudentDetailData buildStudentDetail(Course course, User student, CourseUser cu) {
+        // Overview rows for statistics
+        List<de.pacer.domain.CourseUser> participants = List.of(cu);
+        List<ProgressService.ParticipantOverviewRow> overviewRows = progressService.getInstructorOverview(course, participants);
+
+        // Course run enrollments (non-demo only? Let's include all non-staff enrollments for the course)
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+
+        // Unit progress
+        List<UnitProgress> allUnitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        List<UnitProgress> finishedUnits = new ArrayList<>();
+        List<UnitProgress> inProgressUnits = new ArrayList<>();
+        for (UnitProgress up : allUnitProgresses) {
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(up);
+            } else if (up.getStartedAt() != null) {
+                inProgressUnits.add(up);
+            }
+        }
+
+        // Test sittings – all registrations across non-demo runs
+        List<TestRegistration> registrations = testRegistrationRepository.findNonDemoByUserAndCourseId(student, course.getId());
+        List<TestSitting> testSitings = new ArrayList<>();
+        for (TestRegistration tr : registrations) {
+            Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(tr);
+            TestResult result = resultOpt.orElse(null);
+            boolean hasResult = resultOpt.isPresent();
+
+            TestSitting sitting;
+            if (!hasResult) {
+                // Awaiting a result
+                sitting = new TestSitting(
+                        tr.getId(),
+                        tr.getTest().getRunningNumber(),
+                        tr.getTest().getTitle(),
+                        tr.getTestDate().getScheduledAt(),
+                        null, null, null, null
+                );
+            } else {
+                sitting = new TestSitting(
+                        tr.getId(),
+                        tr.getTest().getRunningNumber(),
+                        tr.getTest().getTitle(),
+                        tr.getTestDate().getScheduledAt(),
+                        result.isAttended() ? true : null,
+                        result.getPercentage(),
+                        result.getPassed(),
+                        result.getNotes()
+                );
+            }
+            testSitings.add(sitting);
+        }
+
+        return new StudentDetailData(cu.getPace(), overviewRows, enrollments, finishedUnits, inProgressUnits, testSitings);
     }
 
     // =========================================================================
