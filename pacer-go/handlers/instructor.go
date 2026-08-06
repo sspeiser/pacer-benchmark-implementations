@@ -132,11 +132,11 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			User       models.User
+			Pace       string
+			GrantedAt  time.Time
+			Status     string
+			UnitsDone  int
 			TotalUnits int
 		}
 
@@ -927,17 +927,85 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	RunCount    int
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+	User                  models.User
+	RunCount              int
+	UnitsDone             int
+	TotalUnits            int
+	TestsDone             int
+	TotalTests            int
+	TestFailures          int
+	OpenFailures          any
+	DaysSinceLastAttended any
+	RegisteredAhead       bool
+	StatusLabel           string
+	StatusClass           string
+}
+
+type runOverviewTestSummary struct {
+	Test       models.Test
+	UpNext     int
+	SecondPlus int
+}
+
+// runTestMetrics derives the test history figures from every registration in
+// the course. Results are deliberately not reduced to the latest registration:
+// each attended failing sitting is a failure, even when a later sitting passed.
+func runTestMetrics(db *sql.DB, userID, courseID int64, tests []models.Test, now time.Time) (int, map[int64]int, any, bool, int64) {
+	failedByTest := make(map[int64]int)
+	passed := make(map[int64]bool)
+	var lastAttended time.Time
+	var ahead bool
+	var totalFailed int
+	rows, err := db.Query(`
+		SELECT tr.test_id, td.scheduled_at, tr.id, res.attended, res.passed
+		FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ?`, userID, courseID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var testID, regID int64
+			var scheduled time.Time
+			var attended, failed sql.NullInt64
+			if rows.Scan(&testID, &scheduled, &regID, &attended, &failed) != nil {
+				continue
+			}
+			if scheduled.After(now) {
+				ahead = true
+			}
+			if attended.Valid && attended.Int64 != 0 {
+				if scheduled.After(lastAttended) {
+					lastAttended = scheduled
+				}
+				if failed.Valid {
+					if failed.Int64 == 0 {
+						failedByTest[testID]++
+						totalFailed++
+					}
+					if failed.Int64 != 0 {
+						passed[testID] = true
+					}
+				}
+			}
+		}
+	}
+	// A passing result is authoritative regardless of which sitting it was on.
+	// The query above records only attended results, which is the same rule used
+	// by the progress calculator.
+	var nextID int64
+	for _, test := range tests {
+		if !passed[test.ID] {
+			nextID = test.ID
+			break
+		}
+	}
+	var days any = "—"
+	if !lastAttended.IsZero() {
+		days = int(now.Sub(lastAttended).Hours() / 24)
+	}
+	return totalFailed, failedByTest, days, ahead, nextID
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
@@ -977,6 +1045,21 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		pc := services.NewProgressCalculator(db, *course)
+		var testsForSummary []models.Test
+		testRows, _ := db.Query(`SELECT id, course_id, running_number, title, description, after_unit_id FROM tests WHERE course_id = ? ORDER BY running_number`, course.ID)
+		if testRows != nil {
+			for testRows.Next() {
+				var test models.Test
+				if testRows.Scan(&test.ID, &test.CourseID, &test.RunningNumber, &test.Title, &test.Description, &test.AfterUnitID) == nil {
+					testsForSummary = append(testsForSummary, test)
+				}
+			}
+			testRows.Close()
+		}
+		var nextSummary = make([]runOverviewTestSummary, len(testsForSummary))
+		for i, test := range testsForSummary {
+			nextSummary[i].Test = test
+		}
 		var participants []runOverviewParticipant
 		for rows.Next() {
 			var p runOverviewParticipant
@@ -1001,23 +1084,34 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			for _, u := range units {
 				if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 					p.UnitsDone++
-				} else if p.NextUnit == "" {
-					p.NextUnit = u.Unit.Title
 				}
 			}
 
 			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, pace)
 			p.TotalTests = len(tests)
 			for _, t := range tests {
-				passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
-				if passed {
+				if t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate {
 					p.TestsDone++
-				} else if p.NextTest == "" {
-					p.NextTest = t.Test.Title
 				}
-				if t.Status == services.StatusFailed {
-					p.Failed++
+			}
+			var failedByTest map[int64]int
+			var nextID int64
+			var daysSince any
+			p.TestFailures, failedByTest, daysSince, p.RegisteredAhead, nextID = runTestMetrics(db, p.User.ID, course.ID, testsForSummary, time.Now())
+			p.DaysSinceLastAttended = daysSince
+			if nextID != 0 {
+				p.OpenFailures = failedByTest[nextID]
+				for i := range nextSummary {
+					if nextSummary[i].Test.ID == nextID {
+						nextSummary[i].UpNext++
+						if p.OpenFailures.(int) > 0 {
+							nextSummary[i].SecondPlus++
+						}
+						break
+					}
 				}
+			} else {
+				p.OpenFailures = "—"
 			}
 
 			status, _ := pc.ParticipantStatus(p.User.ID, pace)
@@ -1030,13 +1124,13 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Username, p.User.Email,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.StatusLabel,
+					strconv.Itoa(p.TestFailures), fmt.Sprint(p.OpenFailures), fmt.Sprint(p.DaysSinceLastAttended), strconv.FormatBool(p.RegisteredAhead), p.StatusLabel,
 				})
 			}
 			cw.Flush()
@@ -1051,11 +1145,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":            run,
-				"InstructorName": runInstructorName(db, run),
-				"StatusLabel":    statusLabel,
-				"StatusClass":    "status-" + run.Status,
-				"Participants":   participants,
+				"Run":             run,
+				"InstructorName":  runInstructorName(db, run),
+				"StatusLabel":     statusLabel,
+				"StatusClass":     "status-" + run.Status,
+				"Participants":    participants,
+				"NextTestSummary": nextSummary,
 			},
 		})
 	}
@@ -1768,8 +1863,8 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		for _, regID := range regIDs {
 			key := strconv.FormatInt(regID, 10)
 			attended := r.FormValue("attended_"+key) == "1"
-			passedStr := r.FormValue("passed_"+key)
-			notes := r.FormValue("notes_"+key)
+			passedStr := r.FormValue("passed_" + key)
+			notes := r.FormValue("notes_" + key)
 
 			percentage := percentages[regID]
 			var passed *bool
