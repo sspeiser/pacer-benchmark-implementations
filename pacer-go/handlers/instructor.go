@@ -1577,16 +1577,47 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		// Load all tests of the course for selects
+		testRows, _ := db.Query(`SELECT id, running_number, title FROM tests WHERE course_id = ? ORDER BY running_number ASC`, course.ID)
+		var tests []models.Test
+		if testRows != nil {
+			for testRows.Next() {
+				var t models.Test
+				testRows.Scan(&t.ID, &t.RunningNumber, &t.Title)
+				tests = append(tests, t)
+			}
+			testRows.Close()
+		}
+
+		// Load all participants of the course for walk-ins select
+		partRows, _ := db.Query(`
+			SELECT u.id, u.username FROM course_users cu2
+			JOIN users u ON u.id = cu2.user_id
+			WHERE cu2.course_id = ? AND cu2.is_participant = 1
+			ORDER BY u.username`, course.ID)
+		var participants []models.User
+		if partRows != nil {
+			for partRows.Next() {
+				var u models.User
+				partRows.Scan(&u.ID, &u.Username)
+				participants = append(participants, u)
+			}
+			partRows.Close()
+		}
+
+		pc := services.NewProgressCalculator(db, *course)
+
 		type RegistrationRow struct {
 			Reg    models.TestRegistration
 			User   models.User
 			Test   models.Test
 			Result *models.TestResult
+			NextTestID int64 // suggested test for walk-in or change
 		}
 
 		rows, err := db.Query(`
 			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id,
-			       u.email, u.first_name, u.last_name,
+			       u.email, u.first_name, u.last_name, u.username,
 			       t.id, t.running_number, t.title,
 			       res.id, res.attended, res.percentage, res.passed, res.notes
 			FROM test_registrations tr
@@ -1609,7 +1640,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			var resNotes sql.NullString
 			rows.Scan(
 				&row.Reg.ID, &row.Reg.UserID, &row.Reg.TestID, &row.Reg.TestDateID,
-				&row.User.Email, &row.User.FirstName, &row.User.LastName,
+				&row.User.Email, &row.User.FirstName, &row.User.LastName, &row.User.Username,
 				&row.Test.ID, &row.Test.RunningNumber, &row.Test.Title,
 				&resID, &resAttended, &resPercentage, &resPassed, &resNotes,
 			)
@@ -1630,8 +1661,20 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				}
 				row.Result = res
 			}
+
+			nextT, _ := pc.NextNotYetPassedTest(row.User.ID)
+			if nextT != nil {
+				row.NextTestID = nextT.ID
+			}
+
 			registrations = append(registrations, row)
 		}
+
+		// For walk-ins select default: we can't easily set a dynamic default based on selected participant
+		// in pure HTML/Go templates without JS. The spec says "defaulting to the chosen participant's next not-yet-passed test".
+		// Since this is likely handled by JS or the instructor chooses, but I must provide the info if possible.
+		// Wait, Requirement 4: "The test defaults to the participant's next not-yet-passed test... If the instructor does not choose a specific test, the participant is registered for (or moved to) their next not-yet-passed test."
+		// This means the SERVER should handle the default if the value is missing from the POST.
 
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
 			User:       user,
@@ -1642,6 +1685,8 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
+				"Tests":         tests,
+				"Participants":  participants,
 			},
 		})
 	}

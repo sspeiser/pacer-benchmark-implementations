@@ -648,8 +648,39 @@ type WeekEntry struct {
 	TestDates  []models.TestDate
 }
 
-// BuildCourseRunSchedule builds the week grid for a course run.
-func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) ([]WeekEntry, error) {
+// NextNotYetPassedTest returns the lowest-numbered test for which the user has no passing result.
+func (p *ProgressCalculator) NextNotYetPassedTest(userID int64) (*models.Test, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	// We need to check if they've passed the test in ANY registration
+	rows, err := p.db.Query(`
+		SELECT tr.test_id
+		FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND res.attended = 1 AND res.passed = 1`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	passedTests := make(map[int64]bool)
+	for rows.Next() {
+		var testID int64
+		rows.Scan(&testID)
+		passedTests[testID] = true
+	}
+
+	for _, t := range tests {
+		if !passedTests[t.ID] {
+			return &t, nil
+		}
+	}
+
+	return nil, nil
+}
 	berlin, _ := time.LoadLocation("Europe/Berlin")
 
 	startDate, err := time.ParseInLocation("2006-01-02", run.StartDate, berlin)
