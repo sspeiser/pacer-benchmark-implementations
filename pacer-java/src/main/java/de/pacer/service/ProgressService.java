@@ -289,7 +289,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRuns
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -325,16 +326,20 @@ public class ProgressService {
 
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
-            int passed = 0, failed = 0;
+            Map<Long, TestResult> resultByTestId = new HashMap<>();
             for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
+                if ("demo".equalsIgnoreCase(tr.getTestDate().getCourseRun().getStatus())) continue;
+                registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                    TestResult prior = resultByTestId.get(tr.getTest().getId());
+                    if (prior == null || (!Boolean.TRUE.equals(prior.getPassed()) && Boolean.TRUE.equals(result.get().getPassed())))
+                        resultByTestId.put(tr.getTest().getId(), result.get());
                 }
             }
+            int registered = registrationByTestId.size();
+            int passed = (int) resultByTestId.values().stream().filter(r -> Boolean.TRUE.equals(r.getPassed())).count();
+            int failed = (int) resultByTestId.values().stream().filter(r -> Boolean.FALSE.equals(r.getPassed())).count();
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -350,8 +355,7 @@ public class ProgressService {
             String nextTest = "—";
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
-                boolean passedThis = reg != null && testResultRepository.findByTestRegistration(reg)
-                        .map(r -> Boolean.TRUE.equals(r.getPassed())).orElse(false);
+                boolean passedThis = reg != null && Boolean.TRUE.equals(resultByTestId.get(test.getId()) == null ? null : resultByTestId.get(test.getId()).getPassed());
                 if (!passedThis) {
                     nextTest = test.getTitle();
                     break;
@@ -369,7 +373,7 @@ public class ProgressService {
             int testsOverdue = 0;
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                TestResult result = reg == null ? null : resultByTestId.get(test.getId());
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
@@ -383,8 +387,10 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
+            int courseRuns = (int) courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
+                    .filter(e -> !"demo".equalsIgnoreCase(e.getCourseRun().getStatus())).count();
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRuns));
         }
         return rows;
     }
