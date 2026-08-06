@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$participants := index .Data "Participants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -12,6 +14,18 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/" class="card">
+    <input type="hidden" name="action" value="add_participant">
+    <label>Participant <select name="user_id" id="add-participant" required>
+        {{range $i, $p := $participants}}<option value="{{$p.ID}}" data-next="{{$p.NextTestID}}" {{if eq $i 0}}selected{{end}}>{{$p.Username}}</option>{{end}}
+    </select></label>
+    <label>Test <select name="test_id" id="add-test" required>
+        <option value="">Choose test</option>
+        {{range $tests}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
+    </select></label>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -26,22 +40,22 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
         <tr>
+            {{$currentTest := .Test}}
+            {{$nextTestID := .NextTestID}}
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <input type="checkbox" name="attended_{{$regID}}" value="1" {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
             </td>
             <td>
                 <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
@@ -58,6 +72,12 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <select name="test_id" required>
+                {{range $tests}}<option value="{{.ID}}" {{if $nextTestID}}{{if eq .ID $nextTestID}}selected{{end}}{{else}}{{if eq .ID $currentTest.ID}}selected{{end}}{{end}}>{{.Title}}</option>{{end}}
+                </select>
+                <button type="submit" name="action" value="change_test_{{$regID}}" class="btn">Change test</button>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -71,4 +91,11 @@
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+<script>
+(function () {
+  const p = document.getElementById('add-participant'), t = document.getElementById('add-test');
+  function choose() { const n = p.options[p.selectedIndex].dataset.next; if (n) t.value = n; }
+  if (p) p.addEventListener('change', choose); choose();
+})();
+</script>
 {{end}}

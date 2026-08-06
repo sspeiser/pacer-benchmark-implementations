@@ -1528,10 +1528,44 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		type RegistrationRow struct {
-			Reg    models.TestRegistration
-			User   models.User
-			Test   models.Test
-			Result *models.TestResult
+			Reg        models.TestRegistration
+			User       models.User
+			Test       models.Test
+			Result     *models.TestResult
+			NextTestID int64
+		}
+		type participantOption struct {
+			ID         int64
+			Username   string
+			NextTestID int64
+		}
+		var tests []models.Test
+		testRows, _ := db.Query(`SELECT id, running_number, title FROM tests WHERE course_id = ? ORDER BY running_number`, course.ID)
+		if testRows != nil {
+			for testRows.Next() {
+				var t models.Test
+				testRows.Scan(&t.ID, &t.RunningNumber, &t.Title)
+				tests = append(tests, t)
+			}
+			testRows.Close()
+		}
+		nextTest := func(uid int64) int64 {
+			var id int64
+			db.QueryRow(`SELECT t.id FROM tests t WHERE t.course_id=? AND NOT EXISTS (
+				SELECT 1 FROM test_registrations tr JOIN test_results r ON r.test_registration_id=tr.id
+				WHERE tr.user_id=? AND tr.test_id=t.id AND r.attended=1 AND r.passed=1) ORDER BY t.running_number LIMIT 1`, course.ID, uid).Scan(&id)
+			return id
+		}
+		var participants []participantOption
+		pRows, _ := db.Query(`SELECT u.id, u.username FROM users u JOIN course_users cu ON cu.user_id=u.id WHERE cu.course_id=? AND cu.is_participant=1 ORDER BY u.username`, course.ID)
+		if pRows != nil {
+			for pRows.Next() {
+				var p participantOption
+				pRows.Scan(&p.ID, &p.Username)
+				p.NextTestID = nextTest(p.ID)
+				participants = append(participants, p)
+			}
+			pRows.Close()
 		}
 
 		rows, err := db.Query(`
@@ -1580,6 +1614,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				}
 				row.Result = res
 			}
+			row.NextTestID = nextTest(row.User.ID)
 			registrations = append(registrations, row)
 		}
 
@@ -1592,6 +1627,9 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
+				"Tests":         tests,
+				"Participants":  participants,
+				"NextTest":      nextTest,
 			},
 		})
 	}
@@ -1620,6 +1658,67 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		err := db.QueryRow(`SELECT cr.course_id FROM test_dates td JOIN course_runs cr ON cr.id = td.course_run_id WHERE td.id = ?`, testDateID).Scan(&runCourseID)
 		if err != nil || runCourseID != course.ID {
 			http.NotFound(w, r)
+			return
+		}
+
+		// Structural corrections are deliberately separate from the grade grid.
+		// They do not consult deadlines and never create or update a result.
+		action := r.FormValue("action")
+		if action == "add_participant" || strings.HasPrefix(action, "change_test_") {
+			var uid, testID int64
+			if action == "add_participant" {
+				uid, _ = strconv.ParseInt(r.FormValue("user_id"), 10, 64)
+				testID, _ = strconv.ParseInt(r.FormValue("test_id"), 10, 64)
+				if testID == 0 {
+					db.QueryRow(`SELECT t.id FROM tests t WHERE t.course_id=? AND NOT EXISTS (SELECT 1 FROM test_registrations tr JOIN test_results r ON r.test_registration_id=tr.id WHERE tr.user_id=? AND tr.test_id=t.id AND r.attended=1 AND r.passed=1) ORDER BY t.running_number LIMIT 1`, course.ID, uid).Scan(&testID)
+				}
+			} else {
+				regID, _ := strconv.ParseInt(strings.TrimPrefix(action, "change_test_"), 10, 64)
+				err = db.QueryRow(`SELECT user_id FROM test_registrations WHERE id=? AND test_date_id=?`, regID, testDateID).Scan(&uid)
+				if err != nil {
+					SetFlash(w, FlashMessage{Type: "error", Message: "Registration not found."})
+					http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusSeeOther)
+					return
+				}
+				testID, _ = strconv.ParseInt(r.FormValue("test_id"), 10, 64)
+				if testID == 0 {
+					testID, _ = strconv.ParseInt(r.FormValue("change_test_id_"+strconv.FormatInt(regID, 10)), 10, 64)
+				}
+			}
+			var username, title string
+			valid := db.QueryRow(`SELECT u.username, t.title FROM users u JOIN course_users cu ON cu.user_id=u.id AND cu.course_id=? AND cu.is_participant=1 CROSS JOIN tests t WHERE u.id=? AND t.id=? AND t.course_id=?`, course.ID, uid, testID, course.ID).Scan(&username, &title)
+			if valid != nil || testID == 0 {
+				SetFlash(w, FlashMessage{Type: "error", Message: "Invalid participant or test."})
+				http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusSeeOther)
+				return
+			}
+			var duplicate bool
+			if action == "add_participant" {
+				var n int
+				db.QueryRow(`SELECT COUNT(*) FROM test_registrations WHERE user_id=? AND test_id=? AND test_date_id=?`, uid, testID, testDateID).Scan(&n)
+				duplicate = n > 0
+			} else {
+				var regID int64
+				fmt.Sscanf(action, "change_test_%d", &regID)
+				var n int
+				db.QueryRow(`SELECT COUNT(*) FROM test_registrations WHERE user_id=? AND test_id=? AND test_date_id=? AND id != ?`, uid, testID, testDateID, regID).Scan(&n)
+				duplicate = n > 0
+			}
+			if duplicate {
+				SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("%s is already registered for %s on this date.", username, title)})
+				http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusSeeOther)
+				return
+			}
+			if action == "add_participant" {
+				_, err = db.Exec(`INSERT INTO test_registrations (user_id,test_id,test_date_id) VALUES (?,?,?)`, uid, testID, testDateID)
+				SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("%s registered for %s.", username, title)})
+			} else {
+				var regID int64
+				fmt.Sscanf(action, "change_test_%d", &regID)
+				_, err = db.Exec(`UPDATE test_registrations SET test_id=? WHERE id=? AND test_date_id=?`, testID, regID, testDateID)
+				SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Registration moved to %s.", title)})
+			}
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusSeeOther)
 			return
 		}
 
