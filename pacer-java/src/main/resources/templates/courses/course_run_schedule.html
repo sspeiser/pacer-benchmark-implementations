@@ -8,9 +8,15 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
-        <div class="flex flex-between mb">
-            <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+        <h1 th:text="${run.title}">Course Run</h1>
+
+        <div style="display:flex;gap:0.5rem;margin-bottom:1rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+               class="btn btn-primary">Test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
+               class="btn">Manage Test Dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" 
+               class="btn">← Back to Course runs</a>
         </div>
 
         <div class="grid grid-2 mb">
@@ -30,11 +36,6 @@
                 <label>Enrollments</label>
                 <p th:text="${enrollments.size()}">0</p>
             </div>
-        </div>
-
-        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
         </div>
 
         <h2>Test Dates</h2>
@@ -58,9 +59,9 @@
                         <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
                     </td>
                     <td>
-                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{runId}/testdates/{tdId}/results(slug=${course.slug},runId=${run.id},tdId=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Results</a>
-                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{runId}/testdates/{tdId}/export(slug=${course.slug},runId=${run.id},tdId=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>
                 </tr>
