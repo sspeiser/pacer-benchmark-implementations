@@ -24,7 +24,7 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
@@ -876,14 +876,39 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
+// canManageCourseRuns reports whether a user may make changes to a course's runs.
+// Staff users may manage every course; instructors may manage every run of a
+// course for which they are an instructor.
+func canManageCourseRuns(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// requireEnrollmentManager rejects enrollment changes while keeping the roster
+// visible to participants. The redirect lets the refusal appear on that page.
+func requireEnrollmentManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, runID int64) (*models.Course, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, false
+	}
+	if !canManageCourseRuns(user, cu) {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusSeeOther)
+		return nil, false
+	}
+	return course, true
+}
+
 // CourseRunEnrollments manages the roster of one course run.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
 		run, err := loadCourseRun(db, runID, course.ID)
@@ -931,7 +956,12 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			}
 			rows.Close()
 		}
-		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor", Data: map[string]any{"Run": run, "Enrolled": enrolled, "Available": available}})
+		flash := ConsumeFlash(w, r)
+		canManage := canManageCourseRuns(user, cu)
+		if !canManage {
+			flash = append(flash, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		}
+		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{User: user, Course: course, CourseUser: cu, Flash: flash, ActiveTab: "instructor", Data: map[string]any{"Run": run, "Enrolled": enrolled, "Available": available, "CanManageEnrollments": canManage}})
 	}
 }
 
@@ -939,8 +969,8 @@ func EnrollRunParticipant(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, ok := requireEnrollmentManager(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 		run, err := loadCourseRun(db, runID, course.ID)
@@ -974,8 +1004,8 @@ func MoveRunParticipant(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		courseUserID, _ := strconv.ParseInt(r.PathValue("courseUserID"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, ok := requireEnrollmentManager(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 		if _, err := loadCourseRun(db, runID, course.ID); err != nil {
@@ -1021,8 +1051,8 @@ func RemoveRunParticipant(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		courseUserID, _ := strconv.ParseInt(r.PathValue("courseUserID"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, ok := requireEnrollmentManager(w, r, db, slug, runID)
+		if !ok {
 			return
 		}
 		run, err := loadCourseRun(db, runID, course.ID)
