@@ -1519,3 +1519,96 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, username, ctx = None
+):
+    """
+    Read-only detail page for a student across their whole history in the course.
+
+    Shows headline statistics, enrolled course runs, unit progress, and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Find the CourseUser (participant) for this username
+    try:
+        course_user = CourseUser.objects.get(
+            course=course, user__username=username, is_participant=True
+        )
+    except CourseUser.DoesNotExist:
+        from django.http import Http404
+        raise Http404("Student not found in this course.")
+
+    student = course_user.user
+
+    # 1. Statistics (matching run overview)
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    stats_row = next((p for p in overview if p.username == username), None)
+
+    if not stats_row:
+        from django.http import Http404
+        raise Http404("Student statistics could not be calculated.")
+
+    # 2. Course Runs
+    runs = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    enrolled_runs = [e.course_run for e in runs]
+
+    # 3. Unit Progress
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    unit_progress_records = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    # Map unit_id to its progress record for easy lookup
+    progress_map = {p.unit_id: p for p in unit_progress_records}
+    
+    unit_details = []
+    for unit in units:
+        progress = progress_map.get(unit.id)
+        if progress:
+            if progress.finished_at:
+                unit_details.append({
+                    "number": unit.running_number,
+                    "title": unit.title,
+                    "status": "finished",
+                    "finish_date": progress.finished_at,
+                })
+            elif progress.started_at:
+                unit_details.append({
+                    "number": unit.running_number,
+                    "title": unit.title,
+                    "status": "in progress",
+                    "finish_date": None,
+                })
+
+    # 4. Test History
+    test_history = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "course_user": course_user,
+            "stats": stats_row,
+            "enrolled_runs": enrolled_runs,
+            "unit_details": unit_details,
+            "test_history": test_history,
+        },
+    )

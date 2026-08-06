@@ -1,0 +1,133 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<main>
+    <section>
+        <div class="flex flex-between mb">
+            <h1>{{ student.username }}</h1>
+            <span class="muted">{{ student.email }}</span>
+        </div>
+        <p>Pace: {{ course_user.get_pace_display }}</p>
+
+        <section style="margin-top: 2rem;">
+            <h2>Statistics</h2>
+            <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem;">
+                <div class="card">
+                    <strong>Course runs</strong>
+                    <div>{{ stats.course_runs_count }}</div>
+                </div>
+                <div class="card">
+                    <strong>Units progress</strong>
+                    <div>{{ stats.units_completed }}/{{ stats.units_due }} ({{ stats.units_percentage }}%)</div>
+                </div>
+                <div class="card">
+                    <strong>Tests progress</strong>
+                    <div>{{ stats.tests_completed }}/{{ stats.tests_due }} ({{ stats.tests_percentage }}%)</div>
+                </div>
+                <div class="card">
+                    <strong>Test failures</strong>
+                    <div>{{ stats.tests_failed }}</div>
+                </div>
+                <div class="card">
+                    <strong>Open failures</strong>
+                    <div>{{ stats.open_failures|default:"—" }}</div>
+                </div>
+                <div class="card">
+                    <strong>Days since last attended</strong>
+                    <div>{{ stats.days_since_last_attended|default:"—" }}</div>
+                </div>
+                <div class="card">
+                    <strong>Registered ahead</strong>
+                    <div>{{ stats.registered_ahead|yesno:"Yes,No" }}</div>
+                </div>
+                <div class="card">
+                    <strong>Next test</strong>
+                    <div>{% if stats.next_test_number %}Test {{ stats.next_test_number }}: {{ stats.next_test_title }}{% else %}None{% endif %}</div>
+                </div>
+                <div class="card">
+                    <strong>Pace</strong>
+                    <div>{{ course_user.get_pace_display }}</div>
+                </div>
+                <div class="card">
+                    <strong>Overall status</strong>
+                    <div><span class="status {{ stats.status.css_class }}">{{ stats.status.label }}</span></div>
+                </div>
+            </div>
+        </section>
+
+        <section style="margin-top: 2rem;">
+            <h2>Course runs</h2>
+            <ul>
+                {% for run in enrolled_runs %}
+                    <li>
+                        {{ forloop.counter }}. <strong>{{ run.title }}</strong> 
+                        ({{ run.start_date }} to {{ run.end_date }}) 
+                        - <span class="status {{ run.status }}">{{ run.get_status_display }}</span>
+                        {% if stats.earliest_course_run == run.title %} (Earliest){% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        <section style="margin-top: 2rem;">
+            <h2>Unit progress</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for unit in unit_details %}
+                        <tr>
+                            <td>Unit {{ unit.number }}: {{ unit.title }}</td>
+                            <td>
+                                {% if unit.status == 'finished' %}
+                                    <span class="status-green">finished</span> ({{ unit.finish_date|date:"Y-m-d" }})
+                                {% else %}
+                                    <span class="status-blue">in progress</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section style="margin-top: 2rem;">
+            <h2>Test history</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Date</th>
+                        <th>Attended</th>
+                        <th>Score (%)</th>
+                        <th>Result</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reg in test_history %}
+                        <tr>
+                            <td>{{ reg.test.running_number }}: {{ reg.test.title }}</td>
+                            <td>{{ reg.test_date.scheduled_at|date:"Y-m-d H:i" }}</td>
+                            {% if reg.result %}
+                                <td>{{ reg.result.attended|yesno:"yes,no" }}</td>
+                                <td>{{ reg.result.score_percentage }}%</td>
+                                <td>{% if reg.result.passed %}<span class="status-passed">passed</span>{% else %}failed{% endif %}</td>
+                                <td>{{ reg.result.notes }}</td>
+                            {% else %}
+                                <td colspan="4" class="muted">awaiting a result</td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </section>
+</main>
+
+{% endblock %}
