@@ -151,11 +151,36 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity-bearing columns
+	Semester     *string
+	StudyProgram *string
+	CourseLevel  *string
+	InstructorID *int64
+	Status       string
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
 func (cr *CourseRun) StartDateParsed() (time.Time, error) {
 	return time.Parse("2006-01-02", cr.StartDate)
+}
+
+// StatusLabel returns the human-readable status label.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// NeedsReview returns true if any of the identity attributes are unset.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.InstructorID == nil || cr.StudyProgram == nil || cr.CourseLevel == nil
 }
 
 // CourseRunEnrollment links a user to a course run.
