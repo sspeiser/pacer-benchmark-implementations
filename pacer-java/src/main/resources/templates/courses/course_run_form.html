@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course run')}"></head>
+<body th:with="isNew=${run.id == null}">
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1 th:text="${isNew ? 'Create course run' : 'Edit course run'}">Course Run</h1>
+
+        <form th:action="${isNew ? '/courses/' + course.slug + '/instructor/courseruns/new' : '/courses/' + course.slug + '/instructor/courseruns/' + run.id + '/edit'}" method="post" class="card">
+            <div class="flex flex-column" style="gap:1.5rem;">
+                <!-- Title -->
+                <div>
+                    <label for="title">Title</label>
+                    <input type="text" name="title" id="title" th:value="${run.title}" required>
+                </div>
+
+                <div class="flex" style="gap:1rem;">
+                    <!-- Semester -->
+                    <div>
+                        <label for="semester">Semester</label>
+                        <input type="text" name="semester" id="semester" th:value="${run.semester}" placeholder="e.g. 2026-WS">
+                    </div>
+                    <!-- Study Program -->
+                    <div>
+                        <label for="study_program">Study program</label>
+                        <select name="study_program" id="study_program">
+                            <option value="BIF" th:selected="${run.studyProgram == 'BIF'}">BIF</option>
+                            <option value="BWI" th:selected="${run.studyProgram == 'BWI'}">BWI</option>
+                        </select>
+                    </div>
+                    <!-- Course Level -->
+                    <div>
+                        <label for="course_level">Course level</label>
+                        <select name="course_level" id="course_level">
+                            <option value="PRO-1" th:selected="${run.courseLevel == 'PRO-1'}">PRO-1</option>
+                            <option value="PRO-2" th:selected="${run.courseLevel == 'PRO-2'}">PRO-2</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex" style="gap:1rem;">
+                    <!-- Instructor -->
+                    <div>
+                        <label for="instructor">Instructor</label>
+                        <select name="instructor" id="instructor">
+                            <option value="" th:selected="${run.instructor == null}">-- select instructor --</option>
+                            <option th:each="u : ${instructors}" 
+                                    th:value="${u.email}" 
+                                    th:text="${u.username}" 
+                                    th:selected="${run.instructor != null and run.instructor.email == u.email}"></option>
+                        </select>
+                    </div>
+                    <!-- Status -->
+                    <div>
+                        <label for="status">Status</label>
+                        <select name="status" id="status">
+                            <option value="active" th:selected="${run.status == 'active' or run.status == null}">Active</option>
+                            <option value="completed" th:selected="${run.status == 'completed'}">Completed</option>
+                            <option value="demo" th:selected="${run.status == 'demo'}">Demo</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex" style="gap:1rem;">
+                    <!-- Start Date -->
+                    <div>
+                        <label for="start_date">Start date</label>
+                        <input type="date" name="start_date" id="start_date" th:value="${run.startDate}" required>
+                    </div>
+                    <!-- End Date -->
+                    <div>
+                        <label for="end_date">End date</label>
+                        <input type="date" name="end_date" id="end_date" th:value="${run.endDate}" required>
+                    </div>
+                </div>
+
+                <div class="flex" style="gap:1rem;">
+                    <!-- Weeks -->
+                    <div>
+                        <label for="weeks">Weeks</label>
+                        <input type="number" name="weeks" id="weeks" th:value="${run.weeks}" required>
+                    </div>
+                    <!-- Test Date Count -->
+                    <div>
+                        <label for="test_date_count">Test date count</label>
+                        <input type="number" name="test_date_count" id="test_date_count" th:value="${run.testDateCount}" required>
+                    </div>
+                </div>
+
+                <!-- Excluded Weeks -->
+                <div>
+                    <label for="excluded_weeks">Excluded weeks (comma separated)</label>
+                    <input type="text" name="excluded_weeks" id="excluded_weeks" th:value="${run.excludedWeeks}" placeholder="e.g. 2, 5">
+                </div>
+
+                <div class="flex flex-between">
+                    <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn-secondary">Cancel</a>
+                    <button type="submit" class="btn-primary">Save course run</button>
+                </div>
+            </div>
+        </form>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

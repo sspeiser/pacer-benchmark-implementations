@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Test Dates')}"></head>
+<body th:with="runId=${run.id}">
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1 th:text="'Test Dates – ' + ${run.title}">Test Dates</h1>
+            <a th:href="@{/courses/{slug}/courseruns/{id}/schedule(slug=${course.slug}, id=${runId})}" 
+               class="btn-secondary">View Schedule</a>
+        </div>
+
+        <div class="flex flex-column" style="gap:2rem;">
+            <!-- List of Test Dates -->
+            <div class="card">
+                <h3>Scheduled Tests</h3>
+                <table class="table" th:if="${not #lists.isEmpty(testDates)}">
+                    <thead>
+                        <tr>
+                            <th>Date &amp; Time</th>
+                            <th>Registration Deadline</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="td : ${testDates}">
+                            <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}"></td>
+                            <td th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></td>
+                            <td class="flex" style="gap:0.5rem;">
+                                <a th:href="@{/courses/{slug}/courseruns/{id}/testdates/results(slug=${course.slug}, id=${runId}, testDateId=${td.id})}" 
+                                   class="btn-primary">Record results</a>
+                                <a th:href="@{/courses/{slug}/courseruns/{id}/testdates/export(slug=${course.slug}, id=${runId}, testDateId=${td.id})}" 
+                                   class="btn-secondary">Export CSV</a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p th:if="${#lists.isEmpty(testDates)}" class="muted">No test dates scheduled for this run.</p>
+            </div>
+
+            <!-- Generation Form -->
+            <div class="card">
+                <h3>Generate New Test Dates</h3>
+                <p class="muted small mb">This will <strong>delete existing test dates</strong> and replace them with new ones.</p>
+                <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug}, id=${runId})}" method="post" class="flex flex-column" style="gap:1rem; max-width:500px;">
+                    <div class="field">
+                        <label for="first_date">First date</label>
+                        <input type="date" name="first_date" id="first_date" th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}" required>
+                    </div>
+                    <div class="field">
+                        <label for="first_time">First time</label>
+                        <input type="time" name="first_time" id="first_time" value="09:00" required>
+                    </div>
+                    <div class="field">
+                        <label for="interval">Interval (weeks)</label>
+                        <input type="number" name="interval" id="interval" value="2" min="1" max="12">
+                    </div>
+                    <div class="field">
+                        <label for="number_of_tests">Number of tests</label>
+                        <input type="number" name="number_of_tests" id="number_of_tests" th:value="${run.testDateCount}" min="1" max="52">
+                    </div>
+                    <button type="submit" class="btn-primary">Generate Test Dates</button>
+                </form>
+            </div>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
