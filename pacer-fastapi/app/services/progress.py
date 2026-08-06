@@ -134,6 +134,7 @@ class ParticipantInfo:
     open_failures: int | None = None
     days_since_last_attended: int | None = None
     registered_ahead: bool = False
+    username: str = ""
 
 
 class ProgressCalculator:
@@ -523,7 +524,7 @@ class ProgressCalculator:
                 user.id, user.email, user.full_name, pace, overdue_units, overdue_tests,
                 status, completed, len(units), passed, len(tests), failed, run_count,
                 next_u, next_t, next_test_obj.id if next_test_obj else None,
-                open_failures, days_since_attended, registered_ahead,
+                open_failures, days_since_attended, registered_ahead, user.username,
             ))
         return result
 
@@ -586,6 +587,7 @@ class ProgressCalculator:
                     total_tests=len(test_infos),
                     failed_tests=failed_tests,
                     course_runs=self.db.query(CourseRunEnrollment).join(CourseRunEnrollment.course_run).filter(CourseRunEnrollment.user_id == user.id, CourseRun.course_id == self.course.id, CourseRun.status != "demo").count(),
+                    username=user.username,
                 )
             )
 
