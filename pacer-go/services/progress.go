@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -79,7 +79,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -573,8 +573,10 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		ORDER BY COALESCE((SELECT recorded_at FROM test_results WHERE test_registration_id = tr.id), tr.registered_at) DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
