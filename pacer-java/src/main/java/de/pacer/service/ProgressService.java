@@ -209,12 +209,12 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -223,7 +223,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Registered";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -247,11 +247,25 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        // Registration exists - check for result
         if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Has a pass/fail decision recorded
+            if (Boolean.TRUE.equals(result.getPassed())) {
+                // Passed only counts if attended (requirement 4 - unchanged but need to verify attendance per requirement 2)
+                return result.isAttended() ? TestStatus.PASSED : TestStatus.OVERDUE;
+            }
+            if (Boolean.FALSE.equals(result.getPassed())) {
+                // Failed only counts if attended - requirement 1
+                // If absent, treat as not taken: overdue after due date, not yet due before
+                if (!result.isAttended()) {
+                    boolean overdue = dueDate != null && now.isAfter(dueDate);
+                    return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+                }
+                return TestStatus.FAILED;
+            }
         }
-        return TestStatus.REGISTERED;
+        // Registration exists but no pass/fail decision recorded -> awaiting grade (requirement 3)
+        return TestStatus.PENDING_GRADE;
     }
 
     // =========================================================================
@@ -352,7 +366,10 @@ public class ProgressService {
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
                 boolean thisPassed = result != null && Boolean.TRUE.equals(result.getPassed());
                 if (thisPassed) passedTestIds.add(testId);
-                else if (result != null && Boolean.FALSE.equals(result.getPassed())) failedTestIds.add(testId);
+                // Requirement 1: Failed only counts when attended AND graded as fail
+                else if (result != null && Boolean.FALSE.equals(result.getPassed()) && result.isAttended()) {
+                    failedTestIds.add(testId);
+                }
 
                 TestResult existing = resultByTestId.get(testId);
                 boolean existingPassed = existing != null && Boolean.TRUE.equals(existing.getPassed());
@@ -398,7 +415,7 @@ public class ProgressService {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 TestResult result = resultByTestId.get(test.getId());
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
-                if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
+                if (status == TestStatus.OVERDUE) testsOverdue++;
             }
 
             ParticipantStatus overall;
