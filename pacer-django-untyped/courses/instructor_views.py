@@ -310,7 +310,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def manage_course_runs(
     request, slug, ctx = None
 ):
@@ -319,6 +319,8 @@ def manage_course_runs(
 
     Defaults to showing every run (every status, every instructor). A status
     filter and a scope (my runs / all runs) narrow it.
+    
+    Non-instructors can view but see no edit/create controls.
     """
     assert ctx is not None
 
@@ -370,12 +372,16 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def create_course_run(
     request, slug, ctx = None
 ):
     """Create a new course run through an in-application form."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:manage_course_runs", slug=slug)
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
@@ -551,13 +557,15 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+    
+    Non-instructors can view the page but cannot change enrollments.
     """
     assert ctx is not None
     course = ctx.course
