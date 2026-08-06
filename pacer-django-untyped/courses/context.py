@@ -42,6 +42,18 @@ class CourseContext:
         self.course_user = course_user
 
     @property
+    def my_active_runs(self):
+        """Get active runs where this user is the assigned instructor."""
+        if not self.is_instructor:
+            return []
+        from .models import CourseRun
+        return CourseRun.objects.filter(
+            course=self.course,
+            instructor_id=self.user_id,
+            status='active'
+        ).order_by('title')
+
+    @property
     def is_instructor(self):
         """Check if user can perform instructor actions on this course."""
         if self.is_staff or self.is_superuser:
