@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student Detail')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-student')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <!-- Heading with student name, email, and pace -->
+        <h1>
+            <span th:text="${detail.getUser().displayName}">Student</span>
+        </h1>
+        <div class="mb">
+            <span th:text="'Email: ' + ${detail.getEmail()}"></span>
+            <span class="ml" style="margin-left:1rem;" th:text="'Pace: ' + ${detail.getPace()}" style="text-transform: capitalize;"></span>
+        </div>
+
+        <!-- Statistics Section -->
+        <section class="card mb">
+            <h2 class="card-heading">Statistics</h2>
+            <dl class="stats-list">
+                <div class="stat-row">
+                    <dt>Course runs</dt>
+                    <dd th:text="${detail.getStatistics().courseRunsCount()}">0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Pace run requirement</dt>
+                    <dd th:text="${detail.getStatistics().paceRuns()}">0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Units started</dt>
+                    <dd th:text="${detail.getStatistics().unitsStarted()} + ' / ' + ${detail.getStatistics().totalUnits()}">0/0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Units completed</dt>
+                    <dd th:text="${detail.getStatistics().unitsCompleted()} + ' / ' + ${detail.getStatistics().totalUnits()}">0/0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Learning goals</dt>
+                    <dd th:text="${detail.getStatistics().goalsAchieved()} + ' / ' + ${detail.getStatistics().totalGoals()}">0/0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Tests registered</dt>
+                    <dd th:text="${detail.getStatistics().testsRegistered()}">0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Tests passed</dt>
+                    <dd th:text="${detail.getStatistics().testsPassed()} + ' / ' + ${detail.getStatistics().testsRegistered()}">0/0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Test failures</dt>
+                    <dd th:text="${detail.getStatistics().totalTestFailures()}">0</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Open failures</dt>
+                    <dd>
+                        <span th:if="${detail.getStatistics().openFailures() != null}" th:text="${detail.getStatistics().openFailures()}">0</span>
+                        <span th:unless="${detail.getStatistics().openFailures() != null}">—</span>
+                    </dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Days since last attended</dt>
+                    <dd>
+                        <span th:if="${detail.getStatistics().daysSinceLastAttended() != null}" th:text="${detail.getStatistics().daysSinceLastAttended()}">0</span>
+                        <span th:unless="${detail.getStatistics().daysSinceLastAttended() != null}">—</span>
+                    </dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Registered ahead</dt>
+                    <dd>
+                        <span th:if="${detail.getStatistics().registeredAhead()}" class="checkmark">✓</span>
+                        <span th:unless="${detail.getStatistics().registeredAhead()}">—</span>
+                    </dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Next test</dt>
+                    <dd th:text="${detail.getStatistics().nextTest()}">—</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Next unit</dt>
+                    <dd th:text="${detail.getStatistics().nextUnit()}">—</dd>
+                </div>
+                <div class="stat-row">
+                    <dt>Status</dt>
+                    <dd>
+                        <span class="status" 
+                              th:text="${detail.getStatistics().overallStatus().label()}"
+                              th:classappend="'status-' + ${detail.getStatistics().overallStatus().cssClass()}"></span>
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <!-- Course Runs Section -->
+        <section class="card mb" th:if="${not #lists.isEmpty(detail.getCourseRuns())}">
+            <h2 class="card-heading">Course runs</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Dates</th>
+                        <th>Status</th>
+                        <th>Sequence</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="run : ${detail.getCourseRuns()}">
+                        <td th:text="${run.title()}">Title</td>
+                        <td>
+                            <span th:text="${{#temporals.format(run.startDate(), 'dd.MM.yyyy')} + ' – ' + #temporals.format(run.endDate(), 'dd.MM.yyyy')}">Dates</span>
+                        </td>
+                        <td>
+                            <span class="status" 
+                                  th:classappend="${run.status() == 'completed'} ? 'status-completed' : (${run.status() == 'demo'} ? 'status-grey' : 'status-green')"
+                                  th:text="${run.status().substring(0, 1).toUpperCase() + run.status().substring(1)}">Active</span>
+                        </td>
+                        <td th:text="${run.sequence()}">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Unit Progress Section -->
+        <section class="card mb" th:if="${not #lists.isEmpty(detail.getUnitProgress())}">
+            <h2 class="card-heading">Unit progress</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="unit : ${detail.getUnitProgress()}">
+                        <td th:text="${unit.runningNumber()} + '. ' + ${unit.title()}">Unit</td>
+                        <td>
+                            <span th:if="${unit.status() == 'finished'}" class="status status-green">
+                                finished — 
+                                <span th:text="${{#temporals.format(unit.finishedAt(), 'dd.MM.yyyy')}}">date</span>
+                            </span>
+                            <span th:unless="${unit.status() == 'finished'}" class="status status-blue">in progress</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Test History Section -->
+        <section class="card mb" th:if="${not #lists.isEmpty(detail.getTestHistory())}">
+            <h2 class="card-heading">Test history</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Date</th>
+                        <th>Attended</th>
+                        <th>Score (%)</th>
+                        <th>Pass/fail</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="sitting : ${detail.getTestHistory()}">
+                        <td th:text="${sitting.testRunningNumber()} + '. ' + ${sitting.testTitle()}">Test</td>
+                        <td th:text="${{#temporals.format(sitting.testDate(), 'dd.MM.yyyy')}}">Date</td>
+                        <td>
+                            <span th:if="${sitting.hasResult() == null}">awaiting a result</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.attended()}" class="checkmark">yes</span>
+                            <span th:if="${sitting.hasResult() != null and !sitting.attended()}">no</span>
+                        </td>
+                        <td>
+                            <span th:if="${sitting.hasResult() == null}">—</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.percentage() != null}" th:text="${#numbers.formatDecimal(sitting.percentage(), 1, 0)}">0</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.percentage() == null}">—</span>
+                        </td>
+                        <td>
+                            <span th:if="${sitting.hasResult() == null}">—</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.passed() == true}" class="status status-green">passed</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.passed() == false}" class="status status-red">failed</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.passed() == null}">—</span>
+                        </td>
+                        <td>
+                            <span th:if="${sitting.hasResult() == null}">—</span>
+                            <span th:if="${sitting.hasResult() != null and sitting.note() != null}" th:text="${sitting.note()}"></span>
+                            <span th:if="${sitting.hasResult() != null and sitting.note() == null}">—</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Empty states -->
+        <div class="card muted" th:if="${#lists.isEmpty(detail.getCourseRuns()) and #lists.isEmpty(detail.getUnitProgress()) and #lists.isEmpty(detail.getTestHistory())}">
+            No course runs, unit progress, or test history recorded yet.
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
