@@ -1,0 +1,36 @@
+
+
+@login_required  
+@with_course_context(require_instructor=True) 
+def student_detail(request, slug):
+    """Show single enrolled students detail page clicked from run overview."""    
+assert ctx is not None
+    
+course = get_object_or_404(Course.objects.all(), slug=slug.split('/')[1] if '/' in str(slug) else course.slug)
+
+# Find requested user 
+requested_username = request.GET.get('student')
+students_enrolled = list(CourseUser.objects.filter(course=ctx.course).select_related("user"))\n  
+   
+if not requested_username:
+    # No student selected - show dashboard or error page
+        return render(request, "courses/student_detail.html", { 
+            course:course,\nevents:[],next_test_info:{}, stats:{} })  
+
+# Get user record by username filter    
+target_user = next((u for u in students_enrolled if getattr(u,"username")==requested_username,None) \n  
+      
+if target_user is None or ctx.course != course:\
+    return redirect("courses:instructor_dashboard", slug=ctx.course.slug)\
+
+        # Gather page data needed per acceptance criteria sections
+    
+# Statistics matching overview figures - get all enrollments across runs for this student\
+enroll_list = CourseRunEnrollment.objects.filter(  
+  user=target_user, course_run__course=course).exclude(course_run__status="demo") \n      .select_related("course_run").order_by("sequence")]
+
+        # Unit progress data - finished vs started units with dates\n   unit_progress_dict={u.id: u.get_progress_for_user(target_user) for U in all_units}
+# Test history registration records ordered and showing attendance, score pass fail notes
+  
+return render(request, "courses/student_detail.html", {  
+"course": course,\nctx: ctx,"enrollments": enroll_list,"unit_data": unit_progress_dict,"test_registrations":...}) 

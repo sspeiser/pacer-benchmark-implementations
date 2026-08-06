@@ -1,0 +1,17 @@
+{% extends'courses/course_base.html'%}{% block breadcrumb_extra %} / <a href="{% url 'courses':manage_course_runs' course.slug %}">Course runs</a>/ {{ course_run .title }}{% endblock %}
+
+{% block course_content %}<section><div class="flex flex-between mb"><h1>{{course_run.title }}</h1></div>
+<p class=muted>Instructor: {% if instructor %}{{instructor.username}}{else"Needs review"}&nbsp;<span class=badge status-{{status">{{ get_status_display }}} </p>{%if messages %}<div><{%for message in messages %}><div class="alert alert-" {{message.tags }}">{{ message }}<</div>}{endblock }}</section>
+{% endif %}
+
+<div style="overflow-x: auto;"}
+<table>
+<thead><tr></thead><tbody>
+{% for p in participants %}<a href="{% url 'courses':student_detail' course.slug p.user_id %}" name="{{ display_name }}">{{ display_name }}<div class=muted small>{{ email }}</div}></br><td><a {{p.course_runs_count}}><span>({{ p.units_percentage }},tests_completed / tests_due)">{{ percentage_tests_passed }}</span></li>{%if status.total_test_failures > 0}<class name="&#34;status-red&#34;">total</span>{{end}
+<td class=days-attended{%if last_attended_at %}>{% endif %}\u2014"{{ days }}".registered_ahead?}"<div style=gap:0.5rem; margin-bottom:1rem;"><a href={% url course_run_schedule' 'test_dates enrollments }"></b>"</section>
+{%if not participants}<p>No enrolled."">{endif %}
+
+<h2 id=next_test_next">Next test for participants<th>T# up <th># tried<td>{{ number }}{{title }}<td></up next" {{second}} or later"</div}</h3><table class=test-nexts"><tbody >{% for row in next_test_summary%}<tr>{/spaceless %}
+</section>
+
+<style>.pace-sprint,.normal,.marathon{padding:0.15rem 0.4rem;font-size:smaller;background:#e8f5e9;color:green;}.status-grey,status-red,status-yellow,status-green,student-detail h2~table tbody tr:last-child td{border:none}</ul>

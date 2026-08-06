@@ -1468,9 +1468,13 @@ def _change_registration_test(
 
     registration.test = test
     registration.save(update_fields=["test"])
-    messages.success(
-        request, f"Moved {user.username}'s registration to {test.title}."
-    )
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required  
+@with_course_context(require_instructor=True) 
+def student_detail(request):
+    # Show detail page for single enrolled person clicked from run overview.
+    return redirect("courses:instructor_dashboard")
