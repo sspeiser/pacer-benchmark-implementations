@@ -15,7 +15,34 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
+// runMenuEntry holds data for showing a single course run in the instructor menu.
+type RunMenuEntry struct {
+	ID    int64
+	Title string
+}
+
+// loadInstructorRuns loads active runs where the given user is the assigned instructor,
+// scoped to a specific course. Only runs with status "active" are returned.
+func loadInstructorRuns(db *sql.DB, courseID, instructorID int64) []RunMenuEntry {
+	rows, err := db.Query(
+		`SELECT id, title FROM course_runs WHERE course_id = ? AND instructor_id = ? AND status = 'active' ORDER BY start_date ASC`,
+		courseID, instructorID,
+	)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []RunMenuEntry
+	for rows.Next() {
+		var r RunMenuEntry
+		if err := rows.Scan(&r.ID, &r.Title); err != nil {
+			continue
+		}
+		runs = append(runs, r)
+	}
+	return runs
+}
 // Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
@@ -59,6 +86,7 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"ParticipantCount": participantCount,
 				"RequestCount":     requestCount,
 				"RunCount":         runCount,
+				"InstructorRuns":   loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -154,6 +182,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Participants": participants,
+				"InstructorRuns": loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -205,6 +234,7 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Requests": requests,
+				"InstructorRuns": loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -330,6 +360,7 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Participants": participants,
+				"InstructorRuns": loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -490,6 +521,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"CourseRuns":   runs,
 				"StatusFilter": statusFilter,
 				"Scope":        scope,
+				"InstructorRuns":   loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -544,6 +576,7 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 			"Instructors":   instructorCandidates(db, course.ID, run.InstructorID),
 			"StudyPrograms": []string{"BIF", "BWI"},
 			"CourseLevels":  []string{"PRO-1", "PRO-2"},
+			"InstructorRuns":   loadInstructorRuns(db, course.ID, MustGetUser(r).ID),
 		},
 	})
 }
@@ -791,6 +824,7 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":       run,
 				"TestDates": testDates,
+				"InstructorRuns":   loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -851,6 +885,7 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":   run,
 				"Weeks": weeks,
+				"InstructorRuns":   loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -899,6 +934,7 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":           run,
 				"ExistingDates": existing,
+				"InstructorRuns":   loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -1193,6 +1229,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
+				"InstructorRuns":   loadInstructorRuns(db, course.ID, user.ID),
 			},
 		})
 	}
