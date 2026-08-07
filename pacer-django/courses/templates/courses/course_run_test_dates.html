@@ -20,6 +20,10 @@
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
     </div>
 
+    {% if not can_manage %}
+    <p>Only instructors can change enrollments.</p>
+    {% endif %}
+
     <table>
         <thead>
             <tr>
@@ -42,8 +46,12 @@
                 </td>
                 <td>{{ test_date.registrations.all|length }}</td>
                 <td>
+                    {% if can_manage %}
                     <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
                     <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                    {% else %}
+                    —
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
@@ -52,6 +60,7 @@
         </tbody>
     </table>
 
+    {% if can_manage %}
     <h3>Generate test dates</h3>
     <form method="post" action="{% url 'courses:create_test_dates' course.slug course_run.id %}">
         {% csrf_token %}
@@ -60,6 +69,7 @@
         </table>
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}
