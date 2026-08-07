@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$allTests := index .Data "AllTests"}}
+{{$availableParticipants := index .Data "AvailableParticipants"}}
+{{$participantNextTest := index .Data "ParticipantNextTest"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -26,22 +29,22 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
-        <tr>
+        {{$nextTestID := 0}}
+        {{if .NextNotYetPassedTest}}{{$nextTestID = .NextNotYetPassedTest.ID}}{{end}}
+        <tr id="registration-{{$regID}}">
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
+                <span class="muted small">{{.User.Username}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <input type="checkbox" name="attended_{{$regID}}" value="1" {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
             </td>
             <td>
                 <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
@@ -58,6 +61,17 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="change_test_{{$regID}}">
+                        {{range $allTests}}
+                        <option value="{{.ID}}" {{if and $nextTestID (eq .ID $nextTestID)}}selected{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn">Change test</button>
+                </form>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -67,6 +81,45 @@
     </div>
 </form>
 {{end}}
+
+<div id="add-walkin" class="mt card">
+    <h3>Add walk-in</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant/" id="add-participant-form">
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <span>Participant:</span>
+            <select name="participant_id" id="add-participant-select">
+                <option value="">-- Select participant --</option>
+                {{range $availableParticipants}}
+                {{$defaultTest := index $participantNextTest .ID}}
+                <option value="{{.ID}}" data-default-test="{{$defaultTest}}">{{.Username}}</option>
+                {{end}}
+            </select>
+            <span>Test:</span>
+            <select name="test_id" id="add-test-select">
+                {{range $allTests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+                {{end}}
+            </select>
+            <button type="submit" class="btn" id="add-participant-btn">Add participant</button>
+        </div>
+    </form>
+</div>
+
+<script>
+(function() {
+    var sel = document.getElementById('add-participant-select');
+    var testSel = document.getElementById('add-test-select');
+    if (!sel || !testSel) return;
+    sel.addEventListener('change', function() {
+        var opt = sel.options[sel.selectedIndex];
+        if (!opt) return;
+        var defaultTest = opt.getAttribute('data-default-test');
+        if (defaultTest && defaultTest !== '0' && defaultTest !== '') {
+            testSel.value = defaultTest;
+        }
+    });
+})();
+</script>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
