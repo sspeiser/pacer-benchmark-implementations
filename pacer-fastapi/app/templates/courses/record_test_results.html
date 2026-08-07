@@ -14,14 +14,51 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Add participant form (walk-in) #}
+<div class="mb card">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant" id="add-participant-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="flex flex-gap" style="align-items: flex-end;">
+      <div>
+        <label for="add-user-select">Participant</label>
+        <select id="add-user-select" name="user_id" required>
+          {% for cu in course_participants %}
+            {# Check if this participant is already registered on this date #}
+            {% set skip = false %}
+            {% for reg in registrations %}
+              {% if reg.user.username == cu.user.username %}
+                {% set skip = true %}
+              {% endif %}
+            {% endfor %}
+            {% if not skip %}
+              <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endif %}
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="add-test-select">Test</label>
+        <select id="add-test-select" name="test_id">
+          {% for t in course_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </div>
+  </form>
+</div>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -31,8 +68,9 @@
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td class="reg-test-title">{{ reg.test.title if reg.test else '' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -63,8 +101,77 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# Change test controls (separate from the main form) #}
+  {% for reg in registrations %}
+  <div style="margin-top: 0.5em; padding-left: 1em;">
+    <span class="muted" style="font-size: 0.9em;">{{ reg.user.username }}:</span>
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test" style="display:inline-block; margin-left: 0.5em;" class="change-test-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="registration_id" value="{{ reg.id }}">
+      <select name="new_test_id" class="change-test-select" data-next-test-id="{{ reg_next_test.get(reg.id) or '' }}">
+        {% for t in course_tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-sm">Change test</button>
+    </form>
+  </div>
+  {% endfor %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Pre-select default values for change-test selects based on next-not-yet-passed test
+    var changeTestSelects = document.querySelectorAll('.change-test-select');
+    changeTestSelects.forEach(function(select) {
+        var defaultVal = select.getAttribute('data-next-test-id');
+        if (defaultVal && defaultVal !== '') {
+            var options = select.options;
+            for (var i = 0; i < options.length; i++) {
+                if (options[i].value === defaultVal) {
+                    select.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+    });
+
+    // Update add-test-select when a participant is chosen in "Add participant" form
+    var addUserSelect = document.getElementById('add-user-select');
+    var addTestSelect = document.getElementById('add-test-select');
+    if (addUserSelect && addTestSelect) {
+        function updateAddTestDefault() {
+            var userId = addUserSelect.value;
+            if (!userId) return;
+            // Fetch the next-not-yet-passed test for this user
+            fetch('/courses/{{ course.slug }}/instructor/json/next-not-yet-passed-test/' + userId)
+                .then(function(response) { return response.json(); })
+                .then(function(data) {
+                    if (data.test_id && data.test_id !== null) {
+                        // Select the test by its ID
+                        var options = addTestSelect.options;
+                        for (var i = 0; i < options.length; i++) {
+                            if (options[i].value === String(data.test_id)) {
+                                addTestSelect.selectedIndex = i;
+                                return;
+                            }
+                        }
+                    }
+                })
+                .catch(function() {});
+        }
+
+        addUserSelect.addEventListener('change', updateAddTestDefault);
+
+        // Initialize: update defaults for first participant selection
+        if (addUserSelect.options.length > 0 && addUserSelect.options[0].value) {
+            updateAddTestDefault();
+        }
+    }
+});
+</script>
 {% endblock %}
