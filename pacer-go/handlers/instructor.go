@@ -31,6 +31,14 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// canManageCourseRun returns true if the user is an instructor of the course or a staff user.
+func canManageCourseRun(user *models.User, cu *models.CourseUser) bool {
+	if user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -554,8 +562,15 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 func CourseRunNewForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can create course runs.
+		if !canManageCourseRun(user, cu) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		run := models.CourseRun{Weeks: 12, TestDateCount: 6, Status: "active", EnrollmentOpen: true}
@@ -569,8 +584,15 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can edit course runs.
+		if !canManageCourseRun(user, cu) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		run, err := loadCourseRun(db, runID, course.ID)
@@ -640,8 +662,15 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can create course runs.
+		if !canManageCourseRun(user, cu) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -656,7 +685,7 @@ func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 		}
 
 		excluded, _ := json.Marshal(run.ExcludedWeeks)
-		_, err := db.Exec(`
+		_, err = db.Exec(`
 			INSERT INTO course_runs
 			  (course_id, title, start_date, end_date, weeks, excluded_weeks,
 			   test_date_count, enrollment_open, semester, study_program,
@@ -682,8 +711,15 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can update course runs.
+		if !canManageCourseRun(user, cu) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -704,7 +740,7 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		}
 
 		excluded, _ := json.Marshal(run.ExcludedWeeks)
-		_, err := db.Exec(`
+		_, err = db.Exec(`
 			UPDATE course_runs SET
 			  title = ?, start_date = ?, end_date = ?, weeks = ?, excluded_weeks = ?,
 			  test_date_count = ?, semester = ?, study_program = ?, course_level = ?,
@@ -1029,8 +1065,15 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		// Allow access if user is staff or has any role in the course.
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// User must be staff or have a role in the course to view this page.
+		if !user.IsStaff && (cu == nil || (!cu.IsParticipant && !cu.IsInstructor)) {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 
@@ -1039,6 +1082,9 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
+
+		// Determine if user can manage enrollments (instructor or staff).
+		canManage := canManageCourseRun(user, cu)
 
 		type moveTarget struct {
 			RunID int64
@@ -1115,9 +1161,10 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        run,
-				"Enrolled":   enrolled,
-				"Candidates": candidates,
+				"Run":             run,
+				"Enrolled":        enrolled,
+				"Candidates":      candidates,
+				"CanManage":       canManage,
 			},
 		})
 	}
@@ -1129,8 +1176,16 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can change enrollments.
+		if !canManageCourseRun(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1186,8 +1241,16 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can change enrollments.
+		if !canManageCourseRun(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1222,8 +1285,16 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only instructors or staff can change enrollments.
+		if !canManageCourseRun(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
