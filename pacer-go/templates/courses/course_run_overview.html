@@ -36,8 +36,10 @@
             <th>Units</th>
             <th>Tests</th>
             <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -50,9 +52,31 @@
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
         <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{.TotalTestFailures}}</td>
+        <td>{{.OpenFailures}}</td>
+        <td>{{.DaysSinceLastAttending}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<h2>Next-test summary</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $row := index .Data "NextTestSummary"}}
+    <tr>
+        <td>#{{$row.TestNumber}} — {{$row.Title}}</td>
+        <td>{{$row.UpNext}}</td>
+        <td>{{$row.SecondOrLater}}</td>
     </tr>
     {{end}}
     </tbody>
