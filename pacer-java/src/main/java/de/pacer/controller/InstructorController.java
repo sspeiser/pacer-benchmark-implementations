@@ -661,28 +661,26 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        ProgressService.CourseRunOverviewResult result = progressService.getCourseRunOverview(course, run, participants);
 
-        if ("csv".equals(format)) {
-            response.setContentType("text/csv");
-            response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
-            PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
-            }
-            return null;
-        }
+        // Tests ordered by running number for the next-test summary table.
+        List<de.pacer.domain.Test> tests = progressService.findByCourseOrderByRunningNumber(course);
+        
+        // Convert arrays to lists for easier Thymeleaf access.
+        int[] upNextArr = result.upNextByTestId();
+        int[] secondPlusArr = result.secondPlusTryByTestId();
+        List<Integer> upNextList = new ArrayList<>();
+        List<Integer> secondOrLaterList = new ArrayList<>();
+        for (int val : upNextArr) upNextList.add(val);
+        for (int val : secondPlusArr) secondOrLaterList.add(val);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
-        model.addAttribute("rows", rows);
+        model.addAttribute("rows", result.rows());
+        model.addAttribute("upNextList", upNextList);
+        model.addAttribute("secondOrLaterList", secondOrLaterList);
+        model.addAttribute("tests", tests);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
