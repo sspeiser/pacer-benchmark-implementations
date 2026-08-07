@@ -42,19 +42,19 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if test_s.status in "PASSED_ON_TIME,PASSED_LATE" %}
                     <span class="status status-passed">Passed</span>
                     {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                {% elif test_s.status == "FAILED" %}
                     <span class="status status-failed">Failed</span>
                     {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                {% elif test_s %}
+                    <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% elif reg %}
                     <span class="status status-registered">Registered</span>
                     <small>{{ reg.test_date.scheduled_at|date }}</small>
-                {% elif test_s %}
-                    <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}
                     <span class="status">Not Registered</span>
                 {% endif %}
