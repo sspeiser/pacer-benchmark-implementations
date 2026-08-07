@@ -125,6 +125,7 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    course_runs_count: int = 0
 
 
 class ProgressCalculator:
@@ -457,3 +458,170 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_non_demo_enrollments_for_user(self, user_id: int) -> list[CourseRunEnrollment]:
+        """Get all non-demo course run enrollments for a user in this course."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+    def get_all_enrollments_for_user(self, user_id: int) -> list[CourseRunEnrollment]:
+        """Get all course run enrollments for a user in this course (including demo)."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+    def get_enrolled_user_ids_for_run(
+        self, course_run_id: int, exclude_demo: bool = True, exclude_staff: bool = True
+    ) -> set[int]:
+        """
+        Get user IDs enrolled in a specific run.
+        
+        If exclude_demo is True, only returns users enrolled via non-demo runs.
+        If exclude_staff is True, filters out staff users.
+        """
+        from app.models import User
+
+        query = self.db.query(CourseRunEnrollment).filter(
+            CourseRunEnrollment.course_run_id == course_run_id
+        )
+
+        if exclude_demo:
+            query = query.join(CourseRunEnrollment.course_run).filter(
+                CourseRun.status != "demo"
+            )
+
+        enrollments = query.all()
+        user_ids = {e.user_id for e in enrollments}
+
+        if exclude_staff and user_ids:
+            staff_ids = set(
+                self.db.query(User.id)
+                .filter(User.id.in_(user_ids), User.is_staff == True)  # noqa: E712
+                .scalar_subquery()
+            ) if False else set(
+                self.db.query(User.id)
+                .filter(User.id.in_(user_ids), User.is_staff == True)  # noqa: E712
+                .all()
+            )
+            staff_id_list = [r[0] for r in self.db.query(User.id)
+                            .filter(User.id.in_(user_ids), User.is_staff == True).all()]  # noqa: E712
+            user_ids -= set(staff_id_list)
+
+        return user_ids
+
+    def count_course_runs_for_user(self, user_id: int) -> int:
+        """
+        Count the number of non-demo course runs a user is enrolled in.
+        Same regardless of which run's overview is open.
+        """
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
+    def is_user_staff(self, user_id: int) -> bool:
+        """Check if a user has the staff role."""
+        from app.models import User
+        user = self.db.get(User, user_id)
+        return user.is_staff if user else False
+
+    def get_test_progress_for_user_excluding_demo(
+        self, user_id: int
+    ) -> list[TestInfo]:
+        """
+        Return TestInfo for a participant, aggregating results across all non-demo runs.
+        Excludes test registrations/results that came from demo runs.
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Get non-demo enrollments and their runs
+        enrollments = self.get_non_demo_enrollments_for_user(user_id)
+        runs = [e.course_run for e in enrollments]
+        enrolled_run_ids = [r.id for r in runs]
+
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        pace = cu.pace if cu else "normal"
+
+        # Build unit schedule using non-demo runs only
+        unit_schedule = self._build_schedule(pace, runs)
+
+        # Get test registrations, but filter out those from demo runs
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .all()
+        )
+
+        reg_by_test: dict[int, TestRegistration] = {}
+        for reg in registrations:
+            # Keep the most recent registration per test
+            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+                reg_by_test[reg.test_id] = reg
+
+        # Available test dates per test (for non-demo enrolled runs)
+        all_test_dates: dict[int, list[TestDate]] = {}
+        if enrolled_run_ids and self.course.tests:
+            for t in self.course.tests:
+                dates = (
+                    self.db.query(TestDate)
+                    .filter(
+                        TestDate.course_run_id.in_(enrolled_run_ids),
+                        TestDate.test_id == t.id,
+                    )
+                    .order_by(TestDate.scheduled_at)
+                    .all()
+                )
+                all_test_dates[t.id] = dates
+
+        result = []
+        for test in self.course.tests:
+            due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
+            registration = reg_by_test.get(test.id)
+            test_result = registration.result if registration else None
+            status = self._calculate_test_status(test, due_date, registration, test_result, now)
+            available = all_test_dates.get(test.id, [])
+            result.append(
+                TestInfo(
+                    test=test,
+                    status=status,
+                    due_date=due_date,
+                    registration=registration,
+                    result=test_result,
+                    available_dates=available,
+                )
+            )
+
+        return result
