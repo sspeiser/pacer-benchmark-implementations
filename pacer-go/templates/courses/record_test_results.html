@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$allTests := index .Data "AllTests"}}
+{{$participants := index .Data "Participants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -66,9 +68,38 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+{{if $allTests && $participants}}
+
+<div class="card mt">
+<h2>Add participant</h2>
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add/">
+    <div class="form-group"><label for="add-participant-select">Participant</label><select name="user_id" id="add-participant-select">
+        {{range $participants}}<option value="{{.ID}}">{{.Username}}</option>{{end}}
+    </select></div>
+    <div class="form-group"><label for="add-test-select">Test</label><select name="test_id" id="add-test-select">
+        <option value="">— next not-yet-passed —</option>
+        {{range $allTests}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
+    </select></div>
+    <div class="mt"><button type="submit" class="btn-secondary">Add participant</button></div>
+</form>
+</div>
+
+<div class="card mt">
+<h2>Change test (each registration)</h2>
+{{range $registrations}}
+    <div class="registration-test-change mb"><strong>{{.User.FirstName}} {{.User.LastName}}</strong>:
+        <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/" style="display:inline;">
+            <input type="hidden" name="registration_id" value="{{.Reg.ID}}">
+            <select name="test_id">
+                {{range $allTests}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
+            </select>
+            <button type="submit" class="btn-sm">Change test</button>
+        </form>
+    </div>
+{{end}}
+</div>
 {{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
-{{end}}

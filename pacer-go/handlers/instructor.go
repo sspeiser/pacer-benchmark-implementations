@@ -1715,6 +1715,22 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			registrations = append(registrations, row)
 		}
 
+		allTests := []walkinTest{}
+		participantsOfCourse := []walkinParticipant{}
+		func() {
+			rows2, err3 := db.Query(`SELECT id, title FROM tests WHERE course_id = ? ORDER BY running_number ASC`, course.ID)
+			if err3 == nil && rows2 != nil {
+				for rows2.Next() {
+					wt := walkinTest{}
+					if rowErr := rows2.Scan(&wt.ID, &wt.Title); rowErr == nil {
+						allTests = append(allTests, wt)
+					}
+				}
+				rows2.Close()
+			}
+			participantsOfCourse = loadWalkinParticipants(db, course.ID)
+		}()
+
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
 			User:       user,
 			Course:     course,
@@ -1722,10 +1738,12 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"TestDate":      td,
-				"Registrations": registrations,
-			},
-		})
+				"TestDate":         td,
+				"Registrations":    registrations,
+			"AllTests":         allTests,
+			"Participants":     participantsOfCourse,
+		},
+	})
 	}
 }
 
