@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$allTests := index .Data "AllTests"}}
+{{$allParticipants := index .Data "AllParticipants"}}
+{{$defaultDefaults := index .Data "DefaultTestDefaults"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -12,6 +15,23 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+{{/* Add participant control */}}
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant/" style="margin-bottom:1rem;display:flex;gap:0.5rem;align-items:center;">
+    <label class="add-participant-label">Add participant</label>
+    <select name="user_id" id="add-user">
+        {{range $allParticipants}}
+        <option value="{{.UserID}}">{{.Username}}</option>
+        {{end}}
+    </select>
+    <select name="test_id">
+        <option value="">— next not-yet-passed —</option>
+        {{range $allTests}}
+        <option value="{{.ID}}">{{.Title}}</option>
+        {{end}}
+    </select>
+    <button type="submit" class="btn-primary btn-small">Add participant</button>
+</form>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -66,6 +86,35 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
+{{/* Change test controls - displayed below the grid, not inside table */}}
+{{if $registrations}}
+<div id="change-test-area" style="margin-top:1rem;">
+<p style="font-weight:600;">Change a registration's test:</p>
+{{range $registrations}}
+{{$regID := printf "%d" .Reg.ID}}
+<div class="change-test-entry" data-reg-id="{{$regID}}" style="margin-bottom:0.5rem;display:inline-block;margin-right:2rem;">
+    <strong>{{.User.FirstName}} {{.User.LastName}}</strong> (currently in 
+        {{.Test.RunningNumber}}: {{.Test.Title}} — change to: )
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/" style="display:inline;" class="change-test-form">
+        <input type="hidden" name="registration_id" value="{{$regID}}">
+        <select name="test_id" class="change-test-select">
+            {{if index $defaultDefaults .Reg.UserID}}
+            <option value="">— default (next not-yet-passed) —</option>
+            {{else}}
+            <option value="">— no default —</option>
+            {{end}}
+            {{range $allTests}}
+            <option value="{{.ID}}">{{$_.Test.RunningNumber}}: {{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn btn-small">Change test</button>
+    </form>
+</div>
+{{end}}
+</div>
+{{end}}
+
 {{end}}
 
 <div class="mt">
