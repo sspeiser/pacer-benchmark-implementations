@@ -180,6 +180,46 @@ public class ProgressService {
         }
     }
 
+    public boolean hasPassedAnyTest(Course course, String pace, User user) {
+        List<TestRegistration> registrations =
+                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+        for (TestRegistration tr : registrations) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the next not-yet-passed test for the given user in the course —
+     * i.e. the lowest-numbered test for which the user has no attended+passed result.
+     * Returns null if the user has passed every test (or has no tests at all).
+     */
+    public Test getNextNotYetPassedTest(Course course, User user) {
+        List<TestRegistration> registrations =
+                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+        Set<Long> passedTestIds = new HashSet<>();
+        for (TestRegistration tr : registrations) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {
+                passedTestIds.add(tr.getTest().getId());
+            }
+        }
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        for (Test test : tests) {
+            if (!passedTestIds.contains(test.getId())) {
+                return test;
+            }
+        }
+        return null;   // every test passed
+    }
+
+    public List<Test> findByCourseOrderByRunningNumber(Course course) {
+        return testRepository.findByCourseOrderByRunningNumber(course);
+    }
+
     // =========================================================================
     // Status calculation
     // =========================================================================
