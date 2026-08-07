@@ -17,14 +17,41 @@
 </div>
 {% endif %}
 
+<!-- Add participant (walk-in) form -->
+<form method="post" id="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <fieldset style="margin-bottom: 1rem; padding: 0.5rem 1rem;">
+        <legend>Add participant</legend>
+        <label for="id_add_participant_id">Participant:</label>
+        <select name="add_participant_id" id="id_add_participant_id" required>
+            <option value="" selected disabled>— choose —</option>
+            {% for cu in participants %}
+            <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="id_add_test_id">Test (optional — defaults to next not-yet-passed):</label>
+        <select name="add_test_id" id="id_add_test_id">
+            <option value="">— default —</option>
+            {% for test in tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn-primary">Add participant</button>
+    </fieldset>
+</form>
+
 {% if registrations %}
-<form method="post">
+<form method="post" id="results-form">
     {% csrf_token %}
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -33,11 +60,25 @@
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+            <tr id="row-{{ reg.id }}">
+                <td>{{ reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="change_registration_id" value="{{ reg.id }}">
+                        <select name="change_test_id">
+                            {% for test in tests %}
+                            <option value="{{ test.id }}"
+                                {% if test.running_number == reg.next_not_passed_running_number|default:"" and reg.next_not_passed_running_number %}selected{% endif %}>
+                                {{ test.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit">Change test</button>
+                    </form>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -52,7 +93,8 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="" 
+                            {% if not reg.result or reg.result.passed is None %}selected{% endif %}>—</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
