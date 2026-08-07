@@ -726,7 +726,16 @@ class ProgressCalculator:
                 reg = user_registrations.get(test.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # A failed count requires the student to have attended AND a
+                # failing result recorded.  See the TestStatus definition for the
+                # full logic that determines per-test status.
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed is False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -1137,13 +1146,23 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+            # Attendance is authoritative: treat an absence as not taken.
+            # A recorded pass or fail for a student who was absent does not
+            # change the fact that they did not sit the test.
+            if not result.attended:
+                # Absent — same as never sitting the test
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            # The student attended.  Check the grade.
             if result.passed:
-                # Check if it was on time
+                # Test passed on time / late (on-time based on scheduled_at vs due)
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
+            # Student attended and a failing result is recorded.
             return TestStatus.FAILED
 
         # Registered but not graded yet
