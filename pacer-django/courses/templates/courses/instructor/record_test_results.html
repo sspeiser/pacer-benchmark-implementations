@@ -16,6 +16,32 @@
 </div>
 {% endif %}
 
+<form method="post" action="{% url 'courses:add_walk_in' course.slug course_run_id test_date.id %}" class="add-participant-form">
+    {% csrf_token %}
+    <fieldset>
+        <legend>Add participant</legend>
+        <label for="walkin_participant">Participant:
+            <select name="participant_id" id="walkin_participant" required>
+                <option value="">-- Choose participant --</option>
+                {% for cu in available_participants %}
+                <option value="{{ cu.user.id }}" data-next-test="{{ available_next_test|get_item:cu.user.id|default:'' }}">
+                    {{ cu.user.username }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label for="walkin_test">Test:
+            <select name="test_id" id="walkin_test">
+                <option value="">-- Next not-yet-passed test --</option>
+                {% for t in all_tests %}
+                <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </fieldset>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -24,6 +50,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -33,10 +60,18 @@
         <tbody>
             {% for reg in registrations %}
             <tr{% if reg.id in reg_errors %} class="error-row"{% endif %}>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="change_test_{{ reg.id }}">
+                        {% for t in all_tests %}
+                        <option value="{{ t.id }}" {% if t.running_number == participant_next_test|get_item:reg.user.id and t.running_number != reg.test.running_number %}selected{% endif %}>
+                            {{ t.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_test_btn_{{ reg.id }}" value="1">Change test</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -79,5 +114,28 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:course_run_test_dates' course.slug course_run_id %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    var participantSelect = document.getElementById('walkin_participant');
+    var testSelect = document.getElementById('walkin_test');
+    if (participantSelect && testSelect) {
+        participantSelect.addEventListener('change', function() {
+            var opt = this.options[this.selectedIndex];
+            var nextTestVal = opt.getAttribute('data-next-test');
+            if (nextTestVal) {
+                for (var i = 0; i < testSelect.options.length; i++) {
+                    if (testSelect.options[i].value === nextTestVal) {
+                        testSelect.selectedIndex = i;
+                        return;
+                    }
+                }
+            } else {
+                testSelect.selectedIndex = 0;
+            }
+        });
+    }
+})();
+</script>
 
 {% endblock %}
