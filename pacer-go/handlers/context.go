@@ -25,12 +25,16 @@ const userContextKey contextKey = "user"
 
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User         *models.User
+	CourseUser   *models.CourseUser
+	Course       *models.Course
+	Flash        []FlashMessage
+	ActiveTab    string
+	Data         map[string]any
+	InstructorRunLinks []struct {
+		ID     int64
+		Title  string
+	}
 }
 
 // FlashMessage is a single-use UI notification.

@@ -263,6 +263,14 @@ type ActivityLog struct {
 	CreatedAt    time.Time
 }
 
+// AvailableCourseUser represents a course participant available for run enrollment.
+type AvailableCourseUser struct {
+	CourseUserID int64
+	UserID       int64
+	Username     string
+	Email        string
+}
+
 // PrivacyConsent records that a user has accepted the privacy policy.
 type PrivacyConsent struct {
 	ID             int64
