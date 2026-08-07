@@ -35,9 +35,13 @@
         <td>
             {{if .Registration}}
             {{if .TestDate}}{{formatDateTime .TestDate.ScheduledAt}}{{end}}
-            {{if .Result}}
-                — {{if .Result.Passed}}{{if derefBoolPtr .Result.Passed}}<span class="status status-passed">Passed</span>{{else}}<span class="status status-failed">Failed</span>{{end}}{{end}}
+            {{if and .Result .Result.Passed}}
+                — 
+                {{if derefBoolPtr .Result.Passed}}<span class="status status-passed">Passed</span>
+                {{else}}<span class="status status-failed">Failed</span>{{end}}
                 {{if .Result.Percentage}}&nbsp;({{formatPercent .Result.Percentage}}%){{end}}
+            {{else if .Result}}
+                — Awaiting result
             {{else}}
             <form method="post" action="/courses/{{$.Course.Slug}}/tests/unregister/{{.Registration.ID}}/" style="display:inline;">
                 <button type="submit" class="btn" style="font-size:0.8rem;color:var(--danger);">Unregister</button>

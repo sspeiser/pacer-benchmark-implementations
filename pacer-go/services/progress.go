@@ -24,6 +24,7 @@ const (
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -205,21 +206,40 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
+		// No registration: not yet due before deadline, overdue after.
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+	// There is a registration. Check the result if one exists.
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+		// Attendance is authoritative — an absence means "not taken",
+		// so it follows the same rules as never having registered:
+		// overdue if past the due date, otherwise not yet due.
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
 			}
-			return StatusPassedOnTime
+			return StatusOverdue
 		}
-		return StatusFailed
+		// Student attended. Check if a pass/fail decision has been recorded.
+		if result.Passed != nil {
+			if *result.Passed {
+				if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+					return StatusPassedLate
+				}
+				return StatusPassedOnTime
+			}
+			// Attended and explicitly failed.
+			return StatusFailed
+		}
+		// No pass/fail decision recorded yet — shown as awaiting a grade.
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+	// Has registration but no result at all (no pass/fail recorded yet):
+	// shown as awaiting a grade — never failed, never overdue.
+	return StatusPendingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
