@@ -97,6 +97,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Status    string
 			UnitsDone int
 			TotalUnits int
+			Failed    int
 		}
 
 		// Get total units count
@@ -124,6 +125,9 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
 
+			// Count failed tests: only attended-and-graded-as-fail (require 6).
+			p.Failed = computeFailedCount(p.User.ID, p.Pace, pc)
+
 			participants = append(participants, p)
 		}
 
@@ -132,13 +136,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.Failed),
 					p.Status,
 				})
 			}
@@ -1537,6 +1542,22 @@ func splitComma(s string) []string {
 		}
 	}
 	return result
+}
+
+// computeFailedCount returns the number of failed tests for a participant.
+// Per requirement 6: only attended-and-graded-as-fail counts as failed.
+func computeFailedCount(userID int64, pace string, pc *services.ProgressCalculator) int {
+	tests, err := pc.ComputeTestsWithStatus(userID, pace)
+	if err != nil {
+		return 0
+	}
+	count := 0
+	for _, t := range tests {
+		if t.Status == services.StatusFailed {
+			count++
+		}
+	}
+	return count
 }
 
 func splitBy(s string, sep rune) []string {

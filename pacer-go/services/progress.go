@@ -24,6 +24,7 @@ const (
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -211,15 +212,26 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		return StatusOverdue
 	}
 	if result != nil {
+		// Absence is authoritative: a recorded absence means the test was not taken.
+		// It is treated as "not taken" regardless of any stored pass/fail value.
+		if !result.Attended {
+			return StatusOverdue
+		}
 		if result.Passed != nil && *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		// Attended but failed (attended=true and passed recorded as false).
+		if result.Passed != nil && *result.Passed == false {
+			return StatusFailed
+		}
+		// No pass/fail decision has been recorded yet — awaiting a grade.
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+	// Registered but no result row at all — awaiting a grade.
+	return StatusPendingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
@@ -423,14 +435,27 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		if now.Before(*due) {
 			continue
 		}
-		// Overdue if not registered with a passing result
+		// Overdue if never registered (unregistered and past due date).
 		if t.Registration == nil {
 			overdueTests++
 			continue
 		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
+		// Absence: a recorded absence is treated as "not taken", so it counts as overdue.
+		if t.Result != nil && !t.Result.Attended {
 			overdueTests++
+			continue
 		}
+		// Registered and attended (or no attendance recorded yet) but no pass/fail yet:
+		// "awaiting a grade" — not overdue, the instructor hasn't graded it.
+		if t.Result == nil || t.Result.Passed == nil {
+			continue
+		}
+		// Passed tests are fine.
+		if *t.Result.Passed {
+			continue
+		}
+		// Attended and grading is a failure — counts toward overdue threshold.
+		overdueTests++
 	}
 
 	if overdueUnits >= 4 || overdueTests >= 2 {

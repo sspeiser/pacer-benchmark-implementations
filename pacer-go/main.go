@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -253,7 +254,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return t.Format("02.01.2006 15:04")
 		},
-		"statusClass": func(status string) string {
+				"statusClass": func(status string) string {
 			switch status {
 			case "COMPLETED", "COMPLETED_LATE", "GREEN":
 				return "status-green"
@@ -267,13 +268,13 @@ func parseTemplates() (*template.Template, error) {
 				return "status-failed"
 			case "RED":
 				return "status-red"
-			case "REGISTERED_NOT_GRADED":
-				return "status-registered"
+			case "REGISTERED_NOT_GRADED", "PENDING_GRADE":
+				return "status-pending"
 			default:
 				return "status-grey"
 			}
 		},
-		"statusLabel": func(status string) string {
+				"statusLabel": func(status string) string {
 			labels := map[string]string{
 				"COMPLETED":              "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
@@ -285,6 +286,7 @@ func parseTemplates() (*template.Template, error) {
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
+				"PENDING_GRADE":          "Pending grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On Track",
 				"YELLOW":                "At Risk",
@@ -306,7 +308,13 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+				"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			rv := reflect.ValueOf(v)
+			return rv.Kind() == reflect.Ptr && rv.IsNil()
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
