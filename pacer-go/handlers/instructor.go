@@ -1016,7 +1016,8 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				} else if pd.NextTest == "" {
 					pd.NextTest = t.Test.Title
 				}
-				if t.Status == services.StatusFailed {
+				// Only count as failed when attended AND graded as fail (requirement 1)
+				if t.Registration != nil && t.Result != nil && t.Result.Attended && t.Result.Passed != nil && !*t.Result.Passed {
 					pd.Failed++
 				}
 			}
