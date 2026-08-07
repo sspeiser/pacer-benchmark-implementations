@@ -484,6 +484,62 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # ---- Next-test summary (Requirement 6). ================================
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Map next_test_number -> test object for fast lookup.
+    _test_by_num = {t.running_number: t for t in tests}
+
+    # Get all failed sittings for the run's participants from non-demo runs.
+    enrolled_user_ids = set(p.user_id for p in participants)
+    failed_sittings_by_user_test = {}  # user_id -> {test_id: count}
+    if enrolled_user_ids:
+        regs_with_results = TestRegistration.objects.filter(
+            test__course=course,
+            user_id__in=enrolled_user_ids,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        ).select_related("result", "user")
+
+        for reg in regs_with_results:
+            if not hasattr(reg, "result") or not reg.result or not reg.result.attended:
+                continue
+            if reg.result.passed is False:  # attended and failed
+                uid = reg.user_id
+                tid = reg.test.id
+                failed_sittings_by_user_test.setdefault(uid, {})
+                failed_sittings_by_user_test[uid][tid] = (
+                    failed_sittings_by_user_test[uid].get(tid, 0) + 1
+                )
+
+    # up_next_count[test_running_number] = count of participants whose next test is this one.
+    up_next_count = {}
+    for t in tests:
+        up_next_count[t.running_number] = 0
+
+    # second_or_later_count[test_running_number] = how many of the "up-next" group have at least
+    # one failed sitting of that same test.
+    second_or_later_count = {t.running_number: 0 for t in tests}
+
+    for p in participants:
+        nt = p.next_test_number
+        if nt is not None:
+            up_next_count[nt] += 1
+            tgt_id = _test_by_num.get(nt).id if nt in _test_by_num else None
+            if tgt_id and p.user_id in failed_sittings_by_user_test:
+                fail_counts = failed_sittings_by_user_test[p.user_id]
+                if fail_counts.get(tgt_id, 0) > 0:
+                    second_or_later_count[nt] += 1
+
+    # Build summary rows (list of dicts).
+    next_test_summary_rows = []
+    for t in tests:
+        next_test_summary_rows.append({
+            "test": t,
+            "up_next": up_next_count.get(t.running_number, 0),
+            "second_or_later": second_or_later_count.get(t.running_number, 0),
+        })
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run.id}_overview.csv"
@@ -494,15 +550,17 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
+            "Course runs",
             "Units Completed",
             "Units Due",
             "Units %",
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -511,15 +569,17 @@ def course_run_overview(
                 p.display_name,
                 p.username,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_failed_sittings,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_test_attended if p.days_since_last_test_attended is not None else "—",
+                "Yes" if p.has_future_registration else "No",
                 p.status.label,
             ])
 
@@ -540,6 +600,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary_rows": next_test_summary_rows,
             "stats": {
                 "total": total,
                 "green": green_count,
