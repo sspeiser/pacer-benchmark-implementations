@@ -60,7 +60,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -70,7 +70,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -261,14 +261,44 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
+        # If there is a recorded result
         if result:
-            if result.passed:
+            # Requirement 4: A recorded pass is unchanged
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            
+            # passed is False or None.
+            # Requirement 1: FAILED requires both attended=True AND graded as fail (passed=False)
+            if result.passed is False and result.attended:
+                return TestStatus.FAILED
+            
+            # Not yet a recorded fail outcome: either ungraded, absent, or data inconsistency.
+            # Check for absence (attended=False) to determine overdue status per requirement 2.
+            if not result.attended:
+                # Requirement 2: Absent = treated as "not taken".
+                # Use the test's scheduled date for timing if available.
+                if registration and registration.test_date and registration.test_date.scheduled_at:
+                    scheduled = registration.test_date.scheduled_at
+                    if scheduled.tzinfo is None:
+                        scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+                    if now < scheduled:
+                        return TestStatus.NOT_YET_DUE
+                    else:
+                        return TestStatus.OVERDUE
+            
+            # For ungraded present students (passed=None, attended=True),
+            # or absence with no test date info: requirement 3 says awaiting a grade.
+            if registration:
+                return TestStatus.PENDING_GRADE
+        
+        # No result object at all.
+        # Requirement 3: If registered, test is awaiting a grade (never overdue)
         if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            return TestStatus.PENDING_GRADE
+        
+        #Requirement 5: Never registered = NOT_YET_DUE or OVERDUE as always
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
