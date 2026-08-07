@@ -246,14 +246,35 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+        boolean hasRegistration = registration != null;
+        boolean hasResult = result != null;
+
+        // Never registered and no result -> never taken (Requirement 5)
+        if (!hasRegistration && !hasResult) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // Has registration or result (the test was registered for or has data)
+        if (hasResult) {
+            // Passed: attended and passing result recorded (Requirement 4)
+            if (Boolean.TRUE.equals(result.getPassed())) {
+                return TestStatus.PASSED;
+            }
+            // Failing result recorded but attendance determines treatment (Requirement 1 & 2)
+            if (Boolean.FALSE.equals(result.getPassed())) {
+                if (result.isAttended()) {
+                    // Attended AND graded as fail -> Failed
+                    return TestStatus.FAILED;
+                }
+                // Absent: treated as "not taken", check due date (Requirement 2)
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
         }
+
+        // Registered or attended, but no pass/fail decision recorded -> awaiting grade
+        // Never shown as failed or overdue (Requirement 3)
         return TestStatus.REGISTERED;
     }
 
@@ -342,7 +363,7 @@ public class ProgressService {
             // Cross-run progress: aggregate test results by test ID across all non-demo runs (Requirements 2 and 6)
             Set<Long> testIdsWithData = new HashSet<>();
             Map<Long, Boolean> testPassedMap = new HashMap<>(); // testId -> has passed
-            Map<Long, Boolean> testFailedMap = new HashMap<>(); // testId -> is failed (never passed)
+            Map<Long, Boolean> testFailedMap = new HashMap<>(); // testId -> is failed (attended + fail, never passed)
 
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             for (TestRegistration tr : registrations) {
@@ -350,9 +371,11 @@ public class ProgressService {
                 testIdsWithData.add(testId);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) {
+                    TestResult r = result.get();
+                    if (Boolean.TRUE.equals(r.getPassed())) {
                         testPassedMap.put(testId, true);
-                    } else if (Boolean.FALSE.equals(result.get().getPassed())) {
+                    } else if (Boolean.FALSE.equals(r.getPassed()) && r.isAttended()) {
+                        // Requirement 1: failed only if attended AND graded as fail
                         testFailedMap.merge(testId, true, Boolean::logicalOr);
                     }
                 }
