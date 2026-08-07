@@ -36,6 +36,7 @@ BERLIN_TZ = ZoneInfo("Europe/Berlin")
 
 def _templates() -> Jinja2Templates:
     from app.main import get_templates
+
     return get_templates()
 
 
@@ -60,6 +61,7 @@ def _instructor_base_ctx(
 
 # ---- Instructor dashboard ----
 
+
 @router.get("/{slug}/instructor", response_class=HTMLResponse)
 def instructor_dashboard(
     request: Request,
@@ -76,14 +78,8 @@ def instructor_dashboard(
         .filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True)  # noqa: E712
         .count()
     )
-    pending_requests = (
-        db.query(CourseAccessRequest)
-        .filter(CourseAccessRequest.course_id == ctx.course.id)
-        .count()
-    )
-    course_run_count = (
-        db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).count()
-    )
+    pending_requests = db.query(CourseAccessRequest).filter(CourseAccessRequest.course_id == ctx.course.id).count()
+    course_run_count = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).count()
 
     base.update(
         {
@@ -96,6 +92,7 @@ def instructor_dashboard(
 
 
 # ---- Participant overview ----
+
 
 @router.get("/{slug}/instructor/overview")
 def instructor_overview(
@@ -114,7 +111,17 @@ def instructor_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
+            [
+                "Name",
+                "Email",
+                "Pace",
+                "Completed Units",
+                "Total Units",
+                "Passed Tests",
+                "Failed Tests",
+                "Total Tests",
+                "Status",
+            ]
         )
         for p in participants:
             writer.writerow(
@@ -125,6 +132,7 @@ def instructor_overview(
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
+                    p.failed_tests,
                     p.total_tests,
                     p.status.value,
                 ]
@@ -142,6 +150,7 @@ def instructor_overview(
 
 
 # ---- Access requests ----
+
 
 @router.get("/{slug}/instructor/requests", response_class=HTMLResponse)
 def manage_requests(
@@ -236,6 +245,7 @@ async def reject_request(
 
 
 # ---- Participants management ----
+
 
 @router.get("/{slug}/instructor/participants", response_class=HTMLResponse)
 def manage_participants(
@@ -404,20 +414,21 @@ def manage_course_runs(
 
     # Count non-demo, non-staff enrollments per run for the Enrolled column.
     staff_ids_for_count = {u.id for u in db.query(User).filter(User.is_staff == True).all()}
-    non_demo_run_ids_set = {r[0] for r in db.query(CourseRun.id)
-                            .filter(CourseRun.course_id == ctx.course.id,
-                                    CourseRun.status != "demo")}
+    non_demo_run_ids_set = {
+        r[0] for r in db.query(CourseRun.id).filter(CourseRun.course_id == ctx.course.id, CourseRun.status != "demo")
+    }
     non_demo_enrolled_counts: dict[int, int] = {}
     if non_demo_run_ids_set:
-        relevant = (db.query(CourseRunEnrollment)
-                    .filter(
-                        CourseRunEnrollment.course_run_id.in_(non_demo_run_ids_set),
-                        ~CourseRunEnrollment.user_id.in_(staff_ids_for_count),
-                    )
-                    .all())
+        relevant = (
+            db.query(CourseRunEnrollment)
+            .filter(
+                CourseRunEnrollment.course_run_id.in_(non_demo_run_ids_set),
+                ~CourseRunEnrollment.user_id.in_(staff_ids_for_count),
+            )
+            .all()
+        )
         for enr in relevant:
-            non_demo_enrolled_counts[enr.course_run_id] = \
-                non_demo_enrolled_counts.get(enr.course_run_id, 0) + 1
+            non_demo_enrolled_counts[enr.course_run_id] = non_demo_enrolled_counts.get(enr.course_run_id, 0) + 1
 
     base.update(
         {
@@ -470,9 +481,7 @@ async def course_run_new_post(
     status = status if status in RUN_STATUSES else "active"
 
     if status != "demo" and semester.strip() and not SEMESTER_RE.match(semester.strip()):
-        redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302
-        )
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302)
         add_flash(redirect, request, SEMESTER_ERROR, "error")
         return redirect
 
@@ -554,9 +563,7 @@ async def course_run_edit_post(
     status = status if status in RUN_STATUSES else "active"
 
     if status != "demo" and semester.strip() and not SEMESTER_RE.match(semester.strip()):
-        redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302
-        )
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302)
         add_flash(redirect, request, SEMESTER_ERROR, "error")
         return redirect
 
@@ -604,6 +611,7 @@ def course_run_schedule_detail(
 
 # ---- Test date generation ----
 
+
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/testdates/", response_class=HTMLResponse)
 def create_test_dates_get(
     slug: str,
@@ -620,10 +628,7 @@ def create_test_dates_get(
         raise HTTPException(status_code=404)
 
     existing_dates = (
-        db.query(TestDate)
-        .filter(TestDate.course_run_id == course_run_id)
-        .order_by(TestDate.scheduled_at)
-        .all()
+        db.query(TestDate).filter(TestDate.course_run_id == course_run_id).order_by(TestDate.scheduled_at).all()
     )
 
     tests = ctx.course.tests
@@ -673,11 +678,7 @@ async def create_test_dates_post(
             skip_dates.add(sd.strip())
 
     if remove_existing:
-        existing = (
-            db.query(TestDate)
-            .filter(TestDate.course_run_id == course_run_id)
-            .all()
-        )
+        existing = db.query(TestDate).filter(TestDate.course_run_id == course_run_id).all()
         for td in existing:
             db.delete(td)
         db.flush()
@@ -721,6 +722,7 @@ async def create_test_dates_post(
 
 # ---- Test date export (CSV) ----
 
+
 @router.get("/{slug}/instructor/test-dates/{test_date_id}/export")
 def export_test_date(
     slug: str,
@@ -735,11 +737,7 @@ def export_test_date(
     if not test_date or test_date.course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    registrations = (
-        db.query(TestRegistration)
-        .filter(TestRegistration.test_date_id == test_date_id)
-        .all()
-    )
+    registrations = db.query(TestRegistration).filter(TestRegistration.test_date_id == test_date_id).all()
 
     output = io.StringIO()
     writer = csv.writer(output)
@@ -765,6 +763,7 @@ def export_test_date(
 
 
 # ---- Test results ----
+
 
 @router.get("/{slug}/instructor/test-dates/{test_date_id}/results/", response_class=HTMLResponse)
 def test_results_get(
@@ -811,11 +810,7 @@ async def test_results_post(
 
     form = await request.form()
 
-    registrations = (
-        db.query(TestRegistration)
-        .filter(TestRegistration.test_date_id == test_date_id)
-        .all()
-    )
+    registrations = db.query(TestRegistration).filter(TestRegistration.test_date_id == test_date_id).all()
 
     # Validate every percentage before storing anything, so an invalid entry
     # leaves the existing results untouched.
@@ -837,7 +832,7 @@ async def test_results_post(
             add_flash(
                 redirect,
                 request,
-                f"Percentage must be a number between 0 and 100 — \"{raw}\" was not saved.",
+                f'Percentage must be a number between 0 and 100 — "{raw}" was not saved.',
                 "error",
             )
             return redirect
@@ -881,14 +876,13 @@ async def test_results_post(
 
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-    )
+    redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect
 
 
 # ---- Course-run overview ----
+
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/overview/", response_class=HTMLResponse)
 def course_run_overview(
@@ -926,10 +920,12 @@ def course_run_overview(
     user_count: dict[int, int] = {}
     uid_in_list = [e.user_id for e in enrollments_in_run]
     if uid_in_list:
-        run_data = (db.query(CourseRunEnrollment)
-                    .join(CourseRunEnrollment.course_run)
-                    .filter(CourseRunEnrollment.user_id.in_(uid_in_list))
-                    .all())
+        run_data = (
+            db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(CourseRunEnrollment.user_id.in_(uid_in_list))
+            .all()
+        )
         for enr in run_data:
             if enr.course_run.id not in demo_run_ids:
                 uid = enr.user_id
@@ -946,22 +942,12 @@ def course_run_overview(
         unit_infos = calc.get_unit_progress_for_user(user.id, exclude_run_ids)
         test_infos = calc.get_test_progress_for_user(user.id, exclude_run_ids)
 
-        overdue_units = sum(
-            1 for ui in unit_infos if ui.status.value in ("not_started", "behind")
-        )
-        overdue_tests = sum(
-            1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-        )
+        overdue_units = sum(1 for ui in unit_infos if ui.status.value in ("not_started", "behind"))
+        overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
 
-        completed_units = sum(
-            1 for ui in unit_infos if ui.status.value in ("completed", "completed_late")
-        )
-        passed_tests = sum(
-            1 for ti in test_infos if ti.status.value in ("passed_on_time", "passed_late")
-        )
-        failed_tests = sum(
-            1 for ti in test_infos if ti.status == TestStatus.FAILED
-        )
+        completed_units = sum(1 for ui in unit_infos if ui.status.value in ("completed", "completed_late"))
+        passed_tests = sum(1 for ti in test_infos if ti.status.value in ("passed_on_time", "passed_late"))
+        failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
         # Next unit: first unit not completed (or None if all done)
         next_unit_info = None
@@ -987,27 +973,27 @@ def course_run_overview(
             status = ParticipantStatus.GREEN
             status_label = "On track"
 
-        participants.append({
-            "user": user,
-            "course_runs_count": user_count.get(enrollment.user_id, 0),
-            "enrollment": enrollment,
-            "completed_units": completed_units,
-            "total_units": len(unit_infos),
-            "passed_tests": passed_tests,
-            "failed_tests": failed_tests,
-            "total_tests": len(test_infos),
-            "next_unit": next_unit_info,
-            "next_test": next_test_info,
-            "status_value": status.value,
-            "status_label": status_label,
-        })
+        participants.append(
+            {
+                "user": user,
+                "course_runs_count": user_count.get(enrollment.user_id, 0),
+                "enrollment": enrollment,
+                "completed_units": completed_units,
+                "total_units": len(unit_infos),
+                "passed_tests": passed_tests,
+                "failed_tests": failed_tests,
+                "total_tests": len(test_infos),
+                "next_unit": next_unit_info,
+                "next_test": next_test_info,
+                "status_value": status.value,
+                "status_label": status_label,
+            }
+        )
 
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(
-            ["Name", "Email", "Units", "Tests", "Failed", "Next Unit", "Next Test", "Status"]
-        )
+        writer.writerow(["Name", "Email", "Units", "Tests", "Failed", "Next Unit", "Next Test", "Status"])
         for p in participants:
             writer.writerow(
                 [
@@ -1029,16 +1015,17 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({
-        "course_run": course_run,
-        "participants": participants,
-    })
-    return _templates().TemplateResponse(
-        request, "courses/course_run_overview.html", base
+    base.update(
+        {
+            "course_run": course_run,
+            "participants": participants,
+        }
     )
+    return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
 # ---- Course-run enrollments ----
+
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments_get(
@@ -1076,9 +1063,7 @@ def course_run_enrollments_get(
     other_run_titles_map: dict[int, list[tuple[int, str]]] = {}
     for uid in enrolled_user_ids:
         # Get runs this user IS enrolled in.
-        enr_in_this_run = (db.query(CourseRunEnrollment)
-                           .filter(CourseRunEnrollment.user_id == uid)
-                           .all())
+        enr_in_this_run = db.query(CourseRunEnrollment).filter(CourseRunEnrollment.user_id == uid).all()
         already_in: set[int] = {e.course_run.id for e in enr_in_this_run}
         others: list[tuple[int, str]] = []
         for r in all_course_runs:
@@ -1095,24 +1080,22 @@ def course_run_enrollments_get(
         )
         .all()
     )
-    candidates = [
-        cu for cu in all_course_users if cu.user_id not in enrolled_user_ids
-    ]
+    candidates = [cu for cu in all_course_users if cu.user_id not in enrolled_user_ids]
 
     # Check if current user can manage enrollments (instructor or staff)
     is_instructor_or_staff = ctx.is_instructor or current_user.is_staff
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({
-        "course_run": course_run,
-        "enrolled": enrolled,
-        "candidates": candidates,
-        "other_run_titles": other_run_titles_map,
-        "is_instructor_or_staff": is_instructor_or_staff,
-    })
-    return _templates().TemplateResponse(
-        request, "courses/course_run_enrollments.html", base
+    base.update(
+        {
+            "course_run": course_run,
+            "enrolled": enrolled,
+            "candidates": candidates,
+            "other_run_titles": other_run_titles_map,
+            "is_instructor_or_staff": is_instructor_or_staff,
+        }
     )
+    return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
 
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enroll/")
@@ -1133,7 +1116,8 @@ async def enroll_in_course_run(
     # Only instructors or staff can change enrollments.
     if not ctx.is_instructor and not current_user.is_staff:
         redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
         add_flash(redirect, request, "Only instructors can change enrollments.", "error")
         return redirect
 
@@ -1193,7 +1177,8 @@ async def unenroll_from_course_run(
     # Only instructors or staff can change enrollments.
     if not ctx.is_instructor and not current_user.is_staff:
         redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
         add_flash(redirect, request, "Only instructors can change enrollments.", "error")
         return redirect
 
@@ -1222,6 +1207,7 @@ async def unenroll_from_course_run(
     add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
     return redirect
 
+
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/move/")
 async def move_to_another_run(
     slug: str,
@@ -1241,7 +1227,8 @@ async def move_to_another_run(
     # Only instructors or staff can change enrollments.
     if not ctx.is_instructor and not current_user.is_staff:
         redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
         add_flash(redirect, request, "Only instructors can change enrollments.", "error")
         return redirect
 
@@ -1254,15 +1241,18 @@ async def move_to_another_run(
         raise HTTPException(status_code=404)
 
     # Check already enrolled in target run.
-    existing = (db.query(CourseRunEnrollment)
-                .filter(
-                    CourseRunEnrollment.user_id == user_id,
-                    CourseRunEnrollment.course_run_id == target_run.id,
-                )
-                .first())
+    existing = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRunEnrollment.course_run_id == target_run.id,
+        )
+        .first()
+    )
     if existing:
         redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
         add_flash(redirect, request, f"User is already enrolled in {target_run.title}.", "error")
         return redirect
 
@@ -1273,6 +1263,7 @@ async def move_to_another_run(
 
     username = db.query(User).filter(User.id == user_id).first().username
     redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302)
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+    )
     add_flash(redirect, request, f"Moved {username} to {target_run.title}.", "success")
     return redirect

@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -124,6 +124,7 @@ class ParticipantInfo:
     completed_units: int
     total_units: int
     passed_tests: int
+    failed_tests: int
     total_tests: int
 
 
@@ -261,14 +262,45 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
+        """Calculate the status for a single test.
+
+        Rules:
+        1. Attended + graded as fail → FAILED
+        2. Absent student → treat as "not taken" (overdue/not yet due)
+        3. Ungraded (no pass/fail recorded) → PENDING_GRADE (never overdue)
+        4. Passed → PASSED_ON_TIME or PASSED_LATE
+        5. Never registered & past due → OVERDUE
+        """
         if result:
-            if result.passed:
+            # A result exists — check what it says.
+            if result.passed is not None and result.passed:
+                # Recorded pass (late vs on-time distinguished by schedule).
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
+
+            # No pass/fail decision recorded yet (passed is None)
+            # — treat as awaiting grade regardless of attendance.
+            if result.passed is None:
+                return TestStatus.REGISTERED_NOT_GRADED
+
+            # passed == False — a grading decision has been recorded.
+            if not result.attended:
+                # Student was absent: treat as "not taken"
+                # (shows Overdue or Not yet due depending on date).
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Attended and graded as fail → FAILED.
             return TestStatus.FAILED
+
+        # No result record at all.
         if registration:
+            # Registered but no result — awaiting a grade.
             return TestStatus.REGISTERED_NOT_GRADED
+
+        # Never registered: depends on due date.
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -425,24 +457,15 @@ class ProgressCalculator:
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
             completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -463,6 +486,7 @@ class ProgressCalculator:
                     completed_units=completed_units,
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
+                    failed_tests=failed_tests,
                     total_tests=len(test_infos),
                 )
             )
