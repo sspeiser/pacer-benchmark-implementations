@@ -18,11 +18,41 @@
             </div>
         </div>
 
-        <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
+        <!-- Add participant (walk-in) section -->
+        <div th:if="${!walkInCandidates.isEmpty() && !allTests.isEmpty()}" class="card mb">
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" id="addParticipantForm">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="flex flex-gap mb">
+                    <label for="addUserSelect">
+                        <span class="label">Participant</span>
+                        <select id="addUserSelect" name="user_id" style="padding: 0.25rem;">
+                            <option value="">— select participant —</option>
+                            <th:block th:each="cu : ${walkInCandidates}">
+                                <option th:value="${cu.user.id}" th:text="${cu.user.username}">username</option>
+                            </th:block>
+                        </select>
+                    </label>
+                    <span id="addTestInfo" class="muted smaller"> (default: next not-yet-passed test)</span>
+                    <label for="addTestSelect">
+                        <span class="label">Test</span>
+                        <select id="addTestSelect" name="test_id" style="padding: 0.25rem;">
+                            <option value="">— default (next not-yet-passed) —</option>
+                            <th:block th:each="test : ${allTests}">
+                                <option th:value="${test.id}" th:text="${test.title}">title</option>
+                            </th:block>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary">Add participant</button>
+                </div>
+            </form>
+        </div>
+
+        <div th:if="${registrations.isEmpty() && walkInCandidates.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" id="resultsForm">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -31,6 +61,7 @@
                         <th>Name</th>
                         <th>Email</th>
                         <th>Test</th>
+                        <th>Change test</th>
                         <th>Attended</th>
                         <th>Percentage</th>
                         <th>Passed</th>
@@ -42,6 +73,19 @@
                         <td th:text="${reg.user.displayName}">–</td>
                         <td th:text="${reg.user.email}">–</td>
                         <td th:text="${reg.test.title}">–</td>
+                        <td>
+                            <div class="flex flex-gap">
+                                <select th:id="'change_test_' + ${reg.id}" style="padding: 0.25rem; font-size: 0.85rem;">
+                                    <th:block th:each="test : ${allTests}">
+                                        <option th:value="${test.id}" th:text="${test.title}"
+                                                th:selected="${nextNotPassedByRegistration[reg.id] != null and nextNotPassedByRegistration[reg.id].id == test.id}">title</option>
+                                    </th:block>
+                                </select>
+                                <button type="button" class="btn btn-link"
+                                        th:attr="data-registration-id=${reg.id}, data-course-slug=${course.slug}, data-test-date-id=${testDate.id}"
+                                        onclick="changeTest(this)">Change test</button>
+                            </div>
+                        </td>
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
@@ -82,5 +126,91 @@
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+<script>
+function changeTest(btn) {
+    var regId = btn.getAttribute('data-registration-id');
+    var courseSlug = btn.getAttribute('data-course-slug');
+    var testDateId = btn.getAttribute('data-test-date-id');
+
+    // Find the select for this row
+    var select = document.getElementById('change_test_' + regId);
+    if (!select) return;
+
+    var targetTestId = select.value;
+    if (!targetTestId || targetTestId === '') return;
+
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/courses/' + courseSlug + '/instructor/test-dates/' + testDateId + '/results/change-test/';
+
+    // Add CSRF token from the main form
+    var csrfToken = document.querySelector('#resultsForm input[name="_csrf"]');
+    if (csrfToken) {
+        var csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = '_csrf';
+        csrfInput.value = csrfToken.value;
+        form.appendChild(csrfInput);
+    }
+
+    // Add registration ID parameter
+    var regIdInput = document.createElement('input');
+    regIdInput.type = 'hidden';
+    regIdInput.name = 'registration_id';
+    regIdInput.value = regId;
+    form.appendChild(regIdInput);
+
+    // Add test ID parameter
+    var testIdInput = document.createElement('input');
+    testIdInput.type = 'hidden';
+    testIdInput.name = 'test_id';
+    testIdInput.value = targetTestId;
+    form.appendChild(testIdInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+<script th:inline="javascript">
+/* Initialize walk-in form: pre-select next-not-passed test when participant changes */
+(function() {
+    var candidateNextNotPassed = [(${nextNotPassedByCandidateUserId != null ? '#{}' : '{}'})];
+    var addSelect = document.getElementById('addUserSelect');
+    var testSelect = document.getElementById('addTestSelect');
+    var infoSpan = document.getElementById('addTestInfo');
+    
+    // Build map from the Thymeleaf expression result
+    var nextNotPassedMap = {};
+</script>
+<th:block th:each="entry : ${nextNotPassedByCandidateUserId}">
+<script th:inline="javascript">
+    nextNotPassedMap[[${entry.key}]] = [[${entry.value.id}]];
+</script>
+</th:block>
+<script th:inline="javascript">
+    if (addSelect && testSelect) {
+        addSelect.addEventListener('change', function() {
+            var userId = this.value;
+            // Clear all selections
+            for (var i = 0; i < testSelect.options.length; i++) {
+                testSelect.options[i].selected = false;
+            }
+            
+            if (userId && nextNotPassedMap[userId]) {
+                // Select the next-not-passed test
+                for (var i = 0; i < testSelect.options.length; i++) {
+                    if (testSelect.options[i].value == nextNotPassedMap[userId]) {
+                        testSelect.options[i].selected = true;
+                        break;
+                    }
+                }
+                if (infoSpan) infoSpan.style.display = '';
+            } else {
+                if (infoSpan) infoSpan.style.display = 'none';
+            }
+        });
+    }
+})();
+</script>
 </body>
 </html>
