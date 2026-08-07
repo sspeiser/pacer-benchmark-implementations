@@ -1227,4 +1227,30 @@ public class InstructorController {
         }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        ProgressService.StudentDetailData data = progressService.getStudentDetail(course, student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("data", data);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
 }
