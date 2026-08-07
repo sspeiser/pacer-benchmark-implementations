@@ -7,6 +7,10 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not can_manage_enrollments %}
+  <p class="alert alert-error">Only instructors can change enrollments.</p>
+{% endif %}
+
 <h2>Enrolled participants</h2>
 
 {% if enrolled %}
@@ -14,31 +18,35 @@
     <thead>
       <tr>
         <th>Email</th>
-        <th>Actions</th>
+        {% if can_manage_enrollments %}
+          <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
       {% for cu in enrolled %}
         <tr>
           <td>{{ cu.user.email }}</td>
-          <td>
-            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove" style="display:inline">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" class="btn">Remove from run</button>
-            </form>
-            {% if candidate_runs_for(cu.user_id) %}
-              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/move" style="display:inline;margin-left:0.5rem">
+          {% if can_manage_enrollments %}
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove" style="display:inline">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <select name="target_run_id">
-                  <option value="">— Move to another run —</option>
-                  {% for r in candidate_runs_for(cu.user_id) %}
-                    <option value="{{ r.id }}">{{ r.title }}</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="btn">Move to another run</button>
+                <button type="submit" class="btn">Remove from run</button>
               </form>
-            {% endif %}
-          </td>
+              {% if candidate_runs_for(cu.user_id) %}
+                <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/move" style="display:inline;margin-left:0.5rem">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <select name="target_run_id">
+                    <option value="">— Move to another run —</option>
+                    {% for r in candidate_runs_for(cu.user_id) %}
+                      <option value="{{ r.id }}">{{ r.title }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn">Move to another run</button>
+                </form>
+              {% endif %}
+            </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
@@ -47,22 +55,24 @@
   <p class="muted">No participants enrolled in this run.</p>
 {% endif %}
 
-<h2 class="mt">Enroll participant</h2>
+{% if can_manage_enrollments %}
+  <h2 class="mt">Enroll participant</h2>
 
-{% if not_enrolled %}
-  <form method="post" style="display:flex; gap:0.5rem; align-items:flex-end" aria-label="Enroll">
-    <div class="field" style="margin-bottom:0">
-      <label for="course_user_id">Participant</label>
-      <select id="course_user_id" name="course_user_id">
-        {% for cu in not_enrolled %}
-          <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
-        {% endfor %}
-      </select>
-    </div>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="btn btn-primary">Enroll</button>
-  </form>
-{% else %}
-  <p class="muted">All course participants are already enrolled in this run.</p>
+  {% if not_enrolled %}
+    <form method="post" style="display:flex; gap:0.5rem; align-items:flex-end" aria-label="Enroll">
+      <div class="field" style="margin-bottom:0">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id">
+          {% for cu in not_enrolled %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  {% else %}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+  {% endif %}
 {% endif %}
 {% endblock %}
