@@ -500,13 +500,23 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            open_failures_val = (
+                str(p.open_failures) if (p.next_test_id is not None and p.open_failures is not None)
+                else "—"
+            )
+            days_since_val = (
+                str(p.days_since_last_attended) if p.days_since_last_attended is not None
+                else "—"
+            )
+            reg_ahead_val = "✓" if p.has_future_registration else ""
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -518,12 +528,35 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                open_failures_val,
+                days_since_val,
+                reg_ahead_val,
                 p.status.label,
             ])
 
         return response
+
+    # Build next-test summary: for each test, count up-next and 2nd+ try
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    
+    # Count how many participants have each test as their next test
+    up_next_counts = {test.id: 0 for test in all_tests}
+    second_try_counts = {test.id: 0 for test in all_tests}
+    
+    for p in participants:
+        if p.next_test_id is not None:
+            up_next_counts[p.next_test_id] += 1
+            # Check if they have at least one failed sitting of that test
+            if p.open_failures > 0:
+                second_try_counts[p.next_test_id] += 1
+    
+    summary_rows = []
+    for test in all_tests:
+        summary_rows.append({
+            "test": test,
+            "up_next": up_next_counts[test.id],
+            "second_try": second_try_counts[test.id],
+        })
 
     total = len(participants)
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
@@ -546,6 +579,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "summary_rows": summary_rows,
         },
     )
 

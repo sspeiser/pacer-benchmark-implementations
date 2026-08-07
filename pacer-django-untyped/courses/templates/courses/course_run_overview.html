@@ -38,9 +38,10 @@
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -68,19 +69,26 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                    {% if p.next_test_id is not None %}
+                        {% if p.open_failures > 0 %}
+                        <span class="status status-red">{{ p.open_failures }}</span>
+                        {% else %}
+                        <span class="muted">0</span>
+                        {% endif %}
                     {% else %}
-                    <span class="muted">—</span>
+                        <span class="muted">—</span>
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                    {% if p.days_since_last_attended is not None %}
+                        {{ p.days_since_last_attended }}
                     {% else %}
-                    <span class="muted">—</span>
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.has_future_registration %}
+                        <span title="Has upcoming registration">✓</span>
                     {% endif %}
                 </td>
                 <td>
@@ -91,6 +99,28 @@
         </tbody>
     </table>
     </div>
+
+    <!-- Next-test summary table -->
+    <h2 style="margin-top: 1.5rem;">Next-test distribution</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in summary_rows %}
+            <tr>
+                <td>Test {{ row.test.running_number }}: {{ row.test.title }}</td>
+                <td>{{ row.up_next }}</td>
+                <td>{{ row.second_try }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
