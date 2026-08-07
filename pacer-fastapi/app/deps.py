@@ -62,7 +62,28 @@ def get_course_context(
 
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
+    request: Request = Depends(),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> CourseContext:
-    if not ctx.is_instructor:
-        raise HTTPException(status_code=403, detail="Instructor access required")
-    return ctx
+    """Require the user to be an instructor of this course or a staff user."""
+    if ctx.is_instructor:
+        return ctx
+    # Staff users without a specific course role also get access.
+    user = db.get(User, current_user.id)
+    if user and user.is_staff:
+        return ctx
+    raise HTTPException(status_code=403, detail="Instructor access required")
+
+
+def is_instructor_or_staff(
+    ctx: CourseContext,
+    db: Session,
+    current_user_id: int,
+) -> bool:
+    """Check if the current user can mutate enrollments."""
+    if ctx.is_instructor:
+        return True
+    # Staff check.
+    user = db.get(User, current_user_id)
+    return user is not None and user.is_staff
