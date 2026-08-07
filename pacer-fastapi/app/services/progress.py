@@ -262,14 +262,32 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Requirement 2: Attendance is authoritative. An absent student's test
+        # is never failed — it can be overdue (past due date) or not yet due.
+        if result and not result.attended:
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        # Attended student with a graded result
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            elif result.passed is False:
+                # Requirement 1: Failed only when attended AND graded as fail
+                return TestStatus.FAILED
+            else:
+                # Requirement 3: No pass/fail recorded → awaiting a grade,
+                # never failed and never overdue (even past due date)
+                return TestStatus.REGISTERED_NOT_GRADED
+
+        # Registration exists but no result at all → awaiting a grade
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
+
+        # Never registered — unchanged behaviour: overdue / not yet due
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -404,15 +422,14 @@ class ProgressCalculator:
             test_result = registration.result if registration else None
             
             # Determine aggregate status from all registrations
+            # Only consider attended-and-graded results (requirement 1 & 2)
             has_passed = False
             has_failed = False
-            has_graded = False
             for r in all_results:
-                if r:
-                    has_graded = True
-                    if r.passed:
+                if r and r.attended:
+                    if r.passed is True:
                         has_passed = True
-                    elif not r.passed:  # passed is False (not None)
+                    elif r.passed is False:
                         has_failed = True
             
             # Use aggregated result for status calculation
