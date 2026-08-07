@@ -177,6 +177,9 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        open_failures=0,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +201,9 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -642,16 +648,21 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}} - keep only most recent reg per test
         registration_lookup = {}
+        # Full list of registrations per user (for counting all sittings)
+        all_regs_by_user = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
             existing = registration_lookup[reg.user_id].get(reg.test_id)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
+
+        # Build full registrations list per user for counting all sittings
+        for reg in all_registrations:
+            all_regs_by_user.setdefault(reg.user_id, []).append(reg)
 
         # Build schedules cache
         schedule_cache = {}
@@ -709,8 +720,31 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            open_failures = 0
 
             user_registrations = registration_lookup.get(user.id, {})
+            all_user_regs = all_regs_by_user.get(user.id, [])
+
+            # Determine which test numbers the user has passed
+            tests_passed_ids = set()
+            for reg in all_user_regs:
+                if hasattr(reg, 'result') and reg.result:
+                    r = reg.result
+                    if r.attended and r.passed is True:
+                        tests_passed_ids.add(reg.test_id)
+
+            # Count total test failures across all registrations (sittings), not just
+            # unique tests. A no-show (attended=False or no result) is neither a failure
+            # nor an open failure.
+            for reg in all_user_regs:
+                if hasattr(reg, 'result') and reg.result:
+                    r = reg.result
+                    if r.attended and r.passed is False:
+                        tests_failed += 1
+                        # The same failed sitting also contributes to open-failures
+                        # unless this test has since been passed by the user.
+                        if reg.test_id not in tests_passed_ids:
+                            open_failures += 1
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
@@ -723,13 +757,9 @@ class ProgressCalculator:
                 is_passed = bool(result and result.attended and result.passed is True)
                 is_failed = bool(result and result.attended and result.passed is False)
 
-                # Aggregate pass/fail counts by test number across every run,
-                # independent of the current run's schedule, so they survive a
-                # move between runs unchanged.
+                # Count completed tests by unique test IDs that have been passed
                 if is_passed:
                     tests_completed += 1
-                if is_failed:
-                    tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
