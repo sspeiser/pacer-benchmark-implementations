@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -10,13 +11,45 @@
 </p>
 
 {% if messages %}
+<div class="messages">
     {% for message in messages %}
     <div class="alert alert-{{ message.tags }}">{{ message }}</div>
     {% endfor %}
+</div>
 {% endif %}
 
+<!-- Add walk-in form -->
+<form method="post" action="{% url 'courses:add_walk_in' course.slug test_date.id %}"
+      class="add-participant-form" id="add-participant-form">
+    {% csrf_token %}
+    <fieldset>
+        <legend>Add participant</legend>
+        <label for="walkin-user">Participant</label>
+        <select name="user_id" id="walkin-user" required>
+            <option value="">-- choose participant --</option>
+            {% for cu in participants %}
+            <option value="{{ cu.user.id }}" data-next-test="{{ next_tests_by_user|get_item:cu.user.id|default:'' }}">
+                {{ cu.user.username }}
+            </option>
+            {% empty %}
+            <option value="">All participants are already registered</option>
+            {% endfor %}
+        </select>
+
+        <label for="walkin-test">Test</label>
+        <select name="test_id" id="walkin-test">
+            <option value="">-- default (next not-yet-passed) --</option>
+            {% for test in all_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn-primary">Add participant</button>
+    </fieldset>
+</form>
+
 {% if registrations %}
-<form method="post" novalidate>
+<form method="post" novalidate id="results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -27,15 +60,14 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
-                <td>{{ reg.test.title }}</td>
+            <tr class="reg-row" data-reg-id="{{ reg.id }}">
+                <td>{{ reg.user.username }}</td>
+                <td class="current-test">{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -62,6 +94,28 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <form method="post" action="{% url 'courses:change_registration_test' course.slug reg.id %}"
+                          class="change-test-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="test_date_id" value="{{ test_date.id }}">
+                        {% with next_tid=next_tests_by_user|get_item:reg.user.id %}
+                        <select name="test_id" class="change-test-select">
+                            {% if next_tid %}
+                            <option value="{{ next_tid }}" selected>{{ test_by_id|get_item:next_tid }}</option>
+                            {% else %}
+                            <option value="">-- choose a test --</option>
+                            {% endif %}
+                            {% for test in all_tests %}
+                            {% if test.id != next_tid %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                        {% endwith %}
+                        <button type="submit">Change test</button>
+                    </form>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -75,5 +129,28 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    // When a participant is selected in the add form, auto-select their next not-yet-passed test
+    var userSelect = document.getElementById('walkin-user');
+    var testSelect = document.getElementById('walkin-test');
+    if (userSelect && testSelect) {
+        userSelect.addEventListener('change', function() {
+            var opt = this.options[this.selectedIndex];
+            var nextTestId = opt.getAttribute('data-next-test');
+            if (nextTestId) {
+                for (var i = 0; i < testSelect.options.length; i++) {
+                    if (testSelect.options[i].value === nextTestId) {
+                        testSelect.selectedIndex = i;
+                        return;
+                    }
+                }
+            }
+            testSelect.selectedIndex = 0;
+        });
+    }
+})();
+</script>
 
 {% endblock %}

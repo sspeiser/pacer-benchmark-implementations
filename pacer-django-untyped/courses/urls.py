@@ -55,5 +55,7 @@ urlpatterns = [
     # Test-date actions (record results, export) — addressed by test_date_id
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/add-participant/', instructor_views.add_walk_in, name='add_walk_in'),
+    path('<slug:slug>/instructor/registrations/<int:registration_id>/change-test/', instructor_views.change_registration_test, name='change_registration_test'),
 
 ]
