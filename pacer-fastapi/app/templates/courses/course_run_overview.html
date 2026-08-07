@@ -40,7 +40,7 @@
     <tbody>
       {% for p in participants %}
         <tr>
-          <td>{{ p.full_name }}</td>
+          <td><a href="/courses/{{ course.slug }}/instructor/participants/{{ p.user_id }}/" class="underline">{{ p.full_name }}</a></td>
           <td>{{ p.email }}</td>
           <td>{{ p.course_run_count }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
@@ -54,14 +54,14 @@
           </td>
           <td>
             {% if p.open_failures is none %}
-              <span class="muted">{% raw %}-{% endraw %}</span>
+              <span class="status status-pending">{% raw %}-{% endraw %}</span>
             {% else %}
               <span>{{ p.open_failures }}</span>
             {% endif %}
           </td>
           <td>
             {% if p.days_since_last_attended is none %}
-              <span class="muted">{% raw %}-{% endraw %}</span>
+              <span class="status status-pending">{% raw %}-{% endraw %}</span>
             {% else %}
               <span>{{ p.days_since_last_attended }}</span>
             {% endif %}
@@ -70,7 +70,7 @@
             {% if p.has_registrations_ahead %}
               <span class="status status-green">&#10003;</span>
             {% else %}
-              <span class="muted">{% raw %}-{% endraw %}</span>
+              <span class="status status-pending">{% raw %}-{% endraw %}</span>
             {% endif %}
           </td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>

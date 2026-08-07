@@ -1,0 +1,116 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ participant.user.username }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<main>
+<div class="mb">
+  <h1>{{ participant.user.username }}</h1>
+  <p class="muted">{{ participant.user.email }} &middot; Pace: {{ participant.pace }}</p>
+</div>
+
+<!-- Statistics -->
+<section class="mb">
+  <h2 class="mt mb-2">Statistics</h2>
+  <div class="grid grid-2 card">
+    <div><strong>Course runs</strong><br>{{ statistics.course_run_count }}</div>
+    <div><strong>Units progress</strong><br>{{ statistics.completed_units }} / {{ statistics.total_units }}</div>
+    <div><strong>Tests progress</strong><br>{{ statistics.passed_tests }} / {{ statistics.total_tests }}</div>
+    <div><strong>Test failures</strong><br>{{ statistics.total_test_failures }}</div>
+    <div><strong>Open failures</strong><br>{{ statistics.open_failures | default("-", true) }}</div>
+    <div><strong>Days since last attended</strong><br>{{ statistics.days_since_last_attended | default("-", true) }}</div>
+    <div><strong>Registered ahead</strong><br>{% if statistics.has_registrations_ahead %}&#10003; {% else %}- {% endif %}</div>
+    <div><strong>Next test</strong><br>{{ next_test_display }}</div>
+    <div><strong>Overall status</strong><br><span class="status status-{{ statistics.status.value }}">{{ statistics.status.label }}</span></div>
+  </div>
+</section>
+
+<!-- Course runs -->
+<section class="mb">
+  <h2 class="mt mb-2">Course runs</h2>
+  {% for entry in course_run_entries %}
+    <div class="card">
+      <strong>{{ entry.course_run.title }}</strong><br>
+      {{ entry.course_run.start_date }} &ndash; {{ entry.course_run.end_date }} &middot;
+      <span class="status status-{{ entry.course_run.status }}">{{ entry.course_run.status | capitalize }}</span><br>
+      Sequence: {{ entry.sequence }}
+    </div>
+  {% endfor %}
+</section>
+
+<!-- Unit progress -->
+<section class="mb">
+  <h2 class="mt mb-2">Unit progress</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Unit</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ui in finished_units %}
+        <tr>
+          <td>{{ ui.unit.running_number }}. {{ ui.unit.title }}</td>
+          <td><span class="status status-completed">finished</span></td>
+        </tr>
+      {% endfor %}
+      {% for ui in in_progress_units %}
+        <tr>
+          <td>{{ ui.unit.running_number }}. {{ ui.unit.title }}</td>
+          <td><span class="status status-progress">in progress</span></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<!-- Test history -->
+<section class="mb">
+  <h2 class="mt mb-2">Test history</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Test</th>
+        <th>Date</th>
+        <th>Attended</th>
+        <th>Score</th>
+        <th>Result</th>
+        <th>Note</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for sitting in test_sittings %}
+        <tr>
+          <td>{{ sitting.test.running_number }}. {{ sitting.test.title }}</td>
+          <td>{{ sitting.scheduled_date }}</td>
+          {% if sitting.result and sitting.result.attended %}
+            <td>yes</td>
+            <td>{% if sitting.result.percentage is not none %}{{ sitting.result.percentage | round(0) }}%{% else %}-{% endif %}</td>
+            {% if sitting.result.passed is true %}
+              <td><span class="status status-completed">passed</span></td>
+            {% elif sitting.result.passed is false %}
+              <td><span class="status status-failed">failed</span></td>
+            {% else %}
+              <td>-</td>
+            {% endif %}
+            <td>{{ sitting.result.notes | default("", true) }}</td>
+          {% elif sitting.result and not sitting.result.attended %}
+            <td><span class="status status-failed">no</span></td>
+            <td>{% if sitting.result.percentage is not none %}{{ sitting.result.percentage | round(0) }}%{% else %}-{% endif %}</td>
+            <td>-</td>
+            <td>{{ sitting.result.notes | default("", true) }}</td>
+          {% else %}
+            <td><span class="status status-registered">awaiting a result</span></td>
+            <td>-</td>
+            <td>-</td>
+            <td>-</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+</main>
+{% endblock %}
