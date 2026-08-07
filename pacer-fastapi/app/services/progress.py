@@ -127,13 +127,14 @@ class ParticipantInfo:
     email: str
     full_name: str
     pace: str
-    overdue_units: int
-    overdue_tests: int
-    status: ParticipantStatus
-    completed_units: int
-    total_units: int
-    passed_tests: int
-    total_tests: int
+    username: str = ""
+    overdue_units: int = 0
+    overdue_tests: int = 0
+    status: ParticipantStatus = ParticipantStatus.GREEN
+    completed_units: int = 0
+    total_units: int = 0
+    passed_tests: int = 0
+    total_tests: int = 0
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
@@ -595,6 +596,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username or "",
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,

@@ -33,6 +33,7 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -1498,3 +1499,121 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+# ---- Participant detail page (read-only) ----
+
+@router.get("/{slug}/instructor/participants/{user_id}", response_class=HTMLResponse)
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the user is a valid participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    participant = course_user.user
+
+    # Build participant info using ProgressCalculator (same stats as run overview)
+    calc = ProgressCalculator(db, ctx.course)
+    participant_info = calc._build_participant_info(participant, course_user.pace)
+
+    # Get all enrollments for this user in this course (for course runs section)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Build course runs data with title, dates, status, and sequence
+    course_runs_data = []
+    for enrollment in enrollments:
+        course_runs_data.append(
+            {
+                "title": enrollment.course_run.title,
+                "start_date": enrollment.course_run.start_date,
+                "end_date": enrollment.course_run.end_date,
+                "status": enrollment.course_run.status,
+                "sequence": enrollment.sequence,
+            }
+        )
+
+    # Get unit progress for this user (finished and in-progress)
+    from app.models import Unit
+
+    units = (
+        db.query(Unit)
+        .filter(Unit.course_id == ctx.course.id)
+        .order_by(Unit.running_number)
+        .all()
+    )
+    unit_progress_data = []
+    for unit in units:
+        up = (
+            db.query(UnitProgress)
+            .filter(
+                UnitProgress.user_id == user_id,
+                UnitProgress.unit_id == unit.id,
+            )
+            .first()
+        )
+        unit_progress_data.append(
+            {
+                "unit": unit,
+                "started_at": up.started_at if up else None,
+                "finished_at": up.finished_at if up else None,
+            }
+        )
+
+    # Get all test registrations (complete test history) across the course
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .order_by(TestRegistration.test_date.scheduled_at)
+        .all()
+    )
+
+    # Build test sittings data for the history table
+    test_history_data = []
+    for reg in test_registrations:
+        sitting = {
+            "test": reg.test,
+            "test_date": reg.test_date,
+            "result": reg.result,  # May be None if no result recorded yet
+        }
+        test_history_data.append(sitting)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "participant": participant_info,
+            "user_obj": participant,
+            "course_runs": course_runs_data,
+            "unit_progress": unit_progress_data,
+            "test_history": test_history_data,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
