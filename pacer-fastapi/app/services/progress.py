@@ -704,6 +704,43 @@ class ProgressCalculator:
 
         return participants
 
+    def get_next_not_yet_passed_test(
+        self, user_id: int
+    ) -> Test | None:
+        """Return the lowest-numbered test with no passing result for user.
+
+        A passing result is one where the participant attended and was graded
+        as having passed (result.passed is True). If every test has a passing
+        result, returns None.
+        """
+        # Find the highest running_number that has a passing result
+        best_passing_rn = -1
+
+        regs = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+            )
+            .all()
+        )
+
+        for reg in regs:
+            if not reg.result:
+                continue
+            if reg.result.attended and reg.result.passed is True:
+                rn = reg.test.running_number
+                if rn > best_passing_rn:
+                    best_passing_rn = rn
+
+        # Return the first test with running_number > best_passing_rn
+        for test in self.course.tests:
+            if test.running_number > best_passing_rn:
+                return test
+        return None
+
     def get_participant_overview_for_run(
         self,
         course_run: CourseRun,

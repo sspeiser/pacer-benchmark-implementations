@@ -1159,8 +1159,41 @@ def test_results_get(
         .all()
     )
 
+    # All course participants (no filtering — duplicates checked on submit)
+    all_participants = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .order_by(CourseUser.user_id)
+        .all()
+    )
+
+    # Pre-compute next-not-yet-passed test for each participant (add form default)
+    calc = ProgressCalculator(db, ctx.course)
+    add_form_defaults: dict[int, int] = {}  # user_id -> test_id
+    for cu in all_participants:
+        nxt = calc.get_next_not_yet_passed_test(cu.user_id)
+        if nxt is not None:
+            add_form_defaults[cu.user_id] = nxt.id
+
+    # Pre-compute next-not-yet-passed test for each registration's participant (change-test default)
+    change_test_defaults: dict[int, int] = {}  # reg_id -> test_id
+    for reg in registrations:
+        nxt = calc.get_next_not_yet_passed_test(reg.user_id)
+        if nxt is not None:
+            change_test_defaults[reg.id] = nxt.id
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update({
+        "test_date": test_date,
+        "registrations": registrations,
+        "available_participants": all_participants,
+        "course_tests": ctx.course.tests,
+        "add_form_defaults": add_form_defaults,
+        "change_test_defaults": change_test_defaults,
+    })
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 
@@ -1181,8 +1214,151 @@ async def test_results_post(
     if not test_date or test_date.course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
+    redirect_url = f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/"
+
     form = await request.form()
 
+    # Determine which action is being performed from the action field
+    action = form.get("action", "")
+
+    # Handle add-participant (walk-in) action
+    if action == "add-participant":
+        try:
+            user_id = int(form.get("add_user_id", "0") or "0")
+        except ValueError:
+            user_id = 0
+
+        if user_id <= 0:
+            redirect = RedirectResponse(url=redirect_url, status_code=302)
+            add_flash(redirect, request, "No participant selected.", "error")
+            return redirect
+
+        # Verify the user is a course participant
+        course_user = (
+            db.query(CourseUser)
+            .filter(
+                CourseUser.user_id == user_id,
+                CourseUser.course_id == ctx.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .first()
+        )
+        if not course_user:
+            redirect = RedirectResponse(url=redirect_url, status_code=302)
+            add_flash(redirect, request, "User is not a participant of this course.", "error")
+            return redirect
+
+        # Resolve the test: explicit choice or next not-yet-passed
+        add_test_id_str = form.get("add_test_id_str", "")
+        add_test_id = 0
+        try:
+            add_test_id = int(add_test_id_str) if add_test_id_str.strip() else 0
+        except ValueError:
+            add_test_id = 0
+
+        if add_test_id > 0:
+            target_test = db.get(Test, add_test_id)
+            if not target_test or target_test.course_id != ctx.course.id:
+                redirect = RedirectResponse(url=redirect_url, status_code=302)
+                add_flash(redirect, request, "Invalid test selected.", "error")
+                return redirect
+        else:
+            calc = ProgressCalculator(db, ctx.course)
+            target_test = calc.get_next_not_yet_passed_test(user_id)
+            if target_test is None:
+                redirect = RedirectResponse(url=redirect_url, status_code=302)
+                add_flash(redirect, request, "Participant has passed every test; choose one explicitly.", "warning")
+                return redirect
+
+        # Check for duplicate registration
+        existing = (
+            db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id == target_test.id,
+                TestRegistration.test_date_id == test_date_id,
+            )
+            .first()
+        )
+        if existing:
+            username = course_user.user.username or course_user.user.email
+            redirect = RedirectResponse(url=redirect_url, status_code=302)
+            add_flash(
+                redirect,
+                request,
+                f"{username} is already registered for {target_test.title} on this date.",
+                "warning",
+            )
+            return redirect
+
+        # Create the registration — no result recorded yet
+        new_reg = TestRegistration(
+            user_id=user_id,
+            test_id=target_test.id,
+            test_date_id=test_date_id,
+        )
+        db.add(new_reg)
+        db.commit()
+
+        username = course_user.user.username or course_user.user.email
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, f"{username} registered for {target_test.title}.", "success")
+        return redirect
+
+    # Handle change-test action
+    if action == "change-test":
+        try:
+            reg_id = int(form.get("change_reg_id", "0") or "0")
+        except ValueError:
+            reg_id = 0
+
+        if reg_id <= 0:
+            redirect = RedirectResponse(url=redirect_url, status_code=302)
+            add_flash(redirect, request, "No registration selected.", "error")
+            return redirect
+
+        registration = db.get(TestRegistration, reg_id)
+        if not registration or registration.test_date_id != test_date_id:
+            raise HTTPException(status_code=404)
+
+        # Resolve the test: explicit choice or next not-yet-passed
+        change_test_id_str = form.get("change_test_id_str", "")
+        change_test_id = 0
+        try:
+            change_test_id = int(change_test_id_str) if change_test_id_str.strip() else 0
+        except ValueError:
+            change_test_id = 0
+
+        if change_test_id > 0:
+            target_test = db.get(Test, change_test_id)
+            if not target_test or target_test.course_id != ctx.course.id:
+                redirect = RedirectResponse(url=redirect_url, status_code=302)
+                add_flash(redirect, request, "Invalid test selected.", "error")
+                return redirect
+        else:
+            calc = ProgressCalculator(db, ctx.course)
+            target_test = calc.get_next_not_yet_passed_test(registration.user_id)
+            if target_test is None:
+                redirect = RedirectResponse(url=redirect_url, status_code=302)
+                add_flash(redirect, request, "Participant has passed every test; choose one explicitly.", "warning")
+                return redirect
+
+        # If same test as already registered, nothing to do
+        if target_test.id == registration.test_id:
+            redirect = RedirectResponse(url=redirect_url, status_code=302)
+            add_flash(redirect, request, "Already registered for this test.", "info")
+            return redirect
+
+        # Change the test — keep any existing result, attendance, notes intact
+        registration.test_id = target_test.id
+        db.commit()
+
+        username = registration.user.username or registration.user.email
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, f"{username}'s registration moved to {target_test.title}.", "success")
+        return redirect
+
+    # Handle save-results (default: no action parameter means saving results)
     registrations = (
         db.query(TestRegistration)
         .filter(TestRegistration.test_date_id == test_date_id)
@@ -1221,7 +1397,7 @@ async def test_results_post(
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        passed_str = form.get(passed_key, "")
+        passed_str = str(form.get(passed_key, ""))
         notes = str(form.get(notes_key, ""))
 
         percentage = percentages[reg.id]
