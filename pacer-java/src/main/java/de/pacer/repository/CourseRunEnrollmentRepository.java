@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEnrollment, Long> {
     Optional<CourseRunEnrollment> findByUserAndCourseRun(User user, CourseRun courseRun);
@@ -18,10 +19,22 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
+    // Count enrollments for a run, excluding staff users
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :run AND e.user.isStaff = false")
+    long countEnrolledByCourseRunExcludingStaff(@Param("run") CourseRun run);
+
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
 
     // Eagerly loads the (otherwise LAZY) user so callers can render its details
     // without open-in-view.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("run") CourseRun run);
+
+    // Count enrollments for a user across all non-Demo runs of a course, excluding staff
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.user = :user AND e.courseRun.course.id = :courseId AND COALESCE(e.courseRun.status, 'active') != 'demo'")
+    long countByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
+
+    // Get course run IDs for a user across all non-Demo runs of a course
+    @Query("SELECT DISTINCT e.courseRun.id FROM CourseRunEnrollment e WHERE e.user = :user AND e.courseRun.course.id = :courseId AND COALESCE(e.courseRun.status, 'active') != 'demo'")
+    List<Long> findCourseRunIdsByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
 }
