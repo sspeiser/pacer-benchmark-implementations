@@ -17,6 +17,7 @@ import math
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -1517,3 +1518,112 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, username, ctx=None):
+    """
+    Read-only detail page for a student across their whole history in the course.
+
+    Shows:
+    - Headline statistics (matching run overview figures)
+    - Course runs enrolled in
+    - Unit progress (finished and in-progress)
+    - Test history (registrations with results)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the student user by username
+    student = get_object_or_404(
+        get_user_model(), username=username
+    )
+
+    # Use ProgressCalculator to get the same statistics as in run overview
+    from .services import ProgressCalculator
+
+    calc = ProgressCalculator(course)
+
+    # Check this user is a participant of this course
+    participant = CourseUser.objects.filter(
+        course=course, user=student, is_participant=True
+    ).first()
+
+    if not participant:
+        messages.error(request, f"{student.username} is not a participant in this course.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get the same overview data for statistics
+    participants_data = calc.get_instructor_overview()
+    student_stats = None
+    for p in participants_data:
+        if p.username == student.username or p.user_id == student.id:
+            student_stats = p
+            break
+
+    # Course runs the student is enrolled in (all runs, not filtered)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Unit progress - finished and in-progress
+    all_units = list(Unit.objects.filter(course=course).order_by("running_number"))
+    all_progress = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit")
+
+    progress_map = {p.unit_id: p for p in all_progress}
+
+    finished_units = []
+    in_progress_units = []
+    for unit in all_units:
+        prog = progress_map.get(unit.id)
+        if prog and prog.finished_at:
+            finished_units.append({"unit": unit, "progress": prog})
+        elif prog and prog.started_at:
+            in_progress_units.append({"unit": unit, "progress": prog})
+
+    # Test history - all registrations with results (safe handling)
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    regs_qs = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+    
+    # Process registrations safely - handle missing results
+    processed_regs = []
+    for reg in regs_qs:
+        result_data = None
+        try:
+            result_data = getattr(reg, 'result', None)
+        except Exception:
+            result_data = None
+        processed_regs.append({
+            "registration": reg,
+            "result": result_data,
+        })
+
+    # Get the pace from the CourseUser record
+    pace = participant.pace if participant else "normal"
+
+    context = {
+        "course": course,
+        "ctx": ctx,
+        "student": student,
+        "participant": participant,
+        "stats": student_stats,
+        "enrollments": enrollments,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_registrations": processed_regs,
+        "all_tests": all_tests,
+        "pace": pace,
+        "active_run_id_str": request.GET.get("from_run", ""),
+    }
+
+    return render(request, "courses/student_detail.html", context)
