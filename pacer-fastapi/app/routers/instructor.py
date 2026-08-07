@@ -14,7 +14,24 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, can_manage_enrollments, get_course_context, get_current_user, INSTRUCTOR_ONLY_MESSAGE, require_instructor
+
+
+def _require_enrollment_access(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    """Allow course participants AND instructors to access enrollment pages.
+    
+    Staff users (is_staff) can also access these pages even without being 
+    listed as course users."""
+    # Staff users have access regardless of course membership
+    if current_user.is_staff:
+        return ctx
+    # Course participants and instructors have access
+    if ctx.has_course_access:
+        return ctx
+    raise HTTPException(status_code=403, detail="Access denied")
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -63,6 +80,8 @@ def _instructor_base_ctx(
     messages = get_and_clear_flash(request, response)
     csrf_token = get_csrf_token(request)
     active_runs = _get_instructor_active_runs(db, ctx, current_user)
+    can_manage = can_manage_enrollments(current_user, ctx)
+    active_run_ids = {r.id for r in active_runs} if can_manage else set()
     return {
         "request": request,
         "current_user": current_user,
@@ -70,7 +89,8 @@ def _instructor_base_ctx(
         "ctx": ctx,
         "messages": messages,
         "csrf_token": csrf_token,
-        "instructor_active_runs": active_runs,
+        "instructor_active_runs": active_runs if can_manage else [],
+        "can_manage_enrollments": can_manage,
     }
 
 

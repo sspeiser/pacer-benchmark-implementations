@@ -66,3 +66,26 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+INSTRUCTOR_ONLY_MESSAGE = "Only instructors can change enrollments."
+
+
+def can_manage_enrollments(user: User, ctx: CourseContext) -> bool:
+    """Check if the user is an instructor of the course OR a staff user."""
+    if user.is_staff:
+        return True
+    return ctx.is_instructor
+
+
+def require_course_access(
+    ctx: CourseContext = Depends(get_course_context),
+) -> CourseContext:
+    """Allow access to anyone who is a participant or instructor of the course.
+    
+    Unlike require_instructor, this does NOT block regular participants from 
+    viewing pages - they just won't have write controls."""
+    if not ctx.has_course_access and not (hasattr(ctx, 'course_user') and ctx.course_user is not None):
+        # Staff users can access any course even without CourseUser record
+        raise HTTPException(status_code=403, detail="Access denied")
+    return ctx
