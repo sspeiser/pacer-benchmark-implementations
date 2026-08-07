@@ -7,6 +7,10 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not can_manage_enrollments %}
+  <p class="error">Only instructors can change enrollments.</p>
+{% endif %}
+
 <h2>Enrolled participants</h2>
 
 {% if enrolled %}
@@ -14,13 +18,16 @@
     <thead>
       <tr>
         <th>Email</th>
+        {% if can_manage_enrollments %}
         <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
       {% for cu in enrolled %}
         <tr>
           <td>{{ cu.user.email }}</td>
+          {% if can_manage_enrollments %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -39,6 +46,7 @@
               </form>
             {% endif %}
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
@@ -47,6 +55,7 @@
   <p class="muted">No participants enrolled in this run.</p>
 {% endif %}
 
+{% if can_manage_enrollments %}
 <h2 class="mt">Enroll participant</h2>
 
 {% if not_enrolled %}
@@ -64,5 +73,6 @@
   </form>
 {% else %}
   <p class="muted">All course participants are already enrolled in this run.</p>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -41,6 +41,11 @@ class CourseContext:
     def pace(self) -> str:
         return self.course_user.pace if self.course_user else "normal"
 
+    @property
+    def can_manage_enrollments(self) -> bool:
+        """Check if user is an instructor of the course or a staff user."""
+        return self.is_instructor or (self.course_user is not None and self.course_user.user.is_staff)
+
 
 def get_course_context(
     slug: str,
