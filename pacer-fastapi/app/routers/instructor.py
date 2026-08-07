@@ -340,6 +340,121 @@ async def change_pace(
     return redirect
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/student/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    ctx: CourseContext = Depends(require_instructor),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a single student, accessible to instructors."""
+
+    # Locate the participant by user_id
+    participant = (
+        db.query(User)
+        .join(CourseUser)
+        .filter(
+            User.id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+            User.is_staff == False,  # noqa: E712
+        )
+        .first()
+    )
+    if not participant:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Get the participant's pace
+    cu = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    pace_val = cu.pace if cu else "normal"
+
+    # Compute all headline statistics for this student across their whole course history
+    p_info = calc._build_participant_info(participant, pace_val)
+
+    # ---- Course runs the student is enrolled in (whole history) ----
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.enrolled_at)
+        .all()
+    )
+
+    # ---- Unit progress: finished vs. in-progress (whole history in course) ----
+    calc_unit = ProgressCalculator(db, ctx.course)
+    unit_infos = calc_unit.get_unit_progress_for_user(user_id)
+    finished_units = [
+        ui for ui in unit_infos if ui.status.value in ("completed", "completed_late")
+    ]
+    in_progress_units = [
+        ui for ui in unit_infos if ui.status.value not in ("completed", "completed_late")
+    ]
+
+    # ---- Test history: every registration with/without result ----
+    registrations = (
+        db.query(TestRegistration)
+        .join(TestDate)
+        .join(CourseRun, TestDate.course_run_id == CourseRun.id)
+        .filter(
+            TestRegistration.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+    reg_with_dates = []
+    for reg in registrations:
+        result = (
+            db.query(TestResult)
+            .filter(TestResult.test_registration_id == reg.id)
+            .first()
+        )
+        reg_with_dates.append((reg, result))
+
+    # Determine next test (lowest-numbered unpassed test)
+    next_test_obj: Test | None = calc_unit._get_next_test_for_user(user_id)
+
+    from app.main import get_templates
+
+    return get_templates().TemplateResponse(
+        request,
+        "courses/student_detail.html",
+        {
+            "request": request,
+            "participant": participant,
+            "pace": p_info.pace if p_info else "normal",
+            "status_label": p_info.status.label if p_info else "—",
+            "status_css": p_info.status.value if p_info else "grey",
+            "course_runs_count": p_info.course_run_count if p_info else 0,
+            "total_test_failures": p_info.total_test_failures if p_info else 0,
+            "open_failures": p_info.open_failures if p_info else None,
+            "days_since_last_attended": p_info.days_since_last_attended if p_info else None,
+            "has_registrations_ahead": bool(p_info.has_registrations_ahead) if p_info else False,
+            "completed_units": p_info.completed_units if p_info else 0,
+            "total_units": p_info.total_units if p_info else 0,
+            "passed_tests": p_info.passed_tests if p_info else 0,
+            "total_tests": p_info.total_tests if p_info else 0,
+            "next_test_title": next_test_obj.title if next_test_obj else "None",
+            "course_run_enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_registrations": reg_with_dates,
+        },
+    )
+
+
 # ---- Course runs ----
 
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
