@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -267,7 +268,7 @@ func parseTemplates() (*template.Template, error) {
 				return "status-failed"
 			case "RED":
 				return "status-red"
-			case "REGISTERED_NOT_GRADED":
+			case "REGISTERED_NOT_GRADED", "PENDING_GRADE":
 				return "status-registered"
 			default:
 				return "status-grey"
@@ -278,17 +279,18 @@ func parseTemplates() (*template.Template, error) {
 				"COMPLETED":              "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
-				"BEHIND":                "Behind",
-				"NOT_YET_DUE":           "Not Yet Due",
-				"NOT_STARTED":           "Not Started",
-				"PASSED_ON_TIME":        "Passed",
-				"PASSED_LATE":           "Passed (Late)",
-				"FAILED":                "Failed",
-				"REGISTERED_NOT_GRADED": "Registered",
-				"OVERDUE":               "Overdue",
-				"GREEN":                 "On Track",
-				"YELLOW":                "At Risk",
-				"RED":                   "Behind",
+				"BEHIND":               "Behind",
+				"NOT_YET_DUE":          "Not Yet Due",
+				"NOT_STARTED":          "Not Started",
+				"PASSED_ON_TIME":       "Passed",
+				"PASSED_LATE":          "Passed (Late)",
+				"FAILED":               "Failed",
+				"REGISTERED_NOT_GRADED":"Registered",
+				"PENDING_GRADE":        "Pending grade",
+				"OVERDUE":              "Overdue",
+				"GREEN":                "On Track",
+				"YELLOW":               "At Risk",
+				"RED":                  "Behind",
 			}
 			if l, ok := labels[status]; ok {
 				return l
@@ -306,7 +308,17 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			pv := reflect.ValueOf(v)
+			switch pv.Kind() {
+			case reflect.Ptr, reflect.Interface, reflect.Slice, reflect.Map, reflect.Func, reflect.Chan:
+				return pv.IsNil()
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
