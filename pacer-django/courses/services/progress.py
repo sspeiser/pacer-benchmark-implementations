@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_run_count: int
     units_completed: int
     units_due: int
     tests_completed: int
