@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$allTests := index .Data "AllTests"}}
+{{$availableParticipants := index .Data "AvailableParticipants"}}
+{{$participantNextTestMap := index .Data "ParticipantNextTestMap"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -13,10 +16,40 @@
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
 
+{{/* Add participant form — separate from the grade grid */}}
+<div class="card" style="margin-bottom:1.5rem;">
+    <h3 style="margin-top:0;">Add Walk-in Participant</h3>
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant/" id="add-participant-form">
+        <div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;">
+            <div>
+                <label for="walkin_user_id">Participant</label><br>
+                <select name="user_id" id="walkin_user_id" required>
+                    <option value="">— choose participant —</option>
+                    {{range $availableParticipants}}
+                    {{$nextTestID := ""}}
+                    {{if index $participantNextTestMap .ID}}{{$nextTestID = printf "%d" (index $participantNextTestMap .ID)}}{{end}}
+                    <option value="{{.ID}}" data-next-test="{{$nextTestID}}">{{.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="walkin_test_choice">Test</label><br>
+                <select name="test_choice" id="walkin_test_choice">
+                    <option value="__next__" selected>Next not-yet-passed</option>
+                    {{range $allTests}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary" aria-label="Add participant">Add participant</button>
+        </div>
+    </form>
+</div>
+
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/" id="grade-form">
     <table>
         <thead>
             <tr>
@@ -26,22 +59,27 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$testID := printf "%d" .Test.ID}}
+        {{$nextNotPassedVal := ""}}
+        {{if .NextNotYetPassedTestID.Valid}}{{$nextNotPassedVal = printf "%d" .NextNotYetPassedTestID.Int64}}{{end}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
+                <strong>{{.User.Username}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td class="reg-test-title">{{.Test.RunningNumber}}: {{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <label>
+                    <input type="checkbox" name="attended_{{$regID}}" value="1"
+                        {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
+                    Attended
+                </label>
             </td>
             <td>
                 <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
@@ -49,14 +87,27 @@
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
+                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>unset</option>
+                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>passed</option>
+                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>failed</option>
                 </select>
             </td>
             <td>
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
+            </td>
+            <td class="change-test-cell" data-reg-id="{{$regID}}" data-change-url="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/">
+                <div style="display:inline-flex;gap:0.25rem;align-items:center;">
+                    <select name="change_test_{{$regID}}" class="change-test-select">
+                        {{if $nextNotPassedVal}}
+                        <option value="__next__" selected>Next not-yet-passed</option>
+                        {{end}}
+                        {{range $allTests}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="button" class="btn change-test-btn" aria-label="Change test">Change test</button>
+                </div>
             </td>
         </tr>
         {{end}}
@@ -71,4 +122,69 @@
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+(function() {
+    // When a participant is selected in the add form, auto-select their next not-yet-passed test
+    var walkinUserSelect = document.getElementById('walkin_user_id');
+    var walkinTestSelect = document.getElementById('walkin_test_choice');
+    if (walkinUserSelect && walkinTestSelect) {
+        walkinUserSelect.addEventListener('change', function() {
+            var selected = this.options[this.selectedIndex];
+            var nextTestId = selected.getAttribute('data-next-test');
+            if (nextTestId && nextTestId !== '') {
+                // Find and select the specific test
+                for (var i = 0; i < walkinTestSelect.options.length; i++) {
+                    if (walkinTestSelect.options[i].value === nextTestId) {
+                        walkinTestSelect.selectedIndex = i;
+                        return;
+                    }
+                }
+            }
+            // No specific test found or no next test — keep __next__ as default
+            // (server will resolve it, or show error if participant has passed all tests)
+            for (var j = 0; j < walkinTestSelect.options.length; j++) {
+                if (walkinTestSelect.options[j].value === '__next__') {
+                    walkinTestSelect.selectedIndex = j;
+                    return;
+                }
+            }
+        });
+    }
+
+    // Change test buttons — use JS to submit without nested forms
+    var changeBtns = document.querySelectorAll('.change-test-btn');
+    changeBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var cell = this.closest('.change-test-cell');
+            if (!cell) return;
+
+            var regId = cell.getAttribute('data-reg-id');
+            var changeUrl = cell.getAttribute('data-change-url');
+            var select = cell.querySelector('.change-test-select');
+            var testChoice = select.value;
+
+            // Build form data and submit via hidden form
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = changeUrl;
+
+            var regInput = document.createElement('input');
+            regInput.type = 'hidden';
+            regInput.name = 'registration_id';
+            regInput.value = regId;
+            form.appendChild(regInput);
+
+            var testInput = document.createElement('input');
+            testInput.type = 'hidden';
+            testInput.name = 'test_choice';
+            testInput.value = testChoice;
+            form.appendChild(testInput);
+
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+})();
+</script>
 {{end}}

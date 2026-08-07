@@ -106,6 +106,8 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/add-participant/", handlers.AddWalkIn(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/change-test/", handlers.ChangeRegistrationTest(database))
 
 	// Spec 003: run-scoped pages
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.RunOverview(database, renderer))
@@ -206,6 +208,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/results/add-participant/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/results/change-test/$`),
 	// Spec 002: course-run management routes with trailing slash
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
 	// Spec 003: run-scoped pages with trailing slash
