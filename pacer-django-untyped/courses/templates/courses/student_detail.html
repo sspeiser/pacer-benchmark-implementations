@@ -1,0 +1,150 @@
+{% extends 'courses/course_base.html' %}
+
+{% block title %}{{ student.get_full_name|default:student.username }} - Student Detail - {{ course.title }}{% endblock %}
+
+{% block content %}
+<main>
+    <section class="pb">
+        <h1>{{ student.get_full_name|default:student.username }}</h1>
+        {% if student.email %}<p class="muted">{{ student.email }}</p>{% endif %}
+        <p class="muted">Pace: {{ student_pace }}</p>
+    </section>
+
+    {# Statistics Section #}
+    {% if run_student_row %}
+    <section class="mb">
+        <h2>Statistics</h2>
+        <dl class="grid-2">
+            <dt>Course runs</dt><dd>{{ run_student_row.course_runs_count }}</dd>
+            <dt>Units</dt><dd>{{ run_student_row.units_completed }} / {{ run_student_row.units_due }} ({{ run_student_row.units_percentage }}%)</dd>
+            <dt>Tests</dt><dd>{{ run_student_row.tests_completed }} / {{ run_student_row.tests_due }} ({{ run_student_row.tests_percentage }}%)</dd>
+            <dt>Test failures</dt><dd>{% if run_student_row.total_test_failures %}{{ run_student_row.total_test_failures }}{% else %}-{% endif %}</dd>
+            <dt>Open failures</dt><dd>{% if run_student_row.open_failures is not None %}{% if run_student_row.open_failures > 0 %}{{ run_student_row.open_failures }}{% else %}0{% endif %}{% else %}-{% endif %}</dd>
+            <dt>Days since last attended</dt><dd>{% if run_student_row.days_since_last_attended is not None %}{{ run_student_row.days_since_last_attended }}{% else %}-{% endif %}</dd>
+            <dt>Registered ahead</dt><dd>{% if run_student_row.registered_ahead %}yes{% else %}no{% endif %}</dd>
+            <dt>Overall status</dt><dd><span class="status {{ run_student_row.status.css_class }}">{{ run_student_row.status.label }}</span></dd>
+            {% if next_test %}
+            <dt>Next test</dt><dd>Test {{ next_test.running_number }}: {{ next_test.title }}</dd>
+            {% else %}
+            <dt>Next test</dt><dd>None</dd>
+            {% endif %}
+        </dl>
+    </section>
+    {% endif %}
+
+    {# Course Runs Section #}
+    {% if student_runs %}
+    <section class="mb">
+        <h2>Course runs</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Dates</th>
+                    <th>Status</th>
+                    <th>Sequence</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for enrollment in student_runs %}
+                <tr>
+                    <td>{{ enrollment.course_run.title }}</td>
+                    <td>{{ enrollment.course_run.start_date|date:"d.m.Y" }} – {{ enrollment.course_run.end_date|date:"d.m.Y" }}</td>
+                    <td><span class="status status-{{ enrollment.course_run.status }}">{{ enrollment.course_run.get_status_display }}</span></td>
+                    <td>{{ enrollment.sequence }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+
+    {# Unit Progress Section #}
+    {% if finished_units or in_progress_units %}
+    <section class="mb">
+        <h2>Unit progress</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Unit</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {# Finished units #}
+                {% for progress in finished_units %}
+                <tr>
+                    <td>{{ progress.unit.running_number }} – {{ progress.unit.title }}</td>
+                    <td>finished</td>
+                    <td>{{ progress.finished_at|date:"d.m.Y" }}</td>
+                </tr>
+                {% endfor %}
+
+                {# In-progress units #}
+                {% for progress in in_progress_units %}
+                <tr>
+                    <td>{{ progress.unit.running_number }} – {{ progress.unit.title }}</td>
+                    <td>in progress</td>
+                    <td></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+
+    {# Test History Section #}
+    {% if test_sittings %}
+    <section class="mb">
+        <h2>Test history</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Date</th>
+                    <th>Attendance</th>
+                    <th>Score</th>
+                    <th>Result</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sitting in test_sittings %}
+                <tr>
+                    <td>Test {{ sitting.test.running_number }} – {{ sitting.test.title }}</td>
+                    <td>{{ sitting.test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                    <td>
+                        {% if sitting.result %}
+                            {% if sitting.result.attended %}yes{% else %}no{% endif %}
+                        {% else %}
+                            awaiting result
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if sitting.result and sitting.result.score_percentage is not None %}
+                            {{ sitting.result.score_percentage|floatformat:0 }}%
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if sitting.result %}
+                            {% if sitting.result.attended %}
+                                {% if sitting.result.passed is True %}passed{% elif sitting.result.passed is False %}failed{% else %}-{% endif %}
+                            {% else %}-
+                            {% endif %}
+                        {% else %}
+                            awaiting result
+                        {% endif %}
+                    </td>
+                    <td>{{ sitting.result.notes|default:""|linebreaksbr }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+
+</main>
+{% endblock %}

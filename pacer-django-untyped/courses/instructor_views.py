@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1392,6 +1393,134 @@ def change_registration_test(
     )
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date_id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, course_run_id, user_id, ctx = None
+):
+    """
+    Read-only detail page for a student across their whole history in the course.
+
+    Shows:
+    - Statistics: runs count, units, tests progress, failures, days since attended,
+      registered ahead status, next test, pace, overall status
+    - Course runs they are enrolled in (title, dates, status, sequence)
+    - Unit progress: finished and in-progress units with dates
+    - Test history: all registrations with attendance, score, pass/fail, notes
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Get the participant user
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    student = get_object_or_404(User, id=user_id)
+
+    # Only show to instructors (check access)
+    if not ctx.is_instructor:
+        return redirect("courses:course_run_overview", slug=slug, course_run_id=course_run_id)
+
+    calc = ProgressCalculator(course)
+    participants = calc.get_instructor_overview(course_run=course_run)
+
+    # Find this student's overview row
+    student_row = None
+    for p in participants:
+        if p.user_id == student.id:
+            student_row = p
+            break
+
+    # Also compute overall course stats for the student (across all runs they're part of)
+    course_students = calc.get_instructor_overview()
+    total_student_row = None
+    for p in course_students:
+        if p.user_id == student.id:
+            total_student_row = p
+            break
+
+    # Get course runs the student is enrolled in
+    student_runs = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+
+    # Get unit progress - finished and in-progress
+    finished_units = (
+        UnitProgress.objects.filter(user=student, unit__course=course, finished_at__isnull=False)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    started_but_not_finished = (
+        UnitProgress.objects.filter(
+            user=student,
+            unit__course=course,
+            started_at__isnull=False,
+            finished_at__isnull=True,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Get test history (all registrations)
+    test_sittings = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date")
+        .order_by("test_date__scheduled_at")
+    )
+
+    # Pace from CourseUser (the pace field on the detail page is from CourseUserspace)
+    course_user = (
+        CourseUser.objects.filter(user=student, course=course, is_participant=True)
+        .first()
+    )
+    student_pace = course_user.pace if course_user else "normal"
+
+    # Determine next test (the lowest-numbered test not yet passed)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_test_ids = set()
+    for reg in test_sittings:
+        if hasattr(reg, "result") and reg.result and reg.result.passed is True:
+            passed_test_ids.add(reg.test_id)
+
+    next_test = None
+    for t in tests:
+        if t.id not in passed_test_ids:
+            next_test = t
+            break
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "student": student,
+            "student_pace": student_pace,
+            # Statistics from run overview
+            "total_student_row": total_student_row,
+            "run_student_row": student_row,
+            # Course runs enrolled in
+            "student_runs": student_runs,
+            # Unit progress - finished units with dates
+            "finished_units": finished_units,
+            # Units started but not finished (in-progress)
+            "in_progress_units": started_but_not_finished,
+            # Test history
+            "test_sittings": test_sittings,
+            # Next test info
+            "next_test": next_test,
+        },
     )
 
 
