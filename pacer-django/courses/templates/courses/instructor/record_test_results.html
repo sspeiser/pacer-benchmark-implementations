@@ -16,6 +16,32 @@
 </div>
 {% endif %}
 
+{# -- Add walk-in form -- #}
+<form method="post"
+      action="{% url 'courses:add_walk_in' course.slug course_run_id test_date.id %}"
+      id="add-walk-in-form">
+    {% csrf_token %}
+    <div class="mb">
+        <label for="walk_in_participant">Participant:</label>
+        <select name="walk_in_participant" id="walk_in_participant">
+            <option value="">-- Select participant --</option>
+            {% for cu in participants %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="walk_in_test">Test:</label>
+        <select name="walk_in_test" id="walk_in_test">
+            <option value="">-- Choose a test --</option>
+            {% for t in tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn-primary" aria-label="Add participant">Add participant</button>
+    </div>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -24,6 +50,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -37,6 +64,23 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <form method="post"
+                          action="{% url 'courses:change_registration_test' course.slug course_run_id test_date.id reg.id %}"
+                          class="inline-form">
+                        {% csrf_token %}
+                        <select name="change_test"
+                                class="change-test-select"
+                                data-participant-id="{{ reg.user_id }}"
+                                data-next-test-id="{{ next_not_yet_passed_map|get_item:reg.user_id }}">
+                            <option value="">-- Choose a test --</option>
+                            {% for t in tests %}
+                            <option value="{{ t.id }}">{{ t.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" aria-label="Change test">Change test</button>
+                    </form>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -56,7 +100,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">&mdash;</option>
+                        <option value="">-- Unset --</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -79,5 +123,53 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:course_run_test_dates' course.slug course_run_id %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    function fetchTestOptions(participantId, selectEl) {
+        if (!participantId || participantId === '') return;
+        var url = '{% url "courses:test_options_for_participant" course.slug 0 %}'.replace(/\/\d*(?=\/$)/, '/' + participantId + '/');
+        fetch(url)
+            .then(function(response) { return response.text(); })
+            .then(function(html) {
+                selectEl.innerHTML = html;
+                // If the server returned a pre-selected option (next not-yet-passed), use it.
+                var selected = selectEl.querySelector('option[selected]');
+                if (selected && selected.value !== '') {
+                    selectEl.value = selected.value;
+                }
+            })
+            .catch(function() {
+                // On error, populate with all tests (no default)
+                selectEl.innerHTML = '<option value="">-- Choose a test --</option>';
+                {% for t in tests %}
+                selectEl.innerHTML += '<option value="{{ t.id }}">{{ t.title }}</option>';
+                {% endfor %}
+            });
+    }
+
+    // Add walk-in form: when participant changes, load their test options
+    var addParticipantSelect = document.getElementById('walk_in_participant');
+    var addTestSelect = document.getElementById('walk_in_test');
+    if (addParticipantSelect && addTestSelect) {
+        addParticipantSelect.addEventListener('change', function() {
+            fetchTestOptions(this.value, addTestSelect);
+        });
+    }
+
+    // Per-row change-test: pre-select the next not-yet-passed test on page load
+    document.querySelectorAll('.change-test-select').forEach(function(selectEl) {
+        var participantId = selectEl.getAttribute('data-participant-id');
+        var nextTestId = selectEl.getAttribute('data-next-test-id');
+        if (nextTestId && nextTestId !== 'None' && nextTestId !== '') {
+            // Directly set the value from precomputed data
+            selectEl.value = nextTestId;
+        } else if (participantId) {
+            // No default — but still fetch in case we want the dropdown to reflect it
+            fetchTestOptions(participantId, selectEl);
+        }
+    });
+})();
+</script>
 
 {% endblock %}
