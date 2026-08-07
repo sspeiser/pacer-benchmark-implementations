@@ -38,9 +38,10 @@
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -61,31 +62,59 @@
                     <span class="muted small">({{ p.tests_percentage }}%)</span>
                 </td>
                 <td>
-                    {% if p.tests_failed > 0 %}
-                    <span class="status status-red">{{ p.tests_failed }}</span>
+                    {% if p.total_failed_sittings > 0 %}
+                    <span class="status status-red">{{ p.total_failed_sittings }}</span>
                     {% else %}
                     <span class="muted">0</span>
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                    {% if p.open_failures is not None %}
+                    {{ p.open_failures }}
                     {% else %}
-                    <span class="muted">—</span>
+                    —
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                    {% if p.days_since_last_attended is not None %}
+                    {{ p.days_since_last_attended }}
                     {% else %}
-                    <span class="muted">—</span>
+                    —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.has_registration_ahead %}
+                    ✓
                     {% endif %}
                 </td>
                 <td>
                     <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
                 </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
+    <h2 style="margin-top: 2rem;">Next-test summary</h2>
+    <div style="overflow-x: auto;">
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for item in next_test_summary %}
+            <tr>
+                <td>
+                    Test {{ item.test.running_number }}
+                    <span class="muted small">{{ item.test.title }}</span>
+                </td>
+                <td>{{ item.up_next }}</td>
+                <td>{{ item.second_or_later }}</td>
             </tr>
         {% endfor %}
         </tbody>
