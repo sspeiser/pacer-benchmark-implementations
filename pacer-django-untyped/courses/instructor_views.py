@@ -1531,3 +1531,162 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs they are enrolled in,
+    unit progress (finished and in-progress), and complete test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.utils import timezone
+
+    # Get the student user
+    from django.contrib.auth.models import User
+    student_user = get_object_or_404(User, id=user_id)
+
+    # Verify the student is a participant in this course
+    course_user = CourseUser.objects.filter(
+        user=student_user, course=course, is_participant=True
+    ).first()
+    if not course_user:
+        from django.http import Http404
+        raise Http404("Student not found in this course.")
+
+    # Get the participant overview data for statistics matching run overview
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    participant_data = None
+    for p in all_participants:
+        if p.user_id == user_id:
+            participant_data = p
+            break
+
+    if participant_data is None:
+        from django.http import Http404
+        raise Http404("Student data not found.")
+
+    # Get course runs the student is enrolled in (excluding demo)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    course_runs_list = []
+    for enrollment in enrollments:
+        course_runs_list.append({
+            "title": enrollment.course_run.title,
+            "start_date": enrollment.course_run.start_date,
+            "end_date": enrollment.course_run.end_date,
+            "status": enrollment.course_run.get_status_display(),
+            "sequence": enrollment.sequence,
+        })
+
+    # Get unit progress - finished and in-progress units
+    from courses.models import UnitProgress as UP, Unit as U
+    all_units = list(U.objects.filter(course=course).order_by("running_number"))
+    unit_progress_records = UP.objects.filter(
+        user=student_user, unit__course=course
+    ).select_related("unit")
+    
+    finished_units = []
+    in_progress_units = []
+    for progress in unit_progress_records:
+        if progress.finished_at:
+            finished_units.append({
+                "unit_number": progress.unit.running_number,
+                "title": progress.unit.title,
+                "finished_at": progress.finished_at,
+            })
+        elif progress.started_at:
+            in_progress_units.append({
+                "unit_number": progress.unit.running_number,
+                "title": progress.unit.title,
+                "started_at": progress.started_at,
+            })
+
+    # Get test history - all registrations with their results
+    now = timezone.now()
+    registrations = TestRegistration.objects.filter(
+        user=student_user, test__course=course
+    ).exclude(
+        test_date__course_run__status=CourseRun.Status.DEMO
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+    
+    test_sittings = []
+    for reg in registrations:
+        sitting = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        if hasattr(reg, "result") and reg.result:
+            sitting["attended"] = reg.result.attended
+            sitting["score_percentage"] = reg.result.score_percentage
+            sitting["passed"] = reg.result.passed
+            sitting["notes"] = reg.result.notes or ""
+            sitting["has_result"] = True
+        else:
+            sitting["has_result"] = False
+        test_sittings.append(sitting)
+
+    # Compute next test info for statistics section
+    next_test_info = None
+    if participant_data.next_test_id is not None:
+        next_test = Test.objects.filter(id=participant_data.next_test_id).first()
+        if next_test:
+            next_test_info = {
+                "number": next_test.running_number,
+                "title": next_test.title,
+            }
+
+    context = {
+        "course": course,
+        "ctx": ctx,
+        "active_tab": "participant_overview",
+        "student_username": student_user.username,
+        "student_email": student_user.email,
+        "pace": course_user.pace,
+        # Statistics matching run overview
+        "stats": {
+            "course_runs": participant_data.course_runs_count,
+            "units_completed": participant_data.units_completed,
+            "units_due": participant_data.units_due,
+            "units_percentage": participant_data.units_percentage,
+            "tests_completed": participant_data.tests_completed,
+            "tests_due": participant_data.tests_due,
+            "tests_percentage": participant_data.tests_percentage,
+            "test_failures": participant_data.tests_failed,
+            "open_failures": participant_data.open_failures if participant_data.next_test_id is not None else 0,
+            "days_since_last_attended": participant_data.days_since_last_attended,
+            "has_future_registration": participant_data.has_future_registration,
+            "next_test": next_test_info,
+            "pace_display": course_user.pace.title() if course_user.pace else "",
+            "status_label": participant_data.status.label,
+        },
+        "course_runs": course_runs_list,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_sittings": test_sittings,
+    }
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        context,
+    )
