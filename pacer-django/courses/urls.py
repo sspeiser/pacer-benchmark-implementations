@@ -8,7 +8,10 @@ urlpatterns = [
     # Course list
     path('', views.course_list, name='list'),
 
-    # Course views (with sidebar)
+    # Student detail page (must come before slug patterns to avoid being captured)
+    path('participant/<str:username>/', instructor_views.student_detail, name='student_detail'),
+
+    # Course views (with sidebar) - all pattern with <slug:slug> must come after specific paths
     path('<slug:slug>/', views.course_detail, name='detail'),
     path('<slug:slug>/request-access/', views.request_course_access, name='request_access'),
     path('<slug:slug>/units/', views.course_units, name='units'),

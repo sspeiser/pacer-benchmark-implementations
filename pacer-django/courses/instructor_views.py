@@ -40,7 +40,10 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
+from accounts.models import User
+from .context import CourseContext
 from .services import ProgressCalculator
 
 if TYPE_CHECKING:
@@ -1202,6 +1205,215 @@ def course_run_schedule(
             "weeks": weeks,
             "columns": columns,
             "course_run": course_run,
+        },
+    )
+
+from django.utils import timezone as django_timezone
+
+
+def _find_course_for_student_detail() -> Course:
+    """Return the single course in the system (used by student detail)."""
+    return Course.objects.first()
+
+
+@login_required
+def student_detail(
+    request: HttpRequest, username: str
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant across their whole history.
+
+    Shows the same headline figures as the run overview plus detailed lists of:
+    - course runs enrolled in
+    - finished and in-progress units
+    - complete test history (every registration / sitting)
+
+    No form controls appear on this page — it is pure display.
+    """
+    course = _find_course_for_student_detail()
+    if course is None:
+        raise HttpResponseNotFound("Course not found.")
+
+    ctx = CourseContext.from_request(request, course.slug)
+
+    user = get_object_or_404(
+        User.objects.filter(course_users__course=course), username=username
+    )
+    # Ensure the user is a participant in this course
+    course_user = get_object_or_404(
+        CourseUser, user=user, course=course, is_participant=True
+    )
+
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview()
+
+    # Find the row for this user in the overview data
+    profile_row: ParticipantOverviewRow | None = None
+    for row in overview_rows:
+        if row.user_id == user.id:
+            profile_row = row
+            break
+
+    now = django_timezone.now()
+
+    # ---- Course runs the student is enrolled in ------
+    course_run_rows: list[dict[str, Any]] = []
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    for enroll in enrollments:
+        run = enroll.course_run
+        course_run_rows.append(
+            {
+                "title": run.title,
+                "start_date": run.start_date,
+                "end_date": run.end_date,
+                "status": run.status,
+                "sequence": enroll.sequence,
+            }
+        )
+
+    # ---- Unit progress ------
+    finished_units: list[dict[str, Any]] = []
+    in_progress_units: list[dict[str, Any]] = []
+
+    all_unit_progresses = (
+        UnitProgress.objects.filter(user=user)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    for up in all_unit_progresses:
+        entry = {
+            "number": up.unit.running_number,
+            "title": up.unit.title,
+            "start_date": up.started_at.date() if up.started_at else None,
+            "finish_date": up.finished_at.date() if up.finished_at else None,
+        }
+        if up.is_finished:
+            finished_units.append(entry)
+        elif up.is_started:
+            in_progress_units.append(entry)
+
+    # ---- Test history ------
+    test_rows: list[dict[str, Any]] = []
+    regs = (
+        TestRegistration.objects.filter(user=user)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+    for reg in regs:
+        result = getattr(reg, "result", None)
+        attended: bool | None
+        percentage: float | None
+        passed_bool: bool | None
+        notes_str: str
+        if result is not None:
+            attended = result.attended
+            percentage = result.percentage
+            passed_bool = result.passed
+            notes_str = result.notes
+        else:
+            attended = None
+            percentage = None
+            passed_bool = None
+            notes_str = ""
+
+        test_rows.append(
+            {
+                "test_number": reg.test.running_number,
+                "test_title": reg.test.title,
+                "test_date": reg.test_date.scheduled_at.date(),
+                "attended": attended,
+                "percentage": percentage,
+                "passed": passed_bool,
+                "notes": notes_str,
+            }
+        )
+
+    # ---- Headline statistics ------
+    if profile_row is not None:
+        course_runs_count = profile_row.course_runs_count
+        units_completed = profile_row.units_completed
+        units_due = profile_row.units_due
+        tests_completed = profile_row.tests_completed
+        tests_due = profile_row.tests_due
+        total_test_failures = profile_row.total_test_failures
+        open_failures_label = profile_row.open_failures  # may be "—" or a number string
+        days_since_label = profile_row.days_since_last_attended  # may be "—" or a number string
+        has_future_registration = profile_row.has_future_registration
+        status_label = profile_row.status.label
+    else:
+        # Compute from scratch if not in overview (should already be handled)
+        course_runs_count = len(course_run_rows)
+        units_completed = len(finished_units)
+        total_units = Unit.objects.filter(course=course).count()
+        tests_completed = sum(
+            1 for t in test_rows
+            if t["passed"] is True and t["attended"] is True
+        )
+        total_tests = Test.objects.filter(course=course).count()
+        tests_due = total_tests - tests_completed
+        # Total failures: sittings attended and not passed
+        total_test_failures = sum(
+            1 for t in test_rows
+            if t["attended"] is True and t["passed"] is False
+        )
+        open_failures_label = "—"
+        days_since_label = "—"
+        has_future_registration = False
+        status_label = "—"
+
+    # Next test (next not-yet-passed test)
+    next_test: dict[str, Any] | None = None
+    tests_list = Test.objects.filter(course=course).order_by("running_number")
+    for test_obj in tests_list:
+        is_passed = any(
+            r.result is not None and r.result.attended and r.result.passed is True
+            for r in regs
+            if r.test_id == test_obj.id
+        )
+        if not is_passed:
+            next_test = {"number": test_obj.running_number, "title": test_obj.title}
+            break
+
+    pace_label = course_user.pace or "normal"
+
+    units_percentage = round(units_completed / units_due * 100) if units_due > 0 else 0
+    tests_percentage = round(tests_completed / tests_due * 100) if tests_due > 0 else 0
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "user_profile": {
+                "username": user.username,
+                "email": user.email,
+                "pace": pace_label,
+            },
+            "statistics": {
+                "course_runs_count": course_runs_count,
+                "units_completed": units_completed,
+                "units_due": units_due,
+                "tests_completed": tests_completed,
+                "tests_due": tests_due,
+                "units_percentage": units_percentage,
+                "tests_percentage": tests_percentage,
+                "total_test_failures": total_test_failures,
+                "open_failures_label": open_failures_label,
+                "days_since_label": days_since_label,
+                "has_future_registration": has_future_registration,
+                "status_label": status_label,
+            },
+            "next_test": next_test,
+            "course_run_rows": course_run_rows,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_rows": test_rows,
         },
     )
 
