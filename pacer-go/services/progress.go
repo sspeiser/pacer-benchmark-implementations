@@ -25,6 +25,7 @@ const (
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
 	StatusOverdue              = "OVERDUE"
+	StatusPendingGrade         = "PENDING_GRADE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -203,23 +204,55 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// Rules (per specification):
+// 1. Failed = attended AND graded-as-fail ONLY. Nothing else is ever failed.
+// 2. Absence is NOT failure — absent tests show overdue after due date, never failed.
+// 3. Awaiting grade (regardless of attendance or score) is never failed OR overdue,
+//    even past the due date. This applies when no pass/fail decision has been recorded.
+// 4. Passed is unchanged.
+// 5. Never-registered follows normal overdue rules.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// No registration → standard not-yet-due / overdue
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+
+	// Has a test result recorded
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+		// Attendance is authoritative: absent means "not taken"
+		// → not yet due before due date, overdue after. Never failed regardless of pass/fail.
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
 			}
-			return StatusPassedOnTime
+			return StatusOverdue
 		}
-		return StatusFailed
+
+		// Student attended: check pass/fail decision
+		if result.Passed != nil {
+			if *result.Passed {
+				// Passing recorded — on-time or late
+				if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+					return StatusPassedLate
+				}
+				return StatusPassedOnTime
+			}
+			// Attended AND graded as fail → this is a failure
+			return StatusFailed
+		}
+
+		// Attended but no pass/fail decision recorded (even if score exists)
+		// → awaiting grade, never failed or overdue
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Registration exists but no result recorded at all
+	// → pending grade (awaiting instructor to record attendance/results)
+	return StatusPendingGrade
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
