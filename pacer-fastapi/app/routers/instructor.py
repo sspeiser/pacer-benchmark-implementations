@@ -685,7 +685,8 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    summary = calc.get_run_next_test_summary(course_run)
+    base.update({"course_run": course_run, "participants": participants, "next_test_summary": summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
