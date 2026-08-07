@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
+{{$nextTestMap := index .Data "NextTestMap"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -36,7 +39,34 @@
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td style="position:relative;">
+                {{.Test.RunningNumber}}: {{.Test.Title}}
+                <!-- Change test form per row -->
+                <div style="display:none;" id="change-test-form-{{$regID}}" class="change-test-inline mt">
+                    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/" style="display:inline;">
+                        <input type="hidden" name="registration_id" value="{{.Reg.ID}}">
+                        {{$defaultTestIDStr := ""}}
+                        {{$nextTestIndex := 0}}
+                        {{if index $nextTestMap .UserID}}
+                            {{$nt := index $nextTestMap .UserID}}
+                            {{$defaultTestIDStr = printf "%d" $nt.ID}}
+                            {{range $idx, $test := $tests}}
+                                {{if eq (printf "%d" $test.ID) $defaultTestIDStr}}
+                                    {{$nextTestIndex = $idx}}
+                                {{end}}
+                            {{end}}
+                        {{end}}
+                        <select name="test_id" style="width:auto;margin-right:.25em;">
+                            {{range $tests}}
+                                <option value="{{.ID}}" {{if eq (printf "%d" .ID) $defaultTestIDStr}}selected{{end}}>
+                                    {{.RunningNumber}}: {{.Title}}
+                                </option>
+                            {{end}}
+                        </select>
+                        <button type="submit" class="btn" style="font-size:.8em;">Change</button>
+                    </form>
+                </div>
+            </td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
@@ -66,7 +96,72 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
 {{end}}
+
+<!-- Walk-in registration form -->
+<h2>Add walk-in participant</h2>
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-walk-in/" class="mt">
+    <label for="participant_id">Participant:</label>
+    <select name="participant_id" id="participant_id" required style="width:auto;">
+        {{range $participants}}
+            <option value="{{.ID}}">{{.Username}}</option>
+        {{end}}
+    </select>
+
+    <label for="test_id_select" style="margin-left:1em;">Test:</label>
+    <select name="test_id" id="test_id_select" style="width:auto;">
+        <!-- Default will be set via JS to the participant's next not-yet-passed test -->
+        {{range $tests}}
+            <option value="{{.ID}}">{{.RunningNumber}}: {{.Title}}</option>
+        {{end}}
+    </select>
+
+    <button type="submit" class="btn-primary mt">Add Walk-in</button>
+</form>
+
+<!-- JavaScript to wire up default test selections and change-test toggles -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Build participant-id → next-not-yet-passed test-id map from server data.
+    var nextTestMap = {};
+    {{range $uid, $t := $nextTestMap}}
+        nextTestMap[{{printf "%d" $uid}}] = {{printf "%d" $t.ID}};
+    {{end}}
+
+    // Populate the walk-in form's test default when participant changes.
+    var participantSelect = document.getElementById('participant_id');
+    var testSelect = document.getElementById('test_id_select');
+    function updateTestDefault() {
+        var uid = parseInt(participantSelect.value);
+        if (nextTestMap[uid]) {
+            testSelect.value = nextTestMap[uid];
+        }
+    }
+    participantSelect.addEventListener('change', updateTestDefault);
+    updateTestDefault(); // Set initial default
+
+    // Toggle change-test form on click of the Test column.
+    {{range $registrations}}
+        {{$regID2 := printf "%d" .Reg.ID}}
+        (function() {
+            var cell = document.getElementById('change-test-form-{{$regID2}}').parentElement;
+            var form = document.getElementById('change-test-form-{{$regID2}}');
+            var originalText = cell.querySelector('span') ? null : true;
+            // Store the first child text node for toggling.
+            var labelEl = cell.childNodes[0];
+            cell.onclick = function(e) {
+                if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+                if (form.style.display !== 'none') {
+                    form.style.display = 'none';
+                } else {
+                    form.style.display = 'block';
+                }
+            };
+        })();
+    {{end}}
+});
+</script>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
