@@ -673,10 +673,17 @@ public class InstructorController {
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
+                        row.testsRegistered(), row.testsPassed(), row.testFailures(),
                         row.nextUnit(), row.nextTest());
             }
             return null;
+        }
+
+        if (!"csv".equals(format)) {
+            // Compute the run-wide next-test distribution
+            List<ProgressService.NextTestSummaryRow> summary =
+                    progressService.buildNextTestSummary(course, participants);
+            model.addAttribute("nextTestSummary", summary);
         }
 
         model.addAttribute("ctx", ctx);
