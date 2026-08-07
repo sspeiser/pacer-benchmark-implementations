@@ -15,9 +15,13 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+{% if registrations or course_participants %}
+<form method="post" id="grade-form">
     {% csrf_token %}
+    <!-- Hidden helpers for action buttons to convey their value -->
+    <input type="hidden" name="_add_user_id" id="hid-add-user-id">
+    <input type="hidden" name="_add_test_id"   id="hid-add-test-id">
+
     <table>
         <thead>
             <tr>
@@ -27,15 +31,15 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
-        <tbody>
+        <tbody id="registrations-tbody">
+            {% if registrations %}
             {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
-                <td>{{ reg.test.title }}</td>
+            <tr id="reg-row-{{ reg.id }}">
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+                <td><span class="current-test">{{ reg.test.title }}</span></td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -55,20 +59,115 @@
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
                 </td>
-                <td>
-                    <textarea name="reg_{{ reg.id }}_notes"
-                              rows="1"
-                              style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                <td width="20%">
+                    <input type="text"
+                           name="reg_{{ reg.id }}_notes"
+                           style="width: 100%; min-width: 8rem;"
+                           value="{% if reg.result %}{{ reg.result.notes }}{% endif %}">
+                </td>
+                <td width="25%">
+                    <select id="change_test_select_{{ reg.id }}" class="change-test-select">
+                        {% for t in all_tests %}
+                            <option value="{{ t.id }}" {% if reg.test.id == t.id %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button"
+                            class="btn-secondary change-test-btn"
+                            data-reg-id="{{ reg.id }}">Change test</button>
                 </td>
             </tr>
             {% endfor %}
+            {% else %}
+            <tr><td colspan="7">No registrations yet.</td></tr>
+            {% endif %}
         </tbody>
+
+        <!-- Add participant controls -->
+        {% if course_participants and all_tests %}
+        <tfoot id="add-participant-foot">
+            <tr>
+                <td colspan="6" style="padding:0.5em;">
+                    <select name="add_participant_user" id="add-user-select">
+                        <option value="">— choose participant —</option>
+                        {% for cu in course_participants %}
+                            {% if cu.user.id not in existing_user_ids %}
+                                <option value="{{ cu.user.id }}" data-username="{{ cu.user.username }}">{{ cu.user.username }}</option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                    <select name="add_participant_test" id="add-test-select">
+                        <option value="">— next not-yet-passed (default) —</option>
+                        {% for t in all_tests %}
+                            <option value="{{ t.id }}">{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-secondary add-participant-btn" id="add-btn">Add participant</button>
+                </td>
+            </tr>
+        </tfoot>
+        {% endif %}
+
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="button" class="btn-primary save-results-btn" id="save-grades-btn">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+(function() {
+    var form = document.getElementById('grade-form');
+    if (!form) return;
+
+    var addUserSel  = document.getElementById('add-user-select');
+    var addTestSel  = document.getElementById('add-test-select');
+    var hidAddUser  = document.getElementById('hid-add-user-id');
+    var hidAddTest  = document.getElementById('hid-add-test-id');
+
+    // When the "Add participant" select changes, keep hidden inputs in sync.
+    if (addUserSel) {
+        addUserSel.addEventListener('change', function() {
+            hidAddUser.value = this.value;
+            // Reset to empty on selection
+            var sel = addTestSel;
+            if (sel) sel.selectedIndex = 0;
+        });
+    }
+
+    // "Save results" button handler.
+    document.getElementById('save-grades-btn').addEventListener('click', function() {
+        form.submit();
+    });
+
+    // "Add participant" button handler.
+    document.getElementById('add-btn').addEventListener('click', function() {
+        if (!addUserSel || !addUserSel.value) return;  // nothing selected
+        hidAddUser.value = addUserSel.value;
+        if (addTestSel && addTestSel.value) {
+            hidAddTest.value = addTestSel.value;
+        }
+        form.submit();
+    });
+
+    // "Change test" per-row buttons.
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var regId = this.dataset.regId;
+            var sel   = document.getElementById('change_test_select_' + regId);
+            if (!sel) return;
+
+            // Add the hidden change_test field to the form and submit.
+            var hid = document.createElement('input');
+            hid.type = 'hidden';
+            hid.name = 'change_test_' + regId;
+            hid.value = sel.value;
+            form.appendChild(hid);
+            form.submit();
+        });
+    });
+})();
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>

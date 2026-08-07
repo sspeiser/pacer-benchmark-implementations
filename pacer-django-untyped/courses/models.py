@@ -731,6 +731,42 @@ class TestResult(models.Model):
         return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
 
 
+# Helper function to find the next not-yet-passed test for a participant.
+def get_next_not_yet_passed_test(user, course):
+    """
+    Return the next not-yet-passed test for a participant in a course.
+
+    The "next not-yet-passed test" is the lowest-numbered test in the course
+    for which the user has **no recorded passing result**.  A passing result is
+    one where the user attended and was graded as having passed (passed=True on
+    TestResult).
+
+    If every test has been passed, returns None.
+    """
+    # Collect the set of test IDs that have a passing result for this user.
+    passed_test_ids = (
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=course,
+            test_date__course_run__status__ne=CourseRun.Status.DEMO,
+            result__attended=True,
+            result__passed=True,
+        )
+        .values_list("test_id", flat=True)
+        .distinct()
+    )
+
+    # All tests, ordered by running_number.
+    all_tests = Test.objects.filter(course=course).order_by("running_number")
+
+    for test in all_tests:
+        if test.id not in passed_test_ids:
+            return test
+
+    return None
+
+
+
 class ActivityLog(models.Model):
     """
     Tracks user activity in courses.

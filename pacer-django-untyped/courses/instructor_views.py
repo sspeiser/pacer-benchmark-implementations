@@ -1214,6 +1214,7 @@ def course_run_schedule(
     )
 
 
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1225,22 +1226,174 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    The page also allows:
+    - adding a walk-in (new registration for this date), and
+    - changing which test an existing registration is for.
+
+    Neither of those actions touches scores or pass/fail values.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
+    from .models import get_next_not_yet_passed_test
+    from django.contrib.auth import get_user_model as _gul
+    User = _gul()
+
     test_date = get_object_or_404(
         TestDate, id=test_date_id, course_run__course=course
     )
 
+    # Always work with the freshest queryset so changes are visible immediately.
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Build the select options for tests (always all tests in the course).
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
     if request.method == "POST":
+        # ----- Walk-in: register a new participant ---------- #
+        add_user_id = request.POST.get("_add_user_id")
+        if add_user_id:
+            try:
+                new_user = User.objects.get(id=int(add_user_id))
+            except (ValueError, User.DoesNotExist):
+                messages.error(request, "Invalid participant selected.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            # Resolve the target test.
+            chosen_test = None
+            add_test_id = request.POST.get("_add_test_id") or ""
+            if add_test_id:
+                try:
+                    chosen_test = Test.objects.get(
+                        id=int(add_test_id), course=course
+                    )
+                except (ValueError, Test.DoesNotExist):
+                    messages.error(request, "Invalid test selected.")
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+            else:
+                chosen_test = get_next_not_yet_passed_test(new_user, course)
+
+            if not chosen_test:
+                messages.error(
+                    request,
+                    f"{new_user.username} has no next not-yet-passed test. "
+                    "Please choose a specific test explicitly.",
+                )
+            else:
+                # Check for duplicate.
+                duplicate = TestRegistration.objects.filter(
+                    user=new_user, test=chosen_test, test_date=test_date
+                ).exists()
+                if duplicate:
+                    messages.warning(
+                        request,
+                        f"{new_user.username} is already registered for "
+                        f"{chosen_test.title} on this date.",
+                    )
+                else:
+                    TestRegistration.objects.create(
+                        user=new_user, test=chosen_test, test_date=test_date
+                    )
+                    messages.success(
+                        request,
+                        f"Registered {new_user.username} for {chosen_test.title}.",
+                    )
+
+            # Refresh and re-render (do not save grades during add).
+            registrations = (
+                TestRegistration.objects.filter(test_date=test_date)
+                .select_related("user", "test", "result")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "all_tests": all_tests,
+                },
+            )
+
+        # ----- Change-test actions ---------- (may be multiple)
+        changed_reg_ids = []
+        for key, test_id_val in request.POST.items():
+            if not key.startswith("change_test_"):
+                continue
+            if not test_id_val:
+                continue
+            try:
+                reg_id = int(key.split("_", 2)[-1])
+                new_test_id = int(test_id_val)
+            except (IndexError, ValueError):
+                continue
+
+            reg = TestRegistration.objects.filter(
+                id=reg_id, test_date=test_date
+            ).select_related("user").first()
+            if not reg:
+                continue
+
+            try:
+                ch_test = Test.objects.get(id=new_test_id, course=course)
+            except (ValueError, Test.DoesNotExist):
+                continue
+
+            # Check for duplicate.
+            if TestRegistration.objects.filter(
+                user=reg.user, test=ch_test, test_date=test_date
+            ).exclude(id=reg.id).exists():
+                messages.warning(
+                    request,
+                    f"{reg.user.username} is already registered for "
+                    f"{ch_test.title} on this date.",
+                )
+            else:
+                reg.test = ch_test
+                reg.save(update_fields=["test"])
+                changed_reg_ids.append(reg.id)
+                messages.success(
+                    request,
+                    f"Moved {reg.user.username}'s registration to {ch_test.title}.",
+                )
+
+        if changed_reg_ids:
+            # Refresh and re-render (do not save grades during change-test).
+            registrations = (
+                TestRegistration.objects.filter(test_date=test_date)
+                .select_related("user", "test", "result")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "all_tests": all_tests,
+                },
+            )
+
+        # ----- Grade-grid save (no walk-in / change-test action was triggered)
         parsed = []
         errors = []
 
@@ -1289,6 +1442,7 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "all_tests": all_tests,
                 },
             )
 
@@ -1311,6 +1465,18 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # GET — render template
+    course_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    # Set of user ids already registered for this test_date.
+    existing_user_ids = set(
+        reg.user_id for reg in registrations
+    )
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1320,5 +1486,9 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "all_tests": all_tests,
+            "course_participants": course_participants,
+            "existing_user_ids": existing_user_ids,
         },
     )
+
