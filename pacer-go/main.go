@@ -109,6 +109,9 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/add-registration/", handlers.AddTestRegistration(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/registrations/{regID}/change-test/", handlers.ChangeRegistrationTest(database))
 
+	// Student detail page (read-only)
+	mux.HandleFunc("GET /courses/{slug}/instructor/students/{userID}", handlers.StudentDetail(database, renderer))
+
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
 
@@ -257,6 +260,16 @@ func parseTemplates() (*template.Template, error) {
 				return "—"
 			}
 			return t.Format("02.01.2006 15:04")
+		},
+		"formatDateStr": func(s string) string {
+			if s == "" {
+				return "—"
+			}
+			t, err := time.Parse("2006-01-02", s)
+			if err != nil {
+				return s
+			}
+			return t.Format("02.01.2006")
 		},
 		"statusClass": func(status string) string {
 			switch status {

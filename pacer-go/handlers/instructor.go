@@ -2247,3 +2247,304 @@ func hasUpcomingRegistration(db *sql.DB, userID int64) bool {
 	}
 	return count > 0
 }
+
+// ---------- Student detail page (read-only) ----------
+
+// studentRunRow is one row of the course runs list on the student detail page.
+type studentRunRow struct {
+	RunID       int64
+	Title       string
+	StartDate   string
+	EndDate     string
+	Status      string
+	StatusLabel string
+	Sequence    int
+}
+
+// studentUnitRow is one row of the unit progress table on the student detail page.
+type studentUnitRow struct {
+	Num        int
+	Title      string
+	Finished   bool
+	FinishedAt *time.Time
+}
+
+// studentTestSitting displays all info needed for a test history row.
+type studentTestSitting struct {
+	TestNumber    int
+	TestTitle     string
+	TestDateStr   string // formatted date string
+	Attended      string // "yes" or "no"
+	Awaiting      bool
+	PassedLabel   string // "passed" or "" (failed)
+	ScoreDisplay  string // e.g. "85%" or empty
+	Notes         string // recorded note
+}
+
+// StudentDetail shows a read-only student detail page for an instructor.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		userIDStr := r.PathValue("userID")
+		userID, err := strconv.ParseInt(userIDStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		if !canManageEnrollments(user, cu) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+
+		// Fetch the student (participant)
+		var student models.User
+		err = db.QueryRow("SELECT id, email, username, first_name, last_name FROM users WHERE id = ?", userID).Scan(
+			&student.ID, &student.Email, &student.Username,
+			&student.FirstName, &student.LastName)
+		if err == sql.ErrNoRows {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		// Get the participant's pace
+		var pace string
+		err = db.QueryRow("SELECT pace FROM course_users WHERE user_id = ? AND course_id = ?", userID, course.ID).Scan(&pace)
+		if err != nil {
+			pace = "normal"
+		}
+		studentName := student.Username
+
+		pc := services.NewProgressCalculator(db, *course)
+
+		// --- Statistics ---
+		var runCount int
+		db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments cre
+			JOIN course_runs cr ON cr.id = cre.course_run_id
+			WHERE cre.user_id = ? AND cr.status != 'demo'`, userID).Scan(&runCount)
+
+		unitsWithStatus, err := pc.ComputeUnitsWithStatus(userID, pace)
+		if err != nil {
+			http.Error(w, "progress error", http.StatusInternalServerError)
+			return
+		}
+		var unitsDone int
+		for _, u := range unitsWithStatus {
+			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+				unitsDone++
+			}
+		}
+
+		testsWithStatus, err := pc.ComputeTestsWithStatus(userID, pace)
+		if err != nil {
+			http.Error(w, "progress error", http.StatusInternalServerError)
+			return
+		}
+		var testsDone int
+		for _, t := range testsWithStatus {
+			if t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate {
+				testsDone++
+			}
+		}
+
+		totalTestFailures := computeTotalFailedSittings(db, userID, course.ID)
+
+		nextTestID := nextNotYetPassedTestID(db, course.ID, userID)
+		openFailuresDisplay := "—"
+		if nextTestID != 0 {
+			of := computeFailedSittingCount(db, userID, course.ID, nextTestID)
+			openFailuresDisplay = strconv.Itoa(of)
+		}
+
+		now := time.Now()
+		daysSinceLastAttended := "—"
+		days := computeDaysSinceLastAttended(db, userID, course.ID, now)
+		if days >= 0 {
+			daysSinceLastAttended = strconv.Itoa(days)
+		}
+
+		hasUpcoming := hasUpcomingRegistration(db, userID)
+
+		status, _ := pc.ParticipantStatus(userID, pace)
+		var statusLabel, statusClass string
+		switch status {
+		case services.ParticipantGreen:
+			statusLabel, statusClass = "On track", "status-green"
+		case services.ParticipantYellow:
+			statusLabel, statusClass = "Behind", "status-yellow"
+		default:
+			statusLabel, statusClass = "At risk", "status-red"
+		}
+
+		var nextTestTitle string
+		if nextTestID != 0 {
+			db.QueryRow("SELECT title FROM tests WHERE id = ?", nextTestID).Scan(&nextTestTitle)
+		}
+
+		// --- Course runs list ---
+		runRows, err := db.Query(`
+			SELECT cr.id, cr.title, cr.start_date, cr.end_date, cr.status, cre.sequence
+			FROM course_run_enrollments cre
+			JOIN course_runs cr ON cr.id = cre.course_run_id
+			WHERE cre.user_id = ? AND cr.course_id = ? ORDER BY cre.sequence ASC`, userID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		var studentRuns []studentRunRow
+		for runRows.Next() {
+			var row studentRunRow
+			runRows.Scan(&row.RunID, &row.Title, &row.StartDate, &row.EndDate, &row.Status, &row.Sequence)
+			cr2 := models.CourseRun{Status: row.Status}
+			row.StatusLabel = cr2.StatusLabel()
+			studentRuns = append(studentRuns, row)
+		}
+		runRows.Close()
+
+		// --- Unit progress (finished vs in-progress) ---
+		var finishedUnits []studentUnitRow
+		var inProgressUnits []studentUnitRow
+		for _, u := range unitsWithStatus {
+			row := studentUnitRow{Num: u.Unit.RunningNumber, Title: u.Unit.Title}
+			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+				row.Finished = true
+				if u.Progress != nil && u.Progress.FinishedAt != nil {
+					tCopy := *u.Progress.FinishedAt
+					row.FinishedAt = &tCopy
+				}
+				finishedUnits = append(finishedUnits, row)
+			} else if u.Progress != nil && u.Progress.StartedAt != nil {
+				row.Finished = false
+				inProgressUnits = append(inProgressUnits, row)
+			}
+		}
+
+		// --- Test history (every registration with its result) ---
+		testRows, err := db.Query(`
+			SELECT t.running_number, t.title, td.scheduled_at,
+			       tr2.attended, tr2.percentage, tr2.passed
+			FROM test_registrations tr
+			JOIN tests t ON t.id = tr.test_id
+			JOIN test_dates td ON td.id = tr.test_date_id
+			LEFT JOIN test_results tr2 ON tr2.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND t.course_id = ?
+			ORDER BY td.scheduled_at ASC, t.running_number ASC`, userID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		defer testRows.Close()
+
+		var sittingList []studentTestSitting
+		for testRows.Next() {
+			var sit studentTestSitting
+			var rawAttended sql.NullInt64
+			var score sql.NullFloat64
+			var passed sql.NullInt64
+			var dateStr string
+			if err := testRows.Scan(&sit.TestNumber, &sit.TestTitle, &dateStr, &rawAttended, &score, &passed, &sit.Notes); err != nil {
+				continue
+			}
+			sit.TestDateStr = formatDate(timeFromDB(dateStr))
+
+			hasPassedGrade := passed.Valid && (passed.Int64 == 1 || passed.Int64 == 0)
+			hasScore := score.Valid
+			hasAnyResultData := rawAttended.Valid || hasScore || hasPassedGrade
+
+			if !hasAnyResultData {
+				sit.Awaiting = true
+				sit.Attended = ""
+				// No record at all — don't list in history
+				continue
+			}
+
+			if rawAttended.Int64 == 1 {
+				sit.Attended = "yes"
+			} else {
+				sit.Attended = "no"
+			}
+
+			// If no grading data exists (only attended flag set), still awaiting result
+			if !hasScore && !hasPassedGrade {
+				sit.Awaiting = true
+				sittingList = append(sittingList, sit)
+				continue
+			}
+
+			// Check if passed
+			if hasPassedGrade && passed.Int64 == 1 {
+				sit.PassedLabel = "passed"
+			} else {
+				// Failed pass check but still has grading data or score
+				if hasScore {
+					pct := score.Float64
+					sit.ScoreDisplay = formatPercent(pct) + "%"
+				}
+			}
+
+			sittingList = append(sittingList, sit)
+		}
+
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"StudentName":                studentName,
+				"StudentEmail":               student.Email,
+				"Pace":                       pace,
+				"RunCount":                   runCount,
+				"UnitsDone":                  unitsDone,
+				"TotalUnits":                 len(unitsWithStatus),
+				"TestsDone":                  testsDone,
+				"TotalTests":                 len(testsWithStatus),
+				"TotalTestFailures":          totalTestFailures,
+				"OpenFailures":               openFailuresDisplay,
+				"DaysSinceLastAttending":     daysSinceLastAttended,
+				"RegisteredAhead":            hasUpcoming,
+				"StatusLabel":                statusLabel,
+				"StatusClass":                statusClass,
+				"NextTestTitle":              nextTestTitle,
+				"StudentRuns":                studentRuns,
+				"FinishedUnits":              finishedUnits,
+				"InProgressUnits":            inProgressUnits,
+				"TestSittings":               sittingList,
+			},
+		})
+	}
+}
+
+// timeFromDB converts a database datetime string to time.Time.
+func timeFromDB(s string) time.Time {
+	t, err := time.Parse("2006-01-02 15:04:05", s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// formatDate formats a time using the application's date format.
+func formatDate(t time.Time) string {
+	return t.Format("02.01.2006")
+}
+
+// formatPercent returns a score with one decimal place, omitting trailing zeros.
+func formatPercent(p float64) string {
+	s := fmt.Sprintf("%.1f", p)
+	// Remove trailing zero if it's the only decimal digit
+	if strings.HasSuffix(s, "0") && strings.Contains(s, ".") {
+		s = s[:len(s)-2] // remove .0
+	}
+	return s
+}
