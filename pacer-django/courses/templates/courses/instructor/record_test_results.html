@@ -1,6 +1,14 @@
 {% extends 'courses/course_base.html' %}
 
-{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
+{% block stylesheet %}
+<style>
+.change-test-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+</style>
+{% endblock %}
 
 {% block course_content %}
 <h1>Record Test Results</h1>
@@ -18,7 +26,8 @@
 {% endif %}
 
 {% if registrations %}
-<form method="post">
+<h2>Results grid</h2>
+<form method="post" id="results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -29,6 +38,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -52,9 +62,9 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="">unset</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>failed</option>
                     </select>
                 </td>
                 <td>
@@ -62,18 +72,130 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td style="white-space: nowrap;">
+                    <form action="{% url 'courses:record_test_results' slug=course.slug test_date_id=test_date.id %}"
+                          method="post"
+                          class="change-test-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_test">
+                        <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+                        <select name="change_test_id">
+                            {% for test in tests_list %}
+                                {# Default to participant's next not-yet-passed test per spec #}
+                                {% with default_id=default_test_ids|get_item:reg.id %}
+                                    {% if test.id == reg.test.id or (default_id and test.id == default_id) %}
+                                        <option value="{{ test.id }}" selected>{{ test.title }}</option>
+                                    {% else %}
+                                        <option value="{{ test.id }}">{{ test.title }}</option>
+                                    {% endif %}
+                                {% endwith %}
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary">Change test</button>
+                    </form>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="action" value="save_results" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
 {% else %}
-<p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+<p class="muted">No registrations for this test date yet.</p>
 {% endif %}
+
+<h2>Add participant</h2>
+<form method="post" id="walkin-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_walkin">
+    <table>
+        <tr>
+            <td style="vertical-align: top;"><label for="walkin_user_id">Participant</label></td>
+            <td style="vertical-align: top;">
+                <select id="walkin_user_id" name="walkin_user_id" required>
+                    <option value="">— select participant —</option>
+                    {% for opt in walkin_options %}
+                        <option value="{{ opt.course_user.user_id }}"
+                                data-default-test-id="{{ opt.default_test_id }}">{{ opt.username }}</option>
+                    {% endfor %}
+                </select>
+            </td>
+        </tr>
+        <tr>
+            <td style="vertical-align: top;"><label for="walkin_test_id">Test</label></td>
+            <td style="vertical-align: top;">
+                <select id="walkin_test_id" name="walkin_test_id" required disabled>
+                    <option value="">— select a test —</option>
+                </select>
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <button type="submit" class="btn-primary">Add participant</button>
+            </td>
+        </tr>
+    </table>
+</form>
+
+<script>
+(function() {
+    'use strict';
+
+    // All tests for the course (passed as JSON from view)
+    var ALL_TESTS = {{ tests_of_course|safe }};
+
+    // Default test IDs keyed by participant user_id (from walkin_options)
+    var DEFAULT_MAP = {};
+    {% for opt in walkin_options %}
+        DEFAULT_MAP[{{ opt.course_user.user_id }}] = {{ opt.default_test_id }};
+    {% endfor %}
+
+    var userSelect = document.getElementById('walkin_user_id');
+    var testSelect = document.getElementById('walkin_test_id');
+
+    function buildTestOptions(defaultTestId) {
+        testSelect.innerHTML = '';
+        testSelect.disabled = false;
+
+        var placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '— select a test —';
+        testSelect.appendChild(placeholder);
+
+        for (var i = 0; i < ALL_TESTS.length; i++) {
+            var t = ALL_TESTS[i];
+            var optEl = document.createElement('option');
+            optEl.value = t.id;
+            optEl.textContent = t.title;
+            testSelect.appendChild(optEl);
+        }
+
+        if (defaultTestId != null && defaultTestId > 0) {
+            for (var j = 0; j < testSelect.options.length; j++) {
+                if (testSelect.options[j].value == String(defaultTestId)) {
+                    testSelect.options[j].selected = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    userSelect.addEventListener('change', function() {
+        var userId = this.value;
+        var defaultTestId = DEFAULT_MAP[userId];
+        // Even without a default, allow choosing any test explicitly per spec
+        if (userId && ALL_TESTS.length > 0) {
+            buildTestOptions(defaultTestId != null ? defaultTestId : -1);
+        } else {
+            testSelect.innerHTML = '<option value="">— select a test —</option>';
+            testSelect.disabled = true;
+        }
+    });
+
+})();
+</script>
 
 {% endblock %}
