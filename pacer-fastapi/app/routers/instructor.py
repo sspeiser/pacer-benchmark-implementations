@@ -701,6 +701,7 @@ def course_run_overview(
                     TestStatus.PASSED_LATE,
                     TestStatus.FAILED,
                     TestStatus.REGISTERED_NOT_GRADED,
+                    TestStatus.PENDING_GRADE,
                 ):
                     next_test = ti.test.title
                     break
@@ -747,6 +748,7 @@ def course_run_overview(
                 TestStatus.PASSED_LATE,
                 TestStatus.FAILED,
                 TestStatus.REGISTERED_NOT_GRADED,
+                TestStatus.PENDING_GRADE,
             ):
                 next_test = ti.test.title
                 break

@@ -61,6 +61,7 @@ class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
     REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -71,6 +72,7 @@ class TestStatus(Enum):
             "not_yet_due": "status-grey",
             "overdue": "status-red",
             "registered_not_graded": "status-registered",
+            "pending_grade": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,6 +84,7 @@ class TestStatus(Enum):
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
             "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -262,14 +265,38 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
+        # Requirement 1: Failed means attended AND graded as fail
+        # Requirement 2: Absence is not failure - treated as test not taken
+        # Requirement 3: Not-yet-graded is neither failure nor overdue
         if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            # Check attendance first - it's authoritative (requirement 2)
+            if result.attended:
+                # Attended: check pass/fail result
+                if result.passed is True:
+                    # Passed - check if late
+                    if due_date and registration and registration.test_date.scheduled_at > due_date:
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+                elif result.passed is False:
+                    # Attended AND failed - this is the only case that's Failed (requirement 1)
+                    return TestStatus.FAILED
+                else:
+                    # Attended but no pass/fail recorded (passed is None)
+                    # Still awaiting a grade - not failed, not overdue (requirement 3)
+                    return TestStatus.PENDING_GRADE
+            else:
+                # Absent (not attended) - never a failure (requirement 2)
+                # Treated as test not taken: overdue if past due date, not yet due otherwise
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+        
+        # No result recorded for this registration
         if registration:
+            # Registered but no result at all - awaiting a grade (requirement 3)
             return TestStatus.REGISTERED_NOT_GRADED
+        
+        # Never registered - behaves as before (requirement 5)
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -410,9 +437,10 @@ class ProgressCalculator:
             for r in all_results:
                 if r:
                     has_graded = True
-                    if r.passed:
+                    # Only count as passed/failed if the student attended (requirement 1 & 2)
+                    if r.passed is True and r.attended:
                         has_passed = True
-                    elif not r.passed:  # passed is False (not None)
+                    elif r.passed is False and r.attended:  # passed is False (not None) AND attended
                         has_failed = True
             
             # Use aggregated result for status calculation
@@ -421,9 +449,9 @@ class ProgressCalculator:
             
             # Override status if aggregate shows passed but individual registration doesn't
             if has_passed:
-                # Find a passing result to use as effective
+                # Find a passing result (with attendance) to use as effective
                 for r in all_results:
-                    if r and r.passed:
+                    if r and r.passed is True and r.attended:
                         effective_result = r
                         # Find the registration this result belongs to
                         for reg in registrations:
