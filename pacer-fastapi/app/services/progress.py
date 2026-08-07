@@ -138,6 +138,11 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    # New fields for richer per-student metrics
+    total_failed_sittings: int = 0
+    open_failures: int | None = None  # None means no next test (passed everything)
+    days_since_last_attended: int | None = None  # None means never attended
+    has_future_registration: bool = False
 
 
 class ProgressCalculator:
@@ -552,6 +557,198 @@ class ProgressCalculator:
                 .first()
             )
             pace = cu.pace if cu else "normal"
-            participants.append(self._build_participant_info(user, pace))
+            info = self._build_participant_info(user, pace)
+            # Enrich with whole-history metrics
+            info = self._enrich_with_history_metrics(user.id, info)
+            participants.append(info)
 
         return participants
+
+    def _get_all_registrations(self, user_id: int) -> list[TestRegistration]:
+        """All non-demo test registrations for a user in this course.
+        
+        Uses whole history (all runs the user has ever been enrolled in,
+        excluding demo runs which don't count towards progression).
+        """
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .all()
+        )
+        # Exclude demo-run registrations
+        return [
+            reg for reg in registrations
+            if reg.test_date.course_run.status != "demo"
+        ]
+
+    def _count_total_failed_sittings(self, user_id: int) -> int:
+        """Count all failed sittings (attended + graded as failed) across whole history."""
+        total = 0
+        for reg in self._get_all_registrations(user_id):
+            if reg.result and reg.result.attended and reg.result.passed is False:
+                total += 1
+        return total
+
+    def _count_failed_sittings_for_test(self, user_id: int, test_id: int) -> int:
+        """Count failed sittings for a specific test."""
+        count = 0
+        for reg in self._get_all_registrations(user_id):
+            if reg.test_id == test_id and reg.result:
+                if reg.result.attended and reg.result.passed is False:
+                    count += 1
+        return count
+
+    def _days_since_last_attended(self, user_id: int) -> int | None:
+        """Days since most recent attended test. None if never attended."""
+        from datetime import time as dt_time
+        
+        now = datetime.now(tz=BERLIN_TZ)
+        latest_scheduled_at: datetime | None = None
+        
+        for reg in self._get_all_registrations(user_id):
+            if reg.result and reg.result.attended:
+                # The attendance date is the test_date's scheduled_at
+                scheduled = reg.test_date.scheduled_at
+                # Normalize tz info
+                if scheduled.tzinfo is None:
+                    scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+                if latest_scheduled_at is None or scheduled > latest_scheduled_at:
+                    latest_scheduled_at = scheduled
+        
+        if latest_scheduled_at is None:
+            return None
+        
+        # Calculate whole days elapsed
+        today = now.date()
+        attended_date = latest_scheduled_at.date()
+        delta = today - attended_date
+        return delta.days
+
+    def _has_future_registration(self, user_id: int) -> bool:
+        """Whether the user has any registration for a date in the future.
+        
+        Checks all non-demo registrations (consistent with whole-history
+        filtering where demo runs don't count).
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+        
+        all_registrations = self._get_all_registrations(user_id)
+        
+        for reg in all_registrations:
+            scheduled = reg.test_date.scheduled_at
+            # Ensure both datetimes are tz-aware for comparison
+            if scheduled.tzinfo is None:
+                scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+            if scheduled > now:
+                return True
+        return False
+
+    def _enrich_with_history_metrics(self, user_id: int, info: ParticipantInfo) -> ParticipantInfo:
+        """Add historical metrics to participant info for run overview."""
+        info.total_failed_sittings = self._count_total_failed_sittings(user_id)
+        
+        # Compute next test over whole history
+        info.open_failures = self._open_failures_for_next_test(user_id, info)
+        info.days_since_last_attended = self._days_since_last_attended(user_id)
+        info.has_future_registration = self._has_future_registration(user_id)
+        
+        return info
+
+    def _open_failures_for_next_test(self, user_id: int, info: ParticipantInfo) -> int | None:
+        """Count failed sittings of the user's next test. None if no next test.
+        
+        Next test = lowest-numbered test with no passing result (whole history).
+        """
+        # Determine the next test
+        next_test_id = self._determine_next_test_id(user_id)
+        
+        if next_test_id is None:
+            return None  # Passed everything
+        
+        return self._count_failed_sittings_for_test(user_id, next_test_id)
+
+    def _determine_next_test_id(self, user_id: int) -> int | None:
+        """Find the lowest-numbered test with no passing result.
+        
+        Returns test ID or None if all tests are passed.
+        Uses whole history (all non-demo registrations).
+        """
+        # Get set of passed test IDs
+        passed_test_ids = set()
+        for reg in self._get_all_registrations(user_id):
+            if reg.result and reg.result.attended and reg.result.passed is True:
+                passed_test_ids.add(reg.test_id)
+        
+        # Find lowest-numbered test not in passed set
+        for test in self.course.tests:  # Already ordered by running_number
+            if test.id not in passed_test_ids:
+                return test.id
+        
+        return None  # All tests passed
+
+
+@dataclass
+class NextTestSummaryRow:
+    """A row in the next-test summary table."""
+    test: Test
+    up_next_count: int = 0
+    retry_count: int = 0
+
+
+class RunOverviewSummary:
+    """Summary data for a course run's overview page."""
+    def __init__(self, db: Session, course_run: CourseRun):
+        self.db = db
+        self.course_run = course_run
+        self.calc: ProgressCalculator | None = None  # Set later
+        
+    @property
+    def calculator(self) -> ProgressCalculator:
+        assert self.calc is not None, "calc must be set"
+        return self.calc
+    
+    @calculator.setter
+    def calculator(self, value: ProgressCalculator):
+        self.calc = value
+
+    def build_test_summaries(self) -> list[NextTestSummaryRow]:
+        """Build the next-test summary rows.
+        
+        For each test of the course (in order), compute:
+        - up_next: how many run participants have this test as their next test
+        - retry: of those, how many have at least one failed sitting of it
+        """
+        course = self.course_run.course
+        tests = course.tests  # Already ordered by running_number
+        
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == self.course_run.id)
+            .all()
+        )
+        
+        participant_user_ids = [e.user_id for e in enrollments if not e.user.is_staff]
+        
+        # Map: test_id -> (up_next_count, retry_count)
+        summary_data: dict[int, tuple[int, int]] = {
+            t.id: (0, 0) for t in tests
+        }
+        
+        for user_id in participant_user_ids:
+            next_test_id = self.calculator._determine_next_test_id(user_id)
+            if next_test_id and next_test_id in summary_data:
+                up_count, retry_count = summary_data[next_test_id]
+                new_up = up_count + 1
+                # Check if user has failed this test at least once
+                failed_count = self.calculator._count_failed_sittings_for_test(user_id, next_test_id)
+                new_retry = retry_count + (1 if failed_count > 0 else 0)
+                summary_data[next_test_id] = (new_up, new_retry)
+        
+        rows = []
+        for test in tests:
+            up_next, retry = summary_data.get(test.id, (0, 0))
+            rows.append(NextTestSummaryRow(test=test, up_next_count=up_next, retry_count=retry))
+        
+        return rows
