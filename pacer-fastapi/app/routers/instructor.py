@@ -36,7 +36,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ProgressCalculator, _build_student_detail_data
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -688,6 +688,47 @@ def course_run_overview(
     summary = calc.get_run_next_test_summary(course_run)
     base.update({"course_run": course_run, "participants": participants, "next_test_summary": summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+
+@router.get("/{slug}/instructor/student/{user_id}/", response_class=HTMLResponse)
+def student_detail_page(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a student in the course."""
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Find and verify the requested student is a participant of this course.
+    student = (
+        db.get(User, user_id)
+    )
+    if not student:
+        raise HTTPException(status_code=404)
+
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == student.id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    data = _build_student_detail_data(db, ctx.course, student.id)
+    data["student"] = student
+    base.update(data)
+    return _templates().TemplateResponse(
+        request, "courses/student_detail.html", base
+    )
 
 
 # ---- Course-run enrollments ----
