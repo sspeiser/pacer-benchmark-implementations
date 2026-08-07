@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$participants := index .Data "Participants"}}
+{{$nnpMap := index .Data "NextNotYetPassedMap"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -58,6 +61,22 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                {{/* Compute default test ID for this registration */}}
+                {{$defaultTest := $.Reg.TestID}}
+                {{$nnpVal := index $nnpMap $.Reg.UserID}}
+                {{if $nnpVal}}{{$defaultTest = $nnpVal}}{{end}}
+
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test/" style="display:inline;margin:0;padding:0;">
+                    <input type="hidden" name="reg_id" value="{{$regID}}">
+                    <select name="test_id" style="width:auto;" class="small-input">
+                        {{range $tests}}
+                            <option value="{{.ID}}"{{if eq .ID $defaultTest}} selected{{end}}>{{.RunningNumber}}: {{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn btn-sm">Change test</button>
+                </form>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -68,7 +87,62 @@
 </form>
 {{end}}
 
+<hr style="margin:1.5rem 0;">
+
+<h2>Add Walk-In Registration</h2>
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/walk-in/" id="walkin-form">
+    <label for="participant">Participant
+        <select id="participant" name="participant_id" style="width:auto;">
+            {{range $participants}}
+                {{if not (index $.RegisteredUserIDs .ID)}}
+                    {{$nnp := index $nnpMap .ID}}
+                    <option value="{{.ID}}" data-default-nnp="{{default 0 $nnp}}">{{.Username}}</option>
+                {{end}}
+            {{end}}
+        </select>
+    </label>
+    
+    <label for="test">Test
+        <select id="test" name="test_id" style="width:auto;">
+            {{range $tests}}<option value="{{.ID}}">{{.RunningNumber}}: {{.Title}}</option>{{end}}
+        </select>
+    </label>
+    
+    <button type="submit" class="btn-primary" id="add-button">Add participant</button>
+</form>
+
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    var participantSelect = document.getElementById("participant");
+    var testSelect = document.getElementById("test");
+
+    // Set initial default based on first option's data-default-nnp.
+    if (participantSelect.options.length > 0) {
+        updateTestDefault(participantSelect.value);
+    }
+
+    function updateTestDefault(participantID) {
+        var selectedOpt = participantSelect.querySelector("option[value='" + participantID + "']");
+        if (!selectedOpt || !selectedOpt.dataset.defaultNnp) return;
+        var nnpID = parseInt(selectedOpt.dataset.defaultNnp, 10);
+
+        // Find the test option matching the NNP.
+        for (var i = 0; i < testSelect.options.length; i++) {
+            if (parseInt(testSelect.options[i].value, 10) === nnpID) {
+                testSelect.selectedIndex = i;
+                break;
+            }
+        }
+    }
+
+    participantSelect.addEventListener("change", function() {
+        updateTestDefault(this.value);
+    });
+});
+</script>
+
 {{end}}
