@@ -72,6 +72,7 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 }
 
 // loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// Excludes Demo runs because they must not contribute to progress figures.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
@@ -79,7 +80,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -557,7 +558,11 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the best registration/result per test across all runs,
+// plus results and test dates. For cross-run aggregation, if a user has multiple
+// registrations for the same test (in different runs), we pick the one with the
+// best outcome: passed > failed > registered-not-graded. Registrations in Demo
+// runs are excluded.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,63 +573,91 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations across all runs (excluding Demo runs), with results joined in.
+	// We'll pick the best result per test for cross-run aggregation.
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       res.id as res_id, 
+		       CASE WHEN res.passed IS NULL THEN -1 WHEN res.passed = 1 THEN 2 ELSE 1 END as outcome,
+		       td.scheduled_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		ORDER BY outcome DESC, tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	type regEntry struct {
+		regID       int64
+		testID      int64
+		resultID    sql.NullInt64
+		outcome     int // -1=no result, 1=failed, 2=passed
+		scheduledAt time.Time
+		registration models.TestRegistration
+		result       models.TestResult
+	}
+
+	// Keep only the first (best) registration per test.
+	bestByTest := make(map[int64]*regEntry)
+
 	for rows.Next() {
-		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var re regEntry
+		if err = rows.Scan(
+			&re.regID, &re.registration.UserID, &re.testID, &re.registration.TestDateID, &re.registration.RegisteredAt,
+			&re.resultID, &re.outcome, &re.scheduledAt,
+		); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+		re.registration.ID = re.regID
+
+		// Load full result if available
+		if re.resultID.Valid {
+			var res models.TestResult
+			scanErr := p.db.QueryRow(`
+				SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
+				FROM test_results WHERE id = ?`, re.resultID.Int64).Scan(
+				&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
+				&res.Notes, &res.RecordedAt, &res.RecordedByID,
+			)
+			if scanErr == nil {
+				re.result = res
+			}
+		}
+
+		// Only keep the first (best) per test due to ORDER BY outcome DESC
+		if _, exists := bestByTest[re.testID]; !exists {
+			bestByTest[re.testID] = &re
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
-		}
-	}
+	// Build the maps from best results per test
+	for _, re := range bestByTest {
+		regCopy := *re.registration
+		regMap[re.testID] = &regCopy
 
-	// Load test dates
-	for _, tdID := range testDateIDs {
-		var td models.TestDate
-		scanErr := p.db.QueryRow(`
-			SELECT id, course_run_id, scheduled_at, registration_deadline
-			FROM test_dates WHERE id = ?`, tdID).Scan(
-			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
-		)
-		if scanErr == nil {
-			copy := td
-			testDateMap[tdID] = &copy
+		if re.resultID.Valid {
+			copyRes := models.TestResult{
+				ID:                 re.result.ID,
+				TestRegistrationID: re.regID,
+				Attended:           re.result.Attended,
+				Percentage:         re.result.Percentage,
+				Passed:             re.result.Passed,
+				Notes:              re.result.Notes,
+			}
+			resultMap[re.regID] = &copyRes
+		}
+
+		// Load test date for this registration
+		testDateMap[re.registration.TestDateID] = &models.TestDate{
+			ScheduledAt: re.scheduledAt,
 		}
 	}
 
