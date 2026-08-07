@@ -1,0 +1,174 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ student.username }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ student.username }}</h1>
+<p class="muted">{{ student.email }} · Pace: {{ course_user.pace }}</p>
+
+  <section id="statistics">
+    <h2>Statistics</h2>
+    <dl>
+      <dt>Course runs</dt>
+      <dd>{{ participant_info.course_run_count }}</dd>
+
+      <dt>Units progress</dt>
+      <dd>{{ participant_info.completed_units }} / {{ participant_info.total_units }}</dd>
+
+      <dt>Tests progress</dt>
+      <dd>{{ participant_info.passed_tests }} / {{ participant_info.total_tests }}</dd>
+
+      <dt>Test failures</dt>
+      <dd>{{ participant_info.test_failures }}</dd>
+
+      <dt>Open failures</dt>
+      <dd>
+        {% if participant_info.open_failures is none %}
+          —
+        {% else %}
+          {{ participant_info.open_failures }}
+        {% endif %}
+      </dd>
+
+      <dt>Days since last attended</dt>
+      <dd>
+        {% if participant_info.days_since_last_attended is none %}
+          —
+        {% else %}
+          {{ participant_info.days_since_last_attended }}
+        {% endif %}
+      </dd>
+
+      <dt>Registered ahead</dt>
+      <dd>
+        {% if participant_info.registered_ahead %}✓{% else %}No{% endif %}
+      </dd>
+
+      <dt>Next test</dt>
+      <dd>{{ participant_info.next_test }}</dd>
+
+      <dt>Pace</dt>
+      <dd>{{ course_user.pace }}</dd>
+
+      <dt>Status</dt>
+      <dd><span class="status status-{{ participant_info.status.value }}">{{ participant_info.status.label }}</span></dd>
+    </dl>
+  </section>
+
+  <section id="course-runs">
+    <h2>Course runs</h2>
+    {% if course_runs %}
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th>Sequence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for run in course_runs %}
+            <tr>
+              <td>{{ run.title }}</td>
+              <td><time datetime="{{ run.start_date }}">{{ run.start_date | format_date }}</time> – <time datetime="{{ run.end_date }}">{{ run.end_date | format_date }}</time></td>
+              <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
+              <td>{{ run.sequence }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No course runs found for this student.</p>
+    {% endif %}
+  </section>
+
+  <section id="unit-progress">
+    <h2>Unit progress</h2>
+    {% if finished_units or in_progress_units %}
+      <table>
+        <thead>
+          <tr>
+            <th>Unit</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for up in in_progress_units %}
+            <tr>
+              <td>{{ up.unit.running_number }}: {{ up.unit.title }}</td>
+              <td><span class="status status-blue">in progress</span></td>
+            </tr>
+          {% endfor %}
+          {% for up in finished_units %}
+            <tr>
+              <td>{{ up.unit.running_number }}: {{ up.unit.title }}</td>
+              <td>
+                <span class="status status-green">finished</span>
+                <span class="muted small">({{ up.finished_at | format_date }})</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No unit progress recorded for this student.</p>
+    {% endif %}
+  </section>
+
+  <section id="test-history">
+    <h2>Test history</h2>
+    {% if test_registrations %}
+      <table>
+        <thead>
+          <tr>
+            <th>Test</th>
+            <th>Date</th>
+            <th>Attended</th>
+            <th>Score (%)</th>
+            <th>Pass/Fail</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for reg in test_registrations %}
+            <tr>
+              <td>{{ reg.test.running_number }}: {{ reg.test.title }}</td>
+              <td><time datetime="{{ reg.test_date.scheduled_at.isoformat() }}">{{ reg.test_date.scheduled_at | format_datetime }}</time></td>
+              {% if reg.result %}
+                <td>
+                  {% if reg.result.attended %}
+                    yes
+                  {% else %}
+                    no
+                  {% endif %}
+                </td>
+                <td>
+                  {% if reg.result.percentage is not none %}
+                    {{ reg.result.percentage }}%
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td>
+                  {% if reg.result.passed is true %}
+                    passed
+                  {% elif reg.result.passed is false %}
+                    failed
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td>{{ reg.result.notes if reg.result.notes else '' }}</td>
+              {% else %}
+                <td colspan="4"><span class="muted">awaiting a result</span></td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No test registrations found for this student.</p>
+    {% endif %}
+  </section>
+{% endblock %}
