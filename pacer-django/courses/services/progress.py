@@ -105,7 +105,7 @@ class TestStatus(Enum):
         return {
             TestStatus.NOT_YET_DUE: "Not yet due",
             TestStatus.OVERDUE: "Overdue",
-            TestStatus.REGISTERED_NOT_GRADED: "Pending grade",
+            TestStatus.REGISTERED_NOT_GRADED: "Registered",
             TestStatus.PASSED_ON_TIME: "Passed",
             TestStatus.PASSED_LATE: "Passed (late)",
             TestStatus.FAILED: "Failed",
@@ -725,8 +725,12 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = (reg and hasattr(reg, "result") and reg.result 
+                             and reg.result.passed is True)
+                # Failed only when attended AND graded as failing (per requirement 1 & 6)
+                is_failed = (reg and hasattr(reg, "result") and reg.result
+                             and reg.result.attended is True
+                             and reg.result.passed is False)
 
                 if is_failed:
                     tests_failed += 1
@@ -1118,6 +1122,13 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        Rules (per spec):
+        - **Failed**: Only when attended=True AND passed=False (and in no other case).
+        - **Absent**: Attended=False → Not yet due before deadline, Overdue after. Never Failed.
+        - **Not-yet-graded**: No pass/fail recorded → Pending grade. Never Failed, never Overdue.
+        - **Never registered**: Unchanged — Not yet due or Overdue based on deadline.
+        - **Passed**: When attended AND passed=True (on-time or late distinction unchanged).
+
         Args:
             registration: TestRegistration record (or None if not registered)
             due_date: When the test is due (or None if no schedule)
@@ -1127,29 +1138,40 @@ class ProgressCalculator:
             TestStatus enum value
         """
         if not registration:
-            # Not registered - check if overdue
+            # Not registered - check if overdue (unchanged per spec)
             if due_date is None:
                 return TestStatus.NOT_YET_DUE
             if now < due_date:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
+        # Has a registration - get result if it exists
+        result = getattr(registration, "result", None)
+
+        if result is not None:
+            attended = result.attended
+            is_passed = result.passed  # True, False, or None
+
+            if not attended:
+                # Absent → treat as test not taken (per requirement 2)
+                # Not yet due before deadline, Overdue after. Never Failed.
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Attended — check pass/fail result
+            if is_passed is True:
+                # Passed on time or late
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            elif is_passed is False:
+                # Attended AND graded as failing → Failed (per requirement 1)
+                return TestStatus.FAILED
+            else:
+                # No pass/fail recorded yet (even if score is set) → Pending grade
+                # (per requirement 3: never failed, never overdue)
+                return TestStatus.REGISTERED_NOT_GRADED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered but no result recorded yet → Pending grade
         return TestStatus.REGISTERED_NOT_GRADED
