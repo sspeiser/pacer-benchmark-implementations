@@ -323,12 +323,19 @@ def manage_course_runs(
     """
     assert ctx is not None
 
+    from django.db.models import Case, When
+
+    # Annotate with enrollment count that excludes demo-run enrollments
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            # For non-demo runs, count all enrollments; for demo runs, show 0
+            num_enrolled=Case(
+                When(status="demo", then=0),
+                default=Count("enrollments", distinct=True),
+            ),
         )
     )
 
@@ -852,6 +859,28 @@ def course_run_enrollments(
         ).values("user_id")
     ).select_related("user").order_by("user__username")
 
+    # Get all other runs (excluding demo) for move dropdown
+    from django.db.models import Exists, OuterRef
+    
+    all_course_runs = list(
+        CourseRun.objects.filter(course=course).exclude(status="demo")
+        .values_list("id", "title")
+        .order_by("start_date")
+    )
+
+    # Build a map of user_id -> set of run_ids they're enrolled in
+    from django.db.models import Q
+    
+    user_run_enrollments = {}
+    for enrollment in enrolled_enrollments:
+        user_id = enrollment.user_id
+        if user_id not in user_run_enrollments:
+            # Get all runs this user is enrolled in (for this course)
+            user_runs = CourseRunEnrollment.objects.filter(
+                user_id=user_id, course_run__course=course
+            ).values_list("course_run_id", flat=True)
+            user_run_enrollments[user_id] = set(user_runs)
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -862,6 +891,8 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled": enrolled_enrollments,
             "available_participants": all_participants,
+            "all_course_runs": all_course_runs,
+            "user_run_enrollments": user_run_enrollments,
         },
     )
 
@@ -943,6 +974,69 @@ def remove_from_course_run(
         "courses:course_run_enrollments",
         slug=slug,
         course_run_id=course_run_id,
+    )
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def move_to_another_run(
+    request, slug, course_run_id, enrollment_id, ctx = None
+):
+    """
+    Move a participant from one course run to another.
+
+    Deletes the enrollment from the source run and creates an enrollment
+    in the target run. All test results are preserved (they're on TestResult,
+    not on CourseRunEnrollment).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment,
+        id=enrollment_id,
+        course_run__id=course_run_id,
+        course_run__course=course,
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "No target run selected.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    target_run = get_object_or_404(
+        CourseRun, id=target_run_id, course=course
+    )
+
+    # Verify the participant is not already enrolled in the target run
+    existing_enrollment = CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).exists()
+
+    if existing_enrollment:
+        messages.warning(
+            request,
+            f"{enrollment.user.username} is already enrolled in {target_run.title}.",
+        )
+    else:
+        username = enrollment.user.username
+        run_title = target_run.title
+        # Delete from source run
+        enrollment.delete()
+        # Add to target run
+        CourseRunEnrollment.objects.create(user=enrollment.user, course_run=target_run)
+        messages.success(request, f"Moved {username} to {run_title}.")
+
+    return redirect(
+        "courses:course_run_enrollments",
+        slug=slug,
+        course_run_id=target_run_id if not existing_enrollment else course_run_id,
     )
 
 
