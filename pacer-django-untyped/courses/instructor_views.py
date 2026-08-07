@@ -1229,6 +1229,10 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Also supports:
+    - Adding a walk-in participant (registering someone not already registered)
+    - Changing which test an existing registration is for
+    - Recording attendance and notes independently of grading
     """
     assert ctx is not None
     course = ctx.course
@@ -1238,12 +1242,93 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
+    # Get all participants of the course for the add-participant dropdown
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # Get all tests of the course for test selection dropdowns
+    course_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Pre-compute user IDs that are already registered for this test date
+    registered_user_test_pairs = set(
+        TestRegistration.objects.filter(test_date=test_date).values_list(
+            "user_id", "test_id"
+        )
+    )
+
+    # Handle add-participant action (walk-in registration)
+    if request.method == "POST" and "add_participant" in request.POST:
+        from .services.registration import RegistrationService, add_test_date_registration
+
+        service = RegistrationService(course)
+        selected_user_id = request.POST.get("add_participant_user")
+        selected_test_id = request.POST.get("add_participant_test")
+
+        if selected_user_id:
+            # If no test selected, default to next not-yet-passed test
+            user = get_user_model().objects.get(pk=selected_user_id)
+            if not selected_test_id:
+                next_test = service.get_next_not_yet_passed_test(user)
+                if next_test:
+                    selected_test_id = str(next_test.id)
+
+        if selected_user_id and selected_test_id:
+            reg, error = add_test_date_registration(
+                int(selected_user_id), int(selected_test_id), test_date.id
+            )
+            if error:
+                messages.warning(request, error)
+            else:
+                test_title = Test.objects.get(pk=int(selected_test_id)).title
+                messages.success(
+                    request,
+                    f"{reg.user.username} registered for {test_title}."
+                )
+        else:
+            messages.warning(request, "Please select a participant.")
+
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Handle change-test action
+    if request.method == "POST" and "change_test" in request.POST:
+        from .services.registration import change_registration_test
+
+        registration_id = request.POST.get("registration_id")
+        new_test_id = request.POST.get("new_test")
+
+        if registration_id and new_test_id:
+            reg, error = change_registration_test(
+                int(registration_id), int(new_test_id)
+            )
+            if error:
+                messages.warning(request, error)
+            else:
+                test_title = Test.objects.get(pk=int(new_test_id)).title
+                messages.success(
+                    request,
+                    f"{reg.user.username}'s registration moved to {test_title}."
+                )
+
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Handle grade save action (original functionality)
     if request.method == "POST":
         parsed = []
         errors = []
@@ -1293,6 +1378,9 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "participants": participants,
+                    "course_tests": course_tests,
+                    "registered_user_test_pairs": registered_user_test_pairs,
                 },
             )
 
@@ -1324,5 +1412,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "course_tests": course_tests,
+            "registered_user_test_pairs": registered_user_test_pairs,
         },
     )
