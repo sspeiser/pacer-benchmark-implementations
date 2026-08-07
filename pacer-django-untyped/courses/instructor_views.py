@@ -723,8 +723,13 @@ def course_run_overview(
     - Failed tests count
     - Next unit and test
     - Overall status (On track / Behind / At risk)
+    - Course runs count
 
     Supports CSV export via ?format=csv query parameter.
+
+    Filters:
+    - Excludes staff-role users (Requirement 6)
+    - For non-Demo runs, only shows participants enrolled in non-Demo runs (Requirement 6)
     """
     assert ctx is not None
     course = ctx.course
@@ -734,18 +739,50 @@ def course_run_overview(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get all participants enrolled in this specific run
-    enrollments = CourseRunEnrollment.objects.filter(
-        course_run=course_run
-    ).select_related("user")
-    enrolled_user_ids = [e.user_id for e in enrollments]
+    # Determine which enrollments to include based on run status
+    if course_run.status != CourseRun.Status.DEMO:
+        # For non-Demo runs, only count participants enrolled in non-Demo runs
+        # and exclude staff users
+        qualified_enrollments = (
+            CourseRunEnrollment.objects
+            .filter(course_run__course=course)
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .select_related("user")
+            .filter(user__is_staff=False)
+        )
+        qualified_user_ids = set(qualified_enrollments.values_list("user_id", flat=True))
+        # For this specific run, only include users who are enrolled HERE
+        run_enrolled_user_ids = set(
+            CourseRunEnrollment.objects
+            .filter(course_run=course_run)
+            .exclude(user__is_staff=True)
+            .values_list("user_id", flat=True)
+        )
+        # Intersection: users who are both qualified (non-staff, non-demo) AND enrolled in this run
+        enrolled_user_ids = list(qualified_user_ids & run_enrolled_user_ids)
+    else:
+        # For Demo runs, include all enrollments (but still exclude staff)
+        enrolled_user_ids = list(
+            CourseRunEnrollment.objects
+            .filter(course_run=course_run)
+            .exclude(user__is_staff=True)
+            .values_list("user_id", flat=True)
+        )
 
     # Calculate participant data using ProgressCalculator, then filter
     from .services import ProgressCalculator
     calc = ProgressCalculator(course)
-    all_participants = calc.get_instructor_overview()
 
-    # Filter to only participants enrolled in this run
+    # Filter participants - exclude staff users (Requirement 6)
+    all_participants = calc.get_instructor_overview()
+    staff_user_ids = set(
+        CourseUser.objects
+        .filter(course=course, is_participant=True)
+        .filter(user__is_staff=True)
+        .values_list("user_id", flat=True)
+    )
+
+    # Filter to only participants enrolled in this run AND not staff
     participants = [p for p in all_participants if p.user_id in enrolled_user_ids]
 
     # Handle CSV export
