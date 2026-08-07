@@ -177,19 +177,20 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
-    earliest_course_run: str | None
-    units_completed: int
-    units_due: int
-    tests_completed: int
-    tests_due: int
-    tests_failed: int
-    next_unit_number: int | None
-    next_unit_title: str | None
-    next_test_number: int | None
-    next_test_title: str | None
-    overdue_units: int
-    overdue_tests: int
-    status: ParticipantStatus
+    course_runs_count: int = 0
+    earliest_course_run: str | None = None
+    units_completed: int = 0
+    units_due: int = 0
+    tests_completed: int = 0
+    tests_due: int = 0
+    tests_failed: int = 0
+    next_unit_number: int | None = None
+    next_unit_title: str | None = None
+    next_test_number: int | None = None
+    next_test_title: str | None = None
+    overdue_units: int = 0
+    overdue_tests: int = 0
+    status: ParticipantStatus = ParticipantStatus.GREEN
 
     @property
     def units_percentage(self) -> int:
@@ -562,14 +563,18 @@ class ProgressCalculator:
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
         - Failed test count
+        - Number of course runs enrolled in (excluding Demo runs)
         - Earliest course run enrolled
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        Staff users (is_staff=True) are excluded from all overviews.
+        Demo-run enrollments do not contribute to any run's figures.
+
         Args:
             course_run: If given, restrict the roster to exactly the
                 participants enrolled in that run. If None, include every
-                participant of the course.
+                non-staff participant of the course (excluding Demo-only enrollees).
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -585,8 +590,9 @@ class ProgressCalculator:
         )
 
         # Get participants — either all of them, or only those enrolled in the run
+        # Exclude staff users
         participants_qs = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         )
         if course_run is not None:
             enrolled_user_ids = list(
@@ -605,17 +611,31 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
+        # Get all non-Demo enrollments for all participants (for course_runs_count and schedules)
+        non_demo_enrollments = CourseRunEnrollment.objects.filter(
+            course_run__course=self.course,
+            user_id__in=participant_ids,
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO
+        ).select_related("course_run").order_by("user_id", "sequence")
+
+        # Also get ALL enrollments (including Demo) for mapping runs per user
+        all_enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group non-Demo runs by user (for schedules and progress)
         user_runs_map: dict[int, list[CourseRun]] = {}
-        for enrollment in enrollments:
+        for enrollment in non_demo_enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        # Count non-Demo enrollments per user (for course_runs_count)
+        user_runs_count: dict[int, int] = {}
+        for enrollment in non_demo_enrollments:
+            uid = enrollment.user_id
+            user_runs_count[uid] = user_runs_count.get(uid, 0) + 1
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -629,19 +649,21 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results - EXCLUDING Demo run registrations
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        ).select_related("result", "test", "test_date").exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        )
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: registration}} - keep most recent by test_date.scheduled_at
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
+            # Keep the most recent registration for each test (by test date)
             existing = registration_lookup[reg.user_id].get(reg.test_id)
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
@@ -658,7 +680,7 @@ class ProgressCalculator:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
+            # Get user specific non-Demo runs
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
@@ -696,7 +718,7 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats (aggregated across all non-Demo runs)
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -743,6 +765,9 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            
+            # Count of non-Demo course runs this participant is enrolled in
+            runs_count = user_runs_count.get(user.id, 0)
 
             results.append(
                 ParticipantOverviewRow(

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -746,16 +746,18 @@ def course_run_enrollments(
         )
     )
 
+    # Exclude staff from the enrollments list
     enrolled = (
         CourseUser.objects.filter(
-            course=course, is_participant=True, user_id__in=enrolled_user_ids
+            course=course, is_participant=True, user_id__in=enrolled_user_ids,
+            user__is_staff=False,
         )
         .select_related("user")
         .order_by("user__username")
     )
 
     available = (
-        CourseUser.objects.filter(course=course, is_participant=True)
+        CourseUser.objects.filter(course=course, is_participant=True, user__is_staff=False)
         .exclude(user_id__in=enrolled_user_ids)
         .select_related("user")
         .order_by("user__username")
