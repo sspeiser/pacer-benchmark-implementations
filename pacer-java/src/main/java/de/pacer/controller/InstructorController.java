@@ -1227,4 +1227,38 @@ public class InstructorController {
         }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
+
+    // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    @GetMapping("/student/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Resolve the student and their pace in this course
+        User studentUser = userRepository.findById(userId).orElse(null);
+        if (studentUser == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found");
+        }
+
+        CourseUser courseUser = courseUserRepository.findByUserAndCourse(studentUser, course).orElse(null);
+        String pace = courseUser != null ? courseUser.getPace() : "normal";
+
+        // Gather all detail data with the student's pace
+        de.pacer.web.dto.StudentDetailData detail = progressService.getStudentDetail(course, studentUser, pace);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("pace", pace);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
 }
