@@ -42,21 +42,17 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
-                    <span class="status status-passed">Passed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
-                    <span class="status status-failed">Failed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
-                    <span class="status status-registered">Registered</span>
-                    <small>{{ reg.test_date.scheduled_at|date }}</small>
-                {% elif test_s %}
+                {% if test_s %}
+                    {# Use calculated test status from ProgressCalculator #}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                    {% if reg and reg.result %}
+                        {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
+                        {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                    {% elif reg %}
+                        <small>{{ reg.test_date.scheduled_at|date }}</small>
+                    {% endif %}
                 {% else %}
-                    <span class="status">Not Registered</span>
+                    <span class="status status-grey">Not yet due</span>
                 {% endif %}
             </td>
         </tr>
