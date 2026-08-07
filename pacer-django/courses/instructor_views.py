@@ -662,15 +662,17 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
+            "Course Runs",
             "Units Completed",
             "Units Due",
             "Units %",
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -679,19 +681,46 @@ def course_run_overview(
                 p.display_name,
                 p.username,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.test_failures,
+                p.open_failures if p.next_test_number is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "",
                 p.status.label,
             ])
 
         return response
+
+    # Compute next-test summary for this run's participants
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    
+    # Initialize summary with zero counts for each test
+    next_test_summary: list[dict[str, Any]] = []
+    for test in tests:
+        next_test_summary.append({
+            "test_id": test.id,
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "up_next": 0,
+            "second_or_later_try": 0,
+        })
+
+    # Count per-test: how many of this run's participants have this test next?
+    for p in participants:
+        nt = p.next_test_number
+        if nt is not None:
+            for summary_row in next_test_summary:
+                if summary_row["test_number"] == nt:
+                    summary_row["up_next"] += 1
+                    # "2nd+ try" means they have failed this test before (>= 1 time)
+                    if p.open_failures >= 1:
+                        summary_row["second_or_later_try"] += 1
 
     return render(
         request,
@@ -702,6 +731,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 

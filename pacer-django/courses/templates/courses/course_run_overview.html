@@ -31,6 +31,7 @@
     </div>
 
     {% if participants %}
+    <h2>Participants</h2>
     <div style="overflow-x: auto;">
     <table>
         <thead>
@@ -39,9 +40,10 @@
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -62,26 +64,29 @@
                     <span class="muted small">({{ p.tests_percentage }}%)</span>
                 </td>
                 <td>
-                    {% if p.tests_failed > 0 %}
-                    <span class="status status-red">{{ p.tests_failed }}</span>
+                    {% if p.test_failures > 0 %}
+                    <span class="status status-red">{{ p.test_failures }}</span>
                     {% else %}
                     <span class="muted">0</span>
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                    {% if p.next_test_number is not None %}
+                    {{ p.open_failures }}
                     {% else %}
-                    <span class="muted">—</span>
+                    —
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                    {% if p.days_since_last_attended is not None %}
+                    {{ p.days_since_last_attended }}
                     {% else %}
-                    <span class="muted">—</span>
+                    —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.registered_ahead %}
+                    ✓
                     {% endif %}
                 </td>
                 <td>
@@ -92,6 +97,30 @@
         </tbody>
     </table>
     </div>
+
+    <h2>Next-test summary</h2>
+    <p>This run's next-test distribution.</p>
+    <div style="overflow-x: auto;">
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for test_info in next_test_summary %}
+            <tr>
+                <td>Test {{ test_info.test_number }}: {{ test_info.test_title }}</td>
+                <td>{{ test_info.up_next }}</td>
+                <td>{{ test_info.second_or_later_try }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
