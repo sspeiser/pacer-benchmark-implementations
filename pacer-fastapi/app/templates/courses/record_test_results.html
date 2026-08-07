@@ -15,24 +15,27 @@
 </div>
 
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,18 +56,104 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="change_test">
+                <input type="hidden" name="change_test_reg" value="{{ reg.id }}">
+                {% set next_unpassed = next_unpassed_test_for(reg.user_id) %}
+                <select name="change_test_new_test" style="width:150px" class="change-test-select" data-user-id="{{ reg.user_id }}" data-next-unpassed="{% if next_unpassed %}{{ next_unpassed.id }}{% endif %}">
+                  {% if next_unpassed %}
+                    {% for t in tests %}
+                      <option value="{{ t.id }}" {% if t.id == next_unpassed.id %}selected{% endif %}>{{ t.title }}</option>
+                    {% endfor %}
+                  {% else %}
+                    <option value="">— Choose test —</option>
+                    {% for t in tests %}
+                      <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endfor %}
+                  {% endif %}
+                </select>
+                <button type="submit" class="btn btn-small">Change test</button>
+              </form>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
 
     <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
+      <button type="submit" name="action" value="save_results" class="btn btn-primary">Save Results</button>
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+{% if participants %}
+<div class="mt">
+  <h2>Add participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="add_participant">
+    <div class="flex flex-align items-center mb">
+      <label for="add_participant_user" class="mr">Participant</label>
+      <select name="add_participant_user" id="add_participant_user" required style="width:250px">
+        <option value="">Select participant...</option>
+        {% for cu in participants %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="flex flex-align items-center mb">
+      <label for="add_participant_test" class="mr">Test</label>
+      <select name="add_participant_test" id="add_participant_test" style="width:250px">
+        <option value="">— default (next not-yet-passed) —</option>
+        {% for t in tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+
+<script>
+(function() {
+  const participantSelect = document.getElementById('add_participant_user');
+  const testSelect = document.getElementById('add_participant_test');
+  
+  // Build map of user_id -> next unpassed test id
+  var nextUnpassedMap = {};
+  {% for cu in participants %}
+    {% set nut = next_unpassed_test_for(cu.user_id) %}
+    {% if nut %}
+      nextUnpassedMap[{{ cu.user_id }}] = {{ nut.id }};
+    {% endif %}
+  {% endfor %}
+  
+  participantSelect.addEventListener('change', function() {
+    var uid = parseInt(this.value);
+    testSelect.value = ''; // Reset to default placeholder
+    if (uid && nextUnpassedMap.hasOwnProperty(uid)) {
+      // Update the first option text to show what the default would be
+      var firstOpt = testSelect.options[0];
+      var nextTestTitle = document.querySelector('option[value="' + nextUnpassedMap[uid] + '"]')?.text || '';
+      firstOpt.textContent = '- default: ' + nextTestTitle + ' -';
+    } else {
+      // No default available - reset to generic placeholder
+      testSelect.options[0].textContent = '— default (next not-yet-passed) —';
+    }
+  });
+})();
+</script>
+{% endif %}
+
+<a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">&larr; Back to course runs</a>
+
+<style>
+.inline-form { display: inline-flex; gap: 0.25rem; align-items: center; }
+.btn-small { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
+</style>
 {% endblock %}
