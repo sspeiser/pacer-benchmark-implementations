@@ -19,8 +19,7 @@
         <th>Pace</th>
         <th>Units</th>
         <th>Tests</th>
-        <th>Overdue Units</th>
-        <th>Overdue Tests</th>
+        <th>Failed</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -33,15 +32,8 @@
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
           <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
           <td>
-            {% if p.overdue_units > 0 %}
-              <span class="status status-red">{{ p.overdue_units }}</span>
-            {% else %}
-              <span class="muted">0</span>
-            {% endif %}
-          </td>
-          <td>
-            {% if p.overdue_tests > 0 %}
-              <span class="status status-red">{{ p.overdue_tests }}</span>
+            {% if p.failed_tests > 0 %}
+              <span class="status status-red">{{ p.failed_tests }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}
@@ -56,8 +48,8 @@
 
   <div class="mt flex" style="gap:1rem">
     <span><span class="status status-green">Green</span> On track</span>
-    <span><span class="status status-yellow">Yellow</span> Slightly behind (&ge;2 overdue units or &ge;1 overdue test)</span>
-    <span><span class="status status-red">Red</span> Behind (&ge;4 overdue units or &ge;2 overdue tests)</span>
+    <span><span class="status status-yellow">Yellow</span> Slightly behind (&ge;2 overdue units or &ge;1 failed test)</span>
+    <span><span class="status status-red">Red</span> Behind (&ge;4 overdue units or &ge;2 failed tests)</span>
   </div>
 {% else %}
   <p class="muted">No participants enrolled yet.</p>
