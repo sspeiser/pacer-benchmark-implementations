@@ -21,12 +21,14 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -707,8 +709,244 @@ def participant_overview(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Run-specific overview showing only participants enrolled in this run.
+
+    Shows a table with participant data scoped to this specific course run:
+    - Name and email
+    - Unit and test completion with percentages
+    - Failed tests count
+    - Next unit and test
+    - Overall status (On track / Behind / At risk)
+
+    Supports CSV export via ?format=csv query parameter.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from .models import CourseRunEnrollment, CourseUser
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Get all participants enrolled in this specific run
+    enrollments = CourseRunEnrollment.objects.filter(
+        course_run=course_run
+    ).select_related("user")
+    enrolled_user_ids = [e.user_id for e in enrollments]
+
+    # Calculate participant data using ProgressCalculator, then filter
+    from .services import ProgressCalculator
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+
+    # Filter to only participants enrolled in this run
+    participants = [p for p in all_participants if p.user_id in enrolled_user_ids]
+
+    # Handle CSV export
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        filename = f"{course.slug}_run_{course_run_id}_overview.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Name",
+            "Username",
+            "Email",
+            "Pace",
+            "Units Completed",
+            "Units Due",
+            "Units %",
+            "Tests Completed",
+            "Tests Due",
+            "Tests %",
+            "Tests Failed",
+            "Next Unit",
+            "Next Test",
+            "Overdue Units",
+            "Overdue Tests",
+            "Status",
+        ])
+
+        for p in participants:
+            writer.writerow([
+                p.display_name,
+                p.username,
+                p.email,
+                p.pace,
+                p.units_completed,
+                p.units_due,
+                f"{p.units_percentage}%",
+                p.tests_completed,
+                p.tests_due,
+                f"{p.tests_percentage}%",
+                p.tests_failed,
+                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.overdue_units,
+                p.overdue_tests,
+                p.status.label,
+            ])
+
+        return response
+
+    # Get summary stats for the header
+    total = len(participants)
+    green_count = sum(1 for p in participants if p.status.name == "GREEN")
+    yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
+    red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"run_overview_{course_run_id}",
+            "course_run": course_run,
+            "participants": participants,
+            "stats": {
+                "total": total,
+                "green": green_count,
+                "yellow": yellow_count,
+                "red": red_count,
+            },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_enrollments(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Enrollment management for a specific course run.
+
+    Shows participants enrolled in this run with their emails,
+    allows enrolling new participants and removing existing ones.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Get enrolled participants for this run
+    enrolled_enrollments = CourseRunEnrollment.objects.filter(
+        course_run=course_run
+    ).select_related("user").order_by("user__username")
+
+    # Get all course participants not in this run (for enrollment dropdown)
+    all_participants = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).exclude(
+        id__in=CourseRunEnrollment.objects.filter(
+            course_run=course_run
+        ).values("user_id")
+    ).select_related("user").order_by("user__username")
+
+    return render(
+        request,
+        "courses/course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"run_overview_{course_run_id}",
+            "course_run": course_run,
+            "enrolled": enrolled_enrollments,
+            "available_participants": all_participants,
+        },
+    )
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def enroll_in_course_run_from_run(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Enroll a participant in a course run from the run's enrollments page.
+
+    Creates a CourseRunEnrollment for the selected user in this specific run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    course_user_id = request.POST.get("course_user_id")
+    if not course_user_id:
+        messages.error(request, "No participant selected.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
+    user = get_object_or_404(__import__('django.contrib.auth').contrib.auth.get_user_model(), id=course_user_id)
+
+    # Check if already enrolled
+    existing = CourseRunEnrollment.objects.filter(
+        user=user, course_run=course_run
+    ).exists()
+
+    if existing:
+        messages.warning(request, f"{user.username} is already enrolled in {course_run.title}.")
+    else:
+        CourseRunEnrollment.objects.create(user=user, course_run=course_run)
+        messages.success(request, f"Enrolled {user.username} in {course_run.title}.")
+
+    return redirect(
+        "courses:course_run_enrollments",
+        slug=slug,
+        course_run_id=course_run_id,
+    )
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def remove_from_course_run(
+    request, slug, course_run_id, enrollment_id, ctx = None
+):
+    """
+    Remove a participant from a specific course run.
+
+    Deletes the CourseRunEnrollment but keeps the CourseUser intact.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment,
+        id=enrollment_id,
+        course_run__id=course_run_id,
+        course_run__course=course,
+    )
+
+    username = enrollment.user.username
+    run_title = enrollment.course_run.title
+    enrollment.delete()
+    messages.success(request, f"Removed {username} from {run_title}.")
+
+    return redirect(
+        "courses:course_run_enrollments",
+        slug=slug,
+        course_run_id=course_run_id,
+    )
+
+
 class WeekScheduleCell:
-    """A cell in the schedule grid showing what's due for a pace/run combination."""
 
     def __init__(self, units, tests):
         self.units = units
