@@ -212,12 +212,13 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
                 case REGISTERED -> "pending";
+                case PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -227,6 +228,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -250,9 +252,34 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+
+        // Has a registration
         if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attendance is authoritative (Requirement 2)
+            // If not attended, never report as passed or failed
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+
+            // Attended - check for pass/fail result
+            if (Boolean.TRUE.equals(result.getPassed())) {
+                return TestStatus.PASSED;
+            }
+            if (Boolean.FALSE.equals(result.getPassed())) {
+                return TestStatus.FAILED;
+            }
+
+            // Attended but no pass/fail recorded - awaiting grade (never overdue per Requirement 3)
+            return TestStatus.PENDING_GRADE;
+        }
+
+        // Registered but no result recorded
+        // Before due date: still pending/registered state
+        // After due date: awaiting-a-grade (per Requirement 4) - not Failed, not Overdue
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        if (overdue) {
+            return TestStatus.PENDING_GRADE;
         }
         return TestStatus.REGISTERED;
     }
@@ -341,8 +368,8 @@ public class ProgressService {
 
             // Cross-run progress: aggregate test results by test ID across all non-demo runs (Requirements 2 and 6)
             Set<Long> testIdsWithData = new HashSet<>();
-            Map<Long, Boolean> testPassedMap = new HashMap<>(); // testId -> has passed
-            Map<Long, Boolean> testFailedMap = new HashMap<>(); // testId -> is failed (never passed)
+            Map<Long, Boolean> testPassedMap = new HashMap<>(); // testId -> attended AND passed
+            Map<Long, Boolean> testFailedMap = new HashMap<>(); // testId -> attended AND graded as fail
 
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             for (TestRegistration tr : registrations) {
@@ -350,9 +377,13 @@ public class ProgressService {
                 testIdsWithData.add(testId);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) {
+                    TestResult r = result.get();
+                    // Attended and passed -> counted as passed
+                    if (r.isAttended() \u0026\u0026 Boolean.TRUE.equals(r.getPassed())) {
                         testPassedMap.put(testId, true);
-                    } else if (Boolean.FALSE.equals(result.get().getPassed())) {
+                    }
+                    // Attended and failed -> counted as failed (Requirement 1)
+                    if (r.isAttended() \u0026\u0026 Boolean.FALSE.equals(r.getPassed())) {
                         testFailedMap.merge(testId, true, Boolean::logicalOr);
                     }
                 }
