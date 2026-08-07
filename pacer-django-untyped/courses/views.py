@@ -222,6 +222,7 @@ def course_units(
             "tests": tests,
             "unit_status_map": unit_status_map,
             "test_status_map": test_status_map,
+            "now": timezone.now(),
         },
     )
 

@@ -57,12 +57,26 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
-                        <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
-                        <span class="status status-failed">Failed</span>
+                    {% if reg.result %}
+                        {# Per spec: attendance is authoritative #}
+                        {% if not reg.result.attended %}
+                            {# Absence is not failure - check due date for overdue #}
+                            {% if test_s.due_date and now > test_s.due_date %}
+                                <span class="status status-failed">Overdue</span>
+                            {% else %}
+                                <span class="status status-pending">Not yet due</span>
+                            {% endif %}
+                        {% elif reg.result.passed == True %}
+                            <span class="status status-passed">Passed</span>
+                        {% elif reg.result.passed == False %}
+                            <span class="status status-failed">Failed</span>
+                        {% else %}
+                            {# Passed is NULL - awaiting grade (spec 3: never Failed or Overdue) #}
+                            <span class="status status-pending">Pending grade</span>
+                        {% endif %}
                     {% elif reg %}
-                        <span class="status status-registered">Registered</span>
+                        {# Has registration but no result recorded at all - awaiting grade #}
+                        <span class="status status-pending">Pending grade</span>
                     {% elif test_s %}
                         <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% else %}
