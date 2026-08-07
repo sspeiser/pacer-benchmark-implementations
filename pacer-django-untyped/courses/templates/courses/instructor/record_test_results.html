@@ -15,60 +15,157 @@
     {% endfor %}
 {% endif %}
 
+{# ---- Add participant controls ----------------------------------------------- #}
+{% url 'courses:record_test_results' course.slug test_date.id as record_url %}
+<div style="margin-bottom:1em;">
+    <form method="post" action="{{ record_url }}">
+        {% csrf_token %}
+        <label><strong>Add participant:</strong></label>
+        &nbsp;
+        <select name="walk_in_user" id="walk_in_user">
+            <option value="">Choose …</option>
+            {% for cu in course_participants %}<option value="{{ cu.id }}">{{ cu.user.username }}</option>{% endfor %}
+        </select>
+        &nbsp;
+        <select name="walk_in_test" id="walk_in_test">
+            <option value="">Default (next not-yet-passed)</option>
+            {% for t in tests_of_course %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+        </select>
+        &nbsp;
+        <button type="submit" name="add_walk_in" value="1" class="btn-secondary">Add participant</button>
+    </form>
+</div>
+
 {% if registrations %}
-<form method="post">
-    {% csrf_token %}
-    <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Score (%)</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
-                <td>{{ reg.test.title }}</td>
-                <td>
-                    <input type="checkbox"
-                           name="reg_{{ reg.id }}_attended"
-                           {% if reg.result and reg.result.attended %}checked{% endif %}>
-                </td>
-                <td>
-                    <input type="number"
-                           name="reg_{{ reg.id }}_score_percentage"
-                           value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage }}{% endif %}"
-                           step="any"
-                           style="width: 5rem;">
-                </td>
-                <td>
-                    <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
-                    </select>
-                </td>
-                <td>
-                    <textarea name="reg_{{ reg.id }}_notes"
-                              rows="1"
-                              style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-    </div>
+<form method="post" action="{{ record_url }}" id="main-form">{% csrf_token %}
+<table>
+    <thead>
+        <tr>
+            <th>Student</th>
+            <th>Test (current)</th>
+            <th>Change test</th>
+            <th>Attended</th>
+            <th>Score (%)</th>
+            <th>Passed</th>
+            <th>Notes</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for reg in registrations %}
+        <tr>
+            <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+            <td>{{ reg.test.title }}</td>
+            <td>
+                <select name="new_test_{{ reg.id }}" 
+                        data-user-id="{{ reg.user.id }}" style="width:100%;">
+{% for t in tests_of_course %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+                </select>
+                &nbsp;
+                <button type="button" class="btn-small change-test-btn" data-reg-id="{{ reg.id }}">Change test</button>
+            </td>
+            <td>
+                <input type="checkbox"
+                       name="reg_{{ reg.id }}_attended"
+                       {% if reg.result and reg.result.attended %}checked{% endif %}>
+            </td>
+            <td>
+                <input type="number"
+                       name="reg_{{ reg.id }}_score_percentage"
+                       value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage }}{% endif %}"
+                       step="any"
+                       style="width: 5rem;">
+            </td>
+            <td>
+                <select name="reg_{{ reg.id }}_passed">
+                    <option value="">—</option>
+                    <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
+                    <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                </select>
+            </td>
+            <td>
+                <textarea name="reg_{{ reg.id }}_notes"
+                          rows="1"
+                          style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<div class="mt">
+    <button type="submit" class="btn-primary">Save Results</button>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+</div>
 </form>
+
+<script>
+(function() {
+    /*** Per-user default test_ids baked into JS ***/
+    var defaultsByUser = {{ user_defaults_json|safe }};
+    /* defaultsByUser is a JSON array of [userId, testId]. Convert to dict. */
+    var mapDefaults = {};
+    defaultsByUser.forEach(function(p) { mapDefaults[p[0]] = p[1]; });
+
+    /*** Change test buttons (per row) ***/
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var regId = this.dataset.regId;
+            var selectEl = document.querySelector('select[name="new_test_' + regId + '"]');
+            var newTestId = selectEl ? selectEl.value : '';
+
+            var form = document.createElement('form');
+            form.method = 'post';
+            form.action = document.getElementById('main-form').action;
+            form.style.display = 'none';
+            
+            // CSRF from existing form
+            var csrfInput = document.querySelector('[name="csrfmiddlewaretoken"]');
+            if (csrfInput) {
+                var hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'csrfmiddlewaretoken';
+                hidden.value = csrfInput.value;
+                form.appendChild(hidden);
+            }
+
+            form.appendChild(Object.assign(document.createElement('input'), {
+                type: 'hidden', name: 'change_test', value: regId
+            }));
+            
+            if (newTestId) {
+                form.appendChild(Object.assign(document.createElement('input'), {
+                    type: 'hidden', name: 'new_test', value: newTestId
+                }));
+            }
+
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+
+    /*** Set default in add-participant test select when user is chosen ***/
+    var userSelect = document.getElementById('walk_in_user');
+    if (userSelect) {
+        userSelect.addEventListener('change', function() {
+            var val = parseInt(this.value);
+            var testSelect = document.getElementById('walk_in_test');
+            if (!testSelect) return;
+            
+            if (val && mapDefaults[val]) {
+                var tid = mapDefaults[val];
+                for (var i = 0; i < testSelect.options.length; i++) {
+                    if (parseInt(testSelect.options[i].value) === tid) {
+                        testSelect.value = testSelect.options[i].value;
+                        return;
+                    }
+                }
+            } else {
+                testSelect.value = '';  // no default — user must pick
+            }
+        });
+    }
+})();
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
