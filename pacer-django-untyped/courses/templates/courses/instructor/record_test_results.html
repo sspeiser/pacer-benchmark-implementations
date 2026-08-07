@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -15,6 +16,63 @@
     {% endfor %}
 {% endif %}
 
+{# ------------------------------------------------------------------ #}
+{# Add participant (walk-in) control                                   #}
+{# ------------------------------------------------------------------ #}
+<div class="mb" id="add-participant-box">
+    <h3>Add participant</h3>
+    <form method="post" action="{% url 'courses:record_test_results' course.slug test_date_id=test_date.id %}" style="display:flex;gap:0.5rem;align-items:baseline;flex-wrap:wrap;">
+        {% csrf_token %}
+
+        <label class="sr-only" for="walkin_user">Participant</label>
+        <select name="walkin_user" id="walkin_user" required>
+            <option value="">— choose participant —</option>
+            {% for u in users_for_select %}
+            <option value="{{ u.id }}"
+                    data-next-test="{{ defaults_for_walkin|get_item:u.id|default:'' }}">
+                {{ u.username }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <label class="sr-only" for="walkin_test">Test</label>
+        <select name="walkin_test" id="walkin_test" required>
+            <option value="">— choose test —</option>
+            {% for t in tests_for_select %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit">Add participant</button>
+    </form>
+</div>
+
+<script>
+(function () {
+    var userSel = document.getElementById("walkin_user");
+    var testSel = document.getElementById("walkin_test");
+    if (!userSel || !testSel) return;
+    function updateDefaultTest() {
+        var opt = userSel.options[userSel.selectedIndex];
+        var defaultId = opt && opt.getAttribute("data-next-test");
+        if (defaultId) {
+            for (var i = 0, len = testSel.options.length; i < len; i++) {
+                if (testSel.options[i].value === defaultId) {
+                    testSel.selectedIndex = i;
+                    return;
+                }
+            }       // no matching option — leave as-is
+        } else {
+            testSel.selectedIndex = 0;   // reset to "— choose test —"
+        }
+    }
+    userSel.addEventListener("change", updateDefaultTest);
+})();
+</script>
+
+{# ------------------------------------------------------------------ #}
+{# Per-registration results grid                                      #}
+{# ------------------------------------------------------------------ #}
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -27,38 +85,67 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
-        <tbody>
+        <tbody id="registrations-grid">
             {% for reg in registrations %}
-            <tr>
+            <tr data-reg-id="{{ reg.id }}" data-user-id="{{ reg.user_id }}">
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
+                           id="reg_{{ reg.id }}_attended"
                            name="reg_{{ reg.id }}_attended"
                            {% if reg.result and reg.result.attended %}checked{% endif %}>
+                    <label class="sr-only" for="reg_{{ reg.id }}_attended">Attended</label>
                 </td>
                 <td>
                     <input type="number"
+                           id="reg_{{ reg.id }}_score"
                            name="reg_{{ reg.id }}_score_percentage"
+                           min="0" max="100" step="any"
                            value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage }}{% endif %}"
-                           step="any"
                            style="width: 5rem;">
                 </td>
                 <td>
-                    <select name="reg_{{ reg.id }}_passed">
+                    <select id="reg_{{ reg.id }}_passed"
+                            name="reg_{{ reg.id }}_passed">
                         <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        {% if reg.result and reg.result.passed == True %}
+                        <option value="true" selected>Yes</option>
+                        <option value="false">No</option>
+                        {% elif reg.result and reg.result.passed == False %}
+                        <option value="true">Yes</option>
+                        <option value="false" selected>No</option>
+                        {% else %}
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                        {% endif %}
                     </select>
                 </td>
                 <td>
-                    <textarea name="reg_{{ reg.id }}_notes"
+                    <textarea id="reg_{{ reg.id }}_notes"
+                              name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    {# ----------- Change-test control (separate from Test column) ----------- #}
+                    <form method="post" action="{% url 'courses:record_test_results' course.slug test_date_id=test_date.id %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="change_test_reg" value="{{ reg.id }}">
+                        <label class="sr-only" for="test_change_{{ reg.id }}">Change to</label>
+                        <select id="test_change_{{ reg.id }}"
+                                name="change_test_to">
+                            {% for t in tests_for_select %}
+                            <option value="{{ t.id }}">{{ t.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary" style="padding:2px 6px;margin-left:4px;">Change test</button>
+                    </form>
                 </td>
             </tr>
             {% endfor %}
@@ -73,5 +160,50 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<!-- Default next-not-yet-passed-test per-user, placed in a script for the inline JS -->
+{{ defaults_for_rows|json_script:"defaults_for_rows_json" }}
+
+
+<script>
+// On page load, default each row's Change-test select to this user's next
+// not-yet-passed test (if one exists).
+(function () {
+    var defaults = {};
+    var script = document.getElementById("defaults_for_rows_json");
+    if (script) {
+        try { defaults = JSON.parse(script.textContent); } catch (_) {}
+    }
+    if (!Object.keys(defaults).length) return;
+
+    var rows = document.querySelectorAll("#registrations-grid tr");
+    rows.forEach(function (row) {
+        var uid = row.getAttribute("data-user-id");
+        var defaultTestId = defaults[uid];
+        if (!defaultTestId) return;
+        var sel = row.querySelector("select[name='change_test_to']");
+        if (!sel) return;
+        for (var i = 0, len = sel.options.length; i < len; i++) {
+            if (sel.options[i].value === defaultTestId) {
+                sel.selectedIndex = i;
+                break;
+            }
+        }
+    });
+})();
+</script>
+
+<style>
+.sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0;
+}
+.muted { color: #666; font-style: italic; }
+.mb { margin-bottom: 0.5rem; }
+.mt { margin-top: 0.5rem; }
+.btn-secondary { background: lightgray; border: 1px solid #999; padding: 2px 8px; cursor: pointer; }
+.alert-success { color: green; background: #d4edda; padding: 8px; margin-bottom: 8px; }
+.alert-warning { color: #856404; background: #fff3cd; padding: 8px; margin-bottom: 8px; }
+</style>
 
 {% endblock %}
