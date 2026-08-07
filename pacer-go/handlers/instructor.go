@@ -884,16 +884,17 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+	User         models.User
+	CourseRunCount int
+	UnitsDone    int
+	TotalUnits   int
+	TestsDone    int
+	TotalTests   int
+	Failed       int
+	NextUnit     string
+	NextTest     string
+	StatusLabel  string
+	StatusClass  string
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
