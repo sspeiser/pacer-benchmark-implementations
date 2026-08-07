@@ -1464,3 +1464,120 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a specific student.
+
+    Shows the student's statistics, course run enrollments, unit progress,
+    and complete test history across all their enrolled runs.
+    """
+    from django.contrib.auth import get_user_model
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    user_model = get_user_model()
+    student = get_object_or_404(
+        user_model.objects.select_related("course_users"),
+        id=user_id,
+    )
+
+    # Verify the user is a participant in this course
+    course_user = CourseUser.objects.filter(
+        user=student, course=course, is_participant=True
+    ).first()
+    if course_user is None:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    calc = ProgressCalculator(course)
+
+    # Get statistics for this student from instructor overview
+    all_participants = calc.get_instructor_overview()
+    student_stats = next(
+        (p for p in all_participants if p.user_id == user_id), None
+    )
+
+    # Get course run enrollments for this student (excluding Demo runs)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress - finished and in-progress units
+    from courses.models import UnitProgress
+
+    unit_progress = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    finished_units = []
+    in_progress_units = []
+    for up in unit_progress:
+        if up.finished_at:
+            finished_units.append({
+                "unit": up.unit,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "unit": up.unit,
+                "started_at": up.started_at,
+            })
+
+    # Get test history - all registrations with results
+    registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    test_history = []
+    for reg in registrations:
+        result = getattr(reg, "result", None)
+        history_entry: dict[str, Any] = {
+            "registration": reg,
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": result is not None,
+        }
+        if result:
+            history_entry.update({
+                "attended": result.attended,
+                "percentage": result.percentage,
+                "passed": result.passed,
+                "notes": result.notes,
+            })
+        test_history.append(history_entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "course_user": course_user,
+            "stats": student_stats,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
