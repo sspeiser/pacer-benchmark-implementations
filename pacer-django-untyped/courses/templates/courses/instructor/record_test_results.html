@@ -15,8 +15,36 @@
     {% endfor %}
 {% endif %}
 
+{# Add walk-in form #}
+<form method="post" id="add-participant-form">
+    {% csrf_token %}
+    <fieldset style="border: 1px solid var(--border); border-radius: 4px; padding: 0.75rem 1rem; margin-bottom: 1rem;">
+        <legend class="small muted">Add participant (walk-in)</legend>
+        <div class="flex" style="gap: 0.75rem; align-items: flex-end;">
+            <div class="field" style="margin-bottom: 0;">
+                <label for="add_user_id">Participant</label>
+                <select name="add_user_id" id="add_user_id" required>
+                    {% for cu in participants %}
+                    <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+                <label for="add_test_id">Test</label>
+                <select name="add_test_id" id="add_test_id">
+                    <option value="">— default (next not-yet-passed) —</option>
+                    {% for test in course_tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" name="add_participant" value="1" class="btn-primary">Add participant</button>
+        </div>
+    </fieldset>
+</form>
+
 {% if registrations %}
-<form method="post">
+<form method="post" id="save-results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -27,6 +55,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -50,15 +79,29 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="">Unset</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>Failed</option>
                     </select>
                 </td>
                 <td>
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    <form method="post" class="change-test-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+                        <select name="change_new_test_id" 
+                                data-next-test="{{ next_test_by_user|default_if_none:'' }}"
+                                data-current-test="{{ reg.test.id }}">
+                            {% for test in course_tests %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" name="change_test" value="1">Change test</button>
+                    </form>
                 </td>
             </tr>
             {% endfor %}
@@ -73,5 +116,52 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+// Client-side helpers for default selection
+document.addEventListener('DOMContentLoaded', function() {
+    // Store next-test mapping from server (JSON object)
+    var nextTests = {{ next_test_by_user|safe }};
+    
+    // Add form: update test dropdown when participant changes
+    var addUserSelect = document.getElementById('add_user_id');
+    var addTestSelect = document.getElementById('add_test_id');
+    
+    if (addUserSelect && addTestSelect) {
+        function updateAddTestDefault() {
+            var userId = addUserSelect.value;
+            // Find the next-test for this user
+            var keys = Object.keys(nextTests);
+            var defaultTestId = null;
+            for (var i = 0; i < keys.length; i++) {
+                if (keys[i] == userId) {
+                    defaultTestId = nextTests[keys[i]];
+                    break;
+                }
+            }
+            if (defaultTestId) {
+                addTestSelect.value = defaultTestId;
+            } else {
+                addTestSelect.value = '';
+            }
+        }
+        
+        updateAddTestDefault();
+        addUserSelect.addEventListener('change', updateAddTestDefault);
+    }
+    
+    // Change-test forms: set defaults to next not-yet-passed
+    var changeForms = document.querySelectorAll('.change-test-form');
+    changeForms.forEach(function(form) {
+        var select = form.querySelector('select[name="change_new_test_id"]');
+        if (select) {
+            var defaultTestId = select.getAttribute('data-next-test');
+            if (defaultTestId) {
+                select.value = defaultTestId;
+            }
+        }
+    });
+});
+</script>
 
 {% endblock %}
