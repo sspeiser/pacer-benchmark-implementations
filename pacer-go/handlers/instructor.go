@@ -2247,3 +2247,220 @@ func hasUpcomingRegistration(db *sql.DB, userID int64) bool {
 	}
 	return count > 0
 }
+
+// floatPtr returns a pointer to the provided float64 value.
+func floatPtr(f float64) *float64 {
+	return &f
+}
+
+type sData struct {
+	User                   models.User
+	Pace                   string
+	NextTestNumber         int
+	NextTestTitle          string
+	OverallStatus          string
+	RunCount               int
+	UnitsDone              int
+	TotalUnits             int
+	TestsDone              int
+	TotalTests             int
+	Failed                 int
+	TotalTestFailures      int
+	OpenFailures           string
+	DaysSinceLastAttending string
+	RegisteredAhead        bool
+	Runs                   []rInfoEntry
+	FinishedUnits          []uEntry
+	InProgUnits            []uEntry
+	TestHistory            []sitting
+}
+
+type rInfoEntry struct {
+	ID, Sequence  int64
+	Title         string
+	StartDate     string
+	EndDate       string
+	Status        string
+	StatusLabel   string
+}
+
+type uEntry struct {
+	Number     int
+	Title      string
+	IsFinished bool
+	FinishedAt string
+}
+
+type sitting struct {
+	TestNum    int
+	TestID     int64
+	Title      string
+	SchedDate  string
+	Attended   *bool
+	Passed     *bool
+	Percentage *float64
+	Notes      string
+	Awaiting   bool
+}
+
+func StudentDetailPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		userID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		var tu models.User
+		db.QueryRow(`SELECT id,email,username FROM users WHERE id=?`, userID).Scan(&tu.ID, &tu.Email, &tu.Username)
+		var isP int
+		db.QueryRow(`SELECT COUNT(*) FROM course_users WHERE user_id=? AND course_id=? AND is_participant=1`, userID, course.ID).Scan(&isP)
+		if isP == 0 {
+			http.NotFound(w, r)
+			return
+		}
+
+		var pace string
+		db.QueryRow(`SELECT pace FROM course_users WHERE user_id=? AND course_id=?`, userID, course.ID).Scan(&pace)
+		if pace == "" {
+			pace = "normal"
+		}
+
+		calc := services.NewProgressCalculator(db, *course)
+
+		var nextTestNum int
+		var nextTestTitle string
+		nextID := nextNotYetPassedTestID(db, course.ID, userID)
+		if nextID != 0 {
+			db.QueryRow(`SELECT running_number, title FROM tests WHERE id=?`, nextID).Scan(&nextTestNum, &nextTestTitle)
+		}
+
+		overallStatus, _ := calc.ParticipantStatus(userID, pace)
+
+		var runCount int
+		db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments cre JOIN course_runs cr ON cr.id=cre.course_run_id WHERE cre.user_id=? AND cr.course_id=? AND cr.status != 'demo'`, userID, course.ID).Scan(&runCount)
+
+		unitsAll, _ := calc.ComputeUnitsWithStatus(userID, pace)
+		totalUnits := len(unitsAll)
+		var unitsDone int
+		for _, u := range unitsAll {
+			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+				unitsDone++
+			}
+		}
+
+		testsAll, _ := calc.ComputeTestsWithStatus(userID, pace)
+		totalTests := len(testsAll)
+		var testsDone, failedCount int
+		for _, t := range testsAll {
+			passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
+			if passed {
+				testsDone++
+			} else if t.Status == services.StatusFailed {
+				failedCount++
+			}
+		}
+
+		totalFailures := computeTotalFailedSittings(db, userID, course.ID)
+		openFails := "-"
+		if nextID != 0 {
+			openFails = strconv.Itoa(computeFailedSittingCount(db, userID, course.ID, nextID))
+		}
+
+		daysDisplay := "-"
+		if d := computeDaysSinceLastAttended(db, userID, course.ID, time.Now()); d >= 0 {
+			daysDisplay = strconv.Itoa(d)
+		}
+
+		regAhead := hasUpcomingRegistration(db, userID)
+
+		rRows, err := db.Query(`SELECT cr.id,cr.title,cr.start_date,cr.end_date,cr.status,cre.sequence FROM course_runs cr JOIN course_run_enrollments cre ON cre.course_run_id=cr.id WHERE cre.user_id=? AND cr.course_id=? AND cr.status != 'demo' ORDER BY cre.sequence`, userID, course.ID)
+		var runs []rInfoEntry
+		if err == nil {
+			for rRows.Next() {
+				var ri rInfoEntry
+				var ss string
+				if err := rRows.Scan(&ri.ID, &ri.Title, &ri.StartDate, &ri.EndDate, &ss, &ri.Sequence); err == nil {
+					ri.Status = ss
+					switch ri.Status {
+					case "completed":
+						ri.StatusLabel = "Completed"
+					case "demo":
+						ri.StatusLabel = "Demo"
+					default:
+						ri.StatusLabel = "Active"
+					}
+				}
+				runs = append(runs, ri)
+			}
+		}
+
+		var finUnits []uEntry
+		var ipUnits []uEntry
+		for _, u := range unitsAll {
+			info := uEntry{Number: int(u.Unit.RunningNumber), Title: u.Unit.Title}
+			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+				info.IsFinished = true
+				if u.Progress != nil && u.Progress.FinishedAt != nil {
+					info.FinishedAt = u.Progress.FinishedAt.Format("02.01.2006")
+				}
+				finUnits = append(finUnits, info)
+			} else if u.Status == services.StatusInProgress || u.Status == services.StatusBehind {
+				ipUnits = append(ipUnits, info)
+			}
+		}
+
+		var sittings []sitting
+		hRows, err := db.Query(`SELECT tr.test_id,t.running_number,t.title,COALESCE(CAST(td.scheduled_at AS TEXT),''),res.attended,res.percentage,res.passed,COALESCE(res.notes,''),CASE WHEN res.id IS NULL THEN 1 ELSE 0 END FROM test_registrations tr JOIN tests t ON t.id=tr.test_id LEFT JOIN test_results res ON res.test_registration_id=tr.id LEFT JOIN test_dates td ON td.id=tr.test_date_id WHERE tr.user_id=? AND t.course_id=? ORDER BY t.running_number ASC,tr.registered_at ASC`, userID, course.ID)
+		if err == nil {
+			for hRows.Next() {
+				var s sitting
+				var resAtt sql.NullInt64
+				var resPct sql.NullFloat64
+				var resPass sql.NullInt64
+				var notesStr string
+				var awaitingMask int
+				if err := hRows.Scan(&s.TestID, &s.TestNum, &s.Title, &s.SchedDate, &resAtt, &resPct, &resPass, &notesStr, &awaitingMask); err != nil {
+					continue
+				}
+				s.Notes = notesStr
+				if awaitingMask == 1 {
+					s.Awaiting = true
+				} else {
+					if resAtt.Valid {
+						a := resAtt.Int64 == 1
+						s.Attended = &a
+					}
+					if resPct.Valid {
+						p := resPct.Float64
+						s.Percentage = &p
+					}
+					if resPass.Valid {
+						p := resPass.Int64 == 1
+						s.Passed = &p
+					}
+				}
+				sittings = append(sittings, s)
+			}
+			hRows.Close()
+		}
+
+		data := sData{
+			User: tu, Pace: pace, NextTestNumber: nextTestNum, NextTestTitle: nextTestTitle,
+			OverallStatus: overallStatus, RunCount: runCount, UnitsDone: unitsDone, TotalUnits: totalUnits,
+			TestsDone: testsDone, TotalTests: totalTests, Failed: failedCount, TotalTestFailures: totalFailures,
+			OpenFailures: openFails, DaysSinceLastAttending: daysDisplay, RegisteredAhead: regAhead,
+			Runs: runs, FinishedUnits: finUnits, InProgUnits: ipUnits, TestHistory: sittings,
+		}
+
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User: user, Course: course, CourseUser: nil, Flash: flash, ActiveTab: "instructor",
+			Data: map[string]any{"Student": data, "OverviewRunID": runID},
+		})
+	}
+}
