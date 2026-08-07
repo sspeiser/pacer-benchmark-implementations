@@ -1,0 +1,56 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments — {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
+
+<h2>Enrolled participants</h2>
+
+{% if enrolled %}
+  <table>
+    <thead>
+      <tr>
+        <th>Email</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cu in enrolled %}
+        <tr>
+          <td>{{ cu.user.email }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove" style="display:inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run.</p>
+{% endif %}
+
+<h2 class="mt">Enroll participant</h2>
+
+{% if not_enrolled %}
+  <form method="post" style="display:flex; gap:0.5rem; align-items:flex-end" aria-label="Enroll">
+    <div class="field" style="margin-bottom:0">
+      <label for="course_user_id">Participant</label>
+      <select id="course_user_id" name="course_user_id">
+        {% for cu in not_enrolled %}
+          <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn-primary">Enroll</button>
+  </form>
+{% else %}
+  <p class="muted">All course participants are already enrolled in this run.</p>
+{% endif %}
+{% endblock %}
