@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface TestRegistrationRepository extends JpaRepository<TestRegistration, Long> {
     Optional<TestRegistration> findByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
@@ -35,4 +36,7 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
+
+    /** Check if a registration already exists for this user, test, and date. */
+    boolean existsByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
 }

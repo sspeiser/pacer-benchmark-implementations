@@ -37,6 +37,7 @@ public class InstructorController {
     private final TestDateRepository testDateRepository;
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
+    private final TestRepository testRepository;
     private final UserRepository userRepository;
     private final ProgressService progressService;
 
@@ -49,6 +50,7 @@ public class InstructorController {
                                 TestDateRepository testDateRepository,
                                 TestRegistrationRepository testRegistrationRepository,
                                 TestResultRepository testResultRepository,
+                                TestRepository testRepository,
                                 UserRepository userRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
@@ -60,6 +62,7 @@ public class InstructorController {
         this.testDateRepository = testDateRepository;
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
+        this.testRepository = testRepository;
         this.userRepository = userRepository;
         this.progressService = progressService;
     }
@@ -1007,6 +1010,22 @@ public class InstructorController {
     // Record test results
     // =========================================================================
 
+    /**
+     * Find the participant's next not-yet-passed test — the lowest-numbered test
+     * in the course for which they have no recorded passing result.
+     * A passing result is one where attended=true and passed=true.
+     */
+    private Optional<Test> findNextNotYetPassedTest(User participant, Course course) {
+        Set<Long> passedTestIds = testResultRepository.findPassedTestIdsByUser(participant);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        for (Test t : tests) {
+            if (!passedTestIds.contains(t.getId())) {
+                return Optional.of(t);
+            }
+        }
+        return Optional.empty();
+    }
+
     @GetMapping("/test-dates/{id}/results")
     public String testResultsForm(@PathVariable String slug,
                                   @PathVariable Long id,
@@ -1027,13 +1046,140 @@ public class InstructorController {
             testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
         }
 
+        // All tests in the course (for the change-test dropdown and add-participant test select)
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+
+        // All participants in the course (for the add-participant participant select)
+        List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
+
+        // Build a set of already-registered user IDs for this date (to exclude from add dropdown)
+        Set<Long> registeredUserIds = new HashSet<>();
+        for (TestRegistration reg : registrations) {
+            registeredUserIds.add(reg.getUser().getId());
+        }
+
+        // Next-not-yet-passed test per participant (for defaulting the test select)
+        Map<Long, Long> nextTestByUserId = new HashMap<>();
+        for (CourseUser cu : participants) {
+            findNextNotYetPassedTest(cu.getUser(), course)
+                    .ifPresent(t -> nextTestByUserId.put(cu.getUser().getId(), t.getId()));
+        }
+
+        // Also compute next-not-yet-passed test per registration (for rows in the grid)
+        Map<Long, Long> nextTestByRegistrationId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            findNextNotYetPassedTest(reg.getUser(), course)
+                    .ifPresent(t -> nextTestByRegistrationId.put(reg.getId(), t.getId()));
+        }
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("testDate", testDate);
         model.addAttribute("registrations", registrations);
         model.addAttribute("results", resultByRegistrationId);
+        model.addAttribute("tests", tests);
+        model.addAttribute("participants", participants);
+        model.addAttribute("registeredUserIds", registeredUserIds);
+        model.addAttribute("nextTestByUserId", nextTestByUserId);
+        model.addAttribute("nextTestByRegistrationId", nextTestByRegistrationId);
         model.addAttribute("currentUser", user);
         return "courses/record_test_results";
+    }
+
+    @PostMapping("/test-dates/{id}/add-participant")
+    @Transactional
+    public String addParticipantAsWalkIn(@PathVariable String slug,
+                                         @PathVariable Long id,
+                                         @RequestParam("user_id") Long userId,
+                                         @RequestParam(value = "test_id", required = false) Long testId,
+                                         @AuthenticationPrincipal UserDetails principal,
+                                         RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        TestDate testDate = testDateRepository.findWithCourseRunById(id)
+                .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        User participant = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+
+        // Determine which test to register for
+        Test targetTest;
+        if (testId != null) {
+            targetTest = testRepository.findById(testId)
+                    .filter(t -> t.getCourse().getId().equals(course.getId()))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test not found"));
+        } else {
+            // Default to next not-yet-passed test
+            targetTest = findNextNotYetPassedTest(participant, course)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Participant has no next not-yet-passed test; please choose a test explicitly."));
+        }
+
+        // Check for duplicate registration
+        if (testRegistrationRepository.existsByUserAndTestAndTestDate(participant, targetTest, testDate)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    participant.getUsername() + " is already registered for " + targetTest.getTitle()
+                            + " on this date.");
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
+        // Create the registration
+        TestRegistration reg = new TestRegistration();
+        reg.setUser(participant);
+        reg.setTest(targetTest);
+        reg.setTestDate(testDate);
+        testRegistrationRepository.save(reg);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Registered " + participant.getUsername() + " for " + targetTest.getTitle());
+        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }
+
+    @PostMapping("/test-dates/{id}/change-test")
+    @Transactional
+    public String changeRegistrationTest(@PathVariable String slug,
+                                         @PathVariable Long id,
+                                         @RequestParam("registration_id") Long registrationId,
+                                         @RequestParam("test_id") Long testId,
+                                         @AuthenticationPrincipal UserDetails principal,
+                                         RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        TestDate testDate = testDateRepository.findWithCourseRunById(id)
+                .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        TestRegistration registration = testRegistrationRepository.findById(registrationId)
+                .filter(r -> r.getTestDate().getId().equals(testDate.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registration not found"));
+
+        Test targetTest = testRepository.findById(testId)
+                .filter(t -> t.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test not found"));
+
+        // Check for duplicate registration (participant already has this test on this date via another registration)
+        if (testRegistrationRepository.existsByUserAndTestAndTestDate(
+                registration.getUser(), targetTest, testDate)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    registration.getUser().getUsername() + " is already registered for " + targetTest.getTitle()
+                            + " on this date.");
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
+        // Change the test (keep all other data intact)
+        registration.setTest(targetTest);
+        testRegistrationRepository.save(registration);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Moved " + registration.getUser().getUsername() + " to " + targetTest.getTitle());
+        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 
     @PostMapping("/test-dates/{id}/results")
