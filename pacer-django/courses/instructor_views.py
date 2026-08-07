@@ -41,6 +41,50 @@ from .models import (
     TestResult,
     Unit,
 )
+
+
+def get_next_not_yet_passed_test(
+    user: Any, course: Course
+) -> Test | None:
+    """
+    Get the lowest-numbered test in the course for which the user has no
+    recorded passing result.
+
+    A passing result requires attended=True AND passed=True. If all tests
+    are passed, returns None.
+
+    Args:
+        user: The user/participant
+        course: The course
+
+    Returns:
+        The next not-yet-passed Test, or None if all tests are passed
+    """
+    from accounts.models import User
+
+    # Get all tests for the course, ordered by running_number
+    course_tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+
+    # Find registrations with passing results for this user
+    passed_test_ids = set()
+    registrations = TestRegistration.objects.filter(
+        user=user, test__course=course
+    ).select_related("result")
+
+    for reg in registrations:
+        if hasattr(reg, "result") and reg.result:
+            result = reg.result
+            if result.attended and result.passed is True:
+                passed_test_ids.add(reg.test_id)
+
+    # Find first test not in passed set
+    for test in course_tests:
+        if test.id not in passed_test_ids:
+            return test
+
+    return None
 from .services import ProgressCalculator
 
 if TYPE_CHECKING:
@@ -1299,6 +1343,12 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # Build lookup for participants' next not-yet-passed tests
+    all_participants = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).select_related("user")
+    participants_next_tests = _get_participants_next_tests(all_participants, course)
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1308,5 +1358,242 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "course_tests": Test.objects.filter(course=course).order_by("running_number"),
+            "participants": all_participants.order_by("user__username"),
+            "participants_next_tests": participants_next_tests,
         },
+    )
+
+
+def _get_participants_next_tests(
+    participants: Any, course: Course
+) -> dict[int, Test | None]:
+    """
+    Get the next not-yet-passed test for each participant.
+
+    Returns a dict mapping user_id to their next not-yet-passed test (or None).
+    """
+    result: dict[int, Test | None] = {}
+    for cu in participants:
+        result[cu.user_id] = get_next_not_yet_passed_test(cu.user, course)
+    return result
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def add_participant_to_test_date(
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Add a walk-in participant to a test date.
+
+    Registers a course participant who was not previously registered for
+    the chosen test on this date.
+
+    POST parameters:
+        user_id: The participant's user ID
+        test_id: The test to register them for (or None/empty to use next-not-yet-passed)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    user_id_str = request.POST.get("user_id", "").strip()
+    test_id_str = request.POST.get("test_id", "").strip()
+
+    if not user_id_str:
+        messages.error(request, "Please select a participant.")
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    try:
+        from accounts.models import User
+        user = User.objects.get(id=user_id_str)
+    except (User.DoesNotExist, ValueError):
+        messages.error(request, "Invalid participant selected.")
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Verify user is a participant of this course
+    course_user = CourseUser.objects.filter(
+        user=user, course=course, is_participant=True
+    ).first()
+    if not course_user:
+        messages.error(
+            request,
+            f"{user.username} is not enrolled as a participant in this course.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Determine the test to register for
+    if test_id_str:
+        try:
+            test = Test.objects.get(id=test_id_str, course=course)
+        except (Test.DoesNotExist, ValueError):
+            messages.error(request, "Invalid test selected.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+    else:
+        # Use participant's next not-yet-passed test
+        test = get_next_not_yet_passed_test(user, course)
+        if test is None:
+            messages.error(
+                request,
+                f"{user.username} has passed all tests. Please select a specific test.",
+            )
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+    # Check for duplicate registration
+    existing = TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).first()
+    if existing:
+        messages.warning(
+            request,
+            f"{user.username} is already registered for {test.title} on this date.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Create the registration (no result, no score, nothing graded)
+    TestRegistration.objects.create(
+        user=user,
+        test=test,
+        test_date=test_date,
+    )
+
+    messages.success(
+        request,
+        f"Registered {user.username} for {test.title}.",
+    )
+
+    return redirect(
+        "courses:record_test_results",
+        slug=slug,
+        test_date_id=test_date_id,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def change_registration_test(
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    reg_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Change which test a registration is for (on the same date).
+
+    The registration stays on the same test date; only the test changes.
+    Any existing score, pass/fail, attendance, and notes are preserved.
+
+    POST parameters:
+        test_id: The new test to register them for (or None/empty to use next-not-yet-passed)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    try:
+        registration = TestRegistration.objects.get(
+            id=reg_id, test_date=test_date, test__course=course
+        )
+    except (TestRegistration.DoesNotExist, ValueError):
+        messages.error(request, "Registration not found.")
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    user = registration.user
+    test_id_str = request.POST.get("test_id", "").strip()
+
+    # Determine the new test
+    if test_id_str:
+        try:
+            new_test = Test.objects.get(id=test_id_str, course=course)
+        except (Test.DoesNotExist, ValueError):
+            messages.error(request, "Invalid test selected.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+    else:
+        # Use participant's next not-yet-passed test
+        new_test = get_next_not_yet_passed_test(user, course)
+        if new_test is None:
+            messages.error(
+                request,
+                f"{user.username} has passed all tests. Please select a specific test.",
+            )
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+    # Check for duplicate - would this create a second registration for same user/test/date?
+    existing = TestRegistration.objects.filter(
+        user=user, test=new_test, test_date=test_date
+    ).exclude(id=registration.id).first()
+    if existing:
+        messages.warning(
+            request,
+            f"{user.username} is already registered for {new_test.title} on this date.",
+        )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Change the test (preserves all result data)
+    old_test_title = registration.test.title
+    registration.test = new_test
+    registration.save()
+
+    messages.success(
+        request,
+        f"Moved {user.username}'s registration from {old_test_title} to {new_test.title}.",
+    )
+
+    return redirect(
+        "courses:record_test_results",
+        slug=slug,
+        test_date_id=test_date_id,
     )
