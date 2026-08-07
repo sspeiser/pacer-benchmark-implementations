@@ -14,18 +14,56 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# ---- Add participant (walk-in) form ---- #}
+<form method="post" action="{{ request.url }}add-participant/" class="mb card" id="add-participant-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset style="border:none;padding:0;margin:0;">
+    <legend class="small muted">Add participant</legend>
+    <div class="flex" style="gap:1rem; flex-wrap:wrap;">
+      <div style="flex:1; min-width:180px;">
+        <label for="add_participant_select">Participant</label>
+        <select name="new_user_id" id="add_participant_select" required
+                onchange="updateAddTestDefault(this.value)">
+          {% if available_participants %}
+            <option value="">— choose participant —</option>
+            {% for p in available_participants %}
+              <option value="{{ p.id }}">{{ p.username }}</option>
+            {% endfor %}
+          {% else %}
+            <option value="">No participants available</option>
+          {% endif %}
+        </select>
+      </div>
+      <div style="flex:1; min-width:180px;">
+        <label for="add_test_select">Test</label>
+        <select name="new_test_id" id="add_test_select">
+          <option value="">— choose test —</option>
+          {% for t in course_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="display:flex; align-items:flex-end;">
+        <button type="submit" class="btn btn-primary">Add participant</button>
+      </div>
+    </div>
+  </fieldset>
+</form>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="grade-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +71,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td class="current-test-title">{{ reg.test.title }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,6 +92,28 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <div class="flex" style="gap:0.25rem;">
+                <select name="change_test_id_{{ reg.id }}" id="change_test_select_{{ reg.id }}"
+                        style="width:auto; min-width:140px;">
+                  {% set unpassed = next_unpassed_map.get(reg.user_id) %}
+                  {% if unpassed %}
+                    <option value="">Next not-yet-passed ({{ unpassed[1] }})</option>
+                  {% else %}
+                    <option value="">— choose test —</option>
+                  {% endif %}
+                  {% for t in course_tests %}
+                    {% if t.id != reg.test_id %}
+                      <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <button type="button" class="btn"
+                        onclick="changeTest({{ reg.id }}, {{ test_date.id }}, document.getElementById('change_test_select_{{ reg.id }}'))">
+                  Change test
+                </button>
+              </div>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
@@ -64,7 +125,56 @@
     </div>
   </form>
 {% else %}
-  <div class="alert alert-info">No participants registered for this test date.</div>
+  <div class="alert alert-info">No participants registered for this test date yet. Use the form above to add a walk-in.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+{# Embed participant-defaults data for JS #}
+<script>
+var participantDefaults = {{ next_unpassed_map | tojson }};
+</script>
+<script>
+function updateAddTestDefault(userId) {
+    var testSelect = document.getElementById('add_test_select');
+    var defaultOpt = testSelect.options[0]; // The "-- choose --" option
+    if (!userId || !participantDefaults[userId]) {
+        defaultOpt.textContent = '— choose test —';
+        defaultOpt.value = '';
+        testSelect.selectedIndex = 0;
+        return;
+    }
+    var info = participantDefaults[userId];
+    defaultOpt.textContent = 'Next not-yet-passed (' + info[1] + ')';
+    defaultOpt.value = String(info[0]);
+    testSelect.selectedIndex = 0; // Select the (now populated) first option
+}
+
+function changeTest(regId, testDateId, selectEl) {
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = window.location.pathname + 'change-test/';
+
+    var csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrf_token';
+    // Grab CSRF from the grade form
+    csrfInput.value = document.querySelector('#grade-form input[name="csrf_token"]').value;
+
+    var regInput = document.createElement('input');
+    regInput.type = 'hidden';
+    regInput.name = 'reg_id';
+    regInput.value = regId;
+
+    var testInput = document.createElement('input');
+    testInput.type = 'hidden';
+    testInput.name = 'new_test_id';
+    testInput.value = selectEl.value;
+
+    form.appendChild(csrfInput);
+    form.appendChild(regInput);
+    form.appendChild(testInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 {% endblock %}
