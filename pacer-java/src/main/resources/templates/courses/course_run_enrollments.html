@@ -14,21 +14,27 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
-            <h2>Enroll participant</h2>
-            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
-                  method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                <div class="field" style="margin:0;">
-                    <label for="course_user_id">Participant</label>
-                    <select id="course_user_id" name="course_user_id" required>
-                        <option th:each="cu : ${available}"
-                                th:value="${cu.id}"
-                                th:text="${cu.user.username} + ' (' + ${cu.user.email} + ')'">user (email)</option>
-                    </select>
-                </div>
-                <button type="submit" class="btn btn-primary">Enroll participant</button>
-            </form>
+        <div th:if="${canChangeEnrollments}">
+            <div class="card container-md mb">
+                <h2>Enroll participant</h2>
+                <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
+                      method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <div class="field" style="margin:0;">
+                        <label for="course_user_id">Participant</label>
+                        <select id="course_user_id" name="course_user_id" required>
+                            <option th:each="cu : ${available}"
+                                    th:value="${cu.id}"
+                                    th:text="${cu.user.username} + ' (' + ${cu.user.email} + ')'">user (email)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Enroll participant</button>
+                </form>
+            </div>
+        </div>
+
+        <div th:unless="${canChangeEnrollments}" class="card muted mb">
+            Only instructors can change enrollments.
         </div>
 
         <h2>Enrolled participants</h2>
@@ -39,14 +45,14 @@
                 <tr>
                     <th>Username</th>
                     <th>Email</th>
-                    <th>Actions</th>
+                    <th th:if="${canChangeEnrollments}">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="e : ${enrollments}">
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
-                    <td>
+                    <td th:if="${canChangeEnrollments}">
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                               method="post" style="display:inline;">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
