@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
