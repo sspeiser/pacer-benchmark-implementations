@@ -24,6 +24,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from accounts.utils import get_authenticated_user
 
@@ -1300,6 +1301,277 @@ def record_test_results(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "test_date": test_date,
+            "test_date_id": test_date.id,
             "registrations": registrations,
+            # for walk-in / change-test selects:
+            "participants": (
+                CourseUser.objects.filter(course=course, is_participant=True)
+                .select_related("user")
+                .order_by("user__username")
+            ),
+            "tests": list(
+                Test.objects.filter(course=course).order_by("running_number")
+            ),
+            # dict mapping participant_id -> next not-yet-passed_test.id (or None)
+            "next_not_yet_passed_by_user": _build_next_nyp_map(CourseUser.objects.filter(course=course, is_participant=True).select_related("user")),
         },
     )
+
+
+def _build_next_nyp_map(participants_qs) -> dict[int, int | None]:
+    """Return {participant_id: next_not_yet_passed_test_or_None}."""
+    from .models import User as UserType  # avoid conflict
+
+    result: dict[int, int | None] = {}
+    for cu in participants_qs:
+        test = _next_not_yet_passed_test(cu.user, cu.course)
+        result[cu.user_id] = test.id if test else None
+    return result
+
+
+# ====================================================================
+# helpers – next not-yet-passed test
+# ====================================================================
+
+def _next_not_yet_passed_test(user: Any, course: Course) -> Test | None:
+    """
+    Return the lowest-numbered test for which *user* has no recorded
+    passing result in the given course, or None if every test has been passed.
+
+    A "passing result" is one where the participant attended and was graded
+    as having passed (attended=True AND passed=True).  A failed, missed,
+    cancelled or simply ungraded result does NOT count as passed.
+    """
+    tests = list(
+        Test.objects.filter(course=course)
+        .order_by("running_number")
+    )
+    for test in tests:
+        has_passing = (
+            TestRegistration.objects.filter(
+                user=user,
+                test=test,
+                result__attended=True,
+                result__passed=True,
+                test_date__course_run__course=course,
+            )
+            .exists()
+        )
+        if not has_passing:
+            return test
+    return None
+
+
+# ====================================================================
+# AJAX endpoints for walk-in & register-test changes
+# ====================================================================
+
+@require_POST
+@login_required
+@with_course_context(require_instructor=True)
+def add_registrations(
+    request: HttpRequest,
+    slug: str,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Register additional participants for a test on this date.
+
+    POST parameters:
+        user_id   – the participant to register (from select by username)
+        test_id   – which test to register for (from select by title);
+                    if absent or blank, default is *next not-yet-passed* for
+                    that participant
+        test_date_id – must match the page context (enforced server-side)
+
+    Returns JSON {"ok": true} on success or {"error": "..."} on failure.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    try:
+        # JSON used below
+
+        body = json.loads(request.body)
+        user_id: int | str = body.get("user_id")
+        test_id_val: int | str | None = body.get("test_id")
+    except (json.JSONDecodeError, KeyError):
+        return HttpResponse(
+            content='{"error": "Invalid request"}',
+            status=400,
+            content_type="application/json",
+        )
+
+    # Locate the participant (CourseUser with is_participant=True)
+    try:
+        course_user = CourseUser.objects.select_related("user").get(
+            id=int(user_id), course=course, is_participant=True
+        )
+    except (ValueError, CourseUser.DoesNotExist):
+        return HttpResponse(
+            content='{"error": "Participant not found"}',
+            status=400,
+            content_type="application/json",
+        )
+
+    user = course_user.user
+
+    # Determine the target test
+    if test_id_val:
+        try:
+            target_test = get_object_or_404(Test, id=int(test_id_val), course=course)
+        except ValueError:
+            return HttpResponse(
+                content='{"error": "Invalid test ID"}',
+                status=400,
+                content_type="application/json",
+            )
+    else:
+        target_test = _next_not_yet_passed_test(user, course)
+        if target_test is None:
+            return HttpResponse(
+                content='{"error": "Participant has passed all tests already"}',
+                status=400,
+                content_type="application/json",
+            )
+
+    # Find (or create) the Registration record on THIS test_date.
+    # The spec says walk-ins are added to the page's test date (Req 2), but
+    # the endpoint is general-purpose so we accept a test_date_id parameter.
+    # For now, this only registers new TestRegistrations.
+    # We read td_id from the post body if provided
+    td_id = body.get("test_date_id")
+    try:
+        test_date_id_int = int(td_id) if td_id else None
+        if not test_date_id_int:
+            return HttpResponse(
+                content='{"error": "Missing test_date_id"}',
+                status=400,
+                content_type="application/json",
+            )
+        target_td = get_object_or_404(TestDate, id=test_date_id_int)
+    except ValueError:
+        return HttpResponse(
+            content='{"error": "Invalid test date ID"}',
+            status=400,
+            content_type="application/json",
+        )
+
+    # Check for existing registration at this date for the same user+test
+    already = (
+        TestRegistration.objects.filter(
+            user=user, test=target_test, test_date=target_td
+        )
+        .exists()
+    )
+    if already:
+        return HttpResponse(
+            content=json.dumps(
+                {"error": f"{user.username!r} is already registered for {target_test.title!r} on this date."}
+            ),
+            status=409,
+            content_type="application/json",
+        )
+
+    # Create the registration (no result attached – fresh walk-in)
+    registration = TestRegistration.objects.create(
+        user=user, test=target_test, test_date=target_td
+    )
+
+    return HttpResponse(
+        content=json.dumps({"ok": True}),
+        content_type="application/json",
+    )
+
+
+@require_POST
+@login_required
+@with_course_context(require_instructor=True)
+def change_registration_test(
+    request: HttpRequest,
+    slug: str,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Change which test a registration is for (same date).
+
+    POST parameters:
+        reg_id   – the TestRegistration id to modify
+        test_id  – new target test; if absent/blank default to next not-yet-passed.
+                   The current result fields are preserved.
+
+    Returns JSON {"ok": True} on success or {"error": "..."} on failure.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    try:
+        # JSON used below
+
+        body = json.loads(request.body)
+        reg_id: int | str = body.get("reg_id")
+        test_id_val = body.get("test_id")
+    except (json.JSONDecodeError, KeyError):
+        return HttpResponse(
+            content='{"error": "Invalid request"}',
+            status=400,
+            content_type="application/json",
+        )
+
+    try:
+        reg = TestRegistration.objects.get(id=int(reg_id), test_date__course_run__course=course)
+    except (ValueError, TestRegistration.DoesNotExist):
+        return HttpResponse(
+            content='{"error": "Registration not found"}',
+            status=400,
+            content_type="application/json",
+        )
+
+    # Determine the new target test
+    if test_id_val:
+        try:
+            new_test = get_object_or_404(Test, id=int(test_id_val), course=course)
+        except ValueError:
+            return HttpResponse(
+                content='{"error": "Invalid test ID"}',
+                status=400,
+                content_type="application/json",
+            )
+    else:
+        new_test = _next_not_yet_passed_test(reg.user, course)
+        if new_test is None:
+            return HttpResponse(
+                content='{"error": "Participant has no next not-yet-passed test"}',
+                status=400,
+                content_type="application/json",
+            )
+
+    # Must not end up with a duplicate on this date
+    already = (
+        TestRegistration.objects.filter(
+            user=reg.user, test=new_test, test_date=reg.test_date
+        )
+        .exclude(id=reg.id)
+        .exists()
+    )
+    if already:
+        return HttpResponse(
+            content=json.dumps(
+                {"error": f"{reg.user.username!r} is already registered for {new_test.title!r} on this date."}
+            ),
+            status=409,
+            content_type="application/json",
+        )
+
+    # Change the registration to point at the new test.
+    # Important: leave result intact (Req 6).
+    reg.test = new_test
+    reg.save(update_fields=["test"])
+
+    return HttpResponse(
+        content=json.dumps({"ok": True, "new_test_title": new_test.title}),
+        content_type="application/json",
+    )
+

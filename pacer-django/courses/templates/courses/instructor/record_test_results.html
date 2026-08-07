@@ -1,6 +1,101 @@
 {% extends 'courses/course_base.html' %}
 
+{% load course_extras %}
+
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
+
+{% block extra_head %}
+<script>
+// Map of participant_id -> next not-yet-passed test id (from server-side)
+const NEXT_NYP = {
+    {% for cu in participants %}
+    // {{ cu.user.username }}: {{ next_not_yet_passed_by_user|get_item:cu.user.id|default:"null" }}
+    {% endfor %}
+};
+// Build a simpler dict for JS access
+const nextNypByUser = {};
+{% for cu in participants %}
+    if ({{ next_not_yet_passed_by_user|get_item:cu.user.id|default:'0' }}) {
+        nextNypByUser[{{ cu.user.id }}] = {{ next_not_yet_passed_by_user|get_item:cu.user.id }};
+    }
+{% endfor %}
+
+function onParticipantChange() {
+    const sel = document.getElementById('participant-select');
+    const testSel = document.getElementById('test-select-add');
+    const userId = sel.value;
+    if (!userId || !nextNypByUser[userId]) return;
+    // Find and select the option matching the default
+    for (let opt of testSel.options) {
+        opt.selected = (parseInt(opt.value) === nextNypByUser[userId]);
+    }
+}
+
+// ---- add-registrations (walk-in) handler ----
+async function addParticipant(usernameSelectId, testSelectId, tdId) {
+    const userId = document.getElementById(usernameSelectId).value;
+    if (!userId) return;
+    // Collect test id: blank means "default" (handled server-side as next NYP)
+    let testId = document.getElementById(testSelectId).value || "";
+
+    try {
+        const resp = await fetch("{% url 'courses:add_registrations' course.slug %}", {
+            method: "POST",
+            headers: {"X-CSRFToken": csrfCookie()},
+            body: JSON.stringify({ user_id: userId, test_id: testId || undefined, test_date_id: tdId }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            window.location.reload();  // re-render to show new row
+        } else {
+            alert(data.error || "Failed to add registration.");
+        }
+    } catch (e) {
+        alert("Error: " + e.message);
+    }
+}
+
+// ---- change-test handler ----
+async function changeTest(regId, testSelectId) {
+    const testId = document.getElementById(testSelectId).value || "";
+    let bodyObj = { reg_id: regId };
+    if (testId) bodyObj.test_id = testId;
+
+    try {
+        const url = "{% url 'courses:change_registration_test' course.slug '__REGID__' %}"
+            .replace("__REGID__", regId);
+        const resp = await fetch(url, {
+            method: "POST",
+            headers: {"X-CSRFToken": csrfCookie()},
+            body: JSON.stringify(bodyObj),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            // Update the cell that shows the test title for this row
+            refreshRowTestTitle(regId, data.new_test_title);
+            alert("Registration moved to " + data.new_test_title);
+        } else {
+            alert(data.error || "Failed to change test.");
+        }
+    } catch (e) {
+        alert("Error: " + e.message);
+    }
+}
+
+// Simple refresh that swaps the <td> value for a row after AJAX success
+function refreshRowTestTitle(regId, newTitle) {
+    const selector = `tr[data-reg-id="${regId}"] td:nth-child(2)`;
+    const cell = document.querySelector(selector);
+    if (cell) cell.textContent = newTitle;
+}
+
+// Helper borrowed from Django / wagtail pattern for CSRF cookie reading
+function csrfCookie() {
+    let m = document.cookie.match(/csrftoken=([^;]+)/);
+    return m && m[1] || "";
+}
+</script>
+{% endblock %}
 
 {% block course_content %}
 <h1>Record Test Results</h1>
@@ -16,6 +111,28 @@
     {% endfor %}
 </div>
 {% endif %}
+
+{# ---- Walk-in / Add Participant control #}
+<h2>Add participant</h2>
+<div>
+  <label for="participant-select">Participant (username):</label>
+  <select id="participant-select" onchange="onParticipantChange()">
+    <option value="">— choose —</option>
+    {% for cu in participants %}
+    <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+    {% endfor %}
+  </select>
+
+  <label for="test-select-add">Test (title):</label>
+  <select id="test-select-add">
+    <option value="">— default —</option>
+    {% for t in tests %}
+    <option value="{{ t.id }}">{{ t.title }}</option>
+    {% endfor %}
+  </select>
+
+  <button type="button" class="btn-primary" onclick="addParticipant('participant-select','test-select-add','{{ test_date_id }}')">Add participant</button>
+</div>
 
 {% if registrations %}
 <form method="post">
@@ -33,7 +150,7 @@
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
+            <tr data-reg-id="{{ reg.id }}">
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
@@ -61,6 +178,16 @@
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                {# ---- Change-control for this row #}
+                <td class="change-col">
+                    <select id="test-select-{{ reg.id }}">
+                        {% for t in tests %}
+                        <option value="{{ t.id }}"
+                                {% if next_not_yet_passed_by_user|get_item:reg.user.id == t.id %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-secondary" onclick="changeTest({{ reg.id }}, 'test-select-{{ reg.id }}')">Change test</button>
                 </td>
             </tr>
             {% endfor %}
