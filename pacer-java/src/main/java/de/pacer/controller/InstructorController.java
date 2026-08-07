@@ -686,6 +686,55 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                 @PathVariable Long userId,
+                                 @RequestParam(required = false) Long runIdParam,
+                                 @AuthenticationPrincipal UserDetails principal,
+                                 Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        de.pacer.domain.User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Determine the run context (for sidebar active link).
+        // If called from a run overview page, runIdParam is available.
+        de.pacer.domain.CourseRun run = null;
+        if (runIdParam != null) {
+            run = courseRunRepository.findWithCourseById(runIdParam)
+                    .filter(r -> r.getCourse().getId().equals(course.getId()))
+                    .orElse(null);
+        }
+        if (run == null) {
+            // Default: use first run of the course for sidebar context.
+            List<de.pacer.domain.CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
+            run = runs.isEmpty() ? null : runs.get(0);
+        }
+
+        ProgressService.StudentDetailData data = progressService.getStudentDetailData(course, student, run);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("student", student);
+        model.addAttribute("stats", data.stats());
+        model.addAttribute("enrollments", data.enrollments());
+        model.addAttribute("allUnits", data.allUnits());
+        model.addAttribute("unitFinishedMap", data.unitFinishedMap());
+        model.addAttribute("unitStartedButNotFinishedMap", data.unitStartedButNotFinishedMap());
+        model.addAttribute("testSittings", data.testSittings());
+        model.addAttribute("studentPace", data.studentPace());
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================
 
