@@ -204,11 +204,12 @@ type TestRegistration struct {
 }
 
 // TestResult records the outcome of a test registration.
+// Percentage is the 0-100 score; nil means not yet graded.
 type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Percentage         *float64
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time

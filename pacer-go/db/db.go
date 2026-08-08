@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Apply one-time data migrations (idempotent; no-op once applied)
+	if err := MigrateTestResultPercentages(database); err != nil {
+		return nil, fmt.Errorf("migrate test results: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
