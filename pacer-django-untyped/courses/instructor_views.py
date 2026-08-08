@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +789,43 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
+        parsed = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            existing_result = getattr(reg, "result", None)
+            existing = existing_result.percentage if existing_result else None
+
+            percentage = None
+            if percentage_str:
+                try:
+                    percentage = float(percentage_str)
+                except ValueError:
+                    percentage = None
+                if percentage is None:
+                    student = reg.user.get_full_name() or reg.user.username
+                    errors.append(
+                        f"{student} ({reg.test.title}): score {percentage_str!r} is not a number."
+                    )
+                elif not (0 <= percentage <= 100):
+                    # A value that is unchanged from what the migration stored is
+                    # an anomaly left for hand review, not a new entry; only
+                    # reject scores the instructor is actually entering/changing.
+                    unchanged = (
+                        existing is not None
+                        and abs(percentage - existing) < 1e-6
+                    )
+                    if not unchanged:
+                        student = reg.user.get_full_name() or reg.user.username
+                        errors.append(
+                            f"{student} ({reg.test.title}): score {percentage_str} is "
+                            "outside 0-100; percentage scores must be between 0 and 100."
+                        )
 
             passed = None
             if passed_str == "true":
@@ -808,23 +833,40 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
+            parsed.append(
+                {
+                    "reg": reg,
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
-                    "recorded_by": request.user,
-                },
+                }
             )
 
-        messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+        if errors:
+            messages.error(
+                request,
+                "Test results were not saved: " + " ".join(errors),
+            )
+        else:
+            for item in parsed:
+                TestResult.objects.update_or_create(
+                    test_registration=item["reg"],
+                    defaults={
+                        "attended": item["attended"],
+                        "percentage": item["percentage"],
+                        "passed": item["passed"],
+                        "notes": item["notes"],
+                        "recorded_by": request.user,
+                    },
+                )
+
+            messages.success(request, "Test results saved successfully.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
 
     return render(
         request,
