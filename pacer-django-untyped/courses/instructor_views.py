@@ -22,6 +22,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -35,8 +36,9 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
-from .services import ProgressCalculator
+from .services import ParticipantStatus, ProgressCalculator
 
 
 def get_next_not_yet_passed_test(course, user):
@@ -1306,6 +1308,314 @@ def run_move_participant(
     messages.success(request, f"Moved {username} to {target_run.title}.")
 
     return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+class _StudentStats:
+    """Holds computed statistics for one student in one course."""
+
+    def __init__(
+        self,
+        course_runs_count,
+        units_completed,
+        units_due,
+        tests_completed,
+        tests_due,
+        total_test_failures,
+        open_failures,
+        days_since_last_attended,
+        registered_ahead,
+        next_test_number,
+        next_test_title,
+        pace,
+        status,
+    ):
+        self.course_runs_count = course_runs_count
+        self.units_completed = units_completed
+        self.units_due = units_due
+        self.tests_completed = tests_completed
+        self.tests_due = tests_due
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
+        self.next_test_number = next_test_number
+        self.next_test_title = next_test_title
+        self.pace = pace
+        self.status = status
+
+    @property
+    def units_percentage(self):
+        if self.units_due == 0:
+            return 0
+        return round(self.units_completed / self.units_due * 100)
+
+    @property
+    def tests_percentage(self):
+        if self.tests_due == 0:
+            return 0
+        return round(self.tests_completed / self.tests_due * 100)
+
+
+@login_required
+@with_course_context()
+def student_detail(
+    request, slug, user_id, ctx = None,
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's statistics, course runs, unit progress, and full
+    test history — aggregated across their whole history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+
+    from courses.models import CourseRunEnrollment
+
+    student_user = get_object_or_404(get_user_model(), id=user_id)
+
+    # Ensure the student is a participant of this course
+    course_user = get_object_or_404(
+        CourseUser,
+        user=student_user,
+        course=course,
+        is_participant=True,
+    )
+
+    pace = course_user.pace or "normal"
+
+    # ---- Gather statistics (same logic as get_run_overview) ----
+    calc = ProgressCalculator(course)
+
+    # Load enrollments for this user
+    all_enrollments_for_user = CourseRunEnrollment.objects.filter(
+        course_run__course=course,
+        user=student_user,
+    ).select_related("course_run")
+    user_runs = list(all_enrollments_for_user.values_list("course_run", flat=True))
+    user_runs_qs = CourseRun.objects.filter(id__in=user_runs)
+    user_runs_objects = list(user_runs_qs)
+
+    # Non-demo run count
+    non_demo_count = sum(
+        1 for r in user_runs_objects if r.status != CourseRun.Status.DEMO
+    )
+
+    # Load units and tests
+    units = list(Unit.objects.filter(course=course).order_by("running_number"))
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Unit progress
+    all_progress = UnitProgress.objects.filter(
+        unit__course=course, user=student_user
+    )
+    progress_lookup = {p.unit_id: p for p in all_progress}
+
+    # Test registrations with results — across ALL runs
+    all_regs = TestRegistration.objects.filter(
+        test__course=course, user=student_user,
+    ).select_related("result", "test", "test_date")
+
+    # Build registration lookup preferring passed results
+    reg_lookup = {}  # test_id -> best registration
+    for reg in all_regs:
+        tid = reg.test_id
+        existing = reg_lookup.get(tid)
+        new_is_passed = (
+            hasattr(reg, "result") and reg.result is not None and reg.result.passed
+        )
+        old_is_passed = (
+            existing is not None and hasattr(existing, "result")
+            and existing.result is not None and existing.result.passed
+        )
+        if new_is_passed or not old_is_passed:
+            reg_lookup[tid] = reg
+
+    # Build schedule
+    unit_schedule = calc._build_schedule(pace, runs=user_runs_objects)
+    test_schedule = calc._build_test_schedule(pace, runs=user_runs_objects)
+
+    now = timezone.now()
+
+    # Calculate unit stats
+    units_completed = 0
+    units_due = 0
+    overdue_units = 0
+    for unit in units:
+        due_date = unit_schedule.get(unit.id)
+        progress = progress_lookup.get(unit.id)
+        is_finished = progress and progress.finished_at
+        if due_date and due_date <= now:
+            units_due += 1
+            if is_finished:
+                units_completed += 1
+            else:
+                overdue_units += 1
+
+    # Calculate test stats
+    tests_completed = 0
+    tests_due = 0
+    overdue_tests = 0
+    total_test_failures = 0
+    next_test_number = None
+    next_test_title = None
+    next_test_id_val = None
+
+    # Total test failures across all registrations
+    for reg in all_regs:
+        if (hasattr(reg, "result") and reg.result is not None
+                and reg.result.attended and reg.result.passed is False):
+            total_test_failures += 1
+
+    # Days since last attended
+    last_attended_dt = None
+    for reg in all_regs:
+        if (hasattr(reg, "result") and reg.result is not None
+                and reg.result.attended):
+            dt = reg.test_date.scheduled_at
+            if last_attended_dt is None or dt > last_attended_dt:
+                last_attended_dt = dt
+
+    days_since_last_attended = None
+    if last_attended_dt is not None:
+        days_since_last_attended = (now - last_attended_dt).days
+
+    # Registered ahead?
+    registered_ahead_flag = False
+    for reg in all_regs:
+        if reg.test_date.scheduled_at > now:
+            registered_ahead_flag = True
+            break
+
+    for test in tests:
+        due_date = test_schedule.get(test.id)
+        reg = reg_lookup.get(test.id)
+        is_passed = (reg and hasattr(reg, "result")
+                     and reg.result and reg.result.passed)
+
+        if due_date and due_date <= now:
+            tests_due += 1
+            if is_passed:
+                tests_completed += 1
+            elif not reg:
+                overdue_tests += 1
+
+        if not is_passed and next_test_number is None:
+            next_test_number = test.running_number
+            next_test_title = test.title
+            next_test_id_val = test.id
+
+    # Open failures
+    open_failures = None
+    if next_test_id_val is not None:
+        open_failures = 0
+        for reg in all_regs:
+            if (reg.test_id == next_test_id_val and hasattr(reg, "result")
+                    and reg.result is not None and reg.result.attended
+                    and reg.result.passed is False):
+                open_failures += 1
+
+    # Overall status
+    if overdue_units >= 4 or overdue_tests >= 2:
+        overall_status = ParticipantStatus.RED
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        overall_status = ParticipantStatus.YELLOW
+    else:
+        overall_status = ParticipantStatus.GREEN
+
+    stats = _StudentStats(
+        course_runs_count=non_demo_count,
+        units_completed=units_completed,
+        units_due=units_due,
+        tests_completed=tests_completed,
+        tests_due=tests_due,
+        total_test_failures=total_test_failures,
+        open_failures=open_failures,
+        days_since_last_attended=days_since_last_attended,
+        registered_ahead=registered_ahead_flag,
+        next_test_number=next_test_number,
+        next_test_title=next_test_title,
+        pace=pace,
+        status=overall_status,
+    )
+
+    # ---- Course runs the student is enrolled in ----
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            course_run__course=course, user=student_user,
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    run_list = []
+    for enrollment in enrollments:
+        run = enrollment.course_run
+        run_list.append({
+            "title": run.title,
+            "start_date": run.start_date,
+            "end_date": run.end_date,
+            "status": run.get_status_display(),
+            "status_css": run.status_css,
+            "sequence": enrollment.sequence,
+        })
+
+    # ---- Unit progress ----
+    finished_units = []
+    in_progress_units = []
+    for unit in units:
+        progress = progress_lookup.get(unit.id)
+        if not progress:
+            continue
+        if progress.finished_at:
+            finished_units.append({
+                "number": unit.running_number,
+                "title": unit.title,
+                "finished_at": progress.finished_at,
+            })
+        elif progress.started_at:
+            in_progress_units.append({
+                "number": unit.running_number,
+                "title": unit.title,
+                "started_at": progress.started_at,
+            })
+
+    # ---- Test history (one row per registration) ----
+    registrations_ordered = TestRegistration.objects.filter(
+        test__course=course, user=student_user,
+    ).select_related("test", "test_date", "result").order_by(
+        "test_date__scheduled_at", "test__running_number",
+    )
+
+    sittings = []
+    for reg in registrations_ordered:
+        has_result = hasattr(reg, "result") and reg.result is not None
+        sitting = {
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": has_result,
+        }
+        if has_result:
+            result = reg.result
+            sitting["attended"] = result.attended
+            sitting["percentage"] = result.percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        sittings.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student_user": student_user,
+            "stats": stats,
+            "run_list": run_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
 
 
 @login_required
