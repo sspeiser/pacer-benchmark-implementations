@@ -148,6 +148,11 @@ urlpatterns = [
         name="change_registration_test",
     ),
     path(
+        "<slug:slug>/instructor/student/<int:student_id>/",
+        instructor_views.student_detail,
+        name="student_detail",
+    ),
+    path(
         "<slug:slug>/instructor/participant/<int:participant_id>/test-options/",
         instructor_views.test_options_for_participant,
         name="test_options_for_participant",
