@@ -1174,9 +1174,10 @@ def course_run_overview(
                 "Tests Completed",
                 "Tests Due",
                 "Tests %",
-                "Tests Failed",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Overdue Units",
                 "Overdue Tests",
                 "Status",
@@ -1184,6 +1185,9 @@ def course_run_overview(
         )
 
         for p in participants:
+            open_fail_csv = "" if p.open_failures is None else str(p.open_failures)
+            days_since_csv = "" if p.days_since_last_attended is None else str(p.days_since_last_attended)
+            reg_ahead_csv = "Yes" if p.has_future_registration else ""
             writer.writerow(
                 [
                     p.display_name,
@@ -1196,9 +1200,10 @@ def course_run_overview(
                     p.tests_completed,
                     p.tests_due,
                     f"{p.tests_percentage}%",
-                    p.tests_failed,
-                    f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                    f"Test {p.next_test_number}" if p.next_test_number else "",
+                    p.total_test_failures,
+                    open_fail_csv,
+                    days_since_csv,
+                    reg_ahead_csv,
                     p.overdue_units,
                     p.overdue_tests,
                     p.status.label,
@@ -1212,6 +1217,32 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Next-test summary (Requirement 6) — computed per course test
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary: dict[int, dict[str, int]] = {}
+    for test in all_tests:
+        next_test_summary[test.id] = {"up_next": 0, "second_or_later_try": 0}
+
+    for p in participants:
+        if p.next_test_number is not None:
+            # Find the matching test
+            for test in all_tests:
+                if test.running_number == p.next_test_number:
+                    next_test_summary[test.id]["up_next"] += 1
+                    # Check if this participant has any failed sitting of this test
+                    if p.total_test_failures > 0 and p.open_failures is not None and p.open_failures > 0:
+                        next_test_summary[test.id]["second_or_later_try"] += 1
+                    break
+
+    summary_rows = [
+        {
+            "test": test,
+            "up_next": next_test_summary[test.id]["up_next"],
+            "second_or_later_try": next_test_summary[test.id]["second_or_later_try"],
+        }
+        for test in all_tests
+    ]
 
     return render(
         request,
@@ -1228,6 +1259,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": summary_rows,
         },
     )
 

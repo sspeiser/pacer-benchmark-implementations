@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # New per-student metrics for the run overview page
+    total_test_failures: int = 0  # Total failed sittings (attended+failed) across all tests/runs
+    open_failures: int | None = None  # Failed sittings of next test; None if no next test
+    days_since_last_attended: int | None = None  # Whole days since last attended test
+    has_future_registration: bool = False  # Any registration for a future date
 
     @property
     def units_percentage(self) -> int:
@@ -696,6 +701,44 @@ class ProgressCalculator:
             for tid, regs in tests_dict.items():
                 registration_lookup[uid][tid] = self._get_best_registration(regs)
 
+        # Build per-user aggregates for new run-overview metrics (over whole history)
+        # total_failures_by_user[user_id] = count of attended+failed results
+        # open_failures_by_user[user_id][test_id] = failures of a given test
+        # last_attended_by_user[user_id] = most recent scheduled_at of an attended test
+        # future_reg_by_user[user_id] = bool, any registration with future date
+        total_failures_by_user: dict[int, int] = {}
+        failures_by_user_test: dict[int, dict[int, int]] = {}
+        last_attended_by_user: dict[int, datetime] = {}
+        future_reg_by_user: dict[int, bool] = {}
+
+        today = timezone.now().date()
+        for reg in all_registrations:
+            uid = reg.user_id
+            tid = reg.test_id
+            has_future = False
+            scheduled_date = reg.test_date.scheduled_at.date() if hasattr(reg.test_date.scheduled_at, "date") else reg.test_date.scheduled_at
+            if scheduled_date > today:
+                has_future = True
+
+            # Track future registration
+            if uid not in future_reg_by_user:
+                future_reg_by_user[uid] = False
+            if has_future:
+                future_reg_by_user[uid] = True
+
+            # Count failures and track last attended
+            result = getattr(reg, "result", None)
+            if result and result.attended:
+                # Track most recent attended test date
+                if uid not in last_attended_by_user or reg.test_date.scheduled_at > last_attended_by_user[uid]:
+                    last_attended_by_user[uid] = reg.test_date.scheduled_at
+
+                if result.passed is False:
+                    total_failures_by_user[uid] = total_failures_by_user.get(uid, 0) + 1
+                    if uid not in failures_by_user_test:
+                        failures_by_user_test[uid] = {}
+                    failures_by_user_test[uid][tid] = failures_by_user_test[uid].get(tid, 0) + 1
+
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -805,6 +848,34 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Compute new metrics for this participant
+            user_total_failures = total_failures_by_user.get(user.id, 0)
+
+            # Open failures: failed sittings of next test (None if no next test)
+            open_fail_val: int | None = None
+            next_test_id_for_open: int | None = None
+            for test in tests:
+                is_passed = (
+                    user_registrations.get(test.id)
+                    and hasattr(user_registrations[test.id], "result")
+                    and user_registrations[test.id].result
+                    and user_registrations[test.id].result.attended
+                    and user_registrations[test.id].result.passed is True
+                )
+                if not is_passed:
+                    next_test_id_for_open = test.id
+                    break
+            if next_test_id_for_open is not None:
+                open_fail_val = failures_by_user_test.get(user.id, {}).get(next_test_id_for_open, 0)
+
+            # Days since last attended
+            days_since_val: int | None = None
+            if user.id in last_attended_by_user:
+                last_att_dt = last_attended_by_user[user.id]
+                last_att_date = last_att_dt.date() if hasattr(last_att_dt, "date") else last_att_dt
+                delta = today - last_att_date
+                days_since_val = max(0, delta.days)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -827,6 +898,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=user_total_failures,
+                    open_failures=open_fail_val,
+                    days_since_last_attended=days_since_val,
+                    has_future_registration=future_reg_by_user.get(user.id, False),
                 )
             )
 
