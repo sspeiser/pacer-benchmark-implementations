@@ -171,6 +171,11 @@ urlpatterns = [
         name="course_run_overview",
     ),
     path(
+        "<slug:slug>/instructor/student/<int:student_id>/",
+        instructor_views.student_detail,
+        name="student_detail",
+    ),
+    path(
         "<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/",
         instructor_views.course_run_enrollments,
         name="course_run_enrollments",
