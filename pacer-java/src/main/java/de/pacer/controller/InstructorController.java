@@ -5,6 +5,7 @@ import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import de.pacer.service.ProgressService;
 import de.pacer.web.CourseContext;
+import de.pacer.web.dto.StudentDetailDTO;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -40,6 +41,7 @@ public class InstructorController {
     private final TestResultRepository testResultRepository;
     private final TestRepository testRepository;
     private final UserRepository userRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final ProgressService progressService;
 
     public InstructorController(CourseRepository courseRepository,
@@ -53,6 +55,7 @@ public class InstructorController {
                                 TestResultRepository testResultRepository,
                                 TestRepository testRepository,
                                 UserRepository userRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
         this.courseUserRepository = courseUserRepository;
@@ -65,6 +68,7 @@ public class InstructorController {
         this.testResultRepository = testResultRepository;
         this.testRepository = testRepository;
         this.userRepository = userRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.progressService = progressService;
     }
 
@@ -1120,6 +1124,217 @@ public class InstructorController {
         model.addAttribute("activeRuns", activeRuns);
         model.addAttribute("currentUser", user);
         return "courses/run_overview";
+    }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    @Transactional(readOnly = true)
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+
+        LocalDateTime now = LocalDateTime.now(ProgressService.BERLIN);
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+
+        // --- Course runs the student is enrolled in ---
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseIdWithRuns(student, course.getId());
+        enrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+
+        // --- Statistics (mirror run overview computation) ---
+        String pace = cu.getPace();
+
+        // Count non-demo runs
+        int courseRunsCount = (int) courseRunEnrollmentRepository.countNonDemoByUserAndCourseId(student, course.getId());
+
+        // Unit progress
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        int started = 0, completed = 0;
+        for (UnitProgress up : unitProgresses) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+            if (up.getStartedAt() != null) started++;
+            if (up.getFinishedAt() != null) completed++;
+        }
+
+        // All registrations across whole course history
+        List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(student, course.getId());
+
+        // Best registration per test
+        Map<Long, TestRegistration> bestByTestId = new LinkedHashMap<>();
+        for (TestRegistration tr : allRegistrations) {
+            Long testId = tr.getTest().getId();
+            if (!bestByTestId.containsKey(testId)) {
+                bestByTestId.put(testId, tr);
+            } else {
+                TestRegistration existing = bestByTestId.get(testId);
+                Optional<TestResult> existingResult = testResultRepository.findByTestRegistration(existing);
+                Optional<TestResult> thisResult = testResultRepository.findByTestRegistration(tr);
+                if (existingResult.isEmpty() && thisResult.isPresent()) {
+                    bestByTestId.put(testId, tr);
+                } else if (existingResult.isPresent() && thisResult.isPresent()) {
+                    if (Boolean.FALSE.equals(existingResult.get().getPassed()) &&
+                        Boolean.TRUE.equals(thisResult.get().getPassed())) {
+                        bestByTestId.put(testId, tr);
+                    }
+                }
+            }
+        }
+
+        int registered = bestByTestId.size();
+        int testCompleted = 0;
+        for (TestRegistration tr : bestByTestId.values()) {
+            if (testResultRepository.findByTestRegistration(tr).isPresent()) testCompleted++;
+        }
+
+        // Total failed sittings: count across ALL registrations
+        int totalFailedSittings = 0;
+        for (TestRegistration tr : allRegistrations) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed())) {
+                totalFailedSittings++;
+            }
+        }
+
+        // Passed tests set
+        List<Test> passedTests = testResultRepository.findPassedTests(student, course.getId());
+        Set<Integer> passedRunningNumbers = passedTests.stream()
+                .map(Test::getRunningNumber).collect(Collectors.toSet());
+
+        // Next test
+        Test nextTestObj = null;
+        for (Test test : tests) {
+            if (!passedRunningNumbers.contains(test.getRunningNumber())) {
+                nextTestObj = test;
+                break;
+            }
+        }
+
+        // Open failures: failed sittings of the next test
+        Integer openFailures = null;
+        if (nextTestObj != null) {
+            int openFailureCount = 0;
+            for (TestRegistration tr : allRegistrations) {
+                if (tr.getTest().getId().equals(nextTestObj.getId())) {
+                    TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed())) {
+                        openFailureCount++;
+                    }
+                }
+            }
+            openFailures = openFailureCount;
+        }
+
+        // Days since last attended test
+        Integer daysSinceLastAttended = null;
+        LocalDate latestAttendedDate = null;
+        for (TestRegistration tr : allRegistrations) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            if (result != null && result.isAttended()) {
+                LocalDate testDateLocal = tr.getTestDate().getScheduledAt().toLocalDate();
+                if (latestAttendedDate == null || testDateLocal.isAfter(latestAttendedDate)) {
+                    latestAttendedDate = testDateLocal;
+                }
+            }
+        }
+        if (latestAttendedDate != null) {
+            daysSinceLastAttended = (int) java.time.temporal.ChronoUnit.DAYS.between(latestAttendedDate, now.toLocalDate());
+        }
+
+        // Registered ahead
+        boolean hasUpcomingRegistration = allRegistrations.stream()
+                .anyMatch(tr -> tr.getTestDate().getScheduledAt().isAfter(now));
+
+        // Status computation (same as run overview)
+        Map<Long, LocalDateTime> unitSchedule = progressService.buildUnitSchedule(course, pace, student);
+        int unitsOverdue = 0;
+        for (Unit unit : units) {
+            ProgressService.UnitStatus status = progressService.calculateUnitStatus(
+                    progressByUnitId.get(unit.getId()), unitSchedule.get(unit.getId()), now);
+            if (status == ProgressService.UnitStatus.OVERDUE || status == ProgressService.UnitStatus.BEHIND) unitsOverdue++;
+        }
+
+        Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, pace, student);
+        int testsOverdue = 0;
+        for (Test test : tests) {
+            TestRegistration reg = bestByTestId.get(test.getId());
+            TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+            if (status == ProgressService.TestStatus.OVERDUE || status == ProgressService.TestStatus.FAILED) testsOverdue++;
+        }
+
+        ProgressService.ParticipantStatus overallStatus;
+        if (unitsOverdue >= 4 || testsOverdue >= 2) {
+            overallStatus = ProgressService.ParticipantStatus.RED;
+        } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+            overallStatus = ProgressService.ParticipantStatus.YELLOW;
+        } else {
+            overallStatus = ProgressService.ParticipantStatus.GREEN;
+        }
+
+        // --- Unit progress for display: finished vs in-progress ---
+        List<UnitProgress> finishedUnits = unitProgresses.stream()
+                .filter(up -> up.getFinishedAt() != null)
+                .sorted(Comparator.comparing(up -> up.getUnit().getRunningNumber()))
+                .collect(Collectors.toList());
+
+        List<UnitProgress> inProgressUnits = unitProgresses.stream()
+                .filter(up -> up.getStartedAt() != null && up.getFinishedAt() == null)
+                .sorted(Comparator.comparing(up -> up.getUnit().getRunningNumber()))
+                .collect(Collectors.toList());
+
+        // --- Test history: all registrations with their results, sorted by test date then test number ---
+        List<TestRegistration> testHistory = allRegistrations.stream()
+                .sorted(Comparator
+                        .comparing((TestRegistration tr) -> tr.getTestDate().getScheduledAt())
+                        .thenComparing(tr -> tr.getTest().getRunningNumber()))
+                .collect(Collectors.toList());
+
+        Map<Long, TestResult> resultByReg = new HashMap<>();
+        for (TestRegistration tr : testHistory) {
+            testResultRepository.findByTestRegistration(tr).ifPresent(r -> resultByReg.put(tr.getId(), r));
+        }
+
+        List<CourseRun> activeRuns = getActiveRuns(course, user);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", pace);
+        model.addAttribute("courseRunsCount", courseRunsCount);
+        model.addAttribute("unitsStarted", started);
+        model.addAttribute("unitsCompleted", completed);
+        model.addAttribute("totalUnits", units.size());
+        model.addAttribute("testsRegistered", registered);
+        model.addAttribute("testsCompleted", testCompleted);
+        model.addAttribute("totalFailedSittings", totalFailedSittings);
+        model.addAttribute("openFailures", openFailures);
+        model.addAttribute("daysSinceLastAttended", daysSinceLastAttended);
+        model.addAttribute("hasUpcomingRegistration", hasUpcomingRegistration);
+        model.addAttribute("overallStatus", overallStatus);
+        model.addAttribute("nextTest", nextTestObj);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("finishedUnits", finishedUnits);
+        model.addAttribute("inProgressUnits", inProgressUnits);
+        model.addAttribute("testHistory", testHistory);
+        model.addAttribute("resultByReg", resultByReg);
+        model.addAttribute("activeRuns", activeRuns);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     // =========================================================================

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head(${student.displayName})}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-student-' + student.id, ${activeRuns})}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <!-- Heading -->
+        <div class="flex flex-between mb">
+            <h1 th:text="${student.displayName}">Student Name</h1>
+            <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}"
+               class="btn">Back to overview</a>
+        </div>
+
+        <div class="card mb" style="display:flex; gap: 2rem; align-items:center;">
+            <div>
+                <label>Email</label>
+                <p th:text="${student.email}">email@example.com</p>
+            </div>
+            <div>
+                <label>Pace</label>
+                <p th:text="${#strings.capitalize(pace)}">normal</p>
+            </div>
+        </div>
+
+        <!-- Statistics -->
+        <h2 style="margin-top: 1.5rem;">Statistics</h2>
+        <dl class="statistics-list">
+            <div class="stat-pair">
+                <dt>Course runs</dt>
+                <dd th:text="${courseRunsCount}">0</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Units started</dt>
+                <dd th:text="${unitsStarted} + ' / ' + ${totalUnits}">0 / 0</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Units completed</dt>
+                <dd th:text="${unitsCompleted} + ' / ' + ${totalUnits}">0 / 0</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Tests registered</dt>
+                <dd th:text="${testsRegistered}">0</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Tests completed</dt>
+                <dd th:text="${testsCompleted}">0</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Test failures</dt>
+                <dd th:text="${totalFailedSittings}">0</dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Open failures</dt>
+                <dd>
+                    <span th:if="${openFailures != null}" th:text="${openFailures}">0</span>
+                    <span th:unless="${openFailures != null}">&#8212;</span>
+                </dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Days since last attended</dt>
+                <dd>
+                    <span th:if="${daysSinceLastAttended != null}" th:text="${daysSinceLastAttended}">0</span>
+                    <span th:unless="${daysSinceLastAttended != null}">&#8212;</span>
+                </dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Registered ahead</dt>
+                <dd>
+                    <span th:if="${hasUpcomingRegistration}">&#10003;</span>
+                    <span th:unless="${hasUpcomingRegistration}">&#10008;</span>
+                </dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Next test</dt>
+                <dd>
+                    <span th:if="${nextTest != null}" th:text="'Test ' + ${nextTest.runningNumber} + ': ' + ${nextTest.title}">--</span>
+                    <span th:unless="${nextTest != null}" class="muted">None (all passed)</span>
+                </dd>
+            </div>
+            <div class="stat-pair">
+                <dt>Status</dt>
+                <dd>
+                    <span class="status"
+                          th:text="${overallStatus.label()}"
+                          th:classappend="'status-' + ${overallStatus.cssClass()}">On track</span>
+                </dd>
+            </div>
+        </dl>
+
+        <!-- Course runs -->
+        <h2 style="margin-top: 1.5rem;">Course runs</h2>
+        <div th:if="${enrollments.isEmpty()}" class="card muted">No course run enrollments.</div>
+        <table th:unless="${enrollments.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Dates</th>
+                    <th>Status</th>
+                    <th>Sequence</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="enrollment : ${enrollments}">
+                    <td th:text="${enrollment.courseRun.title}">Run Title</td>
+                    <td th:text="${enrollment.courseRun.startDate} + ' - ' + ${enrollment.courseRun.endDate}">--</td>
+                    <td>
+                        <span class="status"
+                              th:classappend="${enrollment.courseRun.status == 'completed'} ? 'status-completed' : (${enrollment.courseRun.status == 'demo'} ? 'status-grey' : 'status-green')"
+                              th:text="${enrollment.courseRun.statusLabel}">Active</span>
+                    </td>
+                    <td th:text="${enrollment.sequence}">1</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Unit progress -->
+        <h2 style="margin-top: 1.5rem;">Unit progress</h2>
+        <div th:if="${finishedUnits.isEmpty() && inProgressUnits.isEmpty()}" class="card muted">No unit progress yet.</div>
+        <table th:unless="${finishedUnits.isEmpty() || inProgressUnits.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Unit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="up : ${finishedUnits}">
+                    <td th:text="'Unit ' + ${up.unit.runningNumber} + ': ' + ${up.unit.title}">Unit 1</td>
+                    <td>
+                        <span class="status status-green">finished</span>
+                        <span th:if="${up.finishedAt != null}" th:text="' - ' + ${#temporals.format(up.finishedAt, 'dd.MM.yyyy')}"
+                              class="muted"></span>
+                    </td>
+                </tr>
+                <tr th:each="up : ${inProgressUnits}">
+                    <td th:text="'Unit ' + ${up.unit.runningNumber} + ': ' + ${up.unit.title}">Unit 2</td>
+                    <td><span class="status status-blue">in progress</span></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Test history -->
+        <h2 style="margin-top: 1.5rem;">Test history</h2>
+        <div th:if="${testHistory.isEmpty()}" class="card muted">No test registrations yet.</div>
+        <table th:unless="${testHistory.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Test date</th>
+                    <th>Attended</th>
+                    <th>Score (%)</th>
+                    <th>Pass / Fail</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="reg : ${testHistory}">
+                    <td th:text="'Test ' + ${reg.test.runningNumber} + ': ' + ${reg.test.title}">Test 1</td>
+                    <td th:text="${#temporals.format(reg.testDate.scheduledAt, 'dd.MM.yyyy')}">--</td>
+                    <td th:with="result=${resultByReg[reg.id]}">
+                        <span th:if="${result == null}" class="muted">awaiting</span>
+                        <span th:unless="${result == null}" th:text="${result.attended} ? 'yes' : 'no'">--</span>
+                    </td>
+                    <td th:with="result=${resultByReg[reg.id]}">
+                        <span th:if="${result == null}" class="muted">awaiting</span>
+                        <span th:unless="${result == null}">
+                            <span th:if="${result.percentage != null}" th:text="${result.percentage} + '%'">--</span>
+                            <span th:unless="${result.percentage != null}" class="muted">&#8212;</span>
+                        </span>
+                    </td>
+                    <td th:with="result=${resultByReg[reg.id]}">
+                        <span th:if="${result == null}" class="muted">awaiting</span>
+                        <span th:unless="${result == null}">
+                            <span th:if="${result.passed != null and result.passed == true}">passed</span>
+                            <span th:if="${result.passed != null and result.passed == false}" class="status status-red">failed</span>
+                            <span th:if="${result.passed == null}" class="muted">&#8212;</span>
+                        </span>
+                    </td>
+                    <td th:with="result=${resultByReg[reg.id]}">
+                        <span th:if="${result != null and result.notes != null}" th:text="${result.notes}"></span>
+                        <span th:if="${result == null or result.notes == null}" class="muted">&#8212;</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
