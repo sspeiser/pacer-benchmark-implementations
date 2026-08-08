@@ -1016,9 +1016,10 @@ def run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1035,9 +1036,10 @@ def run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "Yes" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1050,6 +1052,23 @@ def run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Build next-test summary: one row per course test
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in all_tests:
+        up_next_count = 0
+        second_plus_try = 0
+        for p in participants:
+            if p.next_test_id == test.id:
+                up_next_count += 1
+                if (p.open_failures is not None and p.open_failures > 0):
+                    second_plus_try += 1
+        next_test_summary.append({
+            "test": test,
+            "up_next": up_next_count,
+            "second_plus_try": second_plus_try,
+        })
 
     return render(
         request,
@@ -1066,6 +1085,7 @@ def run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
