@@ -523,6 +523,37 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate all submitted scores first: they are percentages and must be in 0-100.
+        // Anything else is rejected wholesale (with a visible message) so no row is
+        // silently saved with a value the instructor did not mean to record.
+        Map<Long, Double> percentageByRegistrationId = new HashMap<>();
+        List<String> invalidNames = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue;
+
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr == null || percentageStr.isBlank()) continue;
+            try {
+                double percentage = Double.parseDouble(percentageStr.trim());
+                if (percentage < 0 || percentage > 100) {
+                    invalidNames.add(reg.getUser().getDisplayName());
+                } else {
+                    percentageByRegistrationId.put(reg.getId(), percentage);
+                }
+            } catch (NumberFormatException e) {
+                invalidNames.add(reg.getUser().getDisplayName());
+            }
+        }
+        if (!invalidNames.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Score must be a percentage between 0 and 100 (e.g. 92.5). Invalid score for: "
+                            + String.join(", ", invalidNames) + ". No results were saved.");
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +566,9 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            Double percentage = percentageByRegistrationId.get(reg.getId());
+            if (percentage != null) {
+                result.setPercentage(percentage);
             }
 
             String passedStr = params.get(prefix + "passed");
