@@ -25,6 +25,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -671,6 +673,107 @@ def course_run_overview(
         "next_test_summary": next_test_summary,
     })
     return _templates().TemplateResponse(request, "courses/run_overview.html", base)
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student is a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    student = db.get(User, user_id)
+    assert student is not None
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Statistics from ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    enrollments_list = calc._get_user_enrollments(user_id)
+    runs_for_schedule = [e.course_run for e in enrollments_list]
+    participant_info = calc._compute_participant_info(user_id, course_user.pace, runs_for_schedule)
+
+    # Next test info
+    next_test = calc.get_next_not_yet_passed_test(user_id)
+
+    # Course runs the student is enrolled in (with sequence)
+    enrollment_records = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress: finished and in-progress
+    all_unit_progress = (
+        db.query(UnitProgress)
+        .join(Unit, UnitProgress.unit_id == Unit.id)
+        .filter(
+            UnitProgress.user_id == user_id,
+            Unit.course_id == ctx.course.id,
+        )
+        .all()
+    )
+
+    # Build unit progress lists with status
+    finished_units = []
+    in_progress_units = []
+    for up in all_unit_progress:
+        if up.finished_at is not None:
+            finished_units.append(up)
+        elif up.started_at is not None:
+            in_progress_units.append(up)
+
+    # Sort by unit running_number
+    finished_units.sort(key=lambda u: u.unit.running_number)
+    in_progress_units.sort(key=lambda u: u.unit.running_number)
+
+    # Test history: all registrations across all runs for this course
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .join(TestDate.course_run)
+        .filter(
+            TestRegistration.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(TestDate.scheduled_at, TestRegistration.registered_at)
+        .all()
+    )
+
+    base.update({
+        "student": student,
+        "course_user": course_user,
+        "participant_info": participant_info,
+        "next_test": next_test,
+        "enrollment_records": enrollment_records,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_registrations": test_registrations,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course-run enrollments ----
