@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -303,6 +304,27 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"formatPercent": func(v *float64) string {
+			if v == nil {
+				return "—"
+			}
+			// Up to two decimals, but always show at least one (e.g. 75.0%).
+			s := strconv.FormatFloat(*v, 'f', 2, 64)
+			s = strings.TrimRight(s, "0")
+			s = strings.TrimRight(s, ".")
+			if !strings.Contains(s, ".") {
+				s += ".0"
+			}
+			return s + "%"
+		},
+		"formatScore": func(v *float64) string {
+			if v == nil {
+				return ""
+			}
+			// Shortest exact representation so re-saving an existing value
+			// preserves it precisely.
+			return strconv.FormatFloat(*v, 'f', -1, 64)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
