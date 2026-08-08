@@ -18,8 +18,13 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    /** Score as a percentage in the range 0-100 (may be fractional). */
     @Column
-    private Integer points;
+    private Double percentage;
+
+    /** Marks rows converted from the legacy unscaled points value by the startup migration. */
+    @Column(name = "points_migrated")
+    private Boolean pointsMigrated;
 
     @Column
     private Boolean passed;
@@ -45,8 +50,11 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
+
+    public Boolean getPointsMigrated() { return pointsMigrated; }
+    public void setPointsMigrated(Boolean pointsMigrated) { this.pointsMigrated = pointsMigrated; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
