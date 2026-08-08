@@ -47,7 +47,7 @@
     {{if and (eq $displayName " ") (ne $username "")}}{{$displayName = $username}}{{end}}
     {{if and (eq $displayName " ") (eq $username "")}}{{$displayName = .User.Email}}{{end}}
     <tr>
-        <td>{{$displayName}}</td>
+        <td><a href="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/detail" class="participant-link">{{.User.Username}}</a></td>
         <td>{{.CourseRunsCnt}}</td>
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>

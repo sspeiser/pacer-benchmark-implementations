@@ -109,6 +109,9 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/register-walk-in/", handlers.RegisterWalkIn(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/change-test/", handlers.ChangeRegistrationTest(database))
 
+	// Student detail page (spec 004)
+	mux.HandleFunc("GET /courses/{slug}/instructor/participants/{id}/detail", handlers.StudentDetail(database, renderer))
+
 	// Spec 003: run-scoped pages
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.RunOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.RunEnrollments(database, renderer))
