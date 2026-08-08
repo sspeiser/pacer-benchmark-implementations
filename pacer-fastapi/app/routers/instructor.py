@@ -16,7 +16,6 @@ from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf
 from app.database import get_db
 from app.deps import CourseContext, can_manage, get_course_context, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
@@ -27,7 +26,6 @@ from app.models import (
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -636,21 +634,25 @@ def course_run_overview(
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(
-            ["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"]
-        )
+        writer.writerow([
+            "Name", "Email", "Course runs", "Completed Units", "Total Units",
+            "Passed Tests", "Total Tests", "Test failures", "Open failures",
+            "Days since last attended", "Registered ahead", "Status",
+        ])
         for p in participants:
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
                     p.failed_tests,
-                    p.next_unit or "",
-                    p.next_test or "",
+                    p.open_failures if p.open_failures is not None else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "✓" if p.registered_ahead else "",
                     p.status.label,
                 ]
             )
@@ -661,10 +663,28 @@ def course_run_overview(
             headers={"Content-Disposition": f"attachment; filename=run-{course_run_id}-overview.csv"},
         )
 
+    # Build next-test summary for this run's participants
+    tests = ctx.course.tests  # ordered by running_number
+    summary: list[dict] = []
+    for t in tests:
+        up_next = 0
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_number == t.running_number:
+                up_next += 1
+                if (p.open_failures is not None and p.open_failures > 0):
+                    second_or_later += 1
+        summary.append({
+            "test": t,
+            "up_next": up_next,
+            "second_or_later": second_or_later,
+        })
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({
         "course_run": course_run,
         "participants": participants,
+        "next_test_summary": summary,
     })
     return _templates().TemplateResponse(request, "courses/run_overview.html", base)
 
