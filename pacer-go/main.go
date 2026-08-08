@@ -111,6 +111,9 @@ func main() {
 
 	// Spec 003: run-scoped pages
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.RunOverview(database, renderer))
+
+	// Student detail page (read-only)
+	mux.HandleFunc("GET /courses/{slug}/instructor/student/{userID}", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.RunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.RunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{cuID}/remove/", handlers.RemoveFromRun(database))
