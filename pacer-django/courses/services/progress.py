@@ -184,10 +184,15 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    total_test_failures: int
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
     next_test_title: str | None
+    next_test_id: int | None
+    open_failures: int | None
+    days_since_last_attended: int | None
+    has_future_registration: bool
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
@@ -749,15 +754,39 @@ class ProgressCalculator:
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
+            total_test_failures = 0
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
+            next_test_id: int | None = None
+            last_attended_dt: datetime | None = None
+            has_future_reg = False
 
+            user_all_regs = all_reg_by_user_test.get(user.id, {})
             user_registrations = registration_lookup.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 test_reg: TestRegistration | None = user_registrations.get(test.id)
+
+                # Count ALL failed sittings (attended + graded as failing) across
+                # all registrations for this test (all runs) — Req 1
+                test_regs_list = user_all_regs.get(test.id, [])
+                for reg in test_regs_list:
+                    if hasattr(reg, "result") and reg.result is not None:
+                        r = reg.result
+                        if r.attended and r.passed is False:
+                            total_test_failures += 1
+
+                        # Track last attended datetime across all tests — Req 3
+                        if r.attended:
+                            reg_dt = reg.test_date.scheduled_at
+                            if last_attended_dt is None or reg_dt > last_attended_dt:
+                                last_attended_dt = reg_dt
+
+                    # Check for future registration — Req 4
+                    if reg.test_date.scheduled_at > now:
+                        has_future_reg = True
 
                 is_passed = (
                     test_reg
@@ -790,6 +819,22 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
+
+            # Compute open failures (failed sittings of next test) — Req 2
+            open_failures: int | None = None
+            if next_test_id is not None:
+                next_test_regs = user_all_regs.get(next_test_id, [])
+                open_failures = sum(
+                    1 for reg in next_test_regs
+                    if hasattr(reg, "result") and reg.result is not None
+                    and reg.result.attended and reg.result.passed is False
+                )
+
+            # Compute days since last attended — Req 3
+            days_since_last_attended: int | None = None
+            if last_attended_dt is not None:
+                days_since_last_attended = (now - last_attended_dt).days
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -820,10 +865,15 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    total_test_failures=total_test_failures,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
                     next_test_title=next_test_title,
+                    next_test_id=next_test_id,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_reg,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,

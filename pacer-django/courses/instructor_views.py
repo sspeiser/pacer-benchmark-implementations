@@ -1196,7 +1196,7 @@ def course_run_overview(
                     p.tests_completed,
                     p.tests_due,
                     f"{p.tests_percentage}%",
-                    p.tests_failed,
+                    p.total_test_failures,
                     f"Unit {p.next_unit_number}" if p.next_unit_number else "",
                     f"Test {p.next_test_number}" if p.next_test_number else "",
                     p.overdue_units,
@@ -1206,6 +1206,24 @@ def course_run_overview(
             )
 
         return response
+
+    # Build next-test summary (Req 6) — one row per course test
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary: list[dict[str, object]] = []
+    for test in tests:
+        up_next_count = sum(
+            1 for p in participants if p.next_test_id == test.id
+        )
+        second_plus_count = sum(
+            1 for p in participants
+            if p.next_test_id == test.id and (p.open_failures or 0) > 0
+        )
+        next_test_summary.append({
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "up_next": up_next_count,
+            "second_plus": second_plus_count,
+        })
 
     # Summary stats for the header
     total = len(participants)
@@ -1228,6 +1246,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
