@@ -5,6 +5,10 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$allTests := index .Data "AllTests"}}
+{{$available := index .Data "Available"}}
+{{$walkInParticipantID := index .Data "WalkInParticipantID"}}
+{{$walkInTestID := index .Data "WalkInTestID"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -12,6 +16,49 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+<!-- Walk-in form: add a participant who is not registered for this date -->
+<div style="margin-bottom:2rem;padding:1rem;border:1px solid var(--border);border-radius:4px;">
+    <h3 style="margin-top:0;">Add Walk-in</h3>
+    {{if $available}}
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/register-walk-in/">
+        <div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;">
+            <div>
+                <label for="walkin-participant">Participant:</label><br>
+                <select name="participant_id" id="walkin-participant">
+                    {{range $available}}
+                        {{$sel := eq $.Data.WalkInParticipantID (printf "%d" .User.ID)}}
+                        <option value="{{.User.ID}}" {{if $sel}}selected{{end}}>
+                            {{.User.Username}}
+                        </option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="walkin-test">Test:</label><br>
+                <select name="test_id" id="walkin-test">
+                    <option value="">-- Default (next not passed) --</option>
+                    {{range $test := $allTests}}
+                        {{$isSelected := false}}
+                        {{if eq (printf "%d" $test.ID) $walkInTestID}}{{$isSelected = true}}{{end}}
+                        {{if and (not $isSelected) $walkInParticipantID}}
+                            {{range $available}}
+                                {{if and (eq $.Data.WalkInParticipantID (printf "%d" .User.ID)) .NextNotPassedTestID.Valid (eq $test.ID .NextNotPassedTestID.Int64)}}{{$isSelected = true}}{{end}}
+                            {{end}}
+                        {{end}}
+                        <option value="{{.ID}}" {{if $isSelected}}selected{{end}}>
+                            {{.Title}}
+                        </option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+    {{else}}
+    <p>All participants are already registered for this test date.</p>
+    {{end}}
+</div>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -26,22 +73,22 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change Test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$reg := .}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
+                <strong>{{.User.Username}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <input type="checkbox" name="attended_{{$regID}}" value="on"
+                    {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
             </td>
             <td>
                 <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
@@ -57,6 +104,21 @@
             <td>
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
+            </td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="change_test_id">
+                        {{range $ctest := $.Data.AllTests}}
+                            {{$isSelected := false}}
+                            {{if and $reg.NextNotPassedTestID.Valid (eq $ctest.ID $reg.NextNotPassedTestID.Int64)}}{{$isSelected = true}}{{end}}
+                            <option value="{{.ID}}" {{if $isSelected}}selected{{end}}>
+                                {{.Title}}
+                            </option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn">Change test</button>
+                </form>
             </td>
         </tr>
         {{end}}

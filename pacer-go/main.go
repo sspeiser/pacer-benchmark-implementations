@@ -106,6 +106,8 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/register-walk-in/", handlers.RegisterWalkIn(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/change-test/", handlers.ChangeRegistrationTest(database))
 
 	// Spec 003: run-scoped pages
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.RunOverview(database, renderer))
@@ -214,6 +216,9 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
 	// Spec 004: move participant to another run
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/move/$`),
+	// Spec 005: walk-in registration and test correction
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/register-walk-in/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/change-test/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
