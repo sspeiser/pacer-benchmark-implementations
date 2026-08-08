@@ -37,7 +37,8 @@
     <tbody>
       {% for p in participants %}
         <tr>
-          <td>{{ p.full_name }}</td>
+          <td><a href="/courses/{{ ctx.course.slug }}/instructor/student/{{ p.user_id }}/">
+            {{ p.username }}</a></td>
           <td>{{ p.course_run_count }}</td>
           <td>{{ p.email }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
