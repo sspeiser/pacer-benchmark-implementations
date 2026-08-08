@@ -316,6 +316,50 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    @GetMapping("/participants/{userId}/detail")
+    @Transactional
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User viewer = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(viewer, course);
+        requireInstructor(ctx);
+
+        // Resolve the student user
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Find their CourseUser record for this course
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not enrolled in this course"));
+
+        // Gather all detail data from the service
+        ProgressService.StudentDetailStats stats = progressService.getStudentDetailStats(course, cu);
+        List<ProgressService.StudentRun> studentRuns = progressService.getStudentRuns(student, course);
+        List<ProgressService.UnitProgressRow> unitRows = progressService.getStudentUnitProgress(student, course);
+        List<ProgressService.TestHistoryRow> testRows = progressService.getStudentTestHistory(student, course);
+
+        List<CourseRun> activeRuns = getActiveRuns(course, viewer);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("cu", cu);
+        model.addAttribute("stats", stats);
+        model.addAttribute("studentRuns", studentRuns);
+        model.addAttribute("unitRows", unitRows);
+        model.addAttribute("testRows", testRows);
+        model.addAttribute("activeRuns", activeRuns);
+        model.addAttribute("currentUser", viewer);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course runs
     // =========================================================================
 
