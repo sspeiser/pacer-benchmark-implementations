@@ -637,7 +637,7 @@ def course_run_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"]
+            ["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"]
         )
         for p in participants:
             writer.writerow(
@@ -648,9 +648,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit or "",
-                    p.next_test or "",
+                    p.total_failed_sittings,
+                    p.open_failures if p.open_failures is not None else "",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                    "yes" if p.has_future_registration else "",
                     p.status.label,
                 ]
             )
@@ -661,10 +662,13 @@ def course_run_overview(
             headers={"Content-Disposition": f"attachment; filename=run-{course_run_id}-overview.csv"},
         )
 
+    next_test_summary = calc.compute_next_test_summary(participants)
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({
         "course_run": course_run,
         "participants": participants,
+        "next_test_summary": next_test_summary,
     })
     return _templates().TemplateResponse(request, "courses/run_overview.html", base)
 
