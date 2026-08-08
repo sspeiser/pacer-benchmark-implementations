@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$instructorName := index .Data "InstructorName"}}
 {{$participants := index .Data "Participants"}}
+{{$nextTestSummary := index .Data "NextTestSummary"}}
 
 <h1>{{$run.Title}}</h1>
 
@@ -32,9 +33,10 @@
             <th>Email</th>
             <th>Units Done</th>
             <th>Tests Done</th>
-            <th>Failed</th>
-            <th>Next Unit</th>
-            <th>Next Test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -50,14 +52,37 @@
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
-        <td>{{.FailedTests}}</td>
-        <td>{{if eq .NextUnit "—"}}—{{else}}{{.NextUnit}}{{end}}</td>
-        <td>{{if eq .NextTest "—"}}—{{else}}{{.NextTest}}{{end}}</td>
+        <td>{{.TestFailures}}</td>
+        <td>{{if .HasNextTest}}{{.OpenFailures}}{{else}}—{{end}}</td>
+        <td>{{if .DaysSinceLast}}{{.DaysSinceLast}}{{else}}—{{end}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td><span class="status {{statusClass .Status}}">{{participantStatusLabel .Status}}</span></td>
     </tr>
     {{end}}
     </tbody>
 </table>
+
+{{if $nextTestSummary}}
+<h2>Next-test summary</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $nextTestSummary}}
+    <tr>
+        <td>Test {{.Test.RunningNumber}}: {{.Test.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.SecondTry}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
 {{end}}
 
 <div class="mt">
