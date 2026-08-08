@@ -13,6 +13,29 @@ from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+
+# Apply any pending Alembic migrations on startup. This is a convenience fallback
+# for ``uv run alembic upgrade head``: the canonical migration path is the Alembic
+# command, but running it here as well keeps a freshly-restored database correct
+# even if only the application is started. It is a no-op once the DB is at head.
+def _run_pending_migrations() -> None:
+    ini_path = Path(__file__).resolve().parent.parent / "alembic.ini"
+    if not ini_path.exists():
+        return
+    try:
+        from alembic import command
+        from alembic.config import Config
+
+        command.upgrade(Config(str(ini_path)), "head")
+    except Exception:  # never block startup on migration problems
+        import traceback
+
+        traceback.print_exc()
+
+
+_run_pending_migrations()
+
+
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
 

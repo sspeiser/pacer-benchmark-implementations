@@ -504,13 +504,15 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Score (%)", "Registered At"])
     for reg in registrations:
+        score = reg.result.percentage if reg.result and reg.result.percentage is not None else ""
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
+                score,
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
             ]
         )
@@ -577,23 +579,47 @@ async def test_results_post(
         .all()
     )
 
+    results_url = f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/"
+
+    # Parse and validate every submitted score up front. A score must be a number
+    # in 0-100; anything else is rejected with a visible message and nothing is
+    # saved, so a bad entry never silently corrupts (or partially saves) results.
+    rows: list[tuple[TestRegistration, bool, float | None, bool | None, str]] = []
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = str(form.get(score_key, "")).strip()
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        score: float | None = None
+        if score_str:
             try:
-                points = int(points_str)
+                score = float(score_str)
             except ValueError:
-                pass
+                redirect = RedirectResponse(url=results_url, status_code=303)
+                add_flash(
+                    redirect,
+                    request,
+                    f"Score for {reg.user.full_name} must be a number between 0 and 100. "
+                    "No results were saved.",
+                    "error",
+                )
+                return redirect
+            if not 0 <= score <= 100:
+                redirect = RedirectResponse(url=results_url, status_code=303)
+                add_flash(
+                    redirect,
+                    request,
+                    f"Score for {reg.user.full_name} must be between 0 and 100 "
+                    f"(got {score_str}). No results were saved.",
+                    "error",
+                )
+                return redirect
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,9 +627,12 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        rows.append((reg, attended, score, passed, notes))
+
+    for reg, attended, score, passed, notes in rows:
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +641,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -622,8 +651,6 @@ async def test_results_post(
 
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-    )
+    redirect = RedirectResponse(url=results_url, status_code=303)
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect
