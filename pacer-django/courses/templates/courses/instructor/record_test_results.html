@@ -16,8 +16,41 @@
 </div>
 {% endif %}
 
+<!-- Add participant (walk-in) form -->
+<form method="post"
+      action="{% url 'courses:add_walk_in_registration' course.slug course_run_id test_date.id %}"
+      id="add-participant-form">
+    {% csrf_token %}
+    <div class="card mb">
+        <fieldset>
+            <legend>Add participant</legend>
+            <div class="flex" style="gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+                <div class="field">
+                    <label for="add-user-select">Participant</label>
+                    <select name="walk_in_user" id="add-user-select" required>
+                        <option value="">-- Select participant --</option>
+                        {% for cu in available_participants %}
+                        <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="add-test-select">Test</label>
+                    <select name="walk_in_test" id="add-test-select">
+                        <option value="">-- default: next not-yet-passed --</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn-primary">Add participant</button>
+            </div>
+        </fieldset>
+    </div>
+</form>
+
 {% if registrations %}
-<form method="post">
+<form method="post" id="results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -28,15 +61,14 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
             <tr{% if reg.id in reg_errors %} class="error-row"{% endif %}>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
-                <td>{{ reg.test.title }}</td>
+                <td>{{ reg.user.username }}</td>
+                <td class="current-test">{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -66,6 +98,17 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td class="change-test-cell">
+                    <div class="flex" style="gap: 0.25rem; align-items: center;">
+                        <select class="change-test-select" data-reg-id="{{ reg.id }}" data-user-id="{{ reg.user_id }}">
+                            <option value="">-- default: next not-yet-passed --</option>
+                            {% for test in course_tests %}
+                            <option value="{{ test.id }}">{{ test.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" class="btn change-test-btn">Change test</button>
+                    </div>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -75,6 +118,90 @@
         <a href="{% url 'courses:course_run_test_dates' course.slug course_run_id %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script id="test-data" type="application/json">
+{
+    "csrfToken": "{{ csrf_token }}",
+    "baseUrl": "{% url 'courses:change_registration_test' course.slug course_run_id test_date.id 0 %}",
+    "nextTests": {{ all_next_tests|safe }}
+}
+</script>
+
+<script>
+(function() {
+    var data = JSON.parse(document.getElementById('test-data').textContent);
+
+    // Pre-select change-test dropdowns to next-not-yet-passed
+    document.querySelectorAll('.change-test-select').forEach(function(sel) {
+        var userId = parseInt(sel.dataset.userId, 10);
+        var defaultTestId = data.nextTests[userId];
+        if (defaultTestId) {
+            sel.value = String(defaultTestId);
+        }
+    });
+
+    // Change test buttons: create and submit a proper form element
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var row = this.closest('tr');
+            var select = row.querySelector('.change-test-select');
+            var regId = select.dataset.regId;
+            var userId = parseInt(select.dataset.userId, 10);
+
+            // Get test value - use select value or fall back to next-not-yet-passed
+            var newTestId = select.value || String(data.nextTests[userId] || '');
+
+            // Build the change-test URL by replacing the reg_id placeholder
+            var urlParts = data.baseUrl.split('/');
+            // Find the part with reg_id (last numeric part before trailing slash)
+            for (var i = urlParts.length - 1; i >= 0; i--) {
+                if (!isNaN(parseInt(urlParts[i]))) {
+                    urlParts[i] = String(regId);
+                    break;
+                }
+            }
+            var url = urlParts.join('/');
+
+            // Create a temporary form and submit it
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = url;
+            var csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = data.csrfToken;
+            form.appendChild(csrfInput);
+            var testInput = document.createElement('input');
+            testInput.type = 'hidden';
+            testInput.name = 'new_test';
+            testInput.value = newTestId;
+            form.appendChild(testInput);
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+
+    // Add participant: set test default on participant change
+    var addUserSelect = document.getElementById('add-user-select');
+    var addTestSelect = document.getElementById('add-test-select');
+
+    if (addUserSelect && addTestSelect) {
+        addUserSelect.addEventListener('change', function() {
+            var userId = parseInt(this.value, 10);
+            if (!userId) {
+                addTestSelect.selectedIndex = 0;
+                return;
+            }
+            var defaultTestId = data.nextTests[userId];
+            if (defaultTestId) {
+                addTestSelect.value = String(defaultTestId);
+            } else {
+                addTestSelect.selectedIndex = 0;
+            }
+        });
+    }
+})();
+</script>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:course_run_test_dates' course.slug course_run_id %}" class="btn-secondary">Back</a>
