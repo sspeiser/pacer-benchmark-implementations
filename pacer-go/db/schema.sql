@@ -139,7 +139,8 @@ CREATE TABLE IF NOT EXISTS test_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
-  points INTEGER,
+  -- Score as a percentage (0-100, may be fractional). NULL = not yet graded.
+  points REAL,
   passed INTEGER,
   notes TEXT NOT NULL DEFAULT '',
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -155,6 +156,11 @@ CREATE TABLE IF NOT EXISTS activity_log (
   entity_id INTEGER,
   metadata TEXT,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  name TEXT PRIMARY KEY,
+  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS privacy_consents (
