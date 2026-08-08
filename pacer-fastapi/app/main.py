@@ -16,6 +16,13 @@ from app.models import Base, PrivacyConsent
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
 
+# One-time data migration: test results points -> percentage. Idempotent; runs
+# the Alembic migration head so it behaves exactly like "alembic upgrade head"
+# whether or not the deployment command already applied it.
+from app.services.test_results_migration import migrate_test_results_to_percentage
+
+migrate_test_results_to_percentage(engine)
+
 BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
