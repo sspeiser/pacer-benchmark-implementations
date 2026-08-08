@@ -164,6 +164,13 @@ urlpatterns = [
         name="course_run_schedule",
     ),
 
+    # Student detail page (read-only)
+    path(
+        "<slug:slug>/instructor/student/<int:user_id>/",
+        instructor_views.student_detail,
+        name="student_detail",
+    ),
+
     # Course run overview and enrollments (per-run)
     path(
         "<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/",
