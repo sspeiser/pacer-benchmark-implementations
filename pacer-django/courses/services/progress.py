@@ -191,6 +191,12 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # New per-student metrics (run overview)
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -209,6 +215,17 @@ class ParticipantOverviewRow:
         if self.first_name or self.last_name:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
+
+
+@dataclass
+class NextTestSummaryRow:
+    """A row in the next-test summary table (run overview)."""
+
+    test_id: int
+    test_number: int
+    test_title: str
+    up_next: int = 0
+    retry_count: int = 0
 
 
 class ProgressCalculator:
@@ -598,6 +615,51 @@ class ProgressCalculator:
         all_rows = self.get_instructor_overview()
         return [row for row in all_rows if row.user_id in enrolled_user_ids]
 
+    def get_next_test_summary(
+        self, participants: list[ParticipantOverviewRow]
+    ) -> list[NextTestSummaryRow]:
+        """
+        Build the next-test summary table for a run overview.
+
+        For each test of the course, counts how many of the given participants
+        have that test as their next test ("up next"), and of those, how many
+        have at least one failed sitting ("2nd+ try").
+
+        Every test is listed, even if no participant has it up next.
+
+        Args:
+            participants: The per-student rows for this run
+
+        Returns:
+            One NextTestSummaryRow per course test, ordered by running_number
+        """
+        from courses.models import Test
+
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+
+        # Count up-next and retries per test_id
+        up_next_counts: dict[int, int] = {}
+        retry_counts: dict[int, int] = {}
+        for p in participants:
+            if p.next_test_id is not None:
+                up_next_counts[p.next_test_id] = up_next_counts.get(p.next_test_id, 0) + 1
+                if (p.open_failures is not None and p.open_failures > 0):
+                    retry_counts[p.next_test_id] = retry_counts.get(p.next_test_id, 0) + 1
+
+        rows: list[NextTestSummaryRow] = []
+        for test in tests:
+            rows.append(
+                NextTestSummaryRow(
+                    test_id=test.id,
+                    test_number=test.running_number,
+                    test_title=test.title,
+                    up_next=up_next_counts.get(test.id, 0),
+                    retry_count=retry_counts.get(test.id, 0),
+                )
+            )
+
+        return rows
+
     def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
@@ -752,6 +814,42 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
+            next_test_id: int | None = None
+
+            # New metrics: computed from ALL registrations (whole history)
+            total_test_failures = 0
+            last_attended_dt: datetime | None = None
+            has_future_registration = False
+
+            user_all_regs = all_reg_by_user_test.get(user.id, {})
+            for test_id_val, regs_list in user_all_regs.items():
+                for reg_entry in regs_list:
+                    if hasattr(reg_entry, "result") and reg_entry.result:
+                        r = reg_entry.result
+                        if r.attended and r.passed is False:
+                            total_test_failures += 1
+                        if r.attended:
+                            # Track the most recent attended test date
+                            attended_dt = reg_entry.test_date.scheduled_at
+                            if last_attended_dt is None or attended_dt > last_attended_dt:
+                                last_attended_dt = attended_dt
+
+            # Check for any future registration (registered ahead)
+            today_cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            for test_id_val, regs_list in user_all_regs.items():
+                for reg_entry in regs_list:
+                    if reg_entry.test_date.scheduled_at > now:
+                        has_future_registration = True
+
+            # Compute "has passed" per test (for next-test determination)
+            user_passed_test_ids: set[int] = set()
+            for test_id_val, regs_list in user_all_regs.items():
+                for reg_entry in regs_list:
+                    if hasattr(reg_entry, "result") and reg_entry.result:
+                        r = reg_entry.result
+                        if r.attended and r.passed is True:
+                            user_passed_test_ids.add(test_id_val)
+                            break
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -786,10 +884,29 @@ class ProgressCalculator:
                         # Not registered and overdue
                         overdue_tests += 1
 
-                # Track next unpassed test
-                if not is_passed and next_test_number is None:
+                # Track next unpassed test (using whole-history pass set)
+                if test.id not in user_passed_test_ids and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
+
+            # Compute open failures: failed sittings of the next test only
+            open_failures: int | None = None
+            if next_test_id is not None:
+                next_test_regs = user_all_regs.get(next_test_id, [])
+                open_failures = sum(
+                    1 for reg_entry in next_test_regs
+                    if hasattr(reg_entry, "result")
+                    and reg_entry.result
+                    and reg_entry.result.attended
+                    and reg_entry.result.passed is False
+                )
+
+            # Compute days since last attended
+            days_since_last_attended: int | None = None
+            if last_attended_dt is not None:
+                delta = now - last_attended_dt
+                days_since_last_attended = delta.days
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -827,6 +944,11 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=has_future_registration,
+                    next_test_id=next_test_id,
                 )
             )
 
