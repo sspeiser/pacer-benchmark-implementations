@@ -997,7 +997,7 @@ def run_overview(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     calc = ProgressCalculator(course)
-    participants = calc.get_run_overview(course_run)
+    participants, summary_rows = calc.get_run_overview(course_run)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -1016,9 +1016,10 @@ def run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1035,9 +1036,10 @@ def run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✓" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1060,6 +1062,7 @@ def run_overview(
             "active_tab": f"run_{course_run_id}",
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
             "stats": {
                 "total": total,
                 "green": green_count,
