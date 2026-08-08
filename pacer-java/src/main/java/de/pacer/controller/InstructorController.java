@@ -463,14 +463,19 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Percentage");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            Double percentage = testResultRepository.findByTestRegistration(reg)
+                    .map(TestResult::getPoints)
+                    .orElse(null);
+            String percentageStr = percentage == null ? "" : String.format("%.1f", percentage);
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    percentageStr);
         }
     }
 
@@ -523,10 +528,30 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> invalidScores = new ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
             if (attendedStr == null) continue;
+
+            // Score is a percentage in the range 0-100 (may be fractional).
+            // Anything outside that range is rejected, and the row is left unchanged.
+            String pointsStr = params.get(prefix + "points");
+            Double score = null;
+            boolean scoreEntered = false;
+            if (pointsStr != null && !pointsStr.isBlank()) {
+                try {
+                    double parsed = Double.parseDouble(pointsStr.trim());
+                    if (parsed < 0.0 || parsed > 100.0) {
+                        throw new IllegalArgumentException("outside 0-100");
+                    }
+                    score = parsed;
+                    scoreEntered = true;
+                } catch (IllegalArgumentException e) {
+                    invalidScores.add(reg.getUser().getDisplayName() + " (" + reg.getTest().getTitle() + ")");
+                    continue;
+                }
+            }
 
             TestResult result = testResultRepository.findByTestRegistration(reg)
                     .orElse(new TestResult());
@@ -535,11 +560,8 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+            if (scoreEntered) {
+                result.setPoints(score);
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,7 +575,12 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (!invalidScores.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Score must be between 0 and 100. Not saved for: " + String.join(", ", invalidScores) + ".");
+        } else {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
