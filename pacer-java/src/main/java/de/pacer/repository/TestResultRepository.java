@@ -23,4 +23,18 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
             "AND tr.testRegistration.user = :user " +
             "AND tr.testRegistration.test.course.id = :courseId")
     List<Test> findPassedTests(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** Total number of attended-and-failed sittings for the given user in the given course. */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+            "WHERE tr.attended = true AND tr.passed = false " +
+            "AND tr.testRegistration.user = :user " +
+            "AND tr.testRegistration.test.course.id = :courseId")
+    long countFailedSittingsByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** Failed sittings of a specific test for the given user (across all runs). */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+            "WHERE tr.attended = true AND tr.passed = false " +
+            "AND tr.testRegistration.user = :user " +
+            "AND tr.testRegistration.test.id = :testId")
+    long countFailedSittingsByUserAndTestId(@Param("user") User user, @Param("testId") Long testId);
 }
