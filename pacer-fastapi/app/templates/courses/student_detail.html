@@ -1,0 +1,215 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ student.username or student.email }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ student.username or student.email }}</h1>
+
+<div class="flex mb" style="gap: 1rem; align-items: center">
+  <span>{{ student.email }}</span>
+  <span>Pace: {{ course_user.pace }}</span>
+</div>
+
+<!-- Statistics -->
+<h2>Statistics</h2>
+<div class="card mb">
+  <dl class="stats-grid">
+    <div class="stat-row">
+      <dt>Course runs</dt>
+      <dd>{{ participant_info.course_run_count }}</dd>
+    </div>
+    <div class="stat-row">
+      <dt>Units</dt>
+      <dd>{{ participant_info.completed_units }} / {{ participant_info.total_units }}</dd>
+    </div>
+    <div class="stat-row">
+      <dt>Tests</dt>
+      <dd>{{ participant_info.passed_tests }} / {{ participant_info.total_tests }}</dd>
+    </div>
+    <div class="stat-row">
+      <dt>Test failures</dt>
+      <dd>
+        {% if participant_info.total_failed_sittings > 0 %}
+          <span class="status status-red">{{ participant_info.total_failed_sittings }}</span>
+        {% else %}
+          <span class="muted">0</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div class="stat-row">
+      <dt>Open failures</dt>
+      <dd>
+        {% if participant_info.open_failures is none %}
+          <span class="muted">—</span>
+        {% elif participant_info.open_failures > 0 %}
+          <span class="status status-red">{{ participant_info.open_failures }}</span>
+        {% else %}
+          <span class="muted">0</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div class="stat-row">
+      <dt>Days since last attended</dt>
+      <dd>
+        {% if participant_info.days_since_last_attended is none %}
+          <span class="muted">—</span>
+        {% else %}
+          {{ participant_info.days_since_last_attended }}
+        {% endif %}
+      </dd>
+    </div>
+    <div class="stat-row">
+      <dt>Registered ahead</dt>
+      <dd>
+        {% if participant_info.has_future_registration %}
+          <span class="status status-green">Yes</span>
+        {% else %}
+          <span class="muted">No</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div class="stat-row">
+      <dt>Next test</dt>
+      <dd>
+        {% if participant_info.next_test %}
+          {{ participant_info.next_test }}
+        {% else %}
+          <span class="muted">None (all passed)</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div class="stat-row">
+      <dt>Pace</dt>
+      <dd>{{ course_user.pace | capitalize }}</dd>
+    </div>
+    <div class="stat-row">
+      <dt>Status</dt>
+      <dd><span class="status status-{{ participant_info.status.value }}">{{ participant_info.status.label }}</span></dd>
+    </div>
+  </dl>
+</div>
+
+<!-- Course runs -->
+<h2>Course runs</h2>
+{% if enrollment_list %}
+  <table>
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Dates</th>
+        <th>Status</th>
+        <th>Sequence</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for enrollment in enrollment_list %}
+        {% set run = enrollment.course_run %}
+        <tr>
+          <td>{{ run.title }}</td>
+          <td>{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</td>
+          <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
+          <td>{{ enrollment.sequence }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No course run enrollments.</p>
+{% endif %}
+
+<!-- Unit progress -->
+<h2>Unit progress</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Unit</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for unit, finished_at in finished_units %}
+      <tr>
+        <td>{{ unit.running_number }}. {{ unit.title }}</td>
+        <td><span class="status status-green">finished</span> ({{ finished_at | format_date }})</td>
+      </tr>
+    {% endfor %}
+    {% for unit, started_at in in_progress_units %}
+      <tr>
+        <td>{{ unit.running_number }}. {{ unit.title }}</td>
+        <td><span class="status status-blue">in progress</span></td>
+      </tr>
+    {% endfor %}
+    {% if not finished_units and not in_progress_units %}
+      <tr>
+        <td colspan="2" class="muted">No unit activity yet.</td>
+      </tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Test history -->
+<h2>Test history</h2>
+{% if all_registrations %}
+  <table>
+    <thead>
+      <tr>
+        <th>Test</th>
+        <th>Date</th>
+        <th>Attended</th>
+        <th>Score (%)</th>
+        <th>Pass / Fail</th>
+        <th>Note</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for reg in all_registrations %}
+        <tr>
+          <td>{{ reg.test.running_number }}. {{ reg.test.title }}</td>
+          <td>{{ reg.test_date.scheduled_at | format_datetime }}</td>
+          {% if reg.result %}
+            <td>{% if reg.result.attended %}<span class="status status-green">yes</span>{% else %}<span class="status status-red">no</span>{% endif %}</td>
+            <td>
+              {% if reg.result.percentage is not none %}
+                {{ "%.1f"|format(reg.result.percentage) }}
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if reg.result.passed is true %}
+                <span class="status status-passed">passed</span>
+              {% elif reg.result.passed is false %}
+                <span class="status status-red">failed</span>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td>{{ reg.result.notes if reg.result.notes else '—' }}</td>
+          {% else %}
+            <td colspan="4"><span class="muted">awaiting a result</span></td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No test registrations.</p>
+{% endif %}
+
+<style>
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.75rem 1.5rem;
+  }
+  .stat-row dt {
+    font-weight: 600;
+    margin-bottom: 0.15rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .stat-row dd {
+    margin: 0;
+  }
+</style>
+{% endblock %}
