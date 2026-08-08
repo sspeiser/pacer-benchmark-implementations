@@ -632,28 +632,36 @@ def course_run_overview(
 
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_participant_overview_for_run(course_run)
+    summary = calc.compute_next_test_summary(participants)
 
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"]
+            ["Name", "Email", "Course Runs", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"]
         )
         for p in participants:
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit or "",
-                    p.next_test or "",
+                    p.total_test_failures,
+                    p.open_failures if p.open_failures is not None else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "✓" if p.registered_ahead else "",
                     p.status.label,
                 ]
             )
+        # Add blank row + summary
+        writer.writerow([])
+        writer.writerow(["Test", "Up next", "2nd+ try"])
+        for row in summary:
+            writer.writerow([f"{row.test_number}: {row.test_title}", row.up_next, row.second_or_later_try])
         output.seek(0)
         return StreamingResponse(
             io.BytesIO(output.getvalue().encode()),
@@ -665,6 +673,7 @@ def course_run_overview(
     base.update({
         "course_run": course_run,
         "participants": participants,
+        "summary": summary,
     })
     return _templates().TemplateResponse(request, "courses/run_overview.html", base)
 
