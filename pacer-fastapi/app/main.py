@@ -10,13 +10,37 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
-from app.database import SessionLocal, engine
+from app.database import DATABASE_URL, SessionLocal, engine
 from app.models import Base, PrivacyConsent
+
+BASE_DIR = Path(__file__).parent
+
+
+def run_pending_migrations() -> None:
+    """Apply any pending Alembic migrations on startup (idempotent).
+
+    This makes the schema/data migration self-applying on normal application
+    startup as well as via the standard `alembic upgrade head` command, so a
+    database that still holds test results in the old points shape is converted
+    automatically the first time the app runs against it.
+    """
+    from alembic.config import Config
+
+    from alembic import command
+
+    base_dir = BASE_DIR.parent
+    cfg = Config(str(base_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(base_dir / "alembic"))
+    cfg.set_main_option("prepend_sys_path", str(base_dir))
+    cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
+    command.upgrade(cfg, "head")
+
+
+# Apply pending migrations before creating tables (for dev; migrations handle prod).
+run_pending_migrations()
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
-
-BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
 
