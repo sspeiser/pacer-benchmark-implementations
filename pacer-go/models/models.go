@@ -141,6 +141,9 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 }
 
 // CourseRun represents a course run (a scheduled occurrence of a course).
+// Status is one of "active", "completed" or "demo". The identity attributes
+// (semester, study program, course level, instructor) may be unset; the UI
+// surfaces that as "Needs review".
 type CourseRun struct {
 	ID             int64
 	CourseID       int64
@@ -151,6 +154,24 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   *int64
+	Status         string
+}
+
+// StatusLabel returns the human-readable status label for the run badge.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	}
+	return cr.Status
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

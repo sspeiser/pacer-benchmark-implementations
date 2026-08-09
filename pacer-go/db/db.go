@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -34,6 +35,11 @@ func Open(path string) (*sql.DB, error) {
 	// One-time migration: legacy integer "points" results -> 0-100 percentage.
 	if err := migrateTestResultsToPercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate test_results: %w", err)
+	}
+
+	// One-time migration: give course runs identity attributes and a status.
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course_runs: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -167,6 +173,73 @@ func migrateTestResultsToPercentage(database *sql.DB) error {
 	}
 
 	log.Printf("Migrated %d test results from points to percentage", len(converted))
+	return nil
+}
+
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, instructor) and a status to course_runs, once, on
+// application startup. It is idempotent: it only acts while the new columns
+// are still missing, and the column set it leaves behind is exactly the state
+// it checks for.
+//
+// Every pre-existing run gets a status of 'completed' if its scheduled
+// offering period has already ended (its end date is before today), otherwise
+// 'active' — a rule that is a pure function of the run's existing start and
+// end dates. The identity attributes are left unset: the migration fabricates
+// no value and derives none from data that does not determine it, so every
+// pre-existing run starts with a Needs review indicator until a person
+// completes the attributes through the edit form. Existing titles, test dates,
+// registrations, enrollments, results and participants are untouched.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	has, err := tableHasColumn(database, "course_runs", "semester")
+	if err != nil {
+		return err
+	}
+	if has {
+		return nil // already migrated (or fresh install)
+	}
+
+	log.Println("Migrating course_runs: adding identity attributes and status")
+
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`); err != nil {
+		return fmt.Errorf("add semester: %w", err)
+	}
+	if _, err := tx.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`); err != nil {
+		return fmt.Errorf("add study_program: %w", err)
+	}
+	if _, err := tx.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`); err != nil {
+		return fmt.Errorf("add course_level: %w", err)
+	}
+	if _, err := tx.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil {
+		return fmt.Errorf("add instructor_id: %w", err)
+	}
+	if _, err := tx.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+		return fmt.Errorf("add status: %w", err)
+	}
+
+	// A run is Completed once its offering period has ended, otherwise Active.
+	// ISO dates in TEXT columns compare lexicographically, so a simple string
+	// comparison against today's date is a correct date comparison.
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		berlin = time.UTC
+	}
+	today := time.Now().In(berlin).Format("2006-01-02")
+	if _, err := tx.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < ?`, today); err != nil {
+		return fmt.Errorf("derive status: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	log.Printf("Migrated course_runs to identity-bearing shape")
 	return nil
 }
 
