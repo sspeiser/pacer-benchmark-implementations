@@ -38,6 +38,11 @@
             <thead>
                 <tr>
                     <th>Title</th>
+                    <th>Semester</th>
+                    <th>Study program</th>
+                    <th>Course level</th>
+                    <th>Instructor</th>
+                    <th>Status</th>
                     <th>Start</th>
                     <th>End</th>
                     <th>Enrollment</th>
@@ -47,6 +52,15 @@
             <tbody>
                 <tr th:each="run : ${runs}">
                     <td th:text="${run.title}">–</td>
+                    <td th:text="${run.semester} ?: 'Needs review'">–</td>
+                    <td th:text="${run.studyProgram} ?: 'Needs review'">–</td>
+                    <td th:text="${run.courseLevel} ?: 'Needs review'">–</td>
+                    <td th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</td>
+                    <td>
+                        <span class="status"
+                              th:classappend="'status-' + ${run.status ?: 'active'}"
+                              th:text="${run.statusLabel}">Active</span>
+                    </td>
                     <td th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</td>
                     <td th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</td>
                     <td>
