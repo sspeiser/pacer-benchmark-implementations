@@ -1,0 +1,69 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>{{ course_run.title }}</h1>
+<p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
+
+{% if messages %}
+<div class="messages">
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<p>
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View Schedule</a>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
+</p>
+
+<section class="card mb">
+    <h2>Create test dates</h2>
+    <form method="post">
+        {% csrf_token %}
+        <table>
+            {{ form.as_table }}
+        </table>
+        <button type="submit" class="btn-primary">Create test dates</button>
+    </form>
+</section>
+
+<section>
+    <h2>Test dates</h2>
+    {% if test_dates %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for test_date in test_dates %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if test_date.registration_deadline %}
+                        {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ test_date.registrations.all|length }}</td>
+                <td>
+                    <a href="{% url 'courses:record_test_results' course.slug test_date.id %}">Record results</a>
+                    <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}">Export CSV</a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates scheduled for this run.</p>
+    {% endif %}
+</section>
+
+{% endblock %}

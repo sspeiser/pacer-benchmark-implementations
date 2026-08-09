@@ -400,7 +400,23 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    In addition to its free-text title and dates, a run carries identity
+    attributes: semester, study program, course level, assigned instructor
+    and a lifecycle status.
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -408,6 +424,40 @@ class CourseRun(models.Model):
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes (unset until completed by a person; surfaced as
+    # "Needs review" in the course-run list).
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text='Semester in "2026-WS" or "2026-SS" format (not enforced for Demo runs)',
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=StudyProgram.choices,
+        blank=True,
+        help_text="Study program (BIF or BWI)",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=CourseLevel.choices,
+        blank=True,
+        help_text="Course level (PRO-1 or PRO-2)",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="supervised_course_runs",
+        help_text="Instructor supervising this course run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Lifecycle status of this course run",
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
