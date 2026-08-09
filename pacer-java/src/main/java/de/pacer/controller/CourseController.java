@@ -422,7 +422,8 @@ public class CourseController {
         { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
-        List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
+        List<CourseRun> runs = new ArrayList<>(courseRunRepository.findWithInstructorByCourse(course));
+        runs.sort(Comparator.comparing(CourseRun::getStartDate));
         List<CourseRunEnrollment> userEnrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
         Map<Long, CourseRunEnrollment> enrollmentByCourseRunId = new HashMap<>();
         for (CourseRunEnrollment e : userEnrollments) {

@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface TestDateRepository extends JpaRepository<TestDate, Long> {
     List<TestDate> findByCourseRunOrderByScheduledAt(CourseRun courseRun);
 
+    long countByCourseRun(CourseRun courseRun);
+
     void deleteByCourseRun(CourseRun courseRun);
 
     // Eagerly loads courseRun/course so callers can check td.getCourseRun().getCourse()

@@ -38,21 +38,28 @@
             <thead>
                 <tr>
                     <th>Title</th>
+                    <th>Semester</th>
+                    <th>Study program</th>
+                    <th>Course level</th>
+                    <th>Instructor</th>
+                    <th>Status</th>
                     <th>Start</th>
                     <th>End</th>
-                    <th>Enrollment</th>
                     <th></th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="run : ${runs}">
                     <td th:text="${run.title}">–</td>
+                    <td th:text="${run.semester != null ? run.semester : 'Needs review'}">–</td>
+                    <td th:text="${run.studyProgram != null ? run.studyProgram : 'Needs review'}">–</td>
+                    <td th:text="${run.courseLevel != null ? run.courseLevel : 'Needs review'}">–</td>
+                    <td th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</td>
+                    <td>
+                        <span class="status" th:classappend="${run.statusCssClass}" th:text="${run.statusLabel}">Active</span>
+                    </td>
                     <td th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</td>
                     <td th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</td>
-                    <td>
-                        <span th:if="${run.enrollmentOpen}" class="status status-green">Open</span>
-                        <span th:unless="${run.enrollmentOpen}" class="status status-grey">Closed</span>
-                    </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">Schedule</a>

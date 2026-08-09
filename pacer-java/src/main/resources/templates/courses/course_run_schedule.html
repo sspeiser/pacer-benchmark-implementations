@@ -13,6 +13,33 @@
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 
+        <div class="card mb">
+            <div class="grid grid-2">
+                <div>
+                    <label>Semester</label>
+                    <p th:text="${run.semester != null ? run.semester : 'Needs review'}">–</p>
+                </div>
+                <div>
+                    <label>Study program</label>
+                    <p th:text="${run.studyProgram != null ? run.studyProgram : 'Needs review'}">–</p>
+                </div>
+                <div>
+                    <label>Course level</label>
+                    <p th:text="${run.courseLevel != null ? run.courseLevel : 'Needs review'}">–</p>
+                </div>
+                <div>
+                    <label>Instructor</label>
+                    <p th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</p>
+                </div>
+                <div>
+                    <label>Status</label>
+                    <p>
+                        <span class="status" th:classappend="${run.statusCssClass}" th:text="${run.statusLabel}">Active</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
         <div class="grid grid-2 mb">
             <div class="card">
                 <label>Start Date</label>
@@ -33,13 +60,13 @@
         </div>
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+               class="btn btn-primary">Test Dates</a>
         </div>
 
         <h2>Test Dates</h2>
         <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}">Create test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}">Create test dates</a>
         </div>
         <table th:unless="${testDates.isEmpty()}">
             <thead>

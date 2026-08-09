@@ -53,11 +53,18 @@
         <div th:each="run : ${runs}" class="card mb">
             <div class="flex flex-between mb">
                 <strong th:text="${run.title}">Run</strong>
-                <span class="muted small">
-                    <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
-                    <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
-                </span>
+                <span class="status" th:classappend="${run.statusCssClass}" th:text="${run.statusLabel}">Active</span>
             </div>
+            <p class="small muted" style="margin-bottom:0.5rem;">
+                <span th:text="${run.semester != null ? run.semester : 'Needs review'}">–</span> ·
+                <span th:text="${run.studyProgram != null ? run.studyProgram : 'Needs review'}">–</span> ·
+                <span th:text="${run.courseLevel != null ? run.courseLevel : 'Needs review'}">–</span> ·
+                <span th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</span>
+            </p>
+            <p class="muted small">
+                <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
+                <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
+            </p>
 
             <div th:if="${userEnrollments.containsKey(run.id)}" class="flex" style="gap:0.5rem;align-items:center;">
                 <span class="status status-green">Enrolled</span>
