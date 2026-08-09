@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -74,7 +74,9 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 // loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
-		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		SELECT cr.id, cr.course_id, cr.title,
+		       COALESCE(cr.semester, ''), COALESCE(cr.study_program, ''), COALESCE(cr.course_level, ''),
+		       COALESCE(cr.instructor_id, 0), cr.status, cr.start_date, cr.end_date,
 		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
 		       cre.sequence
 		FROM course_runs cr
@@ -92,7 +94,9 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		var excludedJSON string
 		var seq int
 		if err := rows.Scan(
-			&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+			&cr.ID, &cr.CourseID, &cr.Title, &cr.Semester,
+			&cr.StudyProgram, &cr.CourseLevel, &cr.InstructorID,
+			&cr.Status, &cr.StartDate, &cr.EndDate,
 			&cr.Weeks, &excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
 			&seq,
 		); err != nil {

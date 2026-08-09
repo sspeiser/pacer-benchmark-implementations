@@ -140,11 +140,11 @@ func CourseOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_overview.html", PageData{
-			User:      user,
-			Course:    course,
+			User:       user,
+			Course:     course,
 			CourseUser: cu,
-			Flash:     flash,
-			ActiveTab: "overview",
+			Flash:      flash,
+			ActiveTab:  "overview",
 			Data: map[string]any{
 				"Units":          units,
 				"CompletedUnits": completedUnits,
@@ -492,7 +492,9 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		rows, err := db.Query(`
-			SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+			SELECT cr.id, cr.course_id, cr.title,
+			       COALESCE(cr.semester, ''), COALESCE(cr.study_program, ''), COALESCE(cr.course_level, ''),
+			       COALESCE(cr.instructor_id, 0), cr.status, cr.start_date, cr.end_date,
 			       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
 			       cre.id, cre.sequence
 			FROM course_runs cr
@@ -511,7 +513,9 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			var excludedJSON string
 			var creID, creSeq sql.NullInt64
 			if err := rows.Scan(
-				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
+				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.Semester,
+				&item.Run.StudyProgram, &item.Run.CourseLevel, &item.Run.InstructorID,
+				&item.Run.Status, &item.Run.StartDate, &item.Run.EndDate,
 				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
 				&creID, &creSeq,
 			); err != nil {
@@ -549,7 +553,7 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "tests",
 			Data: map[string]any{
-				"Tests":    tests,
+				"Tests":      tests,
 				"CourseRuns": runItems,
 			},
 		})

@@ -5,11 +5,19 @@
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$weeks := index .Data "Weeks"}}
+{{$instructor := index .Data "InstructorName"}}
 
 <h1>Week Schedule</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
 <div class="card mb">
+    <div class="flex" style="gap:1rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+        <span><strong>Status:</strong> <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span></span>
+        <span><strong>Semester:</strong> {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}}</span>
+        <span><strong>Study program:</strong> {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}}</span>
+        <span><strong>Course level:</strong> {{if $run.CourseLevel}}{{$run.CourseLevel}}{{else}}Needs review{{end}}</span>
+        <span><strong>Instructor:</strong> {{if $instructor}}{{$instructor}}{{else}}Needs review{{end}}</span>
+    </div>
     <div class="grid grid-2">
         <div><strong>Start:</strong> {{$run.StartDate}}</div>
         <div><strong>End:</strong> {{$run.EndDate}}</div>
@@ -48,7 +56,7 @@
 </table>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates" class="btn">← Test Dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn">Create Test Dates</a>
 </div>
 {{end}}

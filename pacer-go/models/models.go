@@ -36,15 +36,15 @@ func (u *User) DisplayName() string {
 
 // Course represents a course.
 type Course struct {
-	ID               int64
-	Title            string
-	Description      string
-	Slug             string
-	SprintCourseRuns int
-	NormalCourseRuns int
+	ID                 int64
+	Title              string
+	Description        string
+	Slug               string
+	SprintCourseRuns   int
+	NormalCourseRuns   int
 	MarathonCourseRuns int
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // NumRunsForPace returns the required number of course runs for the given pace.
@@ -141,16 +141,53 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 }
 
 // CourseRun represents a course run (a scheduled occurrence of a course).
+// Semester, StudyProgram, CourseLevel and InstructorID are the run's identity
+// attributes: they start unset (empty string / 0) and are surfaced as
+// "Needs review" until a person completes them through the edit form.
 type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   int64  // 0 = unset
+	Status         string // "active", "completed", "demo"
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// StatusLabel returns the display text for the run's status badge.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// StatusClass returns the CSS class for the run's status badge.
+func (cr *CourseRun) StatusClass() string {
+	switch cr.Status {
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-grey"
+	default:
+		return "status-green"
+	}
+}
+
+// NeedsReview reports whether any identity attribute is unset.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.Semester == "" || cr.StudyProgram == "" || cr.CourseLevel == "" || cr.InstructorID == 0
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
