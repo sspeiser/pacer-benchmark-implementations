@@ -47,6 +47,10 @@ def get_and_clear_flash(request: Request, response: Response) -> list[dict]:
     messages = _read_flash_cookie(request)
     if messages:
         response.delete_cookie(FLASH_COOKIE_NAME)
+        # The injected ``response`` object is discarded when a route returns its
+        # own Response (e.g. a TemplateResponse), so also flag the request for
+        # the middleware, which sees the actual response sent to the client.
+        request.state.flash_consumed = True
     return messages
 
 

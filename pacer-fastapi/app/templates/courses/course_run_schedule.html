@@ -8,6 +8,13 @@
 {% if course_run is defined %}
   <!-- Instructor view: single course run detail -->
   <h2>{{ course_run.title }}</h2>
+  <p class="muted small">
+    Semester: {{ course_run.semester if course_run.semester else "—" }} ·
+    Study program: {{ course_run.study_program if course_run.study_program else "—" }} ·
+    Course level: {{ course_run.course_level if course_run.course_level else "—" }} ·
+    Instructor: {{ course_run.instructor.username if course_run.instructor else "—" }}
+    <span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize }}</span>
+  </p>
   <div class="grid grid-2 mb">
     <div class="card">
       <p class="muted small">Start date</p>
@@ -26,7 +33,7 @@
       <p><strong>{{ excluded_weeks | join(", ") if excluded_weeks else "None" }}</strong></p>
     </div>
   </div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 
 {% else %}
   <!-- Participant view: enrollments -->

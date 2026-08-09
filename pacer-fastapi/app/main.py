@@ -97,7 +97,13 @@ class AuthConsentMiddleware(BaseHTTPMiddleware):
             finally:
                 db.close()
 
-        return await call_next(request)
+        response = await call_next(request)
+        # A route consumed flash messages on this request (its injected Response
+        # object is discarded when it returns its own Response); clear the cookie
+        # on the actual response so messages don't reappear on later pages.
+        if getattr(request.state, "flash_consumed", False):
+            response.delete_cookie("flash")
+        return response
 
 
 app.add_middleware(AuthConsentMiddleware)
