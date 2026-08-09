@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -34,6 +35,11 @@ func Open(path string) (*sql.DB, error) {
 	// One-time migration: legacy integer "points" results -> 0-100 percentage.
 	if err := migrateTestResultsToPercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate test_results: %w", err)
+	}
+
+	// One-time migration: course runs gain identity attributes and a status.
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course_runs: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -167,6 +173,56 @@ func migrateTestResultsToPercentage(database *sql.DB) error {
 	}
 
 	log.Printf("Migrated %d test results from points to percentage", len(converted))
+	return nil
+}
+
+// migrateCourseRunIdentity gives every pre-existing course run its identity
+// attributes and a status, once, on application startup. It is idempotent:
+// it only acts while the new columns are still missing, and the schema it
+// leaves behind is the state a fresh install already has.
+//
+// The migration assigns every pre-existing run a status of "completed" when
+// its scheduled offering period (end date) has already ended, otherwise
+// "active" — a rule that is a pure function of the run's existing dates and
+// tied to no particular dataset. The four identity attributes — semester,
+// study program, course level and instructor — are deliberately left unset:
+// the migration fabricates no value and derives none from data that does not
+// determine it. Every pre-existing run therefore starts with a Needs review
+// indicator until a person completes the attributes through the edit form.
+//
+// The existing free-text title is kept untouched, and no result,
+// registration, enrollment or participant record is altered, re-graded,
+// clamped or deleted.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	hasStatus, err := tableHasColumn(database, "course_runs", "status")
+	if err != nil {
+		return err
+	}
+	if hasStatus {
+		return nil // already migrated (or fresh install)
+	}
+
+	log.Println("Migrating course_runs: adding identity attributes and status")
+
+	statements := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+	for _, stmt := range statements {
+		if _, err := database.Exec(stmt); err != nil {
+			return fmt.Errorf("add column: %w", err)
+		}
+	}
+
+	// Runs whose offering period has already ended become Completed; the rest
+	// stay Active. The status is the only thing derived here.
+	today := time.Now().Format("2006-01-02")
+	if _, err := database.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < ?`, today); err != nil {
+		return fmt.Errorf("set status: %w", err)
+	}
 	return nil
 }
 

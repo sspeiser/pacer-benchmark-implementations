@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -145,12 +147,52 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   *int64
+	Instructor     *User // populated on join
+	Status         string
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// StatusLabel returns the human-readable status used on badges.
+func (cr CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// StatusClass returns the CSS class for the run status badge.
+func (cr CourseRun) StatusClass() string {
+	switch cr.Status {
+	case "completed":
+		return "status-run-completed"
+	case "demo":
+		return "status-run-demo"
+	default:
+		return "status-run-active"
+	}
+}
+
+// ExcludedWeeksDisplay renders the excluded weeks as a comma-separated list
+// suitable for the edit form's text field.
+func (cr CourseRun) ExcludedWeeksDisplay() string {
+	parts := make([]string, len(cr.ExcludedWeeks))
+	for i, w := range cr.ExcludedWeeks {
+		parts[i] = strconv.Itoa(w)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
