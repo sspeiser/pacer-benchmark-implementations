@@ -6,6 +6,7 @@
     <h2>Schedule Overview: {{ course_run.title }}</h2>
 
     <p class="muted">
+        <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})
     </p>
