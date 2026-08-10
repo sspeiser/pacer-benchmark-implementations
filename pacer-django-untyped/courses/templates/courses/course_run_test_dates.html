@@ -4,10 +4,9 @@
 
 {% block course_content %}
 
-<h1>Test dates</h1>
+<h1>Test dates — {{ course_run.title }}</h1>
 
 <p>
-    <strong>{{ course_run.title }}</strong>
     <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
     <span class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</span>
 </p>
@@ -21,7 +20,7 @@
 <div class="flex mb">
     <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn btn-primary">Create test dates</a>
     <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn">View Schedule</a>
-    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Back to Course runs</a>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn">Back to course run</a>
 </div>
 
 {% if test_dates %}

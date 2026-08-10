@@ -555,9 +555,13 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self):
+    def get_instructor_overview(self, user_ids=None):
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for participants.
+
+        By default this covers every participant of the course. Pass
+        user_ids to restrict the roster to a specific set of users, e.g.
+        the participants enrolled in one course run.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -569,6 +573,8 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from django.contrib.auth import get_user_model
+
         from courses.models import (
             CourseRunEnrollment,
             CourseUser,
@@ -578,15 +584,28 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        if user_ids is None:
+            course_users = CourseUser.objects.filter(
+                course=self.course, is_participant=True
+            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+            participants = [(cu.user, cu.pace or "normal") for cu in course_users]
+        else:
+            pace_by_user = dict(
+                CourseUser.objects.filter(
+                    course=self.course, user_id__in=user_ids
+                ).values_list("user_id", "pace")
+            )
+            users = get_user_model().objects.filter(id__in=user_ids).order_by(
+                "last_name", "first_name", "username"
+            )
+            participants = [
+                (user, pace_by_user.get(user.id) or "normal") for user in users
+            ]
 
         if not participants:
             return []
 
-        participant_ids = [p.user_id for p in participants]
+        participant_ids = [user.id for user, _pace in participants]
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
@@ -637,10 +656,7 @@ class ProgressCalculator:
 
         results = []
 
-        for participant in participants:
-            user = participant.user
-            pace = participant.pace or "normal"
-
+        for user, pace in participants:
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
