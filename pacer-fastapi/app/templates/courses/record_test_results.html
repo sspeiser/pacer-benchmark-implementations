@@ -14,44 +14,99 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
-{% if registrations %}
-  <form method="post">
+{# ---- Add walk-in form ---- #}
+{% if participants %}
+<div class="card mb" id="add-participant-form">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/register/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <table>
+    <div class="flex flex-gap mb">
+      <div>
+        <label for="walk_in_user">Participant</label><br>
+        <select name="user_id" id="walk_in_user">
+          {% for cu in participants %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="walk_in_test">Test</label><br>
+        <select name="test_id" id="walk_in_test">
+          {% for t in tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="align-self:flex-end">
+        <button type="submit" class="btn btn-primary">Add participant</button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{# ---- Grade grid form (no nested forms) ---- #}
+{% if registrations %}
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table class="results-grid">
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
-          <tr>
-            <td>{{ reg.user.full_name }}</td>
+          {% set result = reg.result if reg.result else none %}
+          {% set nnyt_id = participant_next_test_id.get(reg.user_id) %}
+          <tr class="card" data-registration-id="{{ reg.id }}">
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
-                {% if reg.result and reg.result.attended %}checked{% endif %}>
+                {% if result and result.attended %}checked{% endif %}>
             </td>
             <td>
               <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
-                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
+                value="{{ result.percentage if result and result.percentage is not none else '' }}">
               <span class="muted small">%</span>
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
                 <option value="">—</option>
-                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
-                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+                <option value="true" {% if result and result.passed == true %}selected{% endif %}>Passed</option>
+                <option value="false" {% if result and result.passed == false %}selected{% endif %}>Failed</option>
               </select>
             </td>
             <td>
               <input type="text" name="notes_{{ reg.id }}"
-                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+                value="{{ result.notes if result else '' }}" style="min-width:150px">
+            </td>
+            <td class="change-test-cell">
+              <div class="flex flex-gap small">
+                <select name="test_id" id="change-test-{{ reg.id }}">
+                  {% for t in tests %}
+                    {% if nnyt_id and t.id == nnyt_id %}
+                      <option value="{{ t.id }}" selected>{{ t.title }}</option>
+                    {% elif t.id == reg.test_id %}
+                      <option value="{{ t.id }}" selected>{{ t.title }}</option>
+                    {% else %}
+                      <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <button type="button" class="btn change-test-btn"
+                  data-action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/change-test/{{ reg.id }}"
+                  data-select-id="change-test-{{ reg.id }}">Change test</button>
+              </div>
             </td>
           </tr>
         {% endfor %}
@@ -63,8 +118,74 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# Hidden form for change-test submissions (reused by JS) #}
+  <form id="change-test-submit" method="post" style="display:none"></form>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+{# ---- Change Test JS handler ---- #}
+<script>
+(function() {
+  document.addEventListener('click', function(e) {
+    if (!e.target.classList.contains('change-test-btn')) return;
+    e.preventDefault();
+    var btn = e.target;
+    var action = btn.dataset.action;
+    var selectId = btn.dataset.selectId;
+    var select = document.getElementById(selectId);
+    if (!select) return;
+
+    var hiddenForm = document.getElementById('change-test-submit');
+    if (!hiddenForm) return;
+
+    hiddenForm.action = action;
+    // Clear previous fields
+    while (hiddenForm.firstChild) hiddenForm.removeChild(hiddenForm.firstChild);
+
+    var csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrf_token';
+    csrfInput.value = '{{ csrf_token }}';
+    hiddenForm.appendChild(csrfInput);
+
+    var testInput = document.createElement('input');
+    testInput.type = 'hidden';
+    testInput.name = 'test_id';
+    testInput.value = select.value;
+    hiddenForm.appendChild(testInput);
+
+    hiddenForm.submit();
+  });
+})();
+</script>
+
+{# ---- Auto-select walk-in default test based on participant ---- #}
+<script>
+(function() {
+  var userSelect = document.getElementById('walk_in_user');
+  var testSelect = document.getElementById('walk_in_test');
+  if (!userSelect || !testSelect) return;
+
+  var nextTests = {{ participant_next_test_id | tojson }};
+
+  function updateDefault() {
+    var uid = parseInt(userSelect.value, 10);
+    var nnytId = nextTests[uid];
+    testSelect.selectedIndex = 0;
+    if (nnytId) {
+      for (var i = 0; i < testSelect.options.length; i++) {
+        if (parseInt(testSelect.options[i].value, 10) === nnytId) {
+          testSelect.selectedIndex = i;
+          break;
+        }
+      }
+    }
+  }
+
+  userSelect.addEventListener('change', updateDefault);
+  updateDefault();
+})();
+</script>
 {% endblock %}
