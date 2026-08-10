@@ -13,7 +13,20 @@ from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
-# Create tables on startup (for dev; migrations handle prod)
+
+def _run_migrations() -> None:
+    from alembic.config import Config
+
+    from alembic import command
+
+    project_root = Path(__file__).parent.parent
+    cfg = Config(str(project_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(project_root / "alembic"))
+    command.upgrade(cfg, "head")
+
+
+# Apply pending migrations, then create any missing tables (for dev)
+_run_migrations()
 Base.metadata.create_all(bind=engine)
 
 BASE_DIR = Path(__file__).parent
@@ -44,8 +57,15 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_score(value: float | None) -> str:
+    if value is None:
+        return ""
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_score"] = format_score
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
@@ -85,6 +105,20 @@ class AuthConsentMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class _RequestLogMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        line = f"{request.method} {request.url.path}?{request.url.query} -> {response.status_code}\n"
+        for log_path in ("/tmp/pacer-requests.log", str(BASE_DIR.parent / "requests.log")):
+            try:
+                with open(log_path, "a") as f:
+                    f.write(line)
+            except OSError:
+                pass
+        return response
+
+
+app.add_middleware(_RequestLogMiddleware)
 app.add_middleware(AuthConsentMiddleware)
 
 
