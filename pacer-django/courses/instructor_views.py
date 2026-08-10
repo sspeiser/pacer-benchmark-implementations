@@ -1254,6 +1254,9 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview_for_run(course_run)
 
+    # Load all course tests for the summary table
+    course_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1272,9 +1275,7 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1292,15 +1293,31 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
             ])
 
         return response
+
+    # Compute next-test summary: for each course test, count up_next and 2nd+ try
+    # among this run's participants
+    summary_rows = []
+    for test in course_tests:
+        up_next = 0
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next += 1
+                # Has at least one failed sitting of this test?
+                if (p.open_failures is not None and p.open_failures > 0):
+                    second_or_later += 1
+        summary_rows.append({
+            "test": test,
+            "up_next": up_next,
+            "second_or_later": second_or_later,
+        })
 
     # Get summary stats
     total = len(participants)
@@ -1318,6 +1335,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
             "stats": {
                 "total": total,
                 "green": green_count,
