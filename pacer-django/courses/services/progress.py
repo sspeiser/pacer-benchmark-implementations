@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -554,7 +555,7 @@ class ProgressCalculator:
 
     def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for all course participants.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -566,25 +567,77 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from courses.models import CourseUser
+
+        participants = (
+            CourseUser.objects.filter(course=self.course, is_participant=True)
+            .select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
+        user_pace_pairs = [(p.user, p.pace or "normal") for p in participants]
+        return self._build_overview_rows(user_pace_pairs)
+
+    def get_run_overview(self, course_run: CourseRun) -> list[ParticipantOverviewRow]:
+        """
+        Get comprehensive overview data for one run's own roster.
+
+        Rows are computed for exactly the participants enrolled in the given
+        course run, using the same per-participant figures as the course-wide
+        overview. Participants enrolled only in other runs do not appear.
+
+        Args:
+            course_run: The course run whose enrolled participants to report
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import CourseRunEnrollment, CourseUser
+
+        enrollments = (
+            CourseRunEnrollment.objects.filter(course_run=course_run)
+            .select_related("user")
+            .order_by("enrolled_at")
+        )
+        if not enrollments:
+            return []
+
+        pace_by_user = {
+            cu.user_id: cu.pace
+            for cu in CourseUser.objects.filter(
+                course=self.course,
+                user_id__in=[e.user_id for e in enrollments],
+                is_participant=True,
+            )
+        }
+        user_pace_pairs = [
+            (e.user, pace_by_user.get(e.user_id, "normal")) for e in enrollments
+        ]
+        rows = self._build_overview_rows(user_pace_pairs)
+        rows.sort(key=lambda r: (r.last_name, r.first_name, r.username))
+        return rows
+
+    def _build_overview_rows(
+        self, user_pace_pairs: list[tuple[User, str]]
+    ) -> list[ParticipantOverviewRow]:
+        """
+        Compute a participant overview row per (user, pace) pair.
+
+        The shared core behind the course-wide and per-run overviews: figures
+        are derived from the user's own enrolled runs, so scoping the input
+        list to a run's roster scopes the whole report.
+        """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
-            CourseUser,
             Test,
             TestRegistration,
             Unit,
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
-
-        if not participants:
+        if not user_pace_pairs:
             return []
 
-        participant_ids = [p.user_id for p in participants]
+        participant_ids = [user.id for user, _ in user_pace_pairs]
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
@@ -619,14 +672,14 @@ class ProgressCalculator:
         # Build lookups for test data
         # {user_id: {test_id: registration}}
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
-        for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
+        for reg_obj in all_registrations:
+            if reg_obj.user_id not in registration_lookup:
+                registration_lookup[reg_obj.user_id] = {}
             # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            existing = registration_lookup[reg_obj.user_id].get(reg_obj.test_id)
+            if existing is None or (reg_obj.test_date and existing.test_date and
+                                    reg_obj.test_date.scheduled_at > existing.test_date.scheduled_at):
+                registration_lookup[reg_obj.user_id][reg_obj.test_id] = reg_obj
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -635,10 +688,7 @@ class ProgressCalculator:
 
         results: list[ParticipantOverviewRow] = []
 
-        for participant in participants:
-            user = participant.user
-            pace = participant.pace or "normal"
-
+        for user, pace in user_pace_pairs:
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
@@ -689,7 +739,7 @@ class ProgressCalculator:
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                reg = user_registrations.get(test.id)
+                reg: TestRegistration | None = user_registrations.get(test.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed

@@ -15,8 +15,11 @@
         <h4>Instructor</h4>
         <a href="{% url 'courses:instructor_dashboard' course.slug %}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+        {% for run in instructor_active_runs %}
+        {% url 'courses:course_run_overview' course.slug run.id as run_overview_url %}
+        <a href="{{ run_overview_url }}"
+           class="{% if request.path == run_overview_url %}active{% endif %}">{{ run.title }}</a>
+        {% endfor %}
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
