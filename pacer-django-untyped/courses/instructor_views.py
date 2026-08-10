@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -60,11 +60,12 @@ def instructor_dashboard(
         "user"
     )
 
-    # Get course statistics
+    # Get course statistics. Staff-role users are excluded from progression
+    # figures, including participant counts.
     stats = {
         "total_participants": CourseUser.objects.filter(
             course=course, is_participant=True
-        ).count(),
+        ).exclude(user__is_staff=True).count(),
         "total_instructors": CourseUser.objects.filter(
             course=course, is_instructor=True
         ).count(),
@@ -75,6 +76,7 @@ def instructor_dashboard(
     # Get participants grouped by pace
     participants_by_pace = (
         CourseUser.objects.filter(course=course, is_participant=True)
+        .exclude(user__is_staff=True)
         .values("pace")
         .annotate(count=Count("id"))
     )
@@ -331,7 +333,11 @@ def manage_course_runs(
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                filter=Q(enrollments__user__is_staff=False),
+                distinct=True,
+            ),
         )
     )
 
@@ -756,6 +762,7 @@ def course_run_overview(
             "Username",
             "Email",
             "Pace",
+            "Course Runs",
             "Units Completed",
             "Units Due",
             "Units %",
@@ -776,6 +783,7 @@ def course_run_overview(
                 p.username,
                 p.email,
                 p.pace,
+                p.course_runs,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
@@ -835,6 +843,44 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        target_run_id = request.POST.get("target_run_id")
+        if target_run_id:
+            # Move a participant from this run to another run of the course.
+            # Only runs the participant is not already enrolled in are ever
+            # offered, so the guard below is purely defensive.
+            enrollment = get_object_or_404(
+                CourseRunEnrollment, id=request.POST.get("enrollment_id"), course_run=course_run
+            )
+            target_run = get_object_or_404(
+                CourseRun, id=target_run_id, course=course
+            )
+            if (
+                target_run.id == course_run.id
+                or CourseRunEnrollment.objects.filter(
+                    user=enrollment.user, course_run=target_run
+                ).exists()
+            ):
+                messages.warning(
+                    request,
+                    f"{enrollment.user.username} is already enrolled in {target_run.title}.",
+                )
+            else:
+                CourseRunEnrollment.objects.create(
+                    user=enrollment.user,
+                    course_run=target_run,
+                    sequence=enrollment.sequence,
+                )
+                enrollment.delete()
+                messages.success(
+                    request,
+                    f"Moved {enrollment.user.username} to {target_run.title}.",
+                )
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+
         course_user_id = request.POST.get("course_user_id")
         if course_user_id:
             course_user = get_object_or_404(
@@ -886,6 +932,26 @@ def course_run_enrollments(
     )
 
     enrolled_user_ids = [e.user_id for e in enrollments]
+
+    # For the move control: a participant may be moved to any other run of the
+    # course they are not already enrolled in. Runs they already hold are never
+    # offered as destinations.
+    course_runs = list(CourseRun.objects.filter(course=course).order_by("start_date"))
+    user_run_ids = {}
+    for user_id, run_id in (
+        CourseRunEnrollment.objects.filter(
+            course_run__course=course, user_id__in=enrolled_user_ids
+        ).values_list("user_id", "course_run_id")
+    ):
+        user_run_ids.setdefault(user_id, set()).add(run_id)
+
+    for enrollment in enrollments:
+        enrollment.move_candidates = [
+            run
+            for run in course_runs
+            if run.id != course_run.id
+            and run.id not in user_run_ids.get(enrollment.user_id, set())
+        ]
 
     available_participants = (
         CourseUser.objects.filter(course=course, is_participant=True)

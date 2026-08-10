@@ -467,16 +467,20 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations. Results are aggregated by test
+    # number across every run the participant is enrolled in: the most recent
+    # attempt (by test date) wins. Results recorded in a Demo run never count
+    # toward a participant's progress.
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(user=user)
+                .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+                .select_related("result", "test_date")
+                .order_by("-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         )
