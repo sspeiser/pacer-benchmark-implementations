@@ -69,6 +69,19 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    @property
+    def instructor_active_runs(self):
+        """Active course runs the signed-in user is assigned to lecture."""
+        if self.course is None or self.user_id is None:
+            return []
+        from .models import CourseRun
+
+        return CourseRun.objects.filter(
+            course=self.course,
+            status=CourseRun.Status.ACTIVE,
+            instructor_id=self.user_id,
+        )
+
     @classmethod
     def from_request(cls, request, course_slug=None):
         """
