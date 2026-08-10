@@ -489,6 +489,35 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # Aggregate results by test number across every run: one pass/fail badge
+    # per test, so a result recorded in one run and a result recorded in
+    # another both count toward the same course progress.
+    test_result_map: dict[int, TestRegistration | None] = {}
+    for test in tests:
+        registrations = list(getattr(test, "user_registrations", []))
+        passed = [
+            reg
+            for reg in registrations
+            if getattr(reg, "result", None) is not None and reg.result.passed
+        ]
+        failed = [
+            reg
+            for reg in registrations
+            if getattr(reg, "result", None) is not None and not reg.result.passed
+        ]
+        if passed:
+            test_result_map[test.id] = max(
+                passed, key=lambda reg: reg.test_date.scheduled_at
+            )
+        elif failed:
+            test_result_map[test.id] = max(
+                failed, key=lambda reg: reg.test_date.scheduled_at
+            )
+        elif registrations:
+            test_result_map[test.id] = registrations[0]
+        else:
+            test_result_map[test.id] = None
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
@@ -535,6 +564,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_result_map": test_result_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,
