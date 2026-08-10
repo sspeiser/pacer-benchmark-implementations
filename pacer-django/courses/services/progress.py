@@ -693,8 +693,14 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed is True
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result is not None
+                    and reg.result.attended is True
+                    and reg.result.passed is False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -922,12 +928,14 @@ class ProgressCalculator:
                     reg is not None
                     and hasattr(reg, "result")
                     and reg.result is not None
+                    and reg.result.attended is True
                     and reg.result.passed is True
                 )
                 is_failed = (
                     reg is not None
                     and hasattr(reg, "result")
                     and reg.result is not None
+                    and reg.result.attended is True
                     and reg.result.passed is False
                 )
 
@@ -984,15 +992,27 @@ class ProgressCalculator:
     def _reg_is_better(
         self, new_reg: Any, existing: Any | None
     ) -> bool:
-        """Return True if new_reg should replace existing as the 'best' result."""
+        """Return True if new_reg should replace existing as the 'best' result.
+
+        Attendance is authoritative: a result only counts as passed when both
+        attended=True and passed=True.
+        """
         if existing is None:
             return True
-        new_passed = getattr(new_reg, "result", None) and getattr(new_reg.result, "passed", None)
-        old_passed = getattr(existing, "result", None) and getattr(existing.result, "passed", None)
-        # Passed beats non-passed
-        if new_passed is True and old_passed is not True:
+        new_passed = (
+            getattr(new_reg, "result", None)
+            and getattr(new_reg.result, "attended", False)
+            and getattr(new_reg.result, "passed", None) is True
+        )
+        old_passed = (
+            getattr(existing, "result", None)
+            and getattr(existing.result, "attended", False)
+            and getattr(existing.result, "passed", None) is True
+        )
+        # Attended+passed beats non-passed
+        if new_passed and not old_passed:
             return True
-        if new_passed is not True and old_passed is True:
+        if not new_passed and old_passed:
             return False
         # Otherwise keep the later registration
         new_dt = getattr(new_reg, "registered_at", None)
@@ -1333,6 +1353,14 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        Rules:
+        - No registration (or recorded absent) → NOT_YET_DUE / OVERDUE
+        - Attended + passed=True → PASSED_ON_TIME / PASSED_LATE
+        - Attended + passed=False → FAILED
+        - Registered/attended but no pass/fail recorded → REGISTERED_NOT_GRADED
+          (never overdue, never failed)
+        - Attendance is authoritative: absent = test not taken.
+
         Args:
             registration: TestRegistration record (or None if not registered)
             due_date: When the test is due (or None if no schedule)
@@ -1341,30 +1369,30 @@ class ProgressCalculator:
         Returns:
             TestStatus enum value
         """
+        # Treat a registration with a recorded absence as "not registered"
+        if registration is not None:
+            if hasattr(registration, "result") and registration.result:
+                if not registration.result.attended:
+                    registration = None
+
         if not registration:
-            # Not registered - check if overdue
+            # Not registered (or absent) - check if overdue
             if due_date is None:
                 return TestStatus.NOT_YET_DUE
             if now < due_date:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
+        # Registration exists and student attended (or no result yet)
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
+            # Student attended — check pass/fail
+            if result.passed is True:
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered/attended but no pass/fail recorded yet — awaiting grade
         return TestStatus.REGISTERED_NOT_GRADED

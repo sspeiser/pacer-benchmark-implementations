@@ -511,10 +511,18 @@ def course_tests(
             if existing is None:
                 cross_run_map[test_num] = reg
             else:
-                # Prefer passed over non-passed
-                new_passed = getattr(reg, "result", None) and getattr(reg.result, "passed", None)
-                old_passed = getattr(existing, "result", None) and getattr(existing.result, "passed", None)
-                if new_passed is True and old_passed is not True:
+                # Prefer attended+passed over non-passed; attendance is authoritative
+                new_result_ok = (
+                    getattr(reg, "result", None)
+                    and getattr(reg.result, "attended", False)
+                    and getattr(reg.result, "passed", None) is True
+                )
+                old_result_ok = (
+                    getattr(existing, "result", None)
+                    and getattr(existing.result, "attended", False)
+                    and getattr(existing.result, "passed", None) is True
+                )
+                if new_result_ok and not old_result_ok:
                     cross_run_map[test_num] = reg
 
     # Build per-test aggregated registration for template
