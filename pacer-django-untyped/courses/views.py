@@ -90,9 +90,17 @@ def course_detail(
     ).count()
 
     total_tests = Test.objects.filter(course=course).count()
-    passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
-    ).count()
+    passed_tests = (
+        TestRegistration.objects.filter(
+            user=request.user,
+            test__course=course,
+            test_date__course_run__status__in=("active", "completed"),
+            result__passed=True,
+        )
+        .values("test_id")
+        .distinct()
+        .count()
+    )
 
     # Log activity
     log_activity(request.user, course, ActivityLog.ActivityType.UNIT_VIEW)
@@ -468,20 +476,24 @@ def course_tests(
     test_status_map = {s.test_id: s for s in test_statuses}
 
     # Get all tests with user's registrations
-    tests = (
+    tests = list(
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=("active", "completed"),
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+    for test in tests:
+        registration = calc._select_test_registration(test.user_registrations)
+        test.user_registrations = [registration] if registration else []
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
