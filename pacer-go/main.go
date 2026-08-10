@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -260,7 +261,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",
@@ -298,11 +299,11 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *b
 		},
-		"derefIntPtr": func(i *int) int {
-			if i == nil {
-				return 0
+		"formatPercentage": func(value *float64) string {
+			if value == nil {
+				return ""
 			}
-			return *i
+			return strconv.FormatFloat(*value, 'f', -1, 64)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
