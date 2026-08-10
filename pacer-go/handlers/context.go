@@ -31,6 +31,9 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// InstructorRuns holds the Active course runs the signed-in user is the
+	// assigned instructor of, shown as direct menu entries in the sidebar.
+	InstructorRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +53,26 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Populate the instructor section of the sidebar: one entry per Active
+	// run the signed-in user is the assigned instructor of. Doing this here
+	// keeps every rendered page (instructor and participant views alike)
+	// consistent without repeating the lookup in each handler.
+	if data.Course != nil && data.User != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		runs, err := loadActiveRunsForInstructor(r.db, data.Course.ID, data.User.ID)
+		if err == nil {
+			data.InstructorRuns = runs
+		}
+	}
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
