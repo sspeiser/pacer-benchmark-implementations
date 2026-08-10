@@ -54,7 +54,7 @@
           <td>{{ run.instructor.username if run.instructor else "Needs review" }}</td>
           <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
           <td>{{ run.test_dates | length }}</td>
-          <td>{{ run.enrollments | length }}</td>
+          <td>{{ enrolled_counts[run.id] }}</td>
           <td>
             <div class="flex">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">View</a>

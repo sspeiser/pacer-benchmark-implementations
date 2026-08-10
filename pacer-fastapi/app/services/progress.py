@@ -149,6 +149,7 @@ class RunParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int
+    course_run_count: int
     next_unit: Unit | None
     next_test: Test | None
 
@@ -304,12 +305,15 @@ class ProgressCalculator:
         now = datetime.now(tz=BERLIN_TZ)
 
         # Get enrollments and their runs
+        # Demo-run enrollments never contribute to a participant's progress:
+        # they are excluded from the schedule (due dates) entirely.
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -358,6 +362,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -375,12 +380,17 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results. Registrations made on a Demo
+        # run's test dates are excluded: a Demo-run enrollment never
+        # contributes to a participant's figures.
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
@@ -437,6 +447,8 @@ class ProgressCalculator:
         participants = []
         for cu in course_users:
             user = cu.user
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -500,9 +512,17 @@ class ProgressCalculator:
             .all()
         )
 
+        # A Demo run's own roster is excluded from the overview: every
+        # enrollment made in a Demo run is kept out of any list or count
+        # shown on a run's overview.
+        if course_run.status == "demo":
+            return []
+
         participants = []
         for enrollment in enrollments:
             user = enrollment.user
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -557,6 +577,20 @@ class ProgressCalculator:
             )
             pace = cu.pace if cu else "normal"
 
+            # Number of (non-Demo) course runs this participant is enrolled
+            # in. Demo enrollments are excluded so this reads the same on
+            # every run's overview and is unaffected by Demo-run enrollments.
+            course_run_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
+
             participants.append(
                 RunParticipantInfo(
                     user_id=user.id,
@@ -569,6 +603,7 @@ class ProgressCalculator:
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
                     failed_tests=failed_tests,
+                    course_run_count=course_run_count,
                     next_unit=next_unit.unit if next_unit else None,
                     next_test=next_test.test if next_test else None,
                 )
