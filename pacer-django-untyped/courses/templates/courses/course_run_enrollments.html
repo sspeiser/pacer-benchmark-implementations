@@ -43,6 +43,20 @@
                         {% csrf_token %}
                         <button type="submit" class="btn-danger">Remove from run</button>
                     </form>
+                    {% if enrollment.move_targets %}
+                    <form method="post" action="{% url 'courses:move_course_run_enrollment' course.slug course_run.id enrollment.id %}">
+                        {% csrf_token %}
+                        <label>
+                            Move to another run
+                            <select name="target_run_id" required>
+                                {% for target_run in enrollment.move_targets %}
+                                <option value="{{ target_run.id }}">{{ target_run.title }}</option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
