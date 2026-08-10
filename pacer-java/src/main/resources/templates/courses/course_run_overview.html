@@ -39,6 +39,7 @@
             <thead>
                 <tr>
                     <th>Name</th>
+                    <th>Course runs</th>
                     <th>Email</th>
                     <th>Units Done</th>
                     <th>Tests Passed</th>
@@ -51,6 +52,7 @@
             <tbody>
                 <tr th:each="row : ${rows}">
                     <td th:text="${row.user().displayName}">–</td>
+                    <td th:text="${runCounts[row.user().id] ?: 0}">0</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
                     <td th:text="${row.testsPassed()} + ' / ' + ${row.totalTests()}">0/0</td>

@@ -255,6 +255,37 @@ public class ProgressService {
     }
 
     // =========================================================================
+    // Cross-run test aggregation
+    // =========================================================================
+
+    public record TestOutcome(TestRegistration registration, TestResult result) {}
+
+    /**
+     * Best (registration, result) per test id, aggregated across every run the
+     * user has ever registered in: a pass in any run beats a fail, which beats
+     * a pending registration. This is what makes progress read the same on
+     * every run's overview and survive moves between runs.
+     */
+    public Map<Long, TestOutcome> aggregateTestOutcomes(User user, Long courseId) {
+        Map<Long, TestOutcome> byTestId = new HashMap<>();
+        for (TestRegistration tr : testRegistrationRepository.findByUserAndCourseId(user, courseId)) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            TestOutcome existing = byTestId.get(tr.getTest().getId());
+            if (existing == null || outcomeRank(result) > outcomeRank(existing.result())) {
+                byTestId.put(tr.getTest().getId(), new TestOutcome(tr, result));
+            }
+        }
+        return byTestId;
+    }
+
+    private static int outcomeRank(TestResult result) {
+        if (result == null) return 0;
+        if (Boolean.TRUE.equals(result.getPassed())) return 3;
+        if (Boolean.FALSE.equals(result.getPassed())) return 2;
+        return 1;
+    }
+
+    // =========================================================================
     // Instructor overview
     // =========================================================================
 
@@ -320,14 +351,11 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            int registered = registrations.size();
+            Map<Long, TestOutcome> outcomes = aggregateTestOutcomes(user, course.getId());
+            int registered = outcomes.size();
             int passed = 0;
-            for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+            for (TestOutcome outcome : outcomes.values()) {
+                if (outcome.result() != null && Boolean.TRUE.equals(outcome.result().getPassed())) passed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -340,9 +368,11 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
-                TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+                TestOutcome outcome = outcomes.get(test.getId());
+                TestStatus status = calculateTestStatus(
+                        outcome == null ? null : outcome.registration(),
+                        outcome == null ? null : outcome.result(),
+                        testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
 
@@ -401,17 +431,13 @@ public class ProgressService {
                 if (up.getFinishedAt() != null) completed++;
             }
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-            Map<Long, TestResult> resultByTestId = new HashMap<>();
+            Map<Long, TestOutcome> outcomes = aggregateTestOutcomes(user, course.getId());
             int passed = 0, failed = 0;
-            for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            for (TestOutcome outcome : outcomes.values()) {
+                TestResult result = outcome.result();
                 if (result != null) {
-                    resultByTestId.put(tr.getTest().getId(), result);
                     if (Boolean.TRUE.equals(result.getPassed())) passed++;
-                    if (Boolean.FALSE.equals(result.getPassed())) failed++;
+                    else if (Boolean.FALSE.equals(result.getPassed())) failed++;
                 }
             }
 
@@ -425,7 +451,8 @@ public class ProgressService {
             }
             String nextTest = null;
             for (Test test : tests) {
-                TestResult result = resultByTestId.get(test.getId());
+                TestOutcome outcome = outcomes.get(test.getId());
+                TestResult result = outcome == null ? null : outcome.result();
                 if (result == null || !Boolean.TRUE.equals(result.getPassed())) {
                     nextTest = test.getTitle();
                     break;
@@ -442,9 +469,11 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = resultByTestId.get(test.getId());
-                TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+                TestOutcome outcome = outcomes.get(test.getId());
+                TestStatus status = calculateTestStatus(
+                        outcome == null ? null : outcome.registration(),
+                        outcome == null ? null : outcome.result(),
+                        testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
 
