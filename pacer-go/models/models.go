@@ -145,12 +145,29 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string
+	StudyProgram   string
+	CourseLevel    string
+	InstructorID   *int64
+	InstructorName string
+	Status         string
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

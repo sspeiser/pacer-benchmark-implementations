@@ -1,0 +1,26 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{if index .Data "Editing"}}Edit{{else}}Create{{end}} course run – Pacer{{end}}
+{{define "content"}}
+{{$run := index .Data "Run"}}{{$editing := index .Data "Editing"}}{{$instructors := index .Data "Instructors"}}
+<h1>{{if $editing}}Edit course run{{else}}Create course run{{end}}</h1>
+<div class="card">
+<form method="post" action="{{if $editing}}/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit/{{else}}/courses/{{.Course.Slug}}/instructor/courseruns/new/{{end}}">
+  <div class="grid grid-2">
+    <div class="field"><label for="title">Title</label><input id="title" name="title" type="text" value="{{$run.Title}}" required></div>
+    <div class="field"><label for="semester">Semester</label><input id="semester" name="semester" type="text" value="{{$run.Semester}}" placeholder="2026-WS"></div>
+    <div class="field"><label for="study_program">Study program</label><select id="study_program" name="study_program" required><option value="">Select…</option><option value="BIF" {{if eq $run.StudyProgram "BIF"}}selected{{end}}>BIF</option><option value="BWI" {{if eq $run.StudyProgram "BWI"}}selected{{end}}>BWI</option></select></div>
+    <div class="field"><label for="course_level">Course level</label><select id="course_level" name="course_level" required><option value="">Select…</option><option value="PRO-1" {{if eq $run.CourseLevel "PRO-1"}}selected{{end}}>PRO-1</option><option value="PRO-2" {{if eq $run.CourseLevel "PRO-2"}}selected{{end}}>PRO-2</option></select></div>
+    <div class="field"><label for="instructor">Instructor</label><select id="instructor" name="instructor" required><option value="">Select…</option>{{range $instructors}}<option value="{{.ID}}" {{if .Current}}selected{{end}}>{{.Username}}</option>{{end}}</select></div>
+    <div class="field"><label for="status">Status</label><select id="status" name="status"><option value="active" {{if eq $run.Status "active"}}selected{{end}}>Active</option><option value="completed" {{if eq $run.Status "completed"}}selected{{end}}>Completed</option><option value="demo" {{if eq $run.Status "demo"}}selected{{end}}>Demo</option></select></div>
+    <div class="field"><label for="start_date">Start date</label><input id="start_date" name="start_date" type="date" value="{{$run.StartDate}}" required></div>
+    <div class="field"><label for="end_date">End date</label><input id="end_date" name="end_date" type="date" value="{{$run.EndDate}}" required></div>
+    <div class="field"><label for="weeks">Weeks</label><input id="weeks" name="weeks" type="number" min="1" value="{{$run.Weeks}}"></div>
+    <div class="field"><label for="test_date_count">Test date count</label><input id="test_date_count" name="test_date_count" type="number" min="1" value="{{$run.TestDateCount}}"></div>
+    <div class="field"><label for="excluded_weeks">Excluded weeks</label><input id="excluded_weeks" name="excluded_weeks" type="text" placeholder="e.g. 3, 7" value="{{range $i,$w := $run.ExcludedWeeks}}{{if $i}}, {{end}}{{$w}}{{end}}"></div>
+  </div>
+  <button class="btn-primary" type="submit">{{if $editing}}Save course run{{else}}Create course run{{end}}</button>
+  <a class="btn" href="/courses/{{.Course.Slug}}/instructor/courseruns/">Cancel</a>
+</form>
+</div>
+{{end}}

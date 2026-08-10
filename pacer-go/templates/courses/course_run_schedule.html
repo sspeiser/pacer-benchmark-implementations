@@ -11,6 +11,11 @@
 
 <div class="card mb">
     <div class="grid grid-2">
+        <div><strong>Semester:</strong> {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}}</div>
+        <div><strong>Study program:</strong> {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}}</div>
+        <div><strong>Course level:</strong> {{if $run.CourseLevel}}{{$run.CourseLevel}}{{else}}Needs review{{end}}</div>
+        <div><strong>Instructor:</strong> {{if $run.InstructorName}}{{$run.InstructorName}}{{else}}Needs review{{end}}</div>
+        <div><strong>Status:</strong> <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></div>
         <div><strong>Start:</strong> {{$run.StartDate}}</div>
         <div><strong>End:</strong> {{$run.EndDate}}</div>
         <div><strong>Weeks:</strong> {{$run.Weeks}}</div>

@@ -23,9 +23,12 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
+	}
+	if cu == nil {
+		cu = &models.CourseUser{UserID: user.ID, CourseID: course.ID}
 	}
 	return course, cu
 }
@@ -396,7 +399,7 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 }
 
 // ManageCourseRuns shows the course runs list.
-func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+func legacyManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
@@ -481,18 +484,13 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		var run models.CourseRun
-		var excludedJSON string
-		err := db.QueryRow(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open
-			FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(
-			&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
-			&run.Weeks, &excludedJSON, &run.TestDateCount, &run.EnrollmentOpen,
-		)
-		if err != nil {
+		if err := scanCourseRun(db, course.ID, runID, &run); err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		json.Unmarshal([]byte(excludedJSON), &run.ExcludedWeeks)
+		if run.InstructorID != nil {
+			db.QueryRow(`SELECT username FROM users WHERE id=?`, *run.InstructorID).Scan(&run.InstructorName)
+		}
 
 		// Load test dates
 		tdRows, _ := db.Query(`SELECT id, course_run_id, scheduled_at, registration_deadline FROM test_dates WHERE course_run_id = ? ORDER BY scheduled_at ASC`, runID)
@@ -541,11 +539,12 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		var run models.CourseRun
-		err := db.QueryRow(`SELECT id, course_id, title, start_date, test_date_count FROM course_runs WHERE id = ? AND course_id = ?`,
-			runID, course.ID).Scan(&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.TestDateCount)
-		if err != nil {
+		if err := scanCourseRun(db, course.ID, runID, &run); err != nil {
 			http.NotFound(w, r)
 			return
+		}
+		if run.InstructorID != nil {
+			db.QueryRow(`SELECT username FROM users WHERE id=?`, *run.InstructorID).Scan(&run.InstructorName)
 		}
 
 		// Existing test dates
@@ -664,7 +663,7 @@ func CreateTestDatesPost(db *sql.DB) http.HandlerFunc {
 		}
 
 		SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("Created %d test dates.", generated)})
-		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/", http.StatusSeeOther)
 	}
 }
 
@@ -706,7 +705,10 @@ func trimSpace(s string) string {
 func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		testDateIDStr := r.PathValue("id")
+		testDateIDStr := r.PathValue("testDateID")
+		if testDateIDStr == "" {
+			testDateIDStr = r.PathValue("id")
+		}
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)
@@ -773,7 +775,10 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		testDateIDStr := r.PathValue("id")
+		testDateIDStr := r.PathValue("testDateID")
+		if testDateIDStr == "" {
+			testDateIDStr = r.PathValue("id")
+		}
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
@@ -873,7 +878,10 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		testDateIDStr := r.PathValue("id")
+		testDateIDStr := r.PathValue("testDateID")
+		if testDateIDStr == "" {
+			testDateIDStr = r.PathValue("id")
+		}
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
 		course, _ := requireInstructor(w, r, db, slug)

@@ -34,12 +34,65 @@ func Open(path string) (*sql.DB, error) {
 		database.Close()
 		return nil, fmt.Errorf("migrate test result percentages: %w", err)
 	}
+	if err := migrateCourseRunIdentity(database); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRunIdentity adds identity fields without inventing values for
+// existing runs. Column presence is the idempotent migration marker.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	columns := make(map[string]bool)
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, columnType string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		columns[name] = true
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, column := range []struct{ name, definition string }{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"},
+		// No default here: NULL identifies rows which existed before this migration.
+		{"status", "TEXT"},
+	} {
+		if !columns[column.name] {
+			if _, err := tx.Exec(`ALTER TABLE course_runs ADD COLUMN ` + column.name + ` ` + column.definition); err != nil {
+				return err
+			}
+		}
+	}
+	// date('now') makes this a general migration. Once assigned, status is never
+	// overwritten on later startups.
+	if _, err := tx.Exec(`UPDATE course_runs SET status = CASE WHEN date(end_date) < date('now') THEN 'completed' ELSE 'active' END WHERE status IS NULL`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // migrateTestResultPercentages performs the one-time points-to-percentage

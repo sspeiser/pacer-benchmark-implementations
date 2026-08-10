@@ -8,6 +8,7 @@
 
 <h1>Create Test Dates</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<div class="card mb"><strong>Semester:</strong> {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}} · <strong>Study program:</strong> {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}} · <strong>Course level:</strong> {{if $run.CourseLevel}}{{$run.CourseLevel}}{{else}}Needs review{{end}} · <strong>Instructor:</strong> {{if $run.InstructorName}}{{$run.InstructorName}}{{else}}Needs review{{end}} · <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span></div>
 
 {{if $existing}}
 <div class="card mb">
@@ -17,6 +18,7 @@
             <tr>
                 <th>Date</th>
                 <th>Registration Deadline</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -24,6 +26,7 @@
         <tr>
             <td>{{formatDateTime .ScheduledAt}}</td>
             <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td><a class="btn-primary" href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/{{.ID}}/results/">Record results</a> <a class="btn-secondary" href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/{{.ID}}/export/">Export CSV</a></td>
         </tr>
         {{end}}
         </tbody>
@@ -32,12 +35,12 @@
 {{end}}
 
 <div class="card">
-    <h3>Generate New Test Dates</h3>
+    <h3>Create test dates</h3>
     <p class="muted small">
         This will create {{$run.TestDateCount}} test dates starting from the first date,
         spaced by the interval. Registration deadline is set to midnight the day before each test.
     </p>
-    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/">
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/">
         <div class="grid grid-2">
             <div class="field">
                 <label for="first_date">First Test Date</label>
@@ -66,7 +69,7 @@
                 Remove existing test dates (only those without registrations)
             </label>
         </div>
-        <button type="submit" class="btn-primary">Generate {{$run.TestDateCount}} Test Dates</button>
+        <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
 
