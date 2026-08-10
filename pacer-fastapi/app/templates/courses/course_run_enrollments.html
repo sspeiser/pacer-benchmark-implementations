@@ -34,10 +34,27 @@
       <td>{{ enrollment.user.full_name }}</td>
       <td>{{ enrollment.user.email }}</td>
       <td>
-        <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove/">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn">Remove from run</button>
-        </form>
+        <div class="flex" style="gap:0.5rem;align-items:flex-end">
+          <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove/">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn">Remove from run</button>
+          </form>
+          {% set targets = enrollment_targets.get(enrollment.id, []) %}
+          {% if targets %}
+          <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/move/">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>
+              <span class="small">Move to another run</span>
+              <select name="target_run_id" required>
+                {% for target in targets %}
+                <option value="{{ target.id }}">{{ target.title }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button type="submit" class="btn">Move to another run</button>
+          </form>
+          {% endif %}
+        </div>
       </td>
     </tr>
   {% endfor %}

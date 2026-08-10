@@ -31,7 +31,7 @@
 <table>
   <thead>
     <tr>
-      <th>Name</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th>
+      <th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th>
       <th>Next unit</th><th>Next test</th><th>Status</th>
     </tr>
   </thead>
@@ -39,6 +39,7 @@
   {% for p in participants %}
     <tr>
       <td>{{ p.full_name }}</td>
+      <td>{{ p.course_runs }}</td>
       <td>{{ p.email }}</td>
       <td>{{ p.completed_units }} / {{ p.total_units }}</td>
       <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
