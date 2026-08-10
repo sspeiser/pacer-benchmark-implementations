@@ -210,7 +210,7 @@ def course_units(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result"
-                ),
+                ).order_by("-test_date__scheduled_at", "-registered_at"),
                 to_attr="user_registrations",
             )
         )
@@ -473,7 +473,9 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations. Registrations are ordered by
+    # test date so the first one is the participant's latest attempt across
+    # every run they have ever been enrolled in.
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
@@ -482,7 +484,7 @@ def course_tests(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result", "test_date"
-                ),
+                ).order_by("-test_date__scheduled_at", "-registered_at"),
                 to_attr="user_registrations",
             )
         )
