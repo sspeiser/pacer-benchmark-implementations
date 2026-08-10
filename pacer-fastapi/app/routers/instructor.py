@@ -674,9 +674,10 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -690,9 +691,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_failed_sittings,
+                    p.open_failures if p.open_failures is not None else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "yes" if p.has_future_registration else "no",
                     p.status.label,
                 ]
             )
@@ -706,7 +708,11 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    # Compute next-test summary (Requirement 6)
+    summary = calc.get_next_test_summary(course_run_id, participants)
+    base.update(
+        {"course_run": course_run, "participants": participants, "next_test_summary": summary}
+    )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
