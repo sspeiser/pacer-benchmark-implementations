@@ -153,6 +153,109 @@ def instructor_overview(
     return _templates().TemplateResponse(request, "courses/participant_overview.html", base)
 
 
+# ---- Student detail ----
+
+@router.get(
+    "/{slug}/instructor/students/{student_id}/", response_class=HTMLResponse
+)
+def student_detail(
+    slug: str,
+    student_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student is a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == student_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    student = db.get(User, student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Participant info (headline statistics)
+    participant_info = calc._build_participant_info(student_id, course_user.pace)
+    participant_info.course_run_count = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == student_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .count()
+    )
+    participant_info.total_failed_sittings = calc._count_total_failed_sittings(student_id)
+
+    next_test = calc._find_next_test(student_id)
+    if next_test is not None:
+        participant_info.next_test_number = next_test.running_number
+        participant_info.open_failures = calc._count_failed_sittings_for_test(
+            student_id, next_test.id
+        )
+    else:
+        participant_info.next_test_number = None
+        participant_info.open_failures = None
+
+    participant_info.days_since_last_attended = calc._days_since_last_attended(student_id)
+    participant_info.has_future_registration = calc._has_future_registration(student_id)
+
+    # Course runs the student is enrolled in (with sequence)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == student_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress
+    unit_infos = calc.get_unit_progress_for_user(student_id)
+
+    # Test history: all registrations with results
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestDate, TestDate.id == TestRegistration.test_date_id)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == student_id,
+            Test.course_id == ctx.course.id,
+        )
+        .order_by(TestDate.scheduled_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "course_user": course_user,
+            "participant_info": participant_info,
+            "next_test_obj": next_test,
+            "enrollments": enrollments,
+            "unit_infos": unit_infos,
+            "test_registrations": test_registrations,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Access requests ----
 
 @router.get("/{slug}/instructor/requests", response_class=HTMLResponse)
