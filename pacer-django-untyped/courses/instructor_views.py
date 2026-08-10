@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1547,5 +1548,138 @@ def record_test_results(
             "registrations": registrations,
             "course_tests": course_tests,
             "available_participants": available_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs, unit progress,
+    and complete test history across all their enrolments in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+
+    user_model = get_user_model()
+    student = get_object_or_404(user_model, id=user_id)
+
+    # Verify the student is actually a participant of this course
+    course_user = CourseUser.objects.filter(
+        user=student, course=course, is_participant=True
+    ).first()
+    if not course_user:
+        from django.http import Http404
+        raise Http404("Student is not a participant of this course.")
+
+    # Compute overview row via ProgressCalculator (same stats as run overview)
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    overview_row = None
+    for p in all_overview:
+        if p.user_id == student.id:
+            overview_row = p
+            break
+
+    # Pace from the CourseUser record
+    pace = course_user.pace or "normal"
+
+    # Next test (next not-yet-passed)
+    next_test_obj = _get_next_not_yet_passed_test(student, course)
+
+    # Course runs the student is enrolled in (exclude demo runs for stats consistency)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    run_list = []
+    for enr in enrollments:
+        cr = enr.course_run
+        run_list.append({
+            "title": cr.title,
+            "start_date": cr.start_date,
+            "end_date": cr.end_date,
+            "status": cr.get_status_display(),
+            "sequence": enr.sequence,
+        })
+
+    # Unit progress: finished and in-progress units
+    unit_progress_records = (
+        UnitProgress.objects.filter(
+            user=student, unit__course=course
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = []
+    in_progress_units = []
+    for up in unit_progress_records:
+        if up.finished_at:
+            finished_units.append({
+                "number": up.unit.running_number,
+                "title": up.unit.title,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "number": up.unit.running_number,
+                "title": up.unit.title,
+                "started_at": up.started_at,
+            })
+
+    # Test history: all registrations with results
+    all_registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    test_history = []
+    for reg in all_registrations:
+        result = getattr(reg, "result", None)
+        entry = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        if result:
+            entry["attended"] = result.attended
+            entry["score_percentage"] = result.score_percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes
+            entry["has_result"] = True
+        else:
+            entry["has_result"] = False
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "overview_row": overview_row,
+            "pace": pace,
+            "next_test_obj": next_test_obj,
+            "run_list": run_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
         },
     )
