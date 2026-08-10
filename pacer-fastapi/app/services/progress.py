@@ -140,6 +140,7 @@ class ParticipantInfo:
     next_unit: str = ""
     next_test: str = ""
     course_run_count: int = 0
+    username: str = ""
     # New metrics for run overview (Requirements 1-4)
     total_failed_sittings: int = 0
     open_failures: int | None = None  # None means no next test (passed everything)
@@ -698,6 +699,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username or user.full_name,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
