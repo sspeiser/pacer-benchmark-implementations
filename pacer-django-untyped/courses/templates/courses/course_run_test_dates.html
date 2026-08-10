@@ -1,0 +1,37 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<section>
+    <h1>Test dates</h1>
+    <h2>{{ course_run.title }}</h2>
+    <p>
+        <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+        {% if course_run.semester %}{{ course_run.semester }}{% else %}Needs review{% endif %} ·
+        {% if course_run.study_program %}{{ course_run.get_study_program_display }}{% else %}Needs review{% endif %} ·
+        {% if course_run.course_level %}{{ course_run.get_course_level_display }}{% else %}Needs review{% endif %} ·
+        {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}
+    </p>
+    <p>
+        <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-primary">Create test dates</a>
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">Schedule</a>
+    </p>
+    <table>
+        <thead><tr><th>Date &amp; time</th><th>Registration deadline</th><th>Registrations</th><th>Actions</th></tr></thead>
+        <tbody>
+        {% for test_date in course_run.test_dates.all %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>{{ test_date.registration_deadline|date:"d.m.Y H:i" }}</td>
+                <td>{{ test_date.registrations.all|length }}</td>
+                <td>
+                    <a href="{% url 'courses:record_test_results' course.slug test_date.id %}">Record results</a>
+                    <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}">Export CSV</a>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="4">No test dates scheduled for this run.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endblock %}
