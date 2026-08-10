@@ -71,7 +71,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -275,13 +275,39 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            # A result record exists for this registration.
+            if result.passed is not None:
+                # A pass/fail decision has been recorded — but attendance is
+                # authoritative (Requirement 2).
+                if not result.attended:
+                    # Absent: treated as "not taken".  Before the due date it's
+                    # "not yet due"; after it's "overdue" — never failed.
+                    if due_date is None or now < due_date:
+                        return TestStatus.NOT_YET_DUE
+                    return TestStatus.OVERDUE
+                # Attended AND graded: report the outcome.
+                if result.passed:
+                    if (
+                        due_date
+                        and registration
+                        and registration.test_date.scheduled_at > due_date
+                    ):
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+                # Attended AND graded as fail — the only case that counts as Failed.
+                return TestStatus.FAILED
+
+            # No pass/fail recorded yet (Requirement 3).
+            # Whether attended or not, a test without a pass/fail decision is
+            # "awaiting a grade" — never failed, never overdue.
             return TestStatus.REGISTERED_NOT_GRADED
+
+        # No result recorded at all.
+        if registration:
+            # Registered but nothing recorded yet → pending grade.
+            return TestStatus.REGISTERED_NOT_GRADED
+
+        # Never registered (Requirement 5): unchanged behaviour.
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -423,23 +449,26 @@ class ProgressCalculator:
             regs_by_test_id.setdefault(reg.test_id, []).append(reg)
 
         for test_id, reg_list in regs_by_test_id.items():
-            # Prefer any registration with a passed result
+            # Prefer any registration with an attended pass result
             passed_regs = [
                 r for r in reg_list
-                if r.result and r.result.passed
+                if r.result and r.result.attended and r.result.passed is True
             ]
             if passed_regs:
                 reg_by_test[test_id] = max(passed_regs, key=lambda r: r.registered_at)
             else:
-                # Prefer any registration with a failed result
+                # Prefer any registration with an attended fail result
                 failed_regs = [
                     r for r in reg_list
-                    if r.result and r.result.passed is False  # noqa: E712
+                    if r.result
+                    and r.result.attended
+                    and r.result.passed is False  # noqa: E712
                 ]
                 if failed_regs:
                     reg_by_test[test_id] = max(failed_regs, key=lambda r: r.registered_at)
                 else:
-                    # Fall back to most recent registration
+                    # Fall back to most recent registration (ungraded, absent, or
+                    # contradictory records with pass/fail but no attendance).
                     reg_by_test[test_id] = max(reg_list, key=lambda r: r.registered_at)
 
         result = []
