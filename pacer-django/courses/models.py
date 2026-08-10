@@ -719,6 +719,15 @@ class TestRegistration(models.Model):
     def __str__(self) -> str:
         return f"{self.user.username} registered for {self.test.title}"
 
+    @property
+    def has_result(self) -> bool:
+        """Check if a TestResult exists for this registration."""
+        try:
+            result = self.result
+            return result is not None
+        except Exception:  # catch DoesNotExist for reverse OneToOne; broad catch is intentional
+            return False
+
 
 class TestResult(models.Model):
     """
@@ -753,7 +762,12 @@ class TestResult(models.Model):
         ]
 
     def __str__(self) -> str:
-        status = "Passed" if self.passed else "Failed"
+        if self.passed is True:
+            status = "Passed"
+        elif self.passed is False:
+            status = "Failed"
+        else:
+            status = "Ungraded"
         return f"{self.test_registration.user.username} - {self.test_registration.test.title}: {status}"
 
 
