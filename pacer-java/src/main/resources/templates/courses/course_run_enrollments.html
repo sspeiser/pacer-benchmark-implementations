@@ -14,7 +14,9 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card mb">
+        <div th:unless="${canManage}" class="alert alert-info">Only instructors can change enrollments.</div>
+
+        <div th:if="${canManage}" class="card mb">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap;">
@@ -37,7 +39,7 @@
                     <th>Name</th>
                     <th>Email</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${canManage}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -45,7 +47,7 @@
                     <td th:text="${e.user.displayName}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">–</td>
-                    <td>
+                    <td th:if="${canManage}">
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                               method="post" style="display:inline;">
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
