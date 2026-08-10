@@ -71,7 +71,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -274,13 +274,20 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if result.passed is False:
+                return TestStatus.FAILED
+            # Attended but no pass/fail recorded — awaiting grade
+            return TestStatus.REGISTERED_NOT_GRADED
+        # Not attended (or no result): treat as "not taken"
+        # An explicitly absent student is treated the same as one who never
+        # registered — the registration exists in the database but doesn't
+        # affect the reported state.
+        if registration and not result:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
@@ -416,31 +423,39 @@ class ProgressCalculator:
                 all_test_dates[t.id] = dates
 
         # Group registrations by test id and keep the best one:
-        # passed > failed > most recent registration.
+        # attended+passed > attended+failed > attended+ungraded > most recent.
         reg_by_test: dict[int, TestRegistration] = {}
         regs_by_test_id: dict[int, list[TestRegistration]] = {}
         for reg in registrations:
             regs_by_test_id.setdefault(reg.test_id, []).append(reg)
 
         for test_id, reg_list in regs_by_test_id.items():
-            # Prefer any registration with a passed result
+            # Prefer any registration with a passed result (attended and passed)
             passed_regs = [
                 r for r in reg_list
-                if r.result and r.result.passed
+                if r.result and r.result.attended and r.result.passed is True
             ]
             if passed_regs:
                 reg_by_test[test_id] = max(passed_regs, key=lambda r: r.registered_at)
             else:
-                # Prefer any registration with a failed result
+                # Prefer any registration with a failed result (attended and failed)
                 failed_regs = [
                     r for r in reg_list
-                    if r.result and r.result.passed is False  # noqa: E712
+                    if r.result and r.result.attended and r.result.passed is False  # noqa: E712
                 ]
                 if failed_regs:
                     reg_by_test[test_id] = max(failed_regs, key=lambda r: r.registered_at)
                 else:
-                    # Fall back to most recent registration
-                    reg_by_test[test_id] = max(reg_list, key=lambda r: r.registered_at)
+                    # Prefer any attended registration with a result (ungraded)
+                    attended_regs = [
+                        r for r in reg_list
+                        if r.result and r.result.attended
+                    ]
+                    if attended_regs:
+                        reg_by_test[test_id] = max(attended_regs, key=lambda r: r.registered_at)
+                    else:
+                        # Fall back to most recent registration
+                        reg_by_test[test_id] = max(reg_list, key=lambda r: r.registered_at)
 
         result = []
         for test in self.course.tests:
