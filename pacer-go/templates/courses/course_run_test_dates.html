@@ -5,6 +5,7 @@
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$testDates := index .Data "TestDates"}}
+{{$canManage := index .Data "CanManage"}}
 
 <h1>Test dates — {{$run.Title}}</h1>
 
@@ -38,6 +39,7 @@
     {{end}}
 </div>
 
+{{if $canManage}}
 <div class="card">
     <h3>Generate new test dates</h3>
     <p class="muted small">
@@ -76,6 +78,7 @@
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
