@@ -441,9 +441,16 @@ def manage_course_runs(
     runs.sort(key=lambda r: ((r.study_program or "￿"), (r.course_level or "￿")))
     runs.sort(key=lambda r: r.semester or "", reverse=True)
 
+    # Staff-role users are excluded from progression figures, including the
+    # Enrolled count.
+    enrolled_counts = {
+        r.id: sum(1 for e in r.enrollments if not e.user.is_staff) for r in runs
+    }
+
     base.update(
         {
             "course_runs": runs,
+            "enrolled_counts": enrolled_counts,
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "mine" if scope == "mine" else "all",
             "status_labels": RUN_STATUS_LABELS,
@@ -783,12 +790,30 @@ def course_run_enrollments(
     candidates = [cu for cu in candidates if cu.user_id not in enrolled_user_ids]
     candidates.sort(key=lambda cu: cu.user.username.lower())
 
+    # Per enrollment: the course's other runs this participant is not already
+    # enrolled in, as destinations for "Move to another run".
+    all_runs = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id).all()
+    move_candidates: dict[int, list[CourseRun]] = {}
+    for e in enrollments:
+        held_run_ids = {
+            enr.course_run_id
+            for enr in db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == e.user_id,
+                CourseRun.course_id == ctx.course.id,
+            )
+            .all()
+        }
+        move_candidates[e.id] = [r for r in all_runs if r.id not in held_run_ids]
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "candidates": candidates,
+            "move_candidates": move_candidates,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -890,6 +915,60 @@ async def course_run_unenroll(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
     )
     add_flash(redirect, request, f"Removed {username} from {course_run.title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{enrollment_id}/move/")
+async def course_run_move_enrollment(
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_run_manager),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    enrollment = db.get(CourseRunEnrollment, enrollment_id)
+    if not enrollment or enrollment.course_run_id != course_run_id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+    )
+
+    already = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.user_id == enrollment.user_id,
+            CourseRunEnrollment.course_run_id == target_run_id,
+        )
+        .first()
+    )
+    if already:
+        add_flash(
+            redirect, request,
+            f"{enrollment.user.username} is already enrolled in {target_run.title}.", "warning",
+        )
+        return redirect
+
+    username = enrollment.user.username
+    enrollment.course_run_id = target_run_id
+    db.commit()
+
+    add_flash(redirect, request, f"Moved {username} to {target_run.title}.", "success")
     return redirect
 
 

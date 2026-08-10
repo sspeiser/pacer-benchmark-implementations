@@ -52,7 +52,7 @@
           <td>{% if run.instructor %}{{ run.instructor.username }}{% else %}Needs review{% endif %}</td>
           <td><span class="status {{ status_badges[run.status] }}">{{ status_labels[run.status] }}</span></td>
           <td>{{ run.test_dates | length }}</td>
-          <td>{{ run.enrollments | length }}</td>
+          <td>{{ enrolled_counts[run.id] }}</td>
           <td>
             <div class="flex" style="gap:0.5rem">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem;">View</a>
