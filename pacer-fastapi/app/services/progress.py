@@ -124,7 +124,10 @@ class ParticipantInfo:
     completed_units: int
     total_units: int
     passed_tests: int
+    failed_tests: int
     total_tests: int
+    next_unit: str
+    next_test: str
 
 
 class ProgressCalculator:
@@ -398,15 +401,21 @@ class ProgressCalculator:
 
         return result
 
-    def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+    def get_participant_overview(
+        self, user_ids: set[int] | None = None
+    ) -> list[ParticipantInfo]:
+        """Return progress figures for course participants, optionally scoped by user ID."""
         from app.models import CourseUser
 
-        course_users = (
-            self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
-            .all()
+        query = self.db.query(CourseUser).filter(
+            CourseUser.course_id == self.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
         )
+        if user_ids is not None:
+            if not user_ids:
+                return []
+            query = query.filter(CourseUser.user_id.in_(user_ids))
+        course_users = query.all()
 
         participants = []
         for cu in course_users:
@@ -432,6 +441,23 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+            next_unit = next(
+                (
+                    ui.unit.title
+                    for ui in unit_infos
+                    if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                ),
+                "—",
+            )
+            next_test = next(
+                (
+                    ti.test.title
+                    for ti in test_infos
+                    if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                ),
+                "—",
+            )
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -452,7 +478,10 @@ class ProgressCalculator:
                     completed_units=completed_units,
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
+                    failed_tests=failed_tests,
                     total_tests=len(test_infos),
+                    next_unit=next_unit,
+                    next_test=next_test,
                 )
             )
 
