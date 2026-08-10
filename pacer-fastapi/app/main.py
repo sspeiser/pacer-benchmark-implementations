@@ -1,22 +1,38 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
+from app.auth import get_session_user_id
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+BASE_DIR = Path(__file__).parent
+
+
+def _run_migrations() -> None:
+    """Apply pending Alembic migrations on startup (idempotent)."""
+    from alembic.config import Config
+
+    from alembic import command
+
+    config = Config(str(BASE_DIR.parent / "alembic.ini"))
+    config.set_main_option("script_location", str(BASE_DIR.parent / "alembic"))
+    command.upgrade(config, "head")
+
+
+try:
+    _run_migrations()
+except Exception as exc:  # pragma: no cover - startup diagnostics only
+    print(f"WARNING: could not apply database migrations on startup: {exc}")
+
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
-
-BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
 
