@@ -331,6 +331,112 @@ async def change_pace(
     return redirect
 
 
+# ---- Student detail (read-only) ----
+
+@router.get("/{slug}/instructor/participants/{student_user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    student_user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student exists and is a participant in this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == student_user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    student = db.get(User, student_user_id)
+    if not student:
+        raise HTTPException(status_code=404)
+
+    pace = course_user.pace
+
+    # Build participant info using ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    info = calc._build_participant_info(student_user_id, pace)
+
+    # Enrich with extra metrics (same as get_run_participant_overview)
+    info.total_failed_sittings = calc._count_total_failed_sittings(student_user_id)
+
+    next_test_obj = calc._find_next_test(student_user_id)
+    if next_test_obj is not None:
+        info.next_test_number = next_test_obj.running_number
+        info.open_failures = calc._count_failed_sittings_for_test(
+            student_user_id, next_test_obj.id
+        )
+    else:
+        info.next_test_number = None
+        info.open_failures = None
+
+    info.days_since_last_attended = calc._days_since_last_attended(student_user_id)
+    info.has_future_registration = calc._has_future_registration(student_user_id)
+
+    # Count non-demo course run enrollments
+    info.course_run_count = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRun, CourseRun.id == CourseRunEnrollment.course_run_id)
+        .filter(
+            CourseRunEnrollment.user_id == student_user_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .count()
+    )
+
+    # Course runs the student is enrolled in (with sequence)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == student_user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress for this student
+    unit_infos = calc.get_unit_progress_for_user(student_user_id)
+
+    # Test registrations (one entry per registration with result)
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .filter(
+            TestRegistration.user_id == student_user_id,
+        )
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(TestDate.scheduled_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "course_user": course_user,
+            "info": info,
+            "next_test_obj": next_test_obj,
+            "enrollments": enrollments,
+            "unit_infos": unit_infos,
+            "test_registrations": test_registrations,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course runs ----
 
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
