@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1484,3 +1485,122 @@ def course_run_enrollments(
             "enrollment_candidates": enrollment_candidates,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student.
+
+    Shows headline statistics, enrolled course runs, unit progress, and full
+    test history across the student's entire history in the course.
+    """
+    from accounts.models import User as UserModel
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Look up the student — must be a participant of this course
+    student_user = get_object_or_404(
+        UserModel, id=user_id
+    )
+    course_user_obj = get_object_or_404(
+        CourseUser, user=student_user, course=course, is_participant=True
+    )
+
+    # --- Statistics (reuse the instructor overview for this student) ----------
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    student_row = None
+    for row in all_overview:
+        if row.user_id == user_id:
+            student_row = row
+            break
+
+    # --- Course runs the student is enrolled in ----------------------------
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # --- Unit progress: finished and in-progress ---------------------------
+    unit_progress_records = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    finished_units = [
+        {
+            "unit_number": up.unit.running_number,
+            "title": up.unit.title,
+            "finished_at": up.finished_at,
+        }
+        for up in unit_progress_records
+        if up.finished_at is not None
+    ]
+
+    in_progress_units = [
+        {
+            "unit_number": up.unit.running_number,
+            "title": up.unit.title,
+            "started_at": up.started_at,
+        }
+        for up in unit_progress_records
+        if up.finished_at is None and up.started_at is not None
+    ]
+
+    # --- Test history: all registrations with results ----------------------
+    registrations = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("-test_date__scheduled_at")
+    )
+
+    test_history: list[dict[str, Any]] = []
+    for reg in registrations:
+        entry: dict[str, Any] = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        result = getattr(reg, "result", None)
+        if result is not None:
+            entry["has_result"] = True
+            entry["attended"] = result.attended
+            entry["percentage"] = result.percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes
+        else:
+            entry["has_result"] = False
+
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student_user": student_user,
+            "course_user_obj": course_user_obj,
+            "student_row": student_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
+
