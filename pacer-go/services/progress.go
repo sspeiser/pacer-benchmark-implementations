@@ -210,8 +210,16 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
+	if result != nil && !result.Attended {
+		// Attendance is authoritative: a recorded absence is a test not taken,
+		// whatever pass/fail value may be stored alongside it.
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+	if result != nil && result.Passed != nil {
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
@@ -569,11 +577,12 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	testDateMap = make(map[int64]*models.TestDate)
 
 	// Load registrations across every run the user has ever been enrolled in,
-	// aggregated by test: a registration with a passing result wins, otherwise
-	// the most recent registration is kept.
+	// aggregated by test: a registration with an attended passing result wins,
+	// otherwise the most recent registration is kept. A pass recorded without
+	// attendance does not count as a pass (attendance is authoritative).
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
-		       COALESCE(res.passed, 0)
+		       COALESCE(res.passed, 0) AND COALESCE(res.attended, 0)
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
 		LEFT JOIN test_results res ON res.test_registration_id = tr.id
