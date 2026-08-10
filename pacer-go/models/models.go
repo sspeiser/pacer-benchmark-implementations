@@ -151,6 +151,12 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Semester       *string
+	StudyProgram   *string
+	CourseLevel    *string
+	InstructorID   *int64
+	InstructorName *string
+	Status         string
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
