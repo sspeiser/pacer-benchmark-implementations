@@ -16,7 +16,7 @@ import csv
 import json
 import math
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
@@ -40,8 +40,14 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
+from .services.progress import (
+    ParticipantStatus,
+    TestStatus,
+    UnitStatus,
+)
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -1482,5 +1488,202 @@ def course_run_enrollments(
             "enrolled": enrolled,
             "available_participants": available_participants,
             "enrollment_candidates": enrollment_candidates,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs, unit progress,
+    and test history across their entire enrollment in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.utils import timezone as dj_timezone
+
+    # Get the student's user object (verify they're a participant in this course)
+    student_course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    student_user = student_course_user.user
+    pace = student_course_user.pace or "normal"
+
+    now = dj_timezone.now()
+    now_date = now.date()
+
+    # --- Compute statistics directly ---
+    # Course run enrollments (non-Demo for counting)
+    all_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    num_runs = sum(
+        1 for e in all_enrollments
+        if e.course_run.status != CourseRun.Status.DEMO
+    )
+
+    # Unit stats from ProgressCalculator
+    calc = ProgressCalculator(course)
+    unit_statuses = calc.get_statuses_for_user(student_user, pace=pace)
+
+    units_completed = sum(
+        1 for s in unit_statuses
+        if s.status.name in ("COMPLETED", "COMPLETED_LATE")
+    )
+    units_due = len(unit_statuses)
+
+    # Test stats
+    all_registrations_list = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("-registered_at")
+    )
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Build per-test lookup (latest registration per test number)
+    reg_by_test_num: dict[int, TestRegistration] = {}
+    for reg in all_registrations_list:
+        tn = reg.test.running_number
+        if tn not in reg_by_test_num or (
+            reg.test_date and reg_by_test_num[tn].test_date and
+            reg.test_date.scheduled_at > reg_by_test_num[tn].test_date.scheduled_at
+        ):
+            reg_by_test_num[tn] = reg
+
+    test_statuses = calc.get_test_statuses_for_user(student_user, pace=pace)
+    tests_completed = sum(
+        1 for ts in test_statuses
+        if ts.status.name in ("PASSED_ON_TIME", "PASSED_LATE")
+    )
+    tests_due = len(all_tests)
+
+    # Total test failures: all attended + failed sittings
+    total_test_failures = sum(
+        1 for reg in all_registrations_list
+        if hasattr(reg, "result") and reg.result
+        and reg.result.attended is True and reg.result.passed is False
+    )
+
+    # Next not-yet-passed test
+    next_test = get_next_not_yet_passed_test(course, student_user)
+    next_test_number = next_test.running_number if next_test else None
+    next_test_title = next_test.title if next_test else None
+    next_test_info: dict[str, Any] | None = (
+        {"number": next_test_number, "title": next_test_title}
+        if next_test else None
+    )
+
+    # Open failures: failed sittings of the NEXT test only
+    open_failures: int | None = None
+    if next_test_number is not None:
+        open_failures = sum(
+            1 for reg in all_registrations_list
+            if reg.test.running_number == next_test_number
+            and hasattr(reg, "result") and reg.result
+            and reg.result.attended is True
+            and reg.result.passed is False
+        )
+
+    # Days since last attended test
+    last_attended_dt: datetime | None = None
+    for reg in all_registrations_list:
+        if hasattr(reg, "result") and reg.result:
+            result = reg.result
+            if (result.attended is True and result.recorded_at
+                    and (last_attended_dt is None
+                         or result.recorded_at > last_attended_dt)):
+                last_attended_dt = result.recorded_at
+
+    days_since_last_attended: int | None = None
+    if last_attended_dt is not None:
+        days_since_last_attended = (now_date - last_attended_dt.date()).days
+
+    # Has future registration
+    has_future_registration = any(
+        reg.test_date and reg.test_date.scheduled_at > now
+        for reg in all_registrations_list
+    )
+
+    # Overall status: determine by counting overdue units/tests
+    overdue_units = sum(
+        1 for s in unit_statuses
+        if s.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+    )
+    overdue_tests = sum(
+        1 for ts in test_statuses
+        if ts.status == TestStatus.OVERDUE
+    )
+
+    if overdue_units >= 4 or overdue_tests >= 2:
+        status = ParticipantStatus.RED
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        status = ParticipantStatus.YELLOW
+    else:
+        status = ParticipantStatus.GREEN
+
+    # --- Course runs the student is enrolled in (all, including Demo) ---
+    student_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # --- Unit progress ---
+    all_unit_progress = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    finished_units = [up for up in all_unit_progress if up.finished_at is not None]
+    in_progress_units = [
+        up for up in all_unit_progress
+        if up.finished_at is None and up.started_at is not None
+    ]
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "instructor_dashboard",
+            "student_user": student_user,
+            "num_runs": num_runs,
+            "units_completed": units_completed,
+            "units_due": units_due,
+            "tests_completed": tests_completed,
+            "tests_due": tests_due,
+            "total_test_failures": total_test_failures,
+            "open_failures": open_failures,
+            "days_since_last_attended": days_since_last_attended,
+            "has_future_registration": has_future_registration,
+            "next_test_info": next_test_info,
+            "pace": pace,
+            "status": status,
+            "student_enrollments": student_enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "all_registrations": all_registrations_list,
         },
     )
