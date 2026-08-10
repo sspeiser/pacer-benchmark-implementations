@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    current_user: User
 
     @property
     def is_participant(self) -> bool:
@@ -31,7 +32,7 @@ class CourseContext:
 
     @property
     def is_instructor(self) -> bool:
-        return self.course_user is not None and self.course_user.is_instructor
+        return self.current_user.is_staff or (self.course_user is not None and self.course_user.is_instructor)
 
     @property
     def has_course_access(self) -> bool:
@@ -53,11 +54,9 @@ def get_course_context(
         raise HTTPException(status_code=404, detail="Course not found")
 
     course_user = (
-        db.query(CourseUser)
-        .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
-        .first()
+        db.query(CourseUser).filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id).first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, current_user=current_user)
 
 
 def require_instructor(
