@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -126,6 +127,7 @@ class ParticipantInfo:
     passed_tests: int
     failed_tests: int
     total_tests: int
+    course_runs: int
     next_unit: str
     next_test: str
 
@@ -287,6 +289,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -335,6 +338,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -355,15 +359,32 @@ class ProgressCalculator:
         # Build test registrations and results
         registrations = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            current = reg_by_test.get(reg.test_id)
+            # Aggregate attempts by test number. A pass is final; otherwise a
+            # graded failure wins over an ungraded registration.
+            rank = 2 if reg.result and reg.result.passed else 1 if reg.result else 0
+            current_rank = (
+                2
+                if current and current.result and current.result.passed
+                else 1
+                if current and current.result
+                else 0
+            )
+            if current is None or rank > current_rank or (
+                rank == current_rank and reg.registered_at > current.registered_at
+            ):
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -407,9 +428,10 @@ class ProgressCalculator:
         """Return progress figures for course participants, optionally scoped by user ID."""
         from app.models import CourseUser
 
-        query = self.db.query(CourseUser).filter(
+        query = self.db.query(CourseUser).join(CourseUser.user).filter(
             CourseUser.course_id == self.course.id,
             CourseUser.is_participant == True,  # noqa: E712
+            User.is_staff == False,  # noqa: E712
         )
         if user_ids is not None:
             if not user_ids:
@@ -466,6 +488,17 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            course_run_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
+
             participants.append(
                 ParticipantInfo(
                     user_id=user.id,
@@ -480,6 +513,7 @@ class ProgressCalculator:
                     passed_tests=passed_tests,
                     failed_tests=failed_tests,
                     total_tests=len(test_infos),
+                    course_runs=course_run_count,
                     next_unit=next_unit_info.unit.title if next_unit_info else "—",
                     next_test=next_test_info.test.title if next_test_info else "—",
                 )
