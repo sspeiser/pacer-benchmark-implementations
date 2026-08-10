@@ -143,6 +143,7 @@ class RunParticipantInfo:
     email: str
     full_name: str
     pace: str
+    course_runs: int
     status: ParticipantStatus
     completed_units: int
     total_units: int
@@ -303,13 +304,16 @@ class ProgressCalculator:
         """Return UnitInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        # Get enrollments and their runs
+        # Get enrollments and their runs. Demo-run enrollments never contribute
+        # to a real run's figures (requirement 6): they do not extend the
+        # schedule or shift any due date.
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -352,12 +356,16 @@ class ProgressCalculator:
         """Return TestInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
+        # Demo-run enrollments never contribute to a real run's figures
+        # (requirement 6): they are excluded from the schedule and from the
+        # test dates offered for registration.
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -375,12 +383,20 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results, aggregated by test number across
+        # every run the participant has ever been enrolled in. A Demo-run
+        # enrollment never contributes to course progress (requirement 6), so
+        # results recorded on a Demo run's test dates are excluded here.
         registrations = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                CourseRun.status != "demo",
+            )
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
@@ -437,6 +453,9 @@ class ProgressCalculator:
         participants = []
         for cu in course_users:
             user = cu.user
+            if user.is_staff:
+                # Staff-role users never appear on any overview (requirement 6).
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -503,6 +522,9 @@ class ProgressCalculator:
         participants = []
         for enrollment in enrollments:
             user = enrollment.user
+            if user.is_staff:
+                # Staff-role users never appear on any overview (requirement 6).
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -557,12 +579,26 @@ class ProgressCalculator:
             )
             pace = cu.pace if cu else "normal"
 
+            # Course runs column: how many runs this participant is enrolled in,
+            # excluding Demo-run enrollments (requirement 6).
+            course_runs = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
+
             participants.append(
                 RunParticipantInfo(
                     user_id=user.id,
                     email=user.email,
                     full_name=user.full_name,
                     pace=pace,
+                    course_runs=course_runs,
                     status=status,
                     completed_units=completed_units,
                     total_units=len(unit_infos),

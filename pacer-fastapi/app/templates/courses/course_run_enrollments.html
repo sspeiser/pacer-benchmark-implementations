@@ -29,6 +29,18 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)">Remove from run</button>
             </form>
+            {% set targets = move_targets.get(e.id) %}
+            {% if targets %}
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/move/">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="target_run_id" style="margin-top:0.25rem">
+                  {% for run in targets %}
+                    <option value="{{ run.id }}">{{ run.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Move to another run</button>
+              </form>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
