@@ -286,6 +286,10 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int totalTests,
+            int testsFailed,
+            String nextUnit,
+            String nextTest,
             ParticipantStatus status
     ) {}
 
@@ -316,6 +320,10 @@ public class ProgressService {
                 if (up.getStartedAt() != null) started++;
                 if (up.getFinishedAt() != null) completed++;
             }
+            String nextUnit = units.stream()
+                    .filter(unit -> progressByUnitId.get(unit.getId()) == null
+                            || progressByUnitId.get(unit.getId()).getFinishedAt() == null)
+                    .map(Unit::getTitle).findFirst().orElse("—");
 
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
@@ -324,11 +332,19 @@ public class ProgressService {
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
+            int failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) failed++;
             }
+            String nextTest = tests.stream().filter(test -> {
+                TestRegistration registration = registrationByTestId.get(test.getId());
+                if (registration == null) return true;
+                return !testResultRepository.findByTestRegistration(registration)
+                        .map(result -> Boolean.TRUE.equals(result.getPassed())).orElse(false);
+            }).map(Test::getTitle).findFirst().orElse("—");
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
@@ -356,7 +372,8 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, tests.size(), failed,
+                    nextUnit, nextTest, overall));
         }
         return rows;
     }

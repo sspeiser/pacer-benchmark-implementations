@@ -26,9 +26,7 @@
         <div class="card mb">
             <h2>Quick Links</h2>
             <div class="flex" style="gap: 0.75rem; flex-wrap: wrap;">
-                <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug})}" class="btn">Participant Overview</a>
-                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">Course Runs</a>
-                <a th:href="@{/courses/{slug}/instructor/overview(slug=${course.slug},format='csv')}" class="btn">Export CSV</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">Course runs</a>
             </div>
         </div>
 

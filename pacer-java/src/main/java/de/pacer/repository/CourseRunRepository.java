@@ -12,6 +12,7 @@ import java.util.Optional;
 public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     List<CourseRun> findByCourseOrderByStartDate(Course course);
     List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
+    List<CourseRun> findByCourseAndInstructorAndStatusIgnoreCaseOrderByStartDate(Course course, de.pacer.domain.User instructor, String status);
 
     // Eagerly loads the (nullable) instructor so the list can render its username
     // without open-in-view; instructor is otherwise LAZY.
