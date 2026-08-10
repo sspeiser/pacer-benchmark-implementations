@@ -491,29 +491,36 @@ def course_tests(
     # Compute cross-run aggregation: for each test, find the best result
     for test in tests:
         registrations = getattr(test, "user_registrations", [])
-        results_with_pass = []
-        results_with_fail = []
+        attended_passed = []
         registered_no_result = []
+        has_absent_or_ungraded = False
 
         for reg in registrations:
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
-                    results_with_pass.append(reg.result)
-                elif not reg.result.passed:
-                    results_with_fail.append(reg.result)
-            elif reg:
+                result = reg.result
+                # Only an attended-and-passed test counts as a pass.
+                if result.attended and result.passed is True:
+                    attended_passed.append(result)
+                elif not result.attended:
+                    # Absent — treated as not taken (never passed/failed).
+                    has_absent_or_ungraded = True
+                elif result.passed is None:
+                    # Attended but no pass/fail recorded → pending.
+                    has_absent_or_ungraded = True
+                # Attended and failed is intentionally not collected into
+                # a "best" — the template falls through to test_status_map.
+            else:
+                # Registered with no result object at all
                 registered_no_result.append(reg)
 
-        # Best result priority: pass > fail > registered
-        if results_with_pass:
-            test.best_result = results_with_pass[0]
-        elif results_with_fail:
-            test.best_result = results_with_fail[0]
+        # Best result: only a clean attended pass qualifies.
+        if attended_passed:
+            test.best_result = attended_passed[0]
         else:
             test.best_result = None
 
-        # Check if any registration exists without a result (registered, pending)
-        test.any_registered = bool(registered_no_result)
+        # Flag for "pending grade" display
+        test.any_registered = bool(registered_no_result) or has_absent_or_ungraded
 
         # Latest registration date for display
         if registered_no_result:
