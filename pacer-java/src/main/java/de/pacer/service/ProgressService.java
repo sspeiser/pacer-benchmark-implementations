@@ -220,12 +220,13 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
                 case REGISTERED -> "pending";
+                case PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -235,6 +236,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -255,13 +257,23 @@ public class ProgressService {
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
         if (registration == null) {
+            // Never registered — unchanged: overdue after date passes, not yet due before
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Attendance is authoritative: an absent student never failed or passed
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+            // Attended — check pass/fail result
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail decision recorded → awaiting grade
+            return TestStatus.PENDING_GRADE;
         }
+        // Registered but no result at all
         return TestStatus.REGISTERED;
     }
 
@@ -321,12 +333,20 @@ public class ProgressService {
             for (TestRegistration reg : regs) {
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) {
-                        hasPass = true;
-                        best = reg; // prefer pass
-                    } else if (!hasPass && Boolean.FALSE.equals(result.get().getPassed())) {
-                        hasFail = true;
-                        if (best == null) best = reg;
+                    TestResult r = result.get();
+                    // Only attended results count toward pass/fail
+                    if (r.isAttended()) {
+                        if (Boolean.TRUE.equals(r.getPassed())) {
+                            hasPass = true;
+                            best = reg; // prefer attended pass
+                        } else if (!hasPass && Boolean.FALSE.equals(r.getPassed())) {
+                            hasFail = true;
+                            if (best == null) best = reg;
+                        }
+                    }
+                    // Absent results: don't affect pass/fail counts, but can still be "best" fallback
+                    else if (best == null) {
+                        best = reg;
                     }
                 } else if (best == null) {
                     best = reg; // fallback to registration without result
