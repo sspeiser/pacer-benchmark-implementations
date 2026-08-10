@@ -15,11 +15,14 @@ from sqlalchemy.orm import Session
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
 from app.deps import (
+    ONLY_INSTRUCTORS_MESSAGE,
     CourseContext,
     get_course_context,
     get_current_user,
+    require_enrollment_manager,
     require_instructor,
     require_run_manager,
+    require_run_viewer,
 )
 from app.models import (
     Course,
@@ -763,7 +766,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(require_run_viewer),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -808,12 +811,21 @@ def course_run_enrollments(
         move_candidates[e.id] = [r for r in all_runs if r.id not in held_run_ids]
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    can_manage = ctx.is_instructor or current_user.is_staff
+    if not can_manage and not any(
+        m.get("message") == ONLY_INSTRUCTORS_MESSAGE for m in base["messages"]
+    ):
+        base["messages"] = [
+            *base["messages"],
+            {"type": "warning", "message": ONLY_INSTRUCTORS_MESSAGE},
+        ]
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "candidates": candidates,
             "move_candidates": move_candidates,
+            "can_manage": can_manage,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -826,7 +838,7 @@ async def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(require_enrollment_manager),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -892,7 +904,7 @@ async def course_run_unenroll(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(require_enrollment_manager),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -926,7 +938,7 @@ async def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(require_enrollment_manager),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

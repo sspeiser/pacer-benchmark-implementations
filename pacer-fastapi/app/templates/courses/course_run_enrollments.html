@@ -24,6 +24,7 @@
           <td>{{ e.user.email }}</td>
           <td class="muted small">{{ e.enrolled_at | format_date }}</td>
           <td>
+            {% if can_manage %}
             <div class="flex" style="gap:0.5rem;align-items:center">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove/">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -41,6 +42,7 @@
                 </form>
               {% endif %}
             </div>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
@@ -50,6 +52,7 @@
   <p class="muted">No participants enrolled in this course run yet.</p>
 {% endif %}
 
+{% if can_manage %}
 <div class="card mt" style="max-width:600px">
   <h2>Enroll participant</h2>
   {% if candidates %}
@@ -69,4 +72,5 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}

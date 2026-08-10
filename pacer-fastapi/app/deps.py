@@ -87,3 +87,38 @@ def require_run_manager(
     if not (ctx.is_instructor or current_user.is_staff):
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def require_run_viewer(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    # Run pages themselves are visible to anyone with course access; only the
+    # mutating controls are restricted to instructors and staff.
+    if not (ctx.has_course_access or current_user.is_staff):
+        raise HTTPException(status_code=403, detail="Course access required")
+    return ctx
+
+
+ONLY_INSTRUCTORS_MESSAGE = "Only instructors can change enrollments."
+
+
+class EnrollmentChangeNotAllowed(Exception):
+    """A non-instructor attempted to change an enrollment."""
+
+    def __init__(self, redirect_url: str) -> None:
+        self.redirect_url = redirect_url
+
+
+def require_enrollment_manager(
+    slug: str,
+    course_run_id: int,
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    # Raised as a dependency so the refusal happens before CSRF/form validation.
+    if not (ctx.is_instructor or current_user.is_staff):
+        raise EnrollmentChangeNotAllowed(
+            f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+        )
+    return ctx

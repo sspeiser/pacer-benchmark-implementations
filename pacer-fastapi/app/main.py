@@ -8,8 +8,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.auth import get_session_user_id
+from app.auth import add_flash, get_session_user_id
 from app.database import SessionLocal, engine
+from app.deps import ONLY_INSTRUCTORS_MESSAGE, EnrollmentChangeNotAllowed
 from app.models import Base, PrivacyConsent
 
 BASE_DIR = Path(__file__).parent
@@ -102,6 +103,15 @@ class AuthConsentMiddleware(BaseHTTPMiddleware):
 
 
 app.add_middleware(AuthConsentMiddleware)
+
+
+@app.exception_handler(EnrollmentChangeNotAllowed)
+async def enrollment_change_not_allowed(
+    request: Request, exc: EnrollmentChangeNotAllowed
+) -> RedirectResponse:
+    redirect = RedirectResponse(url=exc.redirect_url, status_code=302)
+    add_flash(redirect, request, ONLY_INSTRUCTORS_MESSAGE, "error")
+    return redirect
 
 
 # --- Include routers ---
