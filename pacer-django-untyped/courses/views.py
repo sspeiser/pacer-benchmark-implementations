@@ -91,7 +91,10 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user,
+        test__course=course,
+        result__passed=True,
+        result__attended=True,
     ).count()
 
     # Log activity
@@ -490,7 +493,7 @@ def course_tests(
         chosen = None
         for reg in test.user_registrations:
             result = getattr(reg, "result", None)
-            if result and result.passed:
+            if result and result.attended and result.passed:
                 chosen = reg
                 break
             if chosen is None or (
