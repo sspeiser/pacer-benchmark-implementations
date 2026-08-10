@@ -11,6 +11,10 @@ import java.util.Optional;
 
 public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     List<CourseRun> findByCourseOrderByStartDate(Course course);
+
+    @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course")
+    List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
+
     List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
 
     // Eagerly loads course so callers can check run.getCourse() without open-in-view;
