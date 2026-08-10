@@ -129,7 +129,10 @@ public class InstructorController {
         CourseContext ctx = buildContext(user, course);
         requireInstructor(ctx);
 
-        List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
+        List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course).stream()
+                // Staff-role users never appear on any overview.
+                .filter(cu -> !cu.getUser().isStaff())
+                .toList();
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
 
         if ("csv".equals(format)) {

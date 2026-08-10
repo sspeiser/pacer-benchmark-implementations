@@ -18,6 +18,11 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
+    // Staff-role users never contribute to any progression figure (see the
+    // multi-run spec): the course-run list's Enrolled count excludes them.
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :courseRun AND e.user.isStaff = false")
+    long countByCourseRunExcludingStaff(@Param("courseRun") CourseRun courseRun);
+
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
 
     // Eagerly loads user so the schedule page can render names without open-in-view.

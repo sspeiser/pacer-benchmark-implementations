@@ -54,6 +54,16 @@
                               method="post" style="display:inline;">
                             <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Remove from run</button>
                         </form>
+                        <form th:if="${moveCandidates.containsKey(e.id)}"
+                              th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                              method="post" style="display:inline-flex; gap:0.25rem; align-items:center; margin-left:0.5rem;">
+                            <select name="target_run_id" style="width:auto; font-size:0.8rem;">
+                                <option th:each="candidate : ${moveCandidates[e.id]}"
+                                        th:value="${candidate.id}"
+                                        th:text="${candidate.title}"></option>
+                            </select>
+                            <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                        </form>
                     </td>
                 </tr>
             </tbody>
