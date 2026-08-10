@@ -1,0 +1,33 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<section>
+    <h1>Test dates</h1>
+    <h2>{{ course_run.title }}</h2>
+    <p>{{ course_run.semester|default:"Needs review" }} · {{ course_run.get_study_program_display|default:"Needs review" }} · {{ course_run.get_course_level_display|default:"Needs review" }} · {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %} · <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></p>
+
+    <h3>Create test dates</h3>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Create test dates</button>
+    </form>
+
+    <table>
+        <thead><tr><th>Date &amp; time</th><th>Registration deadline</th><th>Registrations</th><th>Actions</th></tr></thead>
+        <tbody>
+        {% for test_date in course_run.test_dates.all %}
+        <tr>
+            <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+            <td>{{ test_date.registration_deadline|date:"d.m.Y H:i" }}</td>
+            <td>{{ test_date.registrations.all|length }}</td>
+            <td>
+                <a href="{% url 'courses:record_test_results' course.slug course_run.id test_date.id %}">Record results</a>
+                <a href="{% url 'courses:export_test_date_registrations' course.slug course_run.id test_date.id %}">Export CSV</a>
+            </td>
+        </tr>
+        {% empty %}<tr><td colspan="4">No test dates yet.</td></tr>{% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endblock %}

@@ -4,6 +4,13 @@
 
 <section>
     <h2>Schedule Overview: {{ course_run.title }}</h2>
+    <p>
+        {{ course_run.semester|default:"Needs review" }} ·
+        {{ course_run.get_study_program_display|default:"Needs review" }} ·
+        {{ course_run.get_course_level_display|default:"Needs review" }} ·
+        {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %} ·
+        <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+    </p>
 
     <p class="muted">
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}

@@ -8,8 +8,66 @@ in course management views.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any, cast
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import Course, CourseRun
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args: Any, course: Course, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        user_model = get_user_model()
+        candidate_ids = course.course_users.filter(is_instructor=True).values(
+            "user_id"
+        )
+        candidates = user_model.objects.filter(
+            Q(is_staff=True) | Q(id__in=candidate_ids)
+        )
+        if self.instance.instructor_id:
+            candidates = candidates | user_model.objects.filter(
+                id=self.instance.instructor_id
+            )
+        instructor_field = cast(
+            "forms.ModelChoiceField[Any]", self.fields["instructor"]
+        )
+        instructor_field.queryset = candidates.distinct().order_by("username")
+        instructor_field.required = False
+
+    def clean_semester(self) -> str | None:
+        semester = self.cleaned_data.get("semester")
+        status = self.data.get("status") or self.cleaned_data.get("status")
+        if status != CourseRun.Status.DEMO and semester:
+            import re
+
+            if re.fullmatch(r"\d{4}-(SS|WS)", semester) is None:
+                raise forms.ValidationError(
+                    "Semester must look like 2026-WS or 2026-SS."
+                )
+        return semester
 
 
 class CreateTestDatesForm(forms.Form):
