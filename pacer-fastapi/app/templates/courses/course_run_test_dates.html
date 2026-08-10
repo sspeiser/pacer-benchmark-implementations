@@ -5,8 +5,7 @@
 {% block content %}
 <div class="flex flex-between mb">
   <div>
-    <h1>Test Dates</h1>
-    <h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+    <h1>Test dates — {{ course_run.title }}</h1>
     <p class="muted small">
       Semester: {{ course_run.semester if course_run.semester else "—" }} ·
       Study program: {{ course_run.study_program if course_run.study_program else "—" }} ·
@@ -84,6 +83,6 @@
 <p class="mt">
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/">View schedule</a>
   &middot;
-  <a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">Back to course run</a>
 </p>
 {% endblock %}

@@ -1,0 +1,58 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <div>
+    <h1>{{ course_run.title }}</h1>
+    <p class="muted small">
+      Semester: {{ course_run.semester if course_run.semester else "Needs review" }} ·
+      Study program: {{ course_run.study_program if course_run.study_program else "Needs review" }} ·
+      Course level: {{ course_run.course_level if course_run.course_level else "Needs review" }} ·
+      Instructor: {{ course_run.instructor.username if course_run.instructor else "Needs review" }}
+      <span class="status status-{{ course_run.status }}">{{ course_run.status | capitalize }}</span>
+    </p>
+  </div>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+</div>
+
+<div class="flex mb" style="gap:1rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/">View schedule</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">Test dates</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">Enrollments</a>
+</div>
+
+{% if participants %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Units</th>
+        <th>Tests</th>
+        <th>Failed</th>
+        <th>Next unit</th>
+        <th>Next test</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+        <tr>
+          <td>{{ p.full_name }}</td>
+          <td>{{ p.email }}</td>
+          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+          <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          <td>{{ p.failed_tests }}</td>
+          <td>{{ p.next_unit if p.next_unit else "—" }}</td>
+          <td>{{ p.next_test if p.next_test else "—" }}</td>
+          <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this course run.</p>
+{% endif %}
+{% endblock %}
