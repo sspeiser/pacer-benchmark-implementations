@@ -10,10 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -77,6 +78,17 @@ class CourseContext:
         if not self.course_user:
             return False
         return self.course_user.is_participant or self.course_user.is_instructor
+
+    @property
+    def instructor_course_runs(self) -> QuerySet[CourseRun]:
+        """Active runs in this course assigned to the signed-in user."""
+        if self.course is None:
+            return CourseRun.objects.none()
+        return CourseRun.objects.filter(
+            course=self.course,
+            instructor_id=self.user_id,
+            status=CourseRun.Status.ACTIVE,
+        ).order_by("start_date", "title")
 
     @property
     def pace(self) -> str | None:
