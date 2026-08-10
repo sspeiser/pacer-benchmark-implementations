@@ -491,28 +491,31 @@ def course_tests(
     # Compute cross-run aggregation: for each test, find the best result
     for test in tests:
         registrations = getattr(test, "user_registrations", [])
-        results_with_pass = []
-        results_with_fail = []
+        attended_with_pass = []
+        attended_with_fail = []
         registered_no_result = []
 
         for reg in registrations:
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
-                    results_with_pass.append(reg.result)
-                elif not reg.result.passed:
-                    results_with_fail.append(reg.result)
-            elif reg:
+                if reg.result.attended:
+                    if reg.result.passed:
+                        attended_with_pass.append(reg.result)
+                    elif reg.result.passed is False:
+                        attended_with_fail.append(reg.result)
+                    # attended but passed=None falls through to no best_result
+            else:
                 registered_no_result.append(reg)
 
-        # Best result priority: pass > fail > registered
-        if results_with_pass:
-            test.best_result = results_with_pass[0]
-        elif results_with_fail:
-            test.best_result = results_with_fail[0]
+        # Best result priority: pass > fail (only for attended results)
+        if attended_with_pass:
+            test.best_result = attended_with_pass[0]
+        elif attended_with_fail:
+            test.best_result = attended_with_fail[0]
         else:
             test.best_result = None
 
         # Check if any registration exists without a result (registered, pending)
+        # Only counts registrations with no TestResult at all
         test.any_registered = bool(registered_no_result)
 
         # Latest registration date for display

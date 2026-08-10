@@ -42,11 +42,11 @@
                 {% endif %}
             </td>
             <td>
-                {% if test.best_result.passed == True %}
+                {% if test.best_result.passed == True and test.best_result.attended %}
                     <span class="status status-passed">Passed</span>
                     {% if test.best_result.percentage is not None %}<small>({{ test.best_result.percentage }}%)</small>{% endif %}
                     {% if test.best_result.notes %}<br><small class="muted">{{ test.best_result.notes }}</small>{% endif %}
-                {% elif test.best_result.passed == False %}
+                {% elif test.best_result.passed == False and test.best_result.attended %}
                     <span class="status status-failed">Failed</span>
                     {% if test.best_result.percentage is not None %}<small>({{ test.best_result.percentage }}%)</small>{% endif %}
                     {% if test.best_result.notes %}<br><small class="muted">{{ test.best_result.notes }}</small>{% endif %}
@@ -105,13 +105,14 @@
                     {% for reg in test_date.user_registrations %}
                         {{ reg.test.title }}
                         {% if reg.result %}
-                            {% if reg.result.passed %}<span class="status status-passed">Passed</span>
-                            {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
-                            {% else %}<span class="status">Result Recorded</span>{% endif %}
+                            {% if reg.result.attended and reg.result.passed %}<span class="status status-passed">Passed</span>
+                            {% elif reg.result.attended and reg.result.passed == False %}<span class="status status-failed">Failed</span>
+                            {% elif not reg.result.attended %}<span class="status status-pending">Absent</span>
+                            {% else %}<span class="status status-registered">Pending grade</span>{% endif %}
                             {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                             {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                         {% elif test_date.scheduled_at < now %}
-                            <span class="status">Awaiting Result</span>
+                            <span class="status status-registered">Pending grade</span>
                         {% else %}
                             <form method="post" action="{% url 'courses:unregister_from_test' course.slug reg.id %}" class="inline">
                                 {% csrf_token %}
