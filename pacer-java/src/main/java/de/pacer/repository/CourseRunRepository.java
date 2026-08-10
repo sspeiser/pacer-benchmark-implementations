@@ -2,6 +2,7 @@ package de.pacer.repository;
 
 import de.pacer.domain.Course;
 import de.pacer.domain.CourseRun;
+import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,4 +21,7 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
 
     @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course ORDER BY r.startDate")
     List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
+
+    @Query("SELECT r FROM CourseRun r WHERE r.course = :course AND r.status = 'active' AND r.instructor = :instructor ORDER BY r.startDate, r.id")
+    List<CourseRun> findActiveByCourseAndInstructor(@Param("course") Course course, @Param("instructor") User instructor);
 }
