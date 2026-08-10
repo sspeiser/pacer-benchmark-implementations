@@ -488,7 +488,10 @@ def course_tests(
         .order_by("running_number")
     )
 
-    # Compute cross-run aggregation: for each test, find the best result
+    # Compute cross-run aggregation: for each test, find the best result.
+    # A pass only counts when attended + passed=True.
+    # A fail only counts when attended + passed=False.
+    # Absent registrations are treated as "not taken".
     for test in tests:
         registrations = getattr(test, "user_registrations", [])
         results_with_pass = []
@@ -497,14 +500,22 @@ def course_tests(
 
         for reg in registrations:
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
-                    results_with_pass.append(reg.result)
-                elif not reg.result.passed:
-                    results_with_fail.append(reg.result)
+                result = reg.result
+                # Only attended tests count as pass/fail (requirement 1 & 2)
+                if result.attended:
+                    if result.passed is True:
+                        results_with_pass.append(result)
+                    elif result.passed is False:
+                        results_with_fail.append(result)
+                    # attended but no pass/fail recorded -> pending grade
+                    registered_no_result.append(reg)
+                # not attended (absent or no attendance info) -> not taken
+                else:
+                    registered_no_result.append(reg)
             elif reg:
                 registered_no_result.append(reg)
 
-        # Best result priority: pass > fail > registered
+        # Best result priority: pass > fail > None
         if results_with_pass:
             test.best_result = results_with_pass[0]
         elif results_with_fail:
@@ -512,7 +523,7 @@ def course_tests(
         else:
             test.best_result = None
 
-        # Check if any registration exists without a result (registered, pending)
+        # Any registration at all (pending grade, absent, or no result)
         test.any_registered = bool(registered_no_result)
 
         # Latest registration date for display
