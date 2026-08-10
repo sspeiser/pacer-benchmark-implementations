@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.utils import get_authenticated_user
@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1332,6 +1333,124 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student.
+
+    Shows headline statistics, course-run enrollments, unit progress, and
+    complete test history — aggregated across the student's entire history
+    in the course.
+    """
+    from accounts.models import User as UserModel
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Fetch the student user
+    student = get_object_or_404(UserModel, id=user_id)
+
+    # Ensure this user is a participant of the course
+    course_user = CourseUser.objects.filter(
+        user=student, course=course, is_participant=True
+    ).first()
+    if course_user is None:
+        raise Http404("User is not a participant of this course.")
+
+    pace = course_user.pace or "normal"
+
+    # --- Statistics (reuse ProgressCalculator) --------------------------
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    overview_row = None
+    for row in all_overview:
+        if row.user_id == student.id:
+            overview_row = row
+            break
+
+    # --- Course runs the student is enrolled in ------------------------
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # --- Unit progress -------------------------------------------------
+    unit_progress_records = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit")
+
+    finished_units = []
+    in_progress_units = []
+    for up in unit_progress_records:
+        if up.finished_at:
+            finished_units.append({
+                "unit_number": up.unit.running_number,
+                "title": up.unit.title,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "unit_number": up.unit.running_number,
+                "title": up.unit.title,
+            })
+
+    # --- Test history (every registration) ----------------------------
+    registrations = TestRegistration.objects.filter(
+        user=student, test__course=course
+    ).select_related("test", "test_date", "result").order_by(
+        "-test_date__scheduled_at"
+    )
+
+    test_history = []
+    for reg in registrations:
+        result = None
+        if hasattr(reg, "result") and reg.result:
+            result = reg.result
+
+        entry: dict[str, Any] = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": result is not None,
+        }
+        if result is not None:
+            entry.update({
+                "attended": result.attended,
+                "percentage": result.percentage,
+                "passed": result.passed,
+                "notes": result.notes,
+            })
+        test_history.append(entry)
+
+    # Next test (lowest-numbered test without a passing result)
+    next_test_obj = get_next_not_yet_passed_test(course, student)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "overview_row": overview_row,
+            "pace": pace,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+            "next_test": next_test_obj,
         },
     )
 

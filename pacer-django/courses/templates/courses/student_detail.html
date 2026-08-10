@@ -1,0 +1,172 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Student Detail{% endblock %}
+
+{% block course_content %}
+<h1>{{ student.username }}</h1>
+
+<div class="flex" style="gap: 1rem; align-items: center;">
+    <span class="muted">{{ student.email }}</span>
+    <span class="badge">Pace: {{ pace|title }}</span>
+</div>
+
+{% if overview_row %}
+<section>
+    <h2>Statistics</h2>
+    <dl>
+        <div class="stat-row">
+            <dt>Course runs</dt>
+            <dd>{{ overview_row.num_runs }}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Units</dt>
+            <dd>{{ overview_row.units_completed }} / {{ overview_row.units_due }}
+                <span class="muted small">({{ overview_row.units_percentage }}%)</span></dd>
+        </div>
+        <div class="stat-row">
+            <dt>Tests</dt>
+            <dd>{{ overview_row.tests_completed }} / {{ overview_row.tests_due }}
+                <span class="muted small">({{ overview_row.tests_percentage }}%)</span></dd>
+        </div>
+        <div class="stat-row">
+            <dt>Test failures</dt>
+            <dd>{{ overview_row.total_test_failures }}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Open failures</dt>
+            <dd>{% if overview_row.open_failures is not None %}{{ overview_row.open_failures }}{% else %}&mdash;{% endif %}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Days since last attended</dt>
+            <dd>{% if overview_row.days_since_last_attended is not None %}{{ overview_row.days_since_last_attended }}{% else %}&mdash;{% endif %}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Registered ahead</dt>
+            <dd>{% if overview_row.has_future_registration %}Yes{% else %}No{% endif %}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Next test</dt>
+            <dd>{% if next_test %}Test {{ next_test.running_number }} &mdash; {{ next_test.title }}{% else %}&mdash;{% endif %}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Pace</dt>
+            <dd>{{ pace|title }}</dd>
+        </div>
+        <div class="stat-row">
+            <dt>Overall status</dt>
+            <dd><span class="status {{ overview_row.status.css_class }}">{{ overview_row.status.label }}</span></dd>
+        </div>
+    </dl>
+</section>
+{% endif %}
+
+<section>
+    <h2>Course runs</h2>
+    {% if enrollments %}
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Dates</th>
+                <th>Status</th>
+                <th>Sequence</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for enrollment in enrollments %}
+            <tr>
+                <td>{{ enrollment.course_run.title }}</td>
+                <td>{{ enrollment.course_run.start_date|date:"d.m.Y" }} &mdash; {{ enrollment.course_run.end_date|date:"d.m.Y" }}</td>
+                <td><span class="badge status-{{ enrollment.course_run.status }}">{{ enrollment.course_run.get_status_display }}</span></td>
+                <td>{{ enrollment.sequence }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No course run enrollments.</p>
+    {% endif %}
+</section>
+
+<section>
+    <h2>Unit progress</h2>
+    {% if finished_units or in_progress_units %}
+    <table>
+        <thead>
+            <tr>
+                <th>Unit</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for unit in finished_units %}
+            <tr>
+                <td>Unit {{ unit.unit_number }}: {{ unit.title }}</td>
+                <td><span class="status-green">finished</span> &mdash; {{ unit.finished_at|date:"d.m.Y" }}</td>
+            </tr>
+        {% endfor %}
+        {% for unit in in_progress_units %}
+            <tr>
+                <td>Unit {{ unit.unit_number }}: {{ unit.title }}</td>
+                <td><span class="status-blue">in progress</span></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No unit progress recorded.</p>
+    {% endif %}
+</section>
+
+<section>
+    <h2>Test history</h2>
+    {% if test_history %}
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Date</th>
+                <th>Attended</th>
+                <th>Score (%)</th>
+                <th>Pass/Fail</th>
+                <th>Note</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for sitting in test_history %}
+            <tr>
+                <td>Test {{ sitting.test_number }} &mdash; {{ sitting.test_title }}</td>
+                <td>{{ sitting.test_date|date:"d.m.Y H:i" }}</td>
+                {% if sitting.has_result %}
+                    <td>{% if sitting.attended %}yes{% else %}no{% endif %}</td>
+                    <td>{% if sitting.percentage is not None %}{{ sitting.percentage }}{% else %}&mdash;{% endif %}</td>
+                    <td>
+                        {% if sitting.passed is True %}
+                            <span class="status-green">passed</span>
+                        {% elif sitting.passed is False %}
+                            <span class="status-red">failed</span>
+                        {% else %}
+                            &mdash;
+                        {% endif %}
+                    </td>
+                    <td>{{ sitting.notes|default:"—" }}</td>
+                {% else %}
+                    <td colspan="4" class="muted">awaiting a result</td>
+                {% endif %}
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test registrations.</p>
+    {% endif %}
+</section>
+
+<style>
+dl { margin: 0; padding: 0; }
+.stat-row { display: flex; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--border, #eee); }
+.stat-row dt { flex: 0 0 200px; font-weight: 600; }
+.stat-row dd { margin: 0; }
+</style>
+
+{% endblock %}
