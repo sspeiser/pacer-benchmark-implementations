@@ -1,0 +1,95 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ heading }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ heading }}</h1>
+
+<div class="card" style="max-width:640px">
+  <form method="post" action="{{ form_action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label for="run-title">Title</label>
+      <input type="text" id="run-title" name="title" value="{{ form.title }}" placeholder="2026-WS_BIF_PRO-1">
+    </div>
+
+    <div class="field">
+      <label for="run-semester">Semester</label>
+      <input type="text" id="run-semester" name="semester" value="{{ form.semester }}" placeholder="2026-WS">
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="run-study-program">Study program</label>
+        <select id="run-study-program" name="study_program">
+          <option value="">—</option>
+          {% for program in study_programs %}
+            <option value="{{ program }}" {% if form.study_program == program %}selected{% endif %}>{{ program }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="run-course-level">Course level</label>
+        <select id="run-course-level" name="course_level">
+          <option value="">—</option>
+          {% for level in course_levels %}
+            <option value="{{ level }}" {% if form.course_level == level %}selected{% endif %}>{{ level }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="run-instructor">Instructor</label>
+        <select id="run-instructor" name="instructor">
+          <option value="">—</option>
+          {% for candidate in instructor_candidates %}
+            <option value="{{ candidate.id }}" {% if form.instructor == candidate.id | string %}selected{% endif %}>{{ candidate.username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="run-status">Status</label>
+        <select id="run-status" name="status">
+          {% for status in run_statuses %}
+            <option value="{{ status }}" {% if form.status == status %}selected{% endif %}>{{ status_labels[status] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="run-start-date">Start date</label>
+        <input type="date" id="run-start-date" name="start_date" value="{{ form.start_date }}" required>
+      </div>
+      <div class="field">
+        <label for="run-end-date">End date</label>
+        <input type="date" id="run-end-date" name="end_date" value="{{ form.end_date }}" required>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="run-weeks">Weeks</label>
+        <input type="number" id="run-weeks" name="weeks" value="{{ form.weeks }}" min="1" max="104">
+      </div>
+      <div class="field">
+        <label for="run-test-date-count">Test date count</label>
+        <input type="number" id="run-test-date-count" name="test_date_count" value="{{ form.test_date_count }}" min="0" max="20">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="run-excluded-weeks">Excluded weeks</label>
+      <input type="text" id="run-excluded-weeks" name="excluded_weeks" value="{{ form.excluded_weeks }}" placeholder="e.g. 3, 7">
+      <p class="muted small">Comma-separated week numbers to omit from scheduling.</p>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
+  </form>
+</div>
+{% endblock %}
