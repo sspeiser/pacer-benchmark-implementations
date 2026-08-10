@@ -1,0 +1,13 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<section>
+    <h1>{{ heading }}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Save</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}">Cancel</a>
+    </form>
+</section>
+{% endblock %}

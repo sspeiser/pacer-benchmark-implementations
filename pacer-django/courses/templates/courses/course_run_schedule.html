@@ -5,6 +5,13 @@
 <section>
     <h2>Schedule Overview: {{ course_run.title }}</h2>
 
+    <p>
+        {% if course_run.semester %}{{ course_run.semester }}{% else %}Needs review{% endif %} ·
+        {% if course_run.study_program %}{{ course_run.get_study_program_display }}{% else %}Needs review{% endif %} ·
+        {% if course_run.course_level %}{{ course_run.get_course_level_display }}{% else %}Needs review{% endif %} ·
+        {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %} ·
+        <span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+    </p>
     <p class="muted">
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})

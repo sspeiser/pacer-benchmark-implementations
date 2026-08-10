@@ -35,6 +35,11 @@
 <div class="app-layout">
     {% include "partials/sidebar.html" %}
     <main class="app-main">
+        {% if messages %}
+        <ul class="messages">
+            {% for message in messages %}<li class="alert">{{ message }}</li>{% endfor %}
+        </ul>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 </div>

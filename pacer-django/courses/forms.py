@@ -8,8 +8,67 @@ in course management views.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import Course, CourseRun
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    excluded_weeks = forms.JSONField(required=False, initial=list)
+
+    class Meta:
+        model = CourseRun
+        fields = (
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        )
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args: Any, course: Course, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        user_model = get_user_model()
+        candidate_ids = course.course_users.filter(is_instructor=True).values(
+            "user_id"
+        )
+        queryset = user_model.objects.filter(
+            Q(is_staff=True) | Q(id__in=candidate_ids)
+        )
+        if self.instance.instructor_id:
+            queryset = user_model.objects.filter(
+                Q(id__in=queryset.values("id")) | Q(id=self.instance.instructor_id)
+            )
+        self.fields["instructor"].queryset = queryset.distinct().order_by("username")  # type: ignore[attr-defined]
+
+    def clean_semester(self) -> str | None:
+        semester = self.cleaned_data.get("semester")
+        status = self.data.get("status")
+        if status != CourseRun.Status.DEMO:
+            import re
+
+            if not semester or re.fullmatch(r"\d{4}-(SS|WS)", semester) is None:
+                raise forms.ValidationError(
+                    "Semester must look like 2026-WS or 2026-SS."
+                )
+        return semester
+
+    def clean_excluded_weeks(self) -> list[int]:
+        return self.cleaned_data.get("excluded_weeks") or []
 
 
 class CreateTestDatesForm(forms.Form):
