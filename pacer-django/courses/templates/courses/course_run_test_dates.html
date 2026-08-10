@@ -3,8 +3,10 @@
 {% block course_content %}
 
 <section>
-    <h1>Test dates</h1>
-    <p class="muted">{{ course_run.title }} · {{ course_run.start_date|date }} – {{ course_run.end_date|date }}</p>
+    <h1>Test dates — {{ course_run.title }}</h1>
+    <p class="muted">{{ course_run.start_date|date }} – {{ course_run.end_date|date }}</p>
+
+    <p><a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">Back to course run</a></p>
 
     {% if messages %}
     <div class="messages">
@@ -58,7 +60,6 @@
         </table>
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
-    <p><a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to course runs</a></p>
 </section>
 
 {% endblock %}
