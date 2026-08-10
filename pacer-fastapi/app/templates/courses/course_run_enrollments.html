@@ -1,0 +1,60 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<p class="mb">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a>
+</p>
+
+{% if enrolled %}
+  <table>
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Email</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in enrolled %}
+        <tr>
+          <td>{{ e.user.username }}</td>
+          <td>{{ e.user.email }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/remove/">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="enrollment_id" value="{{ e.id }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this course run yet.</p>
+{% endif %}
+
+<div class="card mt" style="max-width:480px">
+  <h2>Enroll participant</h2>
+  {% if candidates %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll/">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select name="course_user_id" id="course_user_id">
+          {% for cu in candidates %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  {% else %}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+  {% endif %}
+</div>
+{% endblock %}
