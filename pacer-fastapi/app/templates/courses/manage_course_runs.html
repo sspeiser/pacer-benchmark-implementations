@@ -35,7 +35,7 @@
                 <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
                 <td>{{ td.registrations | length }}</td>
                 <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
+                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record results</a>
                   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
                 </td>
               </tr>
