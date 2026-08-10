@@ -657,20 +657,26 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        LocalDateTime now = LocalDateTime.now();
+        List<ProgressService.RunParticipantRow> rows = progressService.getRunOverview(course, participants, now);
+        List<ProgressService.NextTestSummaryRow> summary = progressService.getNextTestSummary(course, rows);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+            writer.println("Name,Email,Course Runs,Units Done,Tests Passed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Status");
+            for (ProgressService.RunParticipantRow row : rows) {
+                String openFailStr = row.openFailures() != null ? String.valueOf(row.openFailures()) : "";
+                String daysStr = row.daysSinceLastAttended() != null ? String.valueOf(row.daysSinceLastAttended()) : "";
+                String regAheadStr = row.hasFutureRegistration() ? "yes" : "";
+                writer.printf("%s,%s,%d,%d / %d,%d / %d,%d,%s,%s,%s,%s%n",
+                        row.user().getDisplayName(), row.user().getEmail(),
+                        row.courseRunsCount(),
+                        row.unitsCompleted(), row.totalUnits(),
+                        row.testsPassed(), row.testsRegistered(),
+                        row.testFailures(), openFailStr, daysStr, regAheadStr,
+                        row.status().label());
             }
             return null;
         }
@@ -679,6 +685,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
