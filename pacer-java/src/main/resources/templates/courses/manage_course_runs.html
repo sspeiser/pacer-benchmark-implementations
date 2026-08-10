@@ -53,7 +53,7 @@
                         <td th:text="${registrationCounts[td.id] ?: 0}">0</td>
                         <td>
                             <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${td.id})}"
-                               class="btn-primary" style="font-size:0.8rem;">Record Results</a>
+                               class="btn-primary" style="font-size:0.8rem;">Record results</a>
                             <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${td.id})}"
                                class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
                         </td>

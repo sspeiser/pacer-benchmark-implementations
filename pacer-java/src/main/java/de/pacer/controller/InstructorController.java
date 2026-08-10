@@ -463,14 +463,17 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Percentage");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            Double percentage = testResultRepository.findByTestRegistration(reg)
+                    .map(TestResult::getPercentage).orElse(null);
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    percentage == null ? "" : percentage);
         }
     }
 
@@ -523,6 +526,29 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // Validate the complete submission before changing any result, so one bad
+        // percentage cannot leave a partially-saved form behind.
+        Map<Long, Double> percentages = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            String value = params.get("reg_" + reg.getId() + "_percentage");
+            if (value == null || value.isBlank()) {
+                percentages.put(reg.getId(), null);
+                continue;
+            }
+            try {
+                double percentage = Double.parseDouble(value.trim());
+                if (!Double.isFinite(percentage) || percentage < 0.0 || percentage > 100.0) {
+                    throw new NumberFormatException();
+                }
+                percentages.put(reg.getId(), percentage);
+            } catch (NumberFormatException ex) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Percentage must be a number between 0 and 100. Results were not saved.");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -534,13 +560,7 @@ public class InstructorController {
             result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
-
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
-            }
+            result.setPercentage(percentages.get(reg.getId()));
 
             String passedStr = params.get(prefix + "passed");
             if (passedStr != null && !passedStr.isBlank()) {
