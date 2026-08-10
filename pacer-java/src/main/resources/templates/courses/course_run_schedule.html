@@ -13,6 +13,16 @@
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 
+        <p class="muted small">
+            <span th:text="${run.semester != null and !run.semester.isBlank() ? run.semester : '—'}">–</span> ·
+            <span th:text="${run.studyProgram != null and !run.studyProgram.isBlank() ? run.studyProgram : 'Needs review'}">–</span> ·
+            <span th:text="${run.courseLevel != null and !run.courseLevel.isBlank() ? run.courseLevel : 'Needs review'}">–</span> ·
+            <span th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</span>
+            <span class="status"
+                  th:classappend="${run.status == 'active'} ? 'status-green' : (${run.status == 'completed'} ? 'status-grey' : 'status-blue')"
+                  th:text="${run.statusLabel}">Active</span>
+        </p>
+
         <div class="grid grid-2 mb">
             <div class="card">
                 <label>Start Date</label>

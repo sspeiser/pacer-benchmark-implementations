@@ -18,6 +18,24 @@ public class CourseRun {
     @Column(nullable = false)
     private String title;
 
+    // Identity attributes; all nullable — unset shows as "Needs review" in the list.
+    @Column(name = "semester")
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    // "active" / "completed" / "demo"
+    @Column(name = "status")
+    private String status = "active";
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
@@ -47,6 +65,27 @@ public class CourseRun {
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    /** Badge text: "active" → "Active", etc. */
+    public String getStatusLabel() {
+        if (status == null || status.isBlank()) return "";
+        return Character.toUpperCase(status.charAt(0)) + status.substring(1);
+    }
 
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }

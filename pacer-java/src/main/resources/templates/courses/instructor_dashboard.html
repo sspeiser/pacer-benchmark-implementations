@@ -38,6 +38,11 @@
             <thead>
                 <tr>
                     <th>Title</th>
+                    <th>Semester</th>
+                    <th>Study program</th>
+                    <th>Course level</th>
+                    <th>Instructor</th>
+                    <th>Status</th>
                     <th>Start</th>
                     <th>End</th>
                     <th>Enrollment</th>
@@ -47,6 +52,27 @@
             <tbody>
                 <tr th:each="run : ${runs}">
                     <td th:text="${run.title}">–</td>
+                    <td>
+                        <span th:if="${run.semester != null and !run.semester.isBlank()}" th:text="${run.semester}">–</span>
+                        <span th:unless="${run.semester != null and !run.semester.isBlank()}" class="muted">—</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.studyProgram != null and !run.studyProgram.isBlank()}" th:text="${run.studyProgram}">–</span>
+                        <span th:unless="${run.studyProgram != null and !run.studyProgram.isBlank()}" class="muted">Needs review</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.courseLevel != null and !run.courseLevel.isBlank()}" th:text="${run.courseLevel}">–</span>
+                        <span th:unless="${run.courseLevel != null and !run.courseLevel.isBlank()}" class="muted">Needs review</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+                        <span th:unless="${run.instructor != null}" class="muted">Needs review</span>
+                    </td>
+                    <td>
+                        <span class="status"
+                              th:classappend="${run.status == 'active'} ? 'status-green' : (${run.status == 'completed'} ? 'status-grey' : 'status-blue')"
+                              th:text="${run.statusLabel}">Active</span>
+                    </td>
                     <td th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</td>
                     <td th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</td>
                     <td>

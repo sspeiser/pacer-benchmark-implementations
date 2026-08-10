@@ -15,6 +15,9 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
 
     // Eagerly loads course so callers can check run.getCourse() without open-in-view;
     // course is otherwise LAZY and its session closes with findById.
-    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course ORDER BY r.startDate")
+    List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
 }
