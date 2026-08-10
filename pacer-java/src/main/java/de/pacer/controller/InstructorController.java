@@ -657,20 +657,27 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        ProgressService.RunOverviewResult result = progressService.getRunOverview(course, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,"
+                    + "Goals Achieved,Total Goals,Tests Registered,Tests Passed,"
+                    + "Test Failures,Open Failures,Days Since Last Attended,"
+                    + "Registered Ahead,Status,Course Runs");
+            for (ProgressService.RunParticipantRow row : result.participants()) {
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%b,%s,%d%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(),
+                        row.testFailures(),
+                        row.openFailures() != null ? row.openFailures() : -1,
+                        row.daysSinceLastAttended() != null ? row.daysSinceLastAttended() : -1,
+                        row.hasFutureRegistration(),
+                        row.status().label(), row.courseRunsCount());
             }
             return null;
         }
@@ -678,7 +685,8 @@ public class InstructorController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
-        model.addAttribute("rows", rows);
+        model.addAttribute("rows", result.participants());
+        model.addAttribute("summary", result.testSummary());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
