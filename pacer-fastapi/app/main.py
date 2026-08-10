@@ -13,10 +13,28 @@ from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
+BASE_DIR = Path(__file__).parent
+
+
+def _run_migrations() -> None:
+    """Apply pending Alembic migrations on startup (idempotent)."""
+    from alembic.config import Config as AlembicConfig
+
+    from alembic import command as alembic_command
+
+    project_dir = BASE_DIR.parent
+    try:
+        cfg = AlembicConfig(str(project_dir / "alembic.ini"))
+        cfg.set_main_option("script_location", str(project_dir / "alembic"))
+        alembic_command.upgrade(cfg, "head")
+    except Exception as exc:  # pragma: no cover - startup safety net
+        print(f"WARNING: automatic migration on startup failed: {exc}")
+
+
+_run_migrations()
+
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
-
-BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
 
