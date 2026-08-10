@@ -1,0 +1,88 @@
+{% extends "courses/course_base.html" %}
+
+{% set editing = course_run is not none %}
+{% block title %}{{ "Edit course run" if editing else "Create course run" }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ "Edit course run" if editing else "Create course run" }}</h1>
+{% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+<form method="post" class="card" style="max-width:760px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" required value="{{ form_data.get('title', '') if form_data else (course_run.title if editing else '') }}">
+  </div>
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="semester">Semester</label>
+      <input type="text" id="semester" name="semester" value="{{ form_data.get('semester', '') if form_data else (course_run.semester or '' if editing else '') }}" placeholder="2026-WS">
+    </div>
+    <div class="field">
+      <label for="status">Status</label>
+      {% set selected_status = form_data.get('status', 'active') if form_data else (course_run.status if editing else 'active') %}
+      <select id="status" name="status">
+        <option value="active" {{ "selected" if selected_status == "active" else "" }}>Active</option>
+        <option value="completed" {{ "selected" if selected_status == "completed" else "" }}>Completed</option>
+        <option value="demo" {{ "selected" if selected_status == "demo" else "" }}>Demo</option>
+      </select>
+    </div>
+  </div>
+  <div class="grid grid-2">
+    {% set selected_program = form_data.get('study_program', '') if form_data else (course_run.study_program or '' if editing else '') %}
+    <div class="field">
+      <label for="study_program">Study program</label>
+      <select id="study_program" name="study_program" required>
+        <option value="">Select…</option>
+        <option value="BIF" {{ "selected" if selected_program == "BIF" else "" }}>BIF</option>
+        <option value="BWI" {{ "selected" if selected_program == "BWI" else "" }}>BWI</option>
+      </select>
+    </div>
+    {% set selected_level = form_data.get('course_level', '') if form_data else (course_run.course_level or '' if editing else '') %}
+    <div class="field">
+      <label for="course_level">Course level</label>
+      <select id="course_level" name="course_level" required>
+        <option value="">Select…</option>
+        <option value="PRO-1" {{ "selected" if selected_level == "PRO-1" else "" }}>PRO-1</option>
+        <option value="PRO-2" {{ "selected" if selected_level == "PRO-2" else "" }}>PRO-2</option>
+      </select>
+    </div>
+  </div>
+  {% set selected_instructor = form_data.get('instructor', '') if form_data else (course_run.instructor_id|string if editing and course_run.instructor_id else '') %}
+  <div class="field">
+    <label for="instructor">Instructor</label>
+    <select id="instructor" name="instructor" required>
+      <option value="">Select…</option>
+      {% for candidate in instructors %}
+        <option value="{{ candidate.id }}" {{ "selected" if selected_instructor|string == candidate.id|string else "" }}>{{ candidate.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="start_date">Start date</label>
+      <input type="date" id="start_date" name="start_date" required value="{{ form_data.get('start_date', '') if form_data else (course_run.start_date.isoformat() if editing else '') }}">
+    </div>
+    <div class="field">
+      <label for="end_date">End date</label>
+      <input type="date" id="end_date" name="end_date" required value="{{ form_data.get('end_date', '') if form_data else (course_run.end_date.isoformat() if editing else '') }}">
+    </div>
+  </div>
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" min="1" value="{{ form_data.get('weeks', '12') if form_data else (course_run.weeks if editing else 12) }}">
+    </div>
+    <div class="field">
+      <label for="test_date_count">Test date count</label>
+      <input type="number" id="test_date_count" name="test_date_count" min="0" value="{{ form_data.get('test_date_count', '6') if form_data else (course_run.test_date_count if editing else 6) }}">
+    </div>
+  </div>
+  <div class="field">
+    <label for="excluded_weeks">Excluded weeks</label>
+    <input type="text" id="excluded_weeks" name="excluded_weeks" placeholder="2, 5" value="{{ form_data.get('excluded_weeks', '') if form_data else (course_run.excluded_weeks | replace('[', '') | replace(']', '') if editing else '') }}">
+  </div>
+  <button type="submit" class="btn btn-primary">{{ "Save changes" if editing else "Create course run" }}</button>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
+</form>
+{% endblock %}

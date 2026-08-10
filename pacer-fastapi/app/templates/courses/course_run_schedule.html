@@ -8,6 +8,13 @@
 {% if course_run is defined %}
   <!-- Instructor view: single course run detail -->
   <h2>{{ course_run.title }}</h2>
+  <p>
+    {{ course_run.semester if course_run.semester else "Needs review" }} ·
+    {{ course_run.study_program if course_run.study_program else "Needs review" }} ·
+    {{ course_run.course_level if course_run.course_level else "Needs review" }} ·
+    {{ course_run.instructor.username if course_run.instructor else "Needs review" }} ·
+    <span class="status status-{{ course_run.status }}">{{ course_run.status | title }}</span>
+  </p>
   <div class="grid grid-2 mb">
     <div class="card">
       <p class="muted small">Start date</p>

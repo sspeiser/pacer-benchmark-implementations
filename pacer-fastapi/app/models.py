@@ -33,6 +33,9 @@ class User(Base):
     date_joined: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="user")
+    supervised_course_runs: Mapped[list[CourseRun]] = relationship(
+        "CourseRun", back_populates="instructor", foreign_keys="CourseRun.instructor_id"
+    )
     privacy_consent: Mapped[PrivacyConsent | None] = relationship("PrivacyConsent", back_populates="user", uselist=False)
 
     @property
@@ -182,6 +185,11 @@ class CourseRun(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     weeks: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
@@ -190,6 +198,9 @@ class CourseRun(Base):
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+    instructor: Mapped[User | None] = relationship(
+        "User", back_populates="supervised_course_runs", foreign_keys=[instructor_id]
+    )
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
