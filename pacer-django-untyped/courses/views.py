@@ -92,6 +92,8 @@ def course_detail(
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
         user=request.user, test__course=course, result__passed=True
+    ).exclude(
+        test_date__course_run__status=CourseRun.Status.DEMO,
     ).count()
 
     # Log activity
@@ -202,9 +204,10 @@ def course_units(
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result"
-                ),
+                queryset=TestRegistration.objects.filter(user=user)
+                .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+                .select_related("result")
+                .order_by("-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         )
@@ -467,32 +470,35 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations, aggregated by test number
+    # across every (non-Demo) run they are enrolled in, most recent first.
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(user=user)
+                .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+                .select_related("result", "test_date")
+                .order_by("-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
 
-    # Get course runs the user is enrolled in
+    # Get course runs the user is enrolled in (Demo runs excluded)
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
-    ).select_related("course_run")
+    ).exclude(course_run__status=CourseRun.Status.DEMO).select_related("course_run")
     enrolled_run_ids = [e.course_run_id for e in user_enrollments]
 
-    # Get available course runs (open for enrollment)
+    # Get available course runs (open for enrollment, not Demo, not enrolled)
     available_runs = (
         CourseRun.objects.filter(course=course, enrollment_open=True)
         .exclude(id__in=enrolled_run_ids)
+        .exclude(status=CourseRun.Status.DEMO)
         .order_by("start_date")
     )
 

@@ -23,7 +23,7 @@ import math
 from datetime import datetime, time, timedelta
 from enum import Enum
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 
@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=0,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -237,6 +239,24 @@ class ProgressCalculator:
         self._test_dates = None
         self._tests_by_after_unit = None
 
+    def _progression_enrollments(self):
+        """
+        Enrollments that count toward progression figures.
+
+        Excludes every user with the staff role and every enrollment made in
+        a Demo course run, so neither contributes to lists or counts shown
+        on a run's overview.
+        """
+        from courses.models import CourseRun, CourseRunEnrollment
+
+        return CourseRunEnrollment.objects.filter(
+            course_run__course=self.course,
+            course_run__status__in=[
+                CourseRun.Status.ACTIVE,
+                CourseRun.Status.COMPLETED,
+            ],
+        ).exclude(Q(user__is_staff=True) | Q(user__is_superuser=True))
+
     def get_statuses_for_user(
         self, user, pace = None
     ):
@@ -248,7 +268,7 @@ class ProgressCalculator:
         Returns:
             List of UnitStatusResult ordered by unit number
         """
-        from courses.models import TestRegistration, Unit, UnitProgress
+        from courses.models import CourseRun, TestRegistration, Unit, UnitProgress
 
         # Get pace if not provided
         if pace is None:
@@ -268,6 +288,8 @@ class ProgressCalculator:
                 "tests_after__registrations",
                 queryset=TestRegistration.objects.filter(
                     user=user, test_date__course_run__course=self.course
+                ).exclude(
+                    test_date__course_run__status=CourseRun.Status.DEMO,
                 ).select_related("result"),
                 to_attr="user_registrations",
             ),
@@ -311,16 +333,16 @@ class ProgressCalculator:
             Dict mapping user_id to list of UnitStatusResult
         """
         from courses.models import (
-            CourseRunEnrollment,
+            CourseRun,
             CourseUser,
             TestRegistration,
             Unit,
             UnitProgress,
         )
 
-        # Get all enrollments for this course, ordered by user and sequence
+        # Get all progression enrollments for this course, ordered by user and sequence
         all_enrollments = (
-            CourseRunEnrollment.objects.filter(course_run__course=self.course)
+            self._progression_enrollments()
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
         )
@@ -359,11 +381,13 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (Demo runs excluded)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
             test_date__course_run__course=self.course,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO,
         ).select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup = {}
@@ -438,10 +462,10 @@ class ProgressCalculator:
         """
         from courses.models import CourseRun, CourseRunEnrollment, CourseUser, Unit
 
-        # Get all participants in this course
+        # Get all participants in this course (staff never count toward progression)
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user")
+        ).exclude(Q(user__is_staff=True) | Q(user__is_superuser=True)).select_related("user")
 
         # Get all units
         total_units = Unit.objects.filter(course=self.course).count()
@@ -457,9 +481,11 @@ class ProgressCalculator:
 
         latest_available_run = available_runs.first()
 
-        # Get all enrollments
+        # Get all enrollments (Demo runs excluded)
         enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO,
         ).select_related("course_run", "user")
 
         # Build a map of user_id to their enrollments
@@ -576,7 +602,7 @@ class ProgressCalculator:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRunEnrollment,
+            CourseRun,
             CourseUser,
             Test,
             TestRegistration,
@@ -584,11 +610,15 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants (optionally scoped to one run's roster)
+        # Get all participants (optionally scoped to one run's roster).
+        # Staff-role users never appear on any overview.
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(Q(user__is_staff=True) | Q(user__is_superuser=True))
         if run is not None:
+            if run.status == CourseRun.Status.DEMO:
+                # A Demo run's enrollments never contribute to any overview.
+                return []
             participants = participants.filter(
                 user__course_run_enrollments__course_run=run
             )
@@ -601,10 +631,13 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        # Get all progression enrollments for all participants (Demo runs excluded)
+        enrollments = (
+            self._progression_enrollments()
+            .filter(user_id__in=participant_ids)
+            .select_related("course_run")
+            .order_by("user_id", "sequence")
+        )
 
         # Group runs by user
         user_runs_map = {}
@@ -625,10 +658,12 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (Demo runs excluded)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO,
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -711,13 +746,13 @@ class ProgressCalculator:
 
                 if is_failed:
                     tests_failed += 1
+                if is_passed:
+                    tests_completed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -761,6 +796,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=len(runs),
                 )
             )
 
@@ -780,10 +816,12 @@ class ProgressCalculator:
 
     def _get_runs_for_user(self, user):
         """Get course runs the user is enrolled in, ordered by sequence."""
-        from courses.models import CourseRunEnrollment
+        from courses.models import CourseRun, CourseRunEnrollment
 
         enrollments = CourseRunEnrollment.objects.filter(
             user=user, course_run__course=self.course
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO,
         ).select_related("course_run").order_by("sequence")
 
         return [e.course_run for e in enrollments]
@@ -985,7 +1023,7 @@ class ProgressCalculator:
         Returns:
             List of TestStatusResult ordered by test number
         """
-        from courses.models import Test, TestRegistration
+        from courses.models import CourseRun, Test, TestRegistration
 
         # Get pace if not provided
         if pace is None:
@@ -994,11 +1032,13 @@ class ProgressCalculator:
         # Build test schedule for this pace
         test_schedule = self._build_test_schedule(pace, user=user)
 
-        # Load tests with user's registrations and results
+        # Load tests with user's registrations and results (Demo runs excluded)
         tests = Test.objects.filter(course=self.course).prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
+                queryset=TestRegistration.objects.filter(user=user).exclude(
+                    test_date__course_run__status=CourseRun.Status.DEMO,
+                ).select_related(
                     "result", "test_date"
                 ),
                 to_attr="user_registrations",
