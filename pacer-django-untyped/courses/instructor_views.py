@@ -1,8 +1,10 @@
 """
 Instructor-specific views for course management.
 
-All views in this file require instructor role, enforced by
-@with_course_context(require_instructor=True).
+Views in this file require instructor role, enforced by
+@with_course_context(require_instructor=True) — except the course-run
+enrollment views, which any course member may reach but which only allow
+instructors (or staff) to change enrollments.
 
 The ctx object provides:
 - ctx.course: The course being managed
@@ -591,15 +593,17 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page.
 
-    Lists the participants enrolled in this run with remove actions, and
-    offers a form to enroll a course participant who is not yet in the run.
+    Lists the participants enrolled in this run. Instructors (and staff) get
+    remove/move actions and a form to enroll a course participant who is not
+    yet in the run; anyone else sees the roster only, with a notice that only
+    instructors can change enrollments.
     """
     assert ctx is not None
 
@@ -649,7 +653,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enroll(
     request, slug, course_run_id, ctx = None
 ):
@@ -657,6 +661,12 @@ def course_run_enroll(
     Enroll a course participant in this course run.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -690,7 +700,7 @@ def course_run_enroll(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
@@ -698,6 +708,12 @@ def course_run_remove_enrollment(
     Remove a participant from this course run.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -719,7 +735,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
@@ -730,6 +746,12 @@ def course_run_move_enrollment(
     progress survives the move.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
