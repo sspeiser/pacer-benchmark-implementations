@@ -7,13 +7,13 @@ user permissions and course information for views.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -56,6 +56,7 @@ class CourseContext:
     # Course-specific (populated when course_slug is provided)
     course: Course | None = None
     course_user: CourseUser | None = None
+    assigned_active_runs: list[CourseRun] = field(default_factory=list)
 
     @property
     def is_instructor(self) -> bool:
@@ -108,10 +109,17 @@ class CourseContext:
 
         if course_slug:
             ctx.course = get_object_or_404(Course, slug=course_slug)
-            # Single query for user's course relationship
             ctx.course_user = CourseUser.objects.filter(
                 user=user,
                 course=ctx.course,
             ).first()
+            if ctx.is_instructor:
+                ctx.assigned_active_runs = list(
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        instructor=user,
+                        status=CourseRun.Status.ACTIVE,
+                    ).order_by("start_date", "title")
+                )
 
         return ctx

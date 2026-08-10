@@ -2,8 +2,8 @@
 
 {% block course_content %}
 <section>
-    <h1>Test dates</h1>
-    <h2>{{ course_run.title }}</h2>
+    <h1>Test dates — {{ course_run.title }}</h1>
+    <p><a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">Back to course run</a></p>
     <p>{{ course_run.semester|default:"Needs review" }} · {{ course_run.get_study_program_display|default:"Needs review" }} · {{ course_run.get_course_level_display|default:"Needs review" }} · {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %} · <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></p>
 
     <h3>Create test dates</h3>
