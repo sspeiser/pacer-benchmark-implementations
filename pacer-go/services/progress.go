@@ -79,7 +79,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -568,11 +568,15 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations across every run the user has ever been enrolled in,
+	// aggregated by test: a registration with a passing result wins, otherwise
+	// the most recent registration is kept.
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       COALESCE(res.passed, 0)
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
 		WHERE tr.user_id = ? AND t.course_id = ?
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
@@ -580,23 +584,28 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	passedReg := make(map[int64]bool)
 	for rows.Next() {
 		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var passed int
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt, &passed); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
+		if _, exists := regMap[r.TestID]; !exists || (passed == 1 && !passedReg[r.TestID]) {
 			copy := r
 			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+			passedReg[r.TestID] = passed == 1
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return
+	}
+
+	var regIDs []int64
+	var testDateIDs []int64
+	for _, r := range regMap {
+		regIDs = append(regIDs, r.ID)
+		testDateIDs = append(testDateIDs, r.TestDateID)
 	}
 
 	// Load results for those registrations
