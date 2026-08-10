@@ -725,4 +725,301 @@ public class ProgressService {
 
         return new RunOverviewResult(rows, summary);
     }
+
+    // =========================================================================
+    // Student detail page data
+    // =========================================================================
+
+    /** One course run the student is enrolled in. */
+    public record StudentRunInfo(
+            String title,
+            java.time.LocalDate startDate,
+            java.time.LocalDate endDate,
+            String status,
+            int sequence
+    ) {}
+
+    /** One unit progress row — either finished or in progress. */
+    public record StudentUnitProgressRow(
+            int unitNumber,
+            String unitTitle,
+            String status,  // "finished" or "in progress"
+            java.time.LocalDateTime finishDate
+    ) {}
+
+    /** One test sitting (registration + result). */
+    public record StudentTestSitting(
+            int testNumber,
+            String testTitle,
+            java.time.LocalDateTime testDate,
+            Boolean attended,
+            Double percentage,
+            Boolean passed,
+            String notes,
+            boolean awaitingResult
+    ) {}
+
+    /** Holds all data needed for the student detail page. */
+    public record StudentDetailData(
+            // Statistics — same figures as the run overview
+            int courseRunsCount,
+            int unitsStarted,
+            int unitsCompleted,
+            int totalUnits,
+            int goalsAchieved,
+            int totalGoals,
+            int testsRegistered,
+            int testsPassed,
+            int testFailures,
+            Integer openFailures,
+            Integer daysSinceLastAttended,
+            boolean hasFutureRegistration,
+            String nextTest,
+            String pace,
+            ParticipantStatus status,
+            // Per-section data
+            List<StudentRunInfo> courseRuns,
+            List<StudentUnitProgressRow> finishedUnits,
+            List<StudentUnitProgressRow> inProgressUnits,
+            List<StudentTestSitting> testHistory
+    ) {}
+
+    @Transactional(readOnly = true)
+    public StudentDetailData getStudentDetail(de.pacer.domain.CourseUser cu, Course course) {
+        User user = cu.getUser();
+        String pace = cu.getPace();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
+
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        int totalUnits = units.size();
+
+        // Precompute goal counts
+        int totalGoals = 0;
+        for (Unit unit : units) {
+            totalGoals += learningGoalRepository.findByUnitOrderByDisplayOrder(unit).size();
+        }
+
+        // --- Unit progress ---
+        List<UnitProgress> unitProgresses =
+                unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        int started = 0, completed = 0;
+        for (UnitProgress up : unitProgresses) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+            if (up.getStartedAt() != null) started++;
+            if (up.getFinishedAt() != null) completed++;
+        }
+
+        List<LearningGoalProgress> goalProgresses =
+                learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
+        int goalsAchieved = goalProgresses.size();
+
+        // --- Test data across non-Demo runs (for statistics) ---
+        List<TestRegistration> allRegistrations =
+                testRegistrationRepository.findWithTestDateAndCourseRunByUserAndCourseId(
+                        user, course.getId());
+
+        Set<Integer> registeredRunningNumbers = new HashSet<>();
+        Map<Integer, Boolean> passedByRunningNumber = new HashMap<>();
+        Map<Integer, Integer> failureCountByRn = new HashMap<>();
+        LocalDate lastAttendedDate = null;
+        boolean hasFutureReg = false;
+
+        for (TestRegistration tr : allRegistrations) {
+            String runStatus = tr.getTestDate().getCourseRun().getStatus();
+            if ("demo".equalsIgnoreCase(runStatus)) continue;
+
+            int rn = tr.getTest().getRunningNumber();
+            registeredRunningNumbers.add(rn);
+
+            if (tr.getTestDate().getScheduledAt().isAfter(now)) {
+                hasFutureReg = true;
+            }
+
+            Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(tr);
+            if (resultOpt.isPresent()) {
+                TestResult r = resultOpt.get();
+
+                if (Boolean.TRUE.equals(r.getPassed())) {
+                    passedByRunningNumber.put(rn, true);
+                }
+
+                if (r.isAttended() && Boolean.FALSE.equals(r.getPassed())) {
+                    failureCountByRn.merge(rn, 1, Integer::sum);
+                }
+
+                if (r.isAttended()) {
+                    LocalDate td = tr.getTestDate().getScheduledAt().toLocalDate();
+                    if (lastAttendedDate == null || td.isAfter(lastAttendedDate)) {
+                        lastAttendedDate = td;
+                    }
+                }
+            }
+        }
+
+        int totalFailures = failureCountByRn.values().stream()
+                .mapToInt(Integer::intValue).sum();
+        int registered = registeredRunningNumbers.size();
+        int passed = (int) passedByRunningNumber.values().stream()
+                .filter(v -> v).count();
+
+        // Next test: first running_number with no passing result
+        String nextTestLabel = "—";
+        for (Test test : tests) {
+            if (!Boolean.TRUE.equals(
+                    passedByRunningNumber.getOrDefault(test.getRunningNumber(), false))) {
+                nextTestLabel = test.getTitle();
+                break;
+            }
+        }
+
+        // Open failures
+        Integer openFailuresValue = null;
+        for (Test test : tests) {
+            if (!Boolean.TRUE.equals(passedByRunningNumber.getOrDefault(test.getRunningNumber(), false))) {
+                openFailuresValue = failureCountByRn.getOrDefault(test.getRunningNumber(), 0);
+                break;
+            }
+        }
+
+        // Days since last attended
+        Integer daysSinceLastAttendedValue = null;
+        if (lastAttendedDate != null) {
+            daysSinceLastAttendedValue = (int) java.time.temporal.ChronoUnit.DAYS
+                    .between(lastAttendedDate, today);
+        }
+
+        // Course runs count (non-Demo)
+        List<CourseRunEnrollment> userEnrollments =
+                courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
+        int courseRunsCount = 0;
+        for (CourseRunEnrollment e : userEnrollments) {
+            if (!"demo".equalsIgnoreCase(e.getCourseRun().getStatus())) {
+                courseRunsCount++;
+            }
+        }
+
+        // Overdue / status computation
+        Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
+        int unitsOverdue = 0;
+        for (Unit unit : units) {
+            UnitStatus uStatus = calculateUnitStatus(
+                    progressByUnitId.get(unit.getId()),
+                    unitSchedule.get(unit.getId()), now);
+            if (uStatus == UnitStatus.OVERDUE || uStatus == UnitStatus.BEHIND) unitsOverdue++;
+        }
+
+        Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
+        int testsOverdue = 0;
+        for (Test test : tests) {
+            boolean hasPass = Boolean.TRUE.equals(
+                    passedByRunningNumber.getOrDefault(test.getRunningNumber(), false));
+            boolean hasFail = failureCountByRn.containsKey(test.getRunningNumber())
+                    && !Boolean.TRUE.equals(passedByRunningNumber.get(test.getRunningNumber()));
+            boolean isReg = registeredRunningNumbers.contains(test.getRunningNumber());
+
+            TestStatus tStatus;
+            if (hasPass) {
+                tStatus = TestStatus.PASSED;
+            } else if (hasFail) {
+                tStatus = TestStatus.FAILED;
+            } else if (isReg) {
+                tStatus = TestStatus.PENDING_GRADE;
+            } else {
+                boolean overdue = testSchedule.containsKey(test.getId())
+                        && now.isAfter(testSchedule.get(test.getId()));
+                tStatus = overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+
+            if (tStatus == TestStatus.OVERDUE || tStatus == TestStatus.FAILED) testsOverdue++;
+        }
+
+        ParticipantStatus overall;
+        if (unitsOverdue >= 4 || testsOverdue >= 2) {
+            overall = ParticipantStatus.RED;
+        } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+            overall = ParticipantStatus.YELLOW;
+        } else {
+            overall = ParticipantStatus.GREEN;
+        }
+
+        // --- Course runs the student is enrolled in ---
+        List<StudentRunInfo> runInfos = new ArrayList<>();
+        for (CourseRunEnrollment e : userEnrollments) {
+            if ("demo".equalsIgnoreCase(e.getCourseRun().getStatus())) continue;
+            CourseRun run = e.getCourseRun();
+            runInfos.add(new StudentRunInfo(
+                    run.getTitle(),
+                    run.getStartDate(),
+                    run.getEndDate(),
+                    run.getStatus(),
+                    e.getSequence()
+            ));
+        }
+
+        // --- Unit progress (finished and in-progress) ---
+        List<StudentUnitProgressRow> finishedUnits = new ArrayList<>();
+        List<StudentUnitProgressRow> inProgressUnits = new ArrayList<>();
+        for (Unit unit : units) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up != null && up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnitProgressRow(
+                        unit.getRunningNumber(),
+                        unit.getTitle(),
+                        "finished",
+                        up.getFinishedAt()
+                ));
+            } else if (up != null && up.getStartedAt() != null) {
+                inProgressUnits.add(new StudentUnitProgressRow(
+                        unit.getRunningNumber(),
+                        unit.getTitle(),
+                        "in progress",
+                        null
+                ));
+            }
+        }
+
+        // --- Test history — ALL registrations (including Demo runs) ---
+        List<StudentTestSitting> testHistory = new ArrayList<>();
+        List<TestRegistration> allRegs =
+                testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+        for (TestRegistration tr : allRegs) {
+            Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(tr);
+            if (resultOpt.isPresent()) {
+                TestResult r = resultOpt.get();
+                testHistory.add(new StudentTestSitting(
+                        tr.getTest().getRunningNumber(),
+                        tr.getTest().getTitle(),
+                        tr.getTestDate().getScheduledAt(),
+                        r.isAttended() ? true : false,
+                        r.getPercentage(),
+                        r.getPassed(),
+                        r.getNotes(),
+                        false
+                ));
+            } else {
+                testHistory.add(new StudentTestSitting(
+                        tr.getTest().getRunningNumber(),
+                        tr.getTest().getTitle(),
+                        tr.getTestDate().getScheduledAt(),
+                        null,  // no result yet
+                        null,
+                        null,
+                        null,
+                        true  // awaiting result
+                ));
+            }
+        }
+
+        return new StudentDetailData(
+                courseRunsCount, started, completed, totalUnits,
+                goalsAchieved, totalGoals, registered, passed,
+                totalFailures, openFailuresValue, daysSinceLastAttendedValue,
+                hasFutureReg, nextTestLabel, pace, overall,
+                runInfos, finishedUnits, inProgressUnits, testHistory
+        );
+    }
 }
