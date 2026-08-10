@@ -1254,6 +1254,10 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview_for_run(course_run)
 
+    # Build next-test summary
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    test_summary = calc.build_next_test_summary(participants, tests)
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1272,9 +1276,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1292,9 +1297,11 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "",
+                (p.days_since_last_attended
+                    if p.days_since_last_attended is not None else ""),
+                ("Yes" if p.has_future_registration else "No"),
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1318,6 +1325,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
