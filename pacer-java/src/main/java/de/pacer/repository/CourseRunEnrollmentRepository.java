@@ -23,4 +23,9 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // Eagerly loads user so the schedule page can render names without open-in-view.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun ORDER BY e.sequence")
     List<CourseRunEnrollment> findByCourseRunWithUsers(@Param("courseRun") CourseRun courseRun);
+
+    // Eagerly loads the user so callers can read user fields (username, email)
+    // without open-in-view; user is otherwise LAZY and its session closes with findById.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.id = :id")
+    Optional<CourseRunEnrollment> findWithUserById(@Param("id") Long id);
 }
