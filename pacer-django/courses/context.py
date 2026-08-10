@@ -7,7 +7,7 @@ user permissions and course information for views.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from django.http import HttpRequest
@@ -17,6 +17,8 @@ from .models import Course, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
+
+    from .models import CourseRun
 
 
 @dataclass
@@ -56,6 +58,7 @@ class CourseContext:
     # Course-specific (populated when course_slug is provided)
     course: Course | None = None
     course_user: CourseUser | None = None
+    active_instructor_runs: list[CourseRun] = field(default_factory=list)
 
     @property
     def is_instructor(self) -> bool:
@@ -113,5 +116,16 @@ class CourseContext:
                 user=user,
                 course=ctx.course,
             ).first()
+
+            from .models import CourseRun
+
+            if ctx.is_instructor:
+                ctx.active_instructor_runs = list(
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        instructor_id=user.id,
+                        status=CourseRun.Status.ACTIVE,
+                    ).order_by("start_date", "title")
+                )
 
         return ctx
