@@ -476,7 +476,7 @@ def course_tests(
                 "registrations",
                 queryset=TestRegistration.objects.filter(user=user).select_related(
                     "result", "test_date"
-                ),
+                ).order_by("-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         )
