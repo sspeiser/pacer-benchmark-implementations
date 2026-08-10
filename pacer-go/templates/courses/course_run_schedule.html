@@ -8,6 +8,7 @@
 
 <h1>Week Schedule</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<p>{{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}} · {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}} · {{if $run.CourseLevel}}{{$run.CourseLevel}}{{else}}Needs review{{end}} <span class="status status-{{$run.Status}}">{{if eq $run.Status "active"}}Active{{else if eq $run.Status "completed"}}Completed{{else}}Demo{{end}}</span></p>
 
 <div class="card mb">
     <div class="grid grid-2">

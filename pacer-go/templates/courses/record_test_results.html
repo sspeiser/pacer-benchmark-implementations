@@ -10,13 +10,13 @@
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
 
 <p>
-    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$testDate.CourseRunID}}/testdates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$testDate.CourseRunID}}/testdates/{{$testDate.ID}}/results/">
     <table>
         <thead>
             <tr>
