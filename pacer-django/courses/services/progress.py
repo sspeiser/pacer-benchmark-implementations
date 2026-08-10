@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # New metrics for run overview
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -852,15 +857,20 @@ class ProgressCalculator:
         # track whether they passed or failed (any registration counts)
         # {user_id: {test_running_number: best_result}}
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
+        # Also build a flat list of ALL registrations per user (for total failure counting)
+        all_regs_by_user: dict[int, list[TestRegistration]] = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
+            if reg.user_id not in all_regs_by_user:
+                all_regs_by_user[reg.user_id] = []
             test_num = reg.test.running_number
             existing_reg = registration_lookup[reg.user_id].get(test_num)
             # Keep the most recent registration for each test number
             if existing_reg is None or (reg.test_date and existing_reg.test_date and
                                         reg.test_date.scheduled_at > existing_reg.test_date.scheduled_at):
                 registration_lookup[reg.user_id][test_num] = reg
+            all_regs_by_user[reg.user_id].append(reg)
 
         # Build schedules cache: key is pace
         schedule_cache: dict[str, dict[int, datetime]] = {}
@@ -944,6 +954,45 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            # --- New per-student metrics ---
+            user_all_regs = all_regs_by_user.get(user.id, [])
+
+            # Total test failures: count of failed sittings (attended + graded fail)
+            # across ALL tests and ALL runs
+            total_test_failures = sum(
+                1 for r in user_all_regs
+                if hasattr(r, "result") and r.result
+                and r.result.attended is True
+                and r.result.passed is False
+            )
+
+            # Open failures: failed sittings of the next test (the one they're currently on)
+            open_failures: int | None = None
+            if next_test_number is not None:
+                open_failures = sum(
+                    1 for r in user_all_regs
+                    if hasattr(r, "result") and r.result
+                    and r.test.running_number == next_test_number
+                    and r.result.attended is True
+                    and r.result.passed is False
+                )
+
+            # Days since last attended test
+            days_since_last_attended: int | None = None
+            last_attended_date: date | None = None
+            for r in user_all_regs:
+                if hasattr(r, "result") and r.result and r.result.attended is True:
+                    reg_date = r.test_date.scheduled_at.date()
+                    if last_attended_date is None or reg_date > last_attended_date:
+                        last_attended_date = reg_date
+            if last_attended_date is not None:
+                days_since_last_attended = (now.date() - last_attended_date).days
+
+            # Registered ahead: any registration for a future date
+            registered_ahead = any(
+                r.test_date.scheduled_at > now for r in user_all_regs
+            )
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -966,6 +1015,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             )
 
