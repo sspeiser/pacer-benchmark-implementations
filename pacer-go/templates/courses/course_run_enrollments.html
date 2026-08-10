@@ -1,0 +1,61 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$candidates := index .Data "Candidates"}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/">← Back to course run</a>
+</div>
+
+<h2>Enrolled participants</h2>
+{{if not $enrolled}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolled}}
+    <tr>
+        <td>{{if .User.FirstName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}</td>
+        <td>{{.User.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" style="display:inline;">
+                <input type="hidden" name="remove_user_id" value="{{.User.ID}}">
+                <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<h2>Enroll participant</h2>
+{{if not $candidates}}
+<p class="muted">All course participants are already enrolled in this run.</p>
+{{else}}
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">
+    <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select name="course_user_id" id="course_user_id">
+            {{range $candidates}}
+            <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
+            {{end}}
+        </select>
+    </div>
+    <button type="submit" class="btn-primary">Enroll</button>
+</form>
+{{end}}
+{{end}}
