@@ -2,6 +2,7 @@ package de.pacer.repository;
 
 import de.pacer.domain.Course;
 import de.pacer.domain.CourseRun;
+import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +13,9 @@ import java.util.Optional;
 public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     List<CourseRun> findByCourseOrderByStartDate(Course course);
     List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
+
+    // Active course runs a user is the assigned instructor of (sidebar menu).
+    List<CourseRun> findByInstructorAndStatusOrderByStartDate(User instructor, String status);
 
     // Course-run list order: semester descending (newest first), then study
     // program ascending, then course level ascending; runs without a semester

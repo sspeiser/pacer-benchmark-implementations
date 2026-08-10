@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course Run Overview')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1 th:text="${run.title}">Course run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id},format='csv')}"
+               class="btn">Export CSV</a>
+        </div>
+
+        <div class="card mb">
+            <div class="grid grid-2">
+                <div class="field" style="margin-bottom:0;">
+                    <label>Instructor</label>
+                    <p style="margin:0;">
+                        <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+                        <span th:unless="${run.instructor != null}">Needs review</span>
+                    </p>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label>Status</label>
+                    <p style="margin:0;">
+                        <span class="status" th:classappend="'status-' + ${run.status}" th:text="${run.statusLabel}">–</span>
+                    </p>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label>Semester</label>
+                    <p style="margin:0;">
+                        <span th:if="${run.semester != null and !#strings.isEmpty(run.semester)}" th:text="${run.semester}">–</span>
+                        <span th:unless="${run.semester != null and !#strings.isEmpty(run.semester)}">Needs review</span>
+                    </p>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label>Study program</label>
+                    <p style="margin:0;">
+                        <span th:if="${run.studyProgram != null and !#strings.isEmpty(run.studyProgram)}" th:text="${run.studyProgram}">–</span>
+                        <span th:unless="${run.studyProgram != null and !#strings.isEmpty(run.studyProgram)}">Needs review</span>
+                    </p>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label>Course level</label>
+                    <p style="margin:0;">
+                        <span th:if="${run.courseLevel != null and !#strings.isEmpty(run.courseLevel)}" th:text="${run.courseLevel}">–</span>
+                        <span th:unless="${run.courseLevel != null and !#strings.isEmpty(run.courseLevel)}">Needs review</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
+               class="btn">View schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+               class="btn">Test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/enrollments(slug=${course.slug},id=${run.id})}"
+               class="btn">Enrollments</a>
+        </div>
+
+        <h2>Participants</h2>
+        <div th:if="${rows.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+
+        <table th:unless="${rows.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Pace</th>
+                    <th>Units Started</th>
+                    <th>Units Done</th>
+                    <th>Goals</th>
+                    <th>Tests Registered</th>
+                    <th>Tests Passed</th>
+                    <th>Failed</th>
+                    <th>Next Unit</th>
+                    <th>Next Test</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${rows}">
+                    <td th:text="${row.user().displayName}">–</td>
+                    <td th:text="${row.user().email}">–</td>
+                    <td th:text="${row.pace()}" style="text-transform: capitalize;">normal</td>
+                    <td th:text="${row.unitsStarted()} + ' / ' + ${row.totalUnits()}">0/0</td>
+                    <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
+                    <td th:text="${row.goalsAchieved()} + ' / ' + ${row.totalGoals()}">0/0</td>
+                    <td th:text="${row.testsRegistered()}">0</td>
+                    <td th:text="${row.testsPassed()}">0</td>
+                    <td th:text="${row.testsFailed()}">0</td>
+                    <td>
+                        <span th:if="${row.nextUnit() != null}"
+                              th:text="'Unit ' + ${row.nextUnit().runningNumber} + ' – ' + ${row.nextUnit().title}">–</span>
+                        <span th:unless="${row.nextUnit() != null}" class="muted">—</span>
+                    </td>
+                    <td>
+                        <span th:if="${row.nextTest() != null}"
+                              th:text="'Test ' + ${row.nextTest().runningNumber} + ' – ' + ${row.nextTest().title}">–</span>
+                        <span th:unless="${row.nextTest() != null}" class="muted">—</span>
+                    </td>
+                    <td>
+                        <span class="status" th:text="${row.status().label()}"
+                              th:classappend="'status-' + ${row.status().cssClass()}"></span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
