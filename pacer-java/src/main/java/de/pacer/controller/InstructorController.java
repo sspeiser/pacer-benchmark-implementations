@@ -657,20 +657,23 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        ProgressService.CourseRunOverviewData overviewData = progressService.getCourseRunOverview(course, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+            writer.println("Name,Email,Pace,Units Completed,Total Units,Tests Registered,Tests Passed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Course Runs,Status");
+            for (ProgressService.RunParticipantRow row : overviewData.rows()) {
+                String openFailures = row.openFailures() != null ? String.valueOf(row.openFailures()) : "-";
+                String daysSinceLast = row.daysSinceLastAttended() != null ? String.valueOf(row.daysSinceLastAttended()) : "-";
+                String registeredAhead = row.hasFutureRegistration() ? "yes" : "";
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%s,%s,%s,%d,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.unitsCompleted(), row.totalUnits(),
+                        row.testsRegistered(), row.testsPassed(), row.totalTestFailures(),
+                        openFailures, daysSinceLast, registeredAhead,
+                        row.courseRunsCount(), row.status().label());
             }
             return null;
         }
@@ -678,7 +681,8 @@ public class InstructorController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
-        model.addAttribute("rows", rows);
+        model.addAttribute("rows", overviewData.rows());
+        model.addAttribute("summaryRows", overviewData.summaryRows());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,4 +37,13 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     // the run's status (Demo vs non-Demo) without open-in-view.
     @Query("SELECT DISTINCT tr FROM TestRegistration tr JOIN FETCH tr.testDate td JOIN FETCH td.courseRun WHERE tr.user = :user AND tr.test.course.id = :courseId")
     List<TestRegistration> findWithTestDateAndCourseRunByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /**
+     * Check if the user has any registration for a future test date (scheduledAt > now).
+     */
+    @Query("SELECT COUNT(tr) > 0 FROM TestRegistration tr " +
+           "JOIN tr.testDate td " +
+           "WHERE tr.user = :user " +
+           "AND td.scheduledAt > :now")
+    boolean hasFutureRegistration(@Param("user") User user, @Param("now") LocalDateTime now);
 }
