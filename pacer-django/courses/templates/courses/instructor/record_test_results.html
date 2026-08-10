@@ -17,6 +17,31 @@
 </div>
 {% endif %}
 
+{# --- Add participant (walk-in) --- #}
+<form action="{% url 'courses:add_walk_in' course.slug test_date.id %}" method="post" class="add-participant-form">
+    {% csrf_token %}
+    <fieldset>
+        <legend>Add participant</legend>
+        <label for="walk_in_user_id">Participant</label>
+        <select name="walk_in_user_id" id="walk_in_user_id">
+            <option value="">-- Choose participant --</option>
+            {% for cu in participants %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="walk_in_test_id">Test</label>
+        <select name="walk_in_test_id" id="walk_in_test_id">
+            <option value="">-- Choose test (default: next not-yet-passed) --</option>
+            {% for test in all_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn-primary">Add participant</button>
+    </fieldset>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -25,6 +50,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -38,6 +64,24 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <div class="change-test-form">
+                        <form action="{% url 'courses:change_registration_test' course.slug test_date.id %}" method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                            <select name="new_test_id">
+                                <option value="">-- Choose test --</option>
+                                {% for test in all_tests %}
+                                <option value="{{ test.id }}"
+                                    {% if reg.next_unpassed_test and reg.next_unpassed_test.id == test.id %}selected{% endif %}>
+                                    {{ test.title }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary">Change test</button>
+                        </form>
+                    </div>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
