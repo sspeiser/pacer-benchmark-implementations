@@ -24,13 +24,19 @@ type contextKey string
 const userContextKey contextKey = "user"
 
 // PageData is the generic data struct passed to all templates.
+type InstructorNavRun struct {
+	ID    int64
+	Title string
+}
+
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User           *models.User
+	CourseUser     *models.CourseUser
+	Course         *models.Course
+	InstructorRuns []InstructorNavRun
+	Flash          []FlashMessage
+	ActiveTab      string
+	Data           map[string]any
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +56,32 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// The instructor navigation is available on every course page, not only on
+	// instructor handlers. Only active runs assigned to the signed-in user are
+	// included.
+	if data.User != nil && data.Course != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		rows, err := r.db.Query(`SELECT id, title FROM course_runs WHERE course_id = ? AND instructor_id = ? AND status = 'active' ORDER BY title, id`, data.Course.ID, data.User.ID)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var run InstructorNavRun
+				if rows.Scan(&run.ID, &run.Title) == nil {
+					data.InstructorRuns = append(data.InstructorRuns, run)
+				}
+			}
+		}
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
