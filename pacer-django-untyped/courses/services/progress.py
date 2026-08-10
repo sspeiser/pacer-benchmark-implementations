@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        total_test_failures=None,
+        open_failures=None,
+        days_since_last_attended=None,
+        has_future_registration=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,10 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.total_test_failures = total_test_failures if total_test_failures is not None else tests_failed
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.has_future_registration = has_future_registration
 
     @property
     def units_percentage(self):
@@ -642,8 +650,10 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # {user_id: {test_id: most_recent_registration}} — used for pass/fail per-test-number
         registration_lookup = {}
+        # {user_id: [all registrations]} — used for total-failure counting
+        all_reg_by_user = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
@@ -652,6 +662,10 @@ class ProgressCalculator:
             if existing is None or (reg.test_date and existing.test_date and
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
+
+            if reg.user_id not in all_reg_by_user:
+                all_reg_by_user[reg.user_id] = []
+            all_reg_by_user[reg.user_id].append(reg)
 
         # Build schedules cache
         schedule_cache = {}
@@ -757,6 +771,44 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # --- New per-student metrics ---
+            all_user_regs = all_reg_by_user.get(user.id, [])
+
+            # Total test failures: count every failed sitting across ALL registrations
+            total_test_failures = 0
+            for reg in all_user_regs:
+                r = getattr(reg, "result", None)
+                if r and r.attended and r.passed is False:
+                    total_test_failures += 1
+
+            # Open failures: failed sittings of the next test only
+            open_failures = 0
+            if next_test_number is not None:
+                for reg in all_user_regs:
+                    if reg.test.running_number == next_test_number:
+                        r = getattr(reg, "result", None)
+                        if r and r.attended and r.passed is False:
+                            open_failures += 1
+
+            # Days since last attended test
+            days_since_last_attended = None
+            last_attended_dt = None
+            for reg in all_user_regs:
+                r = getattr(reg, "result", None)
+                if r and r.attended and reg.test_date:
+                    dt = reg.test_date.scheduled_at
+                    if last_attended_dt is None or dt > last_attended_dt:
+                        last_attended_dt = dt
+            if last_attended_dt is not None:
+                days_since_last_attended = (now - last_attended_dt).days
+
+            # Has future registration
+            has_future_reg = False
+            for reg in all_user_regs:
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    has_future_reg = True
+                    break
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -779,6 +831,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_reg,
                 )
             )
 
