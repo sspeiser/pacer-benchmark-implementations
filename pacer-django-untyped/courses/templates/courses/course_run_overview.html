@@ -34,6 +34,7 @@
     <thead>
         <tr>
             <th>Name</th>
+            <th>Course runs</th>
             <th>Pace</th>
             <th>Units</th>
             <th>Tests</th>
@@ -50,6 +51,7 @@
                 <strong>{{ p.display_name }}</strong>
                 <div class="muted small">{{ p.email }}</div>
             </td>
+            <td>{{ p.course_runs_count }}</td>
             <td>{{ p.pace|title }}</td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}

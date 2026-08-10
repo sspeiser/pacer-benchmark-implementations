@@ -483,6 +483,22 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # Aggregate registrations by test number across every enrolled run: a
+    # pass in any run counts, then any recorded result, then a registration
+    test_reg_map = {}
+    for test in tests:
+        chosen = None
+        for reg in test.user_registrations:
+            result = getattr(reg, "result", None)
+            if result and result.passed:
+                chosen = reg
+                break
+            if chosen is None or (
+                result and not getattr(chosen, "result", None)
+            ):
+                chosen = reg
+        test_reg_map[test.id] = chosen
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
@@ -528,6 +544,7 @@ def course_tests(
             "ctx": ctx,
             "active_tab": "tests",
             "tests": tests,
+            "test_reg_map": test_reg_map,
             "test_status_map": test_status_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
