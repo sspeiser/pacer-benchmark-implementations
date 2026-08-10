@@ -183,6 +183,7 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    course_runs_count: int
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
@@ -554,7 +555,9 @@ class ProgressCalculator:
         }
 
     def get_instructor_overview(
-        self, user_ids: set[int] | None = None
+        self,
+        user_ids: set[int] | None = None,
+        schedule_runs: list[CourseRun] | None = None,
     ) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
@@ -578,9 +581,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants. Staff accounts never contribute progression data.
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         )
         if user_ids is not None:
             participants = participants.filter(user_id__in=user_ids)
@@ -595,7 +598,9 @@ class ProgressCalculator:
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course,
+            course_run__status__in=("active", "completed"),
+            user_id__in=participant_ids,
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
@@ -620,20 +625,31 @@ class ProgressCalculator:
         # Batch load all test registrations with results
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
+            test_date__course_run__status__in=("active", "completed"),
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # Aggregate attempts by course test number. A pass is the final successful
+        # outcome even if the participant later registered for a retake.
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            user_tests = registration_lookup.setdefault(reg.user_id, {})
+            existing = user_tests.get(reg.test.running_number)
+            reg_passed = bool(getattr(reg, "result", None) and reg.result.passed)
+            existing_passed = bool(
+                existing
+                and getattr(existing, "result", None)
+                and existing.result.passed
+            )
+            if (
+                existing is None
+                or (reg_passed and not existing_passed)
+                or (
+                    reg_passed == existing_passed
+                    and reg.test_date.scheduled_at > existing.test_date.scheduled_at
+                )
+            ):
+                user_tests[reg.test.running_number] = reg
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -648,13 +664,18 @@ class ProgressCalculator:
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
-            run_ids = tuple(r.id for r in runs)
+            runs_for_schedule = schedule_runs if schedule_runs is not None else runs
+            run_ids = tuple(r.id for r in runs_for_schedule)
             cache_key = (pace, run_ids)
 
             # Get or build schedules for this configuration
             if cache_key not in schedule_cache:
-                schedule_cache[cache_key] = self._build_schedule(pace, runs=runs)
-                test_schedule_cache[cache_key] = self._build_test_schedule(pace, runs=runs)
+                schedule_cache[cache_key] = self._build_schedule(
+                    pace, runs=runs_for_schedule
+                )
+                test_schedule_cache[cache_key] = self._build_test_schedule(
+                    pace, runs=runs_for_schedule
+                )
 
             unit_schedule = schedule_cache[cache_key]
             test_schedule = test_schedule_cache[cache_key]
@@ -696,7 +717,7 @@ class ProgressCalculator:
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
-                registration = user_registrations.get(test.id)
+                registration = user_registrations.get(test.running_number)
 
                 is_passed = (
                     registration
@@ -704,23 +725,23 @@ class ProgressCalculator:
                     and registration.result
                     and registration.result.passed
                 )
-                is_failed = (
+                is_failed = bool(
                     registration
                     and hasattr(registration, "result")
                     and registration.result
-                    and not registration.result.passed
+                    and registration.result.passed is False
                 )
 
                 if is_failed:
                     tests_failed += 1
 
-                # Count due tests
+                if is_passed:
+                    tests_completed += 1
+
+                # Due and overdue figures remain schedule-derived.
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not registration:
-                        # Not registered and overdue
+                    if not is_passed and not registration:
                         overdue_tests += 1
 
                 # Track next unpassed test
@@ -756,6 +777,7 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    course_runs_count=len(runs),
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
@@ -1007,9 +1029,12 @@ class ProgressCalculator:
         tests = Test.objects.filter(course=self.course).prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=("active", "completed"),
+                )
+                .select_related("result", "test_date")
+                .order_by("-result__passed", "-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         ).order_by("running_number")
