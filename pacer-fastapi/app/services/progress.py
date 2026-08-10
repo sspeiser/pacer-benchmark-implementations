@@ -128,6 +128,7 @@ class ParticipantInfo:
     total_tests: int
     next_unit: str
     next_test: str
+    course_runs: int
 
 
 class ProgressCalculator:
@@ -287,6 +288,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -335,6 +337,7 @@ class ProgressCalculator:
             .filter(
                 CourseRunEnrollment.user_id == user_id,
                 CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
             )
             .order_by(CourseRunEnrollment.sequence)
             .all()
@@ -355,15 +358,34 @@ class ProgressCalculator:
         # Build test registrations and results
         registrations = (
             self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            previous = reg_by_test.get(reg.test_id)
+            # Aggregate attempts by test number. A pass remains a pass across
+            # retakes; when neither is passed, show the latest attempt.
+            if (
+                previous is None
+                or (
+                    reg.result
+                    and reg.result.passed is True
+                    and not (previous.result and previous.result.passed is True)
+                )
+                or (
+                    bool(reg.result and reg.result.passed is True)
+                    == bool(previous.result and previous.result.passed is True)
+                    and reg.registered_at > previous.registered_at
+                )
+            ):
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -401,15 +423,14 @@ class ProgressCalculator:
 
         return result
 
-    def get_participant_overview(
-        self, user_ids: set[int] | None = None
-    ) -> list[ParticipantInfo]:
+    def get_participant_overview(self, user_ids: set[int] | None = None) -> list[ParticipantInfo]:
         """Return progress figures for course participants, optionally scoped by user ID."""
         from app.models import CourseUser
 
         query = self.db.query(CourseUser).filter(
             CourseUser.course_id == self.course.id,
             CourseUser.is_participant == True,  # noqa: E712
+            ~CourseUser.user.has(is_staff=True),
         )
         if user_ids is not None:
             if not user_ids:
@@ -423,39 +444,21 @@ class ProgressCalculator:
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
+            overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
             completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
             passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
             failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
             next_unit_info = next(
-                (
-                    ui
-                    for ui in unit_infos
-                    if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-                ),
+                (ui for ui in unit_infos if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)),
                 None,
             )
             next_test_info = next(
-                (
-                    ti
-                    for ti in test_infos
-                    if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-                ),
+                (ti for ti in test_infos if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)),
                 None,
             )
 
@@ -465,6 +468,17 @@ class ProgressCalculator:
                 status = ParticipantStatus.YELLOW
             else:
                 status = ParticipantStatus.GREEN
+
+            course_run_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
 
             participants.append(
                 ParticipantInfo(
@@ -482,6 +496,7 @@ class ProgressCalculator:
                     total_tests=len(test_infos),
                     next_unit=next_unit_info.unit.title if next_unit_info else "—",
                     next_test=next_test_info.test.title if next_test_info else "—",
+                    course_runs=course_run_count,
                 )
             )
 
