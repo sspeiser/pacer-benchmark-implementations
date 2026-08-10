@@ -22,7 +22,8 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, F
+from django.db import transaction
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -336,7 +337,15 @@ def manage_course_runs(
         course_runs = course_runs.filter(instructor_id=request.user.id)
     course_runs = course_runs.annotate(
         num_test_dates=Count("test_dates", distinct=True),
-        num_enrolled=Count("enrollments", distinct=True),
+        num_enrolled=Case(
+            When(status=CourseRun.Status.DEMO, then=Value(0)),
+            default=Count(
+                "enrollments",
+                filter=Q(enrollments__user__is_staff=False),
+                distinct=True,
+            ),
+            output_field=IntegerField(),
+        ),
     ).order_by(F("semester").desc(nulls_last=True), "study_program", "course_level")
 
     return render(
@@ -420,8 +429,10 @@ def course_run_overview(
         id=course_run_id,
         course=course,
     )
-    enrolled_user_ids = set(
-        course_run.enrollments.values_list("user_id", flat=True)
+    enrolled_user_ids = (
+        set(course_run.enrollments.values_list("user_id", flat=True))
+        if course_run.status != CourseRun.Status.DEMO
+        else set()
     )
     participants = ProgressCalculator(course).get_instructor_overview(
         enrolled_user_ids
@@ -498,6 +509,8 @@ def course_run_enrollments(
     if request.method == "POST":
         course_user_id = request.POST.get("course_user_id")
         enrollment_id = request.POST.get("remove_enrollment_id")
+        move_enrollment_id = request.POST.get("move_enrollment_id")
+        target_run_id = request.POST.get("target_run_id")
         if course_user_id:
             course_user = get_object_or_404(
                 CourseUser.objects.select_related("user"),
@@ -524,6 +537,30 @@ def course_run_enrollments(
             messages.success(
                 request, f"Removed {username} from {course_run.title}."
             )
+        elif move_enrollment_id and target_run_id:
+            enrollment = get_object_or_404(
+                CourseRunEnrollment.objects.select_related("user"),
+                id=move_enrollment_id,
+                course_run=course_run,
+            )
+            target_run = get_object_or_404(
+                CourseRun.objects.exclude(
+                    enrollments__user=enrollment.user
+                ),
+                id=target_run_id,
+                course=ctx.course,
+            )
+            with transaction.atomic():
+                CourseRunEnrollment.objects.create(
+                    user=enrollment.user,
+                    course_run=target_run,
+                    sequence=enrollment.sequence,
+                )
+                enrollment.delete()
+            messages.success(
+                request,
+                f"Moved {enrollment.user.username} to {target_run.title}.",
+            )
         return redirect(
             "courses:course_run_enrollments",
             slug=slug,
@@ -540,6 +577,24 @@ def course_run_enrollments(
         .select_related("user")
         .order_by("user__username")
     )
+    all_course_runs = list(CourseRun.objects.filter(course=ctx.course).order_by("title"))
+    enrolled_run_ids_by_user: dict[int, set[int]] = {}
+    for user_id, run_id in CourseRunEnrollment.objects.filter(
+        course_run__course=ctx.course,
+        user_id__in=enrolled_user_ids,
+    ).values_list("user_id", "course_run_id"):
+        enrolled_run_ids_by_user.setdefault(user_id, set()).add(run_id)
+    enrollment_rows = [
+        {
+            "enrollment": enrollment,
+            "candidate_runs": [
+                run
+                for run in all_course_runs
+                if run.id not in enrolled_run_ids_by_user.get(enrollment.user_id, set())
+            ],
+        }
+        for enrollment in enrollments
+    ]
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -549,6 +604,7 @@ def course_run_enrollments(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "enrollments": enrollments,
+            "enrollment_rows": enrollment_rows,
             "available_participants": available_participants,
         },
     )

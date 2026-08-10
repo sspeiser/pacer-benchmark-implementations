@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -580,7 +581,7 @@ class ProgressCalculator:
 
         # Get all participants
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         )
         if user_ids is not None:
             participants = participants.filter(user_id__in=user_ids)
@@ -595,7 +596,9 @@ class ProgressCalculator:
 
         # Get all enrollments for all participants
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course,
+            course_run__status__in=("active", "completed"),
+            user_id__in=participant_ids,
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
@@ -620,20 +623,35 @@ class ProgressCalculator:
         # Batch load all test registrations with results
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
+            test_date__course_run__status__in=("active", "completed"),
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data
-        # {user_id: {test_id: registration}}
+        # Keep a passing attempt in preference to a failed attempt; otherwise
+        # use the latest attempt. This gives one course-level result per test.
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
         for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
+            user_lookup = registration_lookup.setdefault(reg.user_id, {})
+            existing = user_lookup.get(reg.test_id)
+            reg_passed = bool(
+                hasattr(reg, "result") and reg.result and reg.result.passed
+            )
+            existing_passed = bool(
+                existing
+                and hasattr(existing, "result")
+                and existing.result
+                and existing.result.passed
+            )
+            if (
+                existing is None
+                or (reg_passed and not existing_passed)
+                or (
+                    reg_passed == existing_passed
+                    and reg.test_date.scheduled_at
+                    > existing.test_date.scheduled_at
+                )
+            ):
+                user_lookup[reg.test_id] = reg
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -751,6 +769,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -1007,9 +1026,12 @@ class ProgressCalculator:
         tests = Test.objects.filter(course=self.course).prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=("active", "completed"),
+                )
+                .select_related("result", "test_date")
+                .order_by("-result__passed", "-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         ).order_by("running_number")

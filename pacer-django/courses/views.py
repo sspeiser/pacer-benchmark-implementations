@@ -480,9 +480,12 @@ def course_tests(
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(
+                    user=user,
+                    test_date__course_run__status__in=("active", "completed"),
+                )
+                .select_related("result", "test_date")
+                .order_by("-result__passed", "-test_date__scheduled_at"),
                 to_attr="user_registrations",
             )
         )

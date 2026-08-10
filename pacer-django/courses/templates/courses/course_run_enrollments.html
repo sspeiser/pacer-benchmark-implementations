@@ -28,15 +28,28 @@
     <table>
         <thead><tr><th>Participant</th><th>Action</th></tr></thead>
         <tbody>
-        {% for enrollment in enrollments %}
+        {% for row in enrollment_rows %}
         <tr>
-            <td>{{ enrollment.user.username }} ({{ enrollment.user.email }})</td>
+            <td>{{ row.enrollment.user.username }} ({{ row.enrollment.user.email }})</td>
             <td>
                 <form method="post">
                     {% csrf_token %}
-                    <input type="hidden" name="remove_enrollment_id" value="{{ enrollment.id }}">
+                    <input type="hidden" name="remove_enrollment_id" value="{{ row.enrollment.id }}">
                     <button type="submit">Remove from run</button>
                 </form>
+                {% if row.candidate_runs %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="move_enrollment_id" value="{{ row.enrollment.id }}">
+                    <label for="target-run-{{ row.enrollment.id }}">Move to another run</label>
+                    <select id="target-run-{{ row.enrollment.id }}" name="target_run_id" required>
+                        {% for run in row.candidate_runs %}
+                        <option value="{{ run.id }}">{{ run.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit">Move to another run</button>
+                </form>
+                {% endif %}
             </td>
         </tr>
         {% empty %}<tr><td colspan="2">No participants enrolled.</td></tr>{% endfor %}
