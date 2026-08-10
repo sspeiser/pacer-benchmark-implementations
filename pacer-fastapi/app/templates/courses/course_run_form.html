@@ -1,0 +1,67 @@
+{% extends "courses/course_base.html" %}
+{% set editing = course_run is not none %}
+{% set v = values or {} %}
+
+{% block title %}{{ "Edit course run" if editing else "Create course run" }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ "Edit course run" if editing else "Create course run" }}</h1>
+<div class="card" style="max-width:720px">
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if editing %}<input type="hidden" name="_editing" value="1">{% endif %}
+
+  <div class="field"><label for="title">Title</label>
+    <input type="text" id="title" name="title" required value="{{ v.get('title', course_run.title if editing else '') }}">
+  </div>
+  <div class="field"><label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester" value="{{ v.get('semester', course_run.semester if editing and course_run.semester else '') }}" placeholder="2026-WS">
+  </div>
+  <div class="grid grid-2">
+    <div class="field"><label for="study_program">Study program</label>
+      {% set selected_program = v.get('study_program', course_run.study_program if editing else '') %}
+      <select id="study_program" name="study_program" required>
+        <option value="BIF" {% if selected_program == 'BIF' %}selected{% endif %}>BIF</option>
+        <option value="BWI" {% if selected_program == 'BWI' %}selected{% endif %}>BWI</option>
+      </select>
+    </div>
+    <div class="field"><label for="course_level">Course level</label>
+      {% set selected_level = v.get('course_level', course_run.course_level if editing else '') %}
+      <select id="course_level" name="course_level" required>
+        <option value="PRO-1" {% if selected_level == 'PRO-1' %}selected{% endif %}>PRO-1</option>
+        <option value="PRO-2" {% if selected_level == 'PRO-2' %}selected{% endif %}>PRO-2</option>
+      </select>
+    </div>
+  </div>
+  <div class="grid grid-2">
+    <div class="field"><label for="instructor">Instructor</label>
+      {% set selected_instructor = v.get('instructor', course_run.instructor_id|string if editing and course_run.instructor_id else '') %}
+      <select id="instructor" name="instructor" required>
+        {% for candidate in instructors %}<option value="{{ candidate.id }}" {% if selected_instructor == candidate.id|string %}selected{% endif %}>{{ candidate.username }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="status">Status</label>
+      {% set selected_status = v.get('status', course_run.status if editing else 'active') %}
+      <select id="status" name="status">
+        <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+        <option value="completed" {% if selected_status == 'completed' %}selected{% endif %}>Completed</option>
+        <option value="demo" {% if selected_status == 'demo' %}selected{% endif %}>Demo</option>
+      </select>
+    </div>
+  </div>
+  <div class="grid grid-2">
+    <div class="field"><label for="start_date">Start date</label><input type="date" id="start_date" name="start_date" required value="{{ v.get('start_date', course_run.start_date.isoformat() if editing else '') }}"></div>
+    <div class="field"><label for="end_date">End date</label><input type="date" id="end_date" name="end_date" required value="{{ v.get('end_date', course_run.end_date.isoformat() if editing else '') }}"></div>
+  </div>
+  <div class="grid grid-2">
+    <div class="field"><label for="weeks">Weeks</label><input type="number" id="weeks" name="weeks" min="1" value="{{ v.get('weeks', course_run.weeks if editing else 12) }}"></div>
+    <div class="field"><label for="test_date_count">Test date count</label><input type="number" id="test_date_count" name="test_date_count" min="0" value="{{ v.get('test_date_count', course_run.test_date_count if editing else 6) }}"></div>
+  </div>
+  <div class="field"><label for="excluded_weeks">Excluded weeks</label>
+    <input type="text" id="excluded_weeks" name="excluded_weeks" value="{{ v.get('excluded_weeks', form_excluded_weeks if editing else '') }}" placeholder="e.g. 2, 5">
+  </div>
+  <button type="submit" class="btn btn-primary">{{ "Update course run" if editing else "Create course run" }}</button>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
+</form>
+</div>
+{% endblock %}
