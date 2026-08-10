@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -415,6 +416,23 @@ class ProgressCalculator:
 
         return results
 
+    def get_run_overview(self, course_run: CourseRun) -> list[ParticipantOverviewRow]:
+        """
+        Instructor overview scoped to a single course run's roster.
+
+        Returns the same per-participant figures as get_instructor_overview,
+        restricted to the participants actually enrolled in the given run.
+        """
+        from courses.models import CourseRunEnrollment
+
+        enrolled_ids = set(
+            CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
+                "user_id", flat=True
+            )
+        )
+        rows = self.get_instructor_overview()
+        return [row for row in rows if row.user_id in enrolled_ids]
+
     def get_students_not_enrolled_in_new_runs(self) -> list[dict[str, Any]]:
         """
         Get participants who haven't finished but also haven't registered
@@ -567,7 +585,6 @@ class ProgressCalculator:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,

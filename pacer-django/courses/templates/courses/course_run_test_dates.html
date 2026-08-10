@@ -3,7 +3,7 @@
 {% block course_content %}
 
 <section>
-    <h2>{{ course_run.title }}</h2>
+    <h2>Test dates — {{ course_run.title }}</h2>
 
     {% if messages %}
     <div class="messages">
@@ -26,8 +26,8 @@
     </p>
 
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
     </div>
 
     <h3>Test dates</h3>
