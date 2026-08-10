@@ -30,6 +30,9 @@ type PageData struct {
 	Course     *models.Course
 	Flash      []FlashMessage
 	ActiveTab  string
+	// ActiveRuns lists the course's Active runs the signed-in user is the
+	// assigned instructor of; rendered as direct menu entries by the sidebar.
+	ActiveRuns []models.CourseRun
 	Data       map[string]any
 }
 
@@ -50,11 +53,14 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
-// NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+// NewRenderer creates a renderer from a pre-parsed base template and the
+// database handle used to enrich shared page data (e.g. the instructor menu's
+// active runs list).
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
@@ -69,6 +75,11 @@ func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageDa
 		log.Printf("template parse error (%s): %v", name, err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
+	}
+	// The instructor sidebar lists the Active runs the signed-in user
+	// lectures; compute it centrally so every instructor page agrees.
+	if data.User != nil && data.Course != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		data.ActiveRuns = loadActiveRuns(r.db, data.Course.ID, data.User.ID)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := cloned.ExecuteTemplate(w, name, data); err != nil {
