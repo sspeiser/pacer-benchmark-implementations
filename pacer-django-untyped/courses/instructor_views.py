@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1547,5 +1548,136 @@ def record_test_results(
             "registrations": registrations,
             "course_tests": course_tests,
             "available_participants": available_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single participant.
+
+    Shows the student's whole history in the course: statistics, enrolled
+    course runs, unit progress (finished / in-progress), and test history
+    with recorded results.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Resolve the participant — must be a non-staff participant of this course
+    participant = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+    if participant.user.is_staff:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    user = participant.user
+    pace = participant.pace or "normal"
+
+    # --- Statistics (reuse ProgressCalculator) ---
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    row = None
+    for p in overview:
+        if p.user_id == user.id:
+            row = p
+            break
+
+    if row is None:
+        messages.error(request, "Participant data not found.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Determine next test info
+    next_test_obj = _get_next_not_yet_passed_test(user, course)
+
+    # --- Course runs the student is enrolled in ---
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    run_list = []
+    for e in enrollments:
+        cr = e.course_run
+        run_list.append({
+            "title": cr.title,
+            "start_date": cr.start_date,
+            "end_date": cr.end_date,
+            "status_label": cr.get_status_display(),
+            "sequence": e.sequence,
+        })
+
+    # --- Unit progress ---
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    progress_records = list(
+        UnitProgress.objects.filter(user=user, unit__course=course)
+    )
+    progress_map = {pr.unit_id: pr for pr in progress_records}
+
+    finished_units = []
+    in_progress_units = []
+    for unit in units:
+        pr = progress_map.get(unit.id)
+        if pr and pr.finished_at:
+            finished_units.append({
+                "number": unit.running_number,
+                "title": unit.title,
+                "finished_at": pr.finished_at,
+            })
+        elif pr and pr.started_at:
+            in_progress_units.append({
+                "number": unit.running_number,
+                "title": unit.title,
+            })
+
+    # --- Test history (all registrations, with results) ---
+    registrations = (
+        TestRegistration.objects.filter(
+            user=user, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    test_sittings = []
+    for reg in registrations:
+        result = getattr(reg, "result", None)
+        sitting = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        if result:
+            sitting["has_result"] = True
+            sitting["attended"] = result.attended
+            sitting["score_percentage"] = result.score_percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        else:
+            sitting["has_result"] = False
+        test_sittings.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "user": user,
+            "pace_label": participant.get_pace_display() if participant.pace else "Normal",
+            "row": row,
+            "next_test_obj": next_test_obj,
+            "run_list": run_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
         },
     )
