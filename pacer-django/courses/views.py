@@ -496,8 +496,7 @@ def course_tests(
     )
 
     # Build cross-run aggregated registration map keyed by test number.
-    # For each test running_number, keep the best registration (passed > failed > any).
-    from collections import defaultdict
+    # For each test running_number, keep the best registration (passed > attended > any).
     cross_run_map: dict[int, TestRegistration] = {}
     for test in tests:
         for reg in getattr(test, "user_registrations", []):
@@ -515,6 +514,13 @@ def course_tests(
                 new_passed = getattr(reg, "result", None) and getattr(reg.result, "passed", None)
                 old_passed = getattr(existing, "result", None) and getattr(existing.result, "passed", None)
                 if new_passed is True and old_passed is not True:
+                    cross_run_map[test_num] = reg
+                elif new_passed is not True and old_passed is True:
+                    continue
+                # Among non-passed results, prefer attended over not-attended
+                new_attended = bool(getattr(reg, "result", None) and getattr(reg.result, "attended", False))
+                old_attended = bool(getattr(existing, "result", None) and getattr(existing.result, "attended", False))
+                if new_attended and not old_attended:
                     cross_run_map[test_num] = reg
 
     # Build per-test aggregated registration for template
