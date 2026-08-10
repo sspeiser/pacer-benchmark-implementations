@@ -432,7 +432,10 @@ public class CourseController {
         // User's test registrations — aggregate across ALL runs (cross-run progress)
         List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
 
-        // Build best registration/result per test by looking at all runs
+        // Build best registration/result per test by looking at all runs.
+        // Prefer attended results: a pass counts only when the student attended,
+        // and a failure only when attended. Absent registrations are treated as
+        // "not taken" and do not determine the outcome.
         Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
         Map<Long, TestResult> resultByTestId = new LinkedHashMap<>();
         for (Test test : tests) {
@@ -444,17 +447,25 @@ public class CourseController {
                 Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
                 if (resultOpt.isPresent()) {
                     TestResult result = resultOpt.get();
-                    if (Boolean.TRUE.equals(result.getPassed())) {
+                    // Prefer attended results for determining outcome.
+                    if (result.isAttended() && Boolean.TRUE.equals(result.getPassed())) {
                         bestReg = reg;
                         bestResult = result;
                         foundPass = true;
-                        break; // prefer pass, stop looking
-                    } else if (bestReg == null) {
+                        break; // attended pass is the best — stop looking
+                    } else if (result.isAttended() && !foundPass) {
+                        // Attended result (fail or ungraded); prefer over non-attended.
+                        if (!Boolean.FALSE.equals(result.getPassed()) || bestResult == null || !bestResult.isAttended()) {
+                            bestReg = reg;
+                            bestResult = result;
+                        }
+                    } else if (!result.isAttended() && bestResult == null) {
+                        // Absent — keep as fallback, but don't count for pass/fail.
                         bestReg = reg;
                         bestResult = result;
                     }
                 } else if (bestReg == null) {
-                    bestReg = reg;
+                    bestReg = reg; // registration without any result
                 }
             }
             if (bestReg != null) registrationByTestId.put(test.getId(), bestReg);
