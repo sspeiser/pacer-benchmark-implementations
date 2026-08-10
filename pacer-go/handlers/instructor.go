@@ -76,13 +76,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		// Load participants
+		// Load participants. Staff-role users never appear on any overview,
+		// even one they are genuinely enrolled in.
 		rows, err := db.Query(`
 			SELECT u.id, u.email, u.first_name, u.last_name,
 			       cu2.pace, cu2.granted_at
 			FROM course_users cu2
 			JOIN users u ON u.id = cu2.user_id
-			WHERE cu2.course_id = ? AND cu2.is_participant = 1
+			WHERE cu2.course_id = ? AND cu2.is_participant = 1 AND u.is_staff = 0
 			ORDER BY u.last_name, u.first_name`, course.ID)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
@@ -477,7 +478,16 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			}
 			_ = json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
 			db.QueryRow(`SELECT COUNT(*) FROM test_dates WHERE course_run_id = ?`, item.Run.ID).Scan(&item.TestDateCount)
-			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, item.Run.ID).Scan(&item.EnrollmentCount)
+			// Enrolled counts exclude staff-role users and every enrollment
+			// made in a Demo run, so neither leaks into any run's figures.
+			if item.Run.Status == "demo" {
+				item.EnrollmentCount = 0
+			} else {
+				db.QueryRow(`
+					SELECT COUNT(*) FROM course_run_enrollments cre
+					JOIN users u ON u.id = cre.user_id
+					WHERE cre.course_run_id = ? AND u.is_staff = 0`, item.Run.ID).Scan(&item.EnrollmentCount)
+			}
 			runItems = append(runItems, item)
 		}
 		rows.Close()
