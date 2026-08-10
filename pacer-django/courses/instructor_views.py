@@ -905,6 +905,43 @@ def course_run_schedule(
     )
 
 
+def _get_next_not_yet_passed_test(
+    course: Course, user_obj: Any  # accounts.models.User
+) -> Test | None:
+    """
+    Find the lowest-numbered test in the course for which *user_obj* has no
+    recorded passing result (attended=True AND passed=True).
+
+    A test that was failed, missed, or is merely registered-for / ungraded does
+    NOT count as passed.
+
+    Returns None if every test already has a passing result.
+    """
+    tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+    if not tests:
+        return None
+
+    # Gather all registrations for this user in the course (across runs)
+    regs = TestRegistration.objects.filter(
+        test__course=course, user=user_obj
+    ).select_related("result", "test")
+
+    # Build set of test_ids that have a passing result
+    passed_test_ids: set[int] = set()
+    for reg in regs:
+        if hasattr(reg, "result") and reg.result is not None:
+            res = reg.result
+            if res.attended and res.passed is True:
+                passed_test_ids.add(reg.test_id)
+
+    for test in tests:
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -917,7 +954,9 @@ def record_test_results(
     Record or edit test results for all registrations on a test date.
 
     GET: Shows form pre-filled with existing results.
-    POST: Creates or updates TestResult for each registration.
+    POST (save_results): Creates or updates TestResult for each registration.
+    POST (add_participant): Registers a walk-in participant for this test date.
+    POST (change_test): Changes which test an existing registration is for.
     """
     assert ctx is not None
     course = ctx.course
@@ -933,6 +972,120 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Gather course participants and tests for the template
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Registered user ids on this date (to exclude from walk-in picker)
+    registered_user_ids = set(registrations.values_list("user_id", flat=True))
+
+    # Handle "add participant" (walk-in) action
+    if request.method == "POST" and request.POST.get("action") == "add_participant":
+        participant_id_str = request.POST.get("add_participant_id")
+        test_id_str = request.POST.get("add_test_id")
+
+        if not participant_id_str:
+            messages.error(request, "No participant selected.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        participant_cu = get_object_or_404(
+            CourseUser, id=participant_id_str, course=course, is_participant=True
+        )
+        participant_user = participant_cu.user
+
+        # Determine which test to register for
+        target_test: Test | None = None
+        if test_id_str:
+            target_test = get_object_or_404(Test, id=test_id_str, course=course)
+        else:
+            # Default to next not-yet-passed test
+            target_test = _get_next_not_yet_passed_test(course, participant_user)
+            if target_test is None:
+                messages.error(
+                    request,
+                    f"{participant_user.username} has passed all tests. "
+                    "Please choose a specific test.",
+                )
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+        # Check for duplicate registration
+        if TestRegistration.objects.filter(
+            user=participant_user, test=target_test, test_date=test_date
+        ).exists():
+            messages.warning(
+                request,
+                f"{participant_user.username} is already registered for "
+                f"{target_test.title} on this date.",
+            )
+        else:
+            TestRegistration.objects.create(
+                user=participant_user, test=target_test, test_date=test_date
+            )
+            messages.success(
+                request,
+                f"Registered {participant_user.username} for {target_test.title}.",
+            )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Handle "change test" action
+    if request.method == "POST" and request.POST.get("action") == "change_test":
+        reg_id_str = request.POST.get("change_reg_id")
+        new_test_id_str = request.POST.get("change_test_id")
+
+        if not reg_id_str or not new_test_id_str:
+            messages.error(request, "Missing registration or test selection.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        reg = get_object_or_404(
+            TestRegistration, id=reg_id_str, test_date=test_date
+        )
+        new_test = get_object_or_404(Test, id=new_test_id_str, course=course)
+
+        # Check for duplicate (another registration on same date+user+test)
+        if TestRegistration.objects.exclude(id=reg.id).filter(
+            user=reg.user, test=new_test, test_date=test_date
+        ).exists():
+            messages.warning(
+                request,
+                f"{reg.user.username} is already registered for "
+                f"{new_test.title} on this date.",
+            )
+        else:
+            old_title = reg.test.title
+            reg.test = new_test
+            reg.save(update_fields=["test"])
+            messages.success(
+                request,
+                f"Moved {reg.user.username}'s registration from "
+                f"{old_title} to {new_test.title}.",
+            )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            test_date_id=test_date_id,
+        )
+
+    # Handle grade save action (the existing grid submission)
     if request.method == "POST":
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
@@ -1004,6 +1157,25 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # Build per-participant next-not-yet-passed test map (for defaults)
+    # Keyed by course_user.id for the add-participant form
+    next_test_map: dict[int, int | None] = {}  # course_user.id -> test.id or None
+    # Keyed by user.id for the change-test selects in the grid
+    user_next_test_map: dict[int, int | None] = {}  # user.id -> test.id or None
+    for cu in participants:
+        nxt = _get_next_not_yet_passed_test(course, cu.user)
+        next_test_map[cu.id] = nxt.id if nxt else None
+        user_next_test_map[cu.user_id] = nxt.id if nxt else None
+
+    # Build per-registration data with default change-test selection
+    reg_data: list[dict[str, Any]] = []
+    for reg in registrations:
+        user_nxt = user_next_test_map.get(reg.user_id)
+        reg_data.append({
+            "reg": reg,
+            "default_change_test_id": user_nxt,
+        })
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1012,7 +1184,11 @@ def record_test_results(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "test_date": test_date,
-            "registrations": registrations,
+            "registrations": reg_data,
+            "participants": participants,
+            "all_tests": all_tests,
+            "registered_user_ids": registered_user_ids,
+            "next_test_map": next_test_map,
         },
     )
 

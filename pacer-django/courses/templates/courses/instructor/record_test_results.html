@@ -17,14 +17,44 @@
 </div>
 {% endif %}
 
+{# -- Add walk-in form -- #}
+<form method="post" action="" class="add-participant-form mb">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <label for="add_participant_select">Add participant:</label>
+    <select name="add_participant_id" id="add_participant_select">
+        <option value="">-- choose participant --</option>
+        {% for cu in participants %}
+        <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+    </select>
+    <label for="add_test_select">Test:</label>
+    <select name="add_test_id" id="add_test_select">
+        <option value="">-- choose test --</option>
+        {% for test in all_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+
+{# -- Hidden form used by change-test buttons to submit POST data -------- #}
+<form id="change-test-form" method="post" action="" style="display:none;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="change_test">
+    <input type="hidden" name="change_reg_id">
+    <input type="hidden" name="change_test_id">
+</form>
+
 {% if registrations %}
-<form method="post">
+<form method="post" action="">
     {% csrf_token %}
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -32,12 +62,28 @@
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for entry in registrations %}
+            {% with reg=entry.reg default_test_id=entry.default_change_test_id %}
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td class="change-test-cell">
+                    <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+                    <select name="change_test_id">
+                        {% for test in all_tests %}
+                        <option value="{{ test.id }}"
+                            {% if default_test_id == test.id %}selected{% endif %}>
+                            {{ test.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="change-test-btn btn-secondary"
+                            onclick="var f=document.getElementById('change-test-form');f.querySelector('[name=change_reg_id]').value='{{ reg.id }}';f.querySelector('[name=change_test_id]').value=this.previousElementSibling.value;f.submit();">
+                        Change test
+                    </button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -63,6 +109,7 @@
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
@@ -75,5 +122,24 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+{# -- JavaScript: add-participant default test selection ----------------- #}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var cuNextTestMap = {{ next_test_map|safe }};
+    var addPartSelect = document.getElementById('add_participant_select');
+    var addTestSelect = document.getElementById('add_test_select');
+    if (addPartSelect) {
+        addPartSelect.addEventListener('change', function() {
+            var cuId = this.value;
+            if (cuId && cuNextTestMap[cuId]) {
+                addTestSelect.value = String(cuNextTestMap[cuId]);
+            } else {
+                addTestSelect.value = '';
+            }
+        });
+    }
+});
+</script>
 
 {% endblock %}
