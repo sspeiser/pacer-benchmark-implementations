@@ -35,6 +35,10 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate test result scores: %w", err)
 	}
 
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -156,5 +160,66 @@ func migrateTestResultScores(database *sql.DB) error {
 		return err
 	}
 	log.Printf("Migrated test_results.points to score_percentage (0-100)")
+	return nil
+}
+
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, instructor) and the status column to course_runs.
+// The identity attributes are deliberately left unset — they carry meaning the
+// old data does not determine, and are entered by a person through the edit
+// form afterward. Status is backfilled from the run's own dates: a run whose
+// offering period has already ended is completed, any other is active. The
+// column checks make the migration idempotent: a second run finds every
+// column present and changes nothing.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return err
+	}
+	existing := map[string]bool{}
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, colType string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	columns := []struct{ name, ddl string }{
+		{"semester", `ALTER TABLE course_runs ADD COLUMN semester TEXT`},
+		{"study_program", `ALTER TABLE course_runs ADD COLUMN study_program TEXT`},
+		{"course_level", `ALTER TABLE course_runs ADD COLUMN course_level TEXT`},
+		{"instructor_id", `ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`},
+		{"status", `ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`},
+	}
+	statusAdded := false
+	for _, col := range columns {
+		if existing[col.name] {
+			continue
+		}
+		if _, err := database.Exec(col.ddl); err != nil {
+			return err
+		}
+		if col.name == "status" {
+			statusAdded = true
+		}
+	}
+	if statusAdded {
+		if _, err := database.Exec(`
+			UPDATE course_runs SET status = CASE
+				WHEN date(end_date) < date('now') THEN 'completed'
+				ELSE 'active'
+			END`); err != nil {
+			return err
+		}
+		log.Printf("Migrated course_runs to identity-bearing shape (status backfilled from dates)")
+	}
 	return nil
 }

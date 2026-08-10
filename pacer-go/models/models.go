@@ -151,6 +151,23 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Semester       string // empty = unset (Needs review)
+	StudyProgram   string // empty = unset
+	CourseLevel    string // empty = unset
+	InstructorID   *int64 // nil = unset
+	Status         string // active, completed, demo
+}
+
+// StatusLabel returns the badge text for the run's status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
