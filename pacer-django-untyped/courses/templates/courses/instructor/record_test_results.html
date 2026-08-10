@@ -27,6 +27,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -39,11 +40,13 @@
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
+                           aria-label="Attended"
                            {% if reg.result and reg.result.attended %}checked{% endif %}>
                 </td>
                 <td>
                     <input type="number"
                            name="reg_{{ reg.id }}_percentage"
+                           aria-label="Score"
                            value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
                            min="0"
                            max="100"
@@ -51,7 +54,7 @@
                            style="width: 5rem;">
                 </td>
                 <td>
-                    <select name="reg_{{ reg.id }}_passed">
+                    <select name="reg_{{ reg.id }}_passed" aria-label="Pass/fail">
                         <option value="">—</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
@@ -59,8 +62,12 @@
                 </td>
                 <td>
                     <textarea name="reg_{{ reg.id }}_notes"
+                              aria-label="Notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    <input type="submit" form="change-test-{{ reg.id }}" value="Change test">
                 </td>
             </tr>
             {% endfor %}
@@ -71,9 +78,66 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+{% for reg in registrations %}
+<form id="change-test-{{ reg.id }}" method="post" action="{% url 'courses:change_test_registration' course.slug test_date.id reg.id %}">
+    {% csrf_token %}
+    <select name="test_id" aria-label="Change test for {{ reg.user.username }}">
+        {% for test in tests %}
+        <option value="{{ test.id }}" {% if test.id == reg.next_test_id %}selected{% endif %}>{{ test.title }}</option>
+        {% endfor %}
+    </select>
+</form>
+{% endfor %}
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
+<section class="mt">
+    <h2>Add participant</h2>
+    <form method="post" action="{% url 'courses:add_test_registration' course.slug test_date.id %}">
+        {% csrf_token %}
+        <label for="add-participant-user">Participant</label>
+        <select name="user_id" id="add-participant-user">
+            {% for participant in participants %}
+            <option value="{{ participant.user_id }}" data-next-test="{{ participant.next_test_id|default_if_none:'' }}">{{ participant.user.username }}</option>
+            {% endfor %}
+        </select>
+        <label for="add-participant-test">Test</label>
+        <select name="test_id" id="add-participant-test">
+            {% for test in tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Add participant</button>
+    </form>
+</section>
+
+<script>
+(function () {
+    var participantSelect = document.getElementById("add-participant-user");
+    var testSelect = document.getElementById("add-participant-test");
+    if (!participantSelect || !testSelect) {
+        return;
+    }
+    var testChosen = false;
+    testSelect.addEventListener("change", function () {
+        testChosen = true;
+    });
+    function applyDefault() {
+        if (testChosen) {
+            return;
+        }
+        var option = participantSelect.options[participantSelect.selectedIndex];
+        var nextTest = option ? option.getAttribute("data-next-test") : "";
+        if (nextTest) {
+            testSelect.value = nextTest;
+        } else {
+            testSelect.selectedIndex = -1;
+        }
+    }
+    participantSelect.addEventListener("change", applyDefault);
+    applyDefault();
+})();
+</script>
 {% endblock %}
