@@ -11,7 +11,11 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
-    Optional<CourseUser> findByUserAndCourse(User user, Course course);
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user WHERE cu.user = :user AND cu.course = :course")
+    Optional<CourseUser> findByUserAndCourse(@Param("user") User user, @Param("course") Course course);
+
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user JOIN FETCH cu.course WHERE cu.id = :id")
+    Optional<CourseUser> findWithUserAndCourseById(@Param("id") Long id);
 
     List<CourseUser> findByCourse(Course course);
 
