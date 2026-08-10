@@ -5,9 +5,73 @@ This module contains Django forms for handling user input
 in course management views.
 """
 
-
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from .models import CourseRun, CourseUser
+
+
+class UsernameChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, user):
+        return user.username
+
+
+class CourseRunForm(forms.ModelForm):
+    instructor = UsernameChoiceField(queryset=get_user_model().objects.none())
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, course, **kwargs):
+        super().__init__(*args, **kwargs)
+        instructor_ids = CourseUser.objects.filter(
+            course=course, is_instructor=True
+        ).values("user_id")
+        candidates = get_user_model().objects.filter(
+            Q(is_staff=True) | Q(id__in=instructor_ids)
+        )
+        if self.instance and self.instance.instructor_id:
+            candidates = get_user_model().objects.filter(
+                Q(id__in=candidates.values("id")) | Q(id=self.instance.instructor_id)
+            )
+        self.fields["instructor"].queryset = candidates.distinct().order_by("username")
+        self.fields["instructor"].required = False
+        self.fields["semester"].required = False
+        self.fields["study_program"].required = False
+        self.fields["course_level"].required = False
+        self.fields["excluded_weeks"].required = False
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+        if status != CourseRun.Status.DEMO and not re.fullmatch(
+            r"\d{4}-(SS|WS)", semester or ""
+        ):
+            self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+        if cleaned_data.get("excluded_weeks") is None:
+            cleaned_data["excluded_weeks"] = []
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
