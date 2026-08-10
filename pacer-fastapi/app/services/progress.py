@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -140,6 +140,20 @@ class ParticipantInfo:
     next_unit: str = ""
     next_test: str = ""
     course_run_count: int = 0
+    # New per-student metrics (populated by get_run_participant_overview)
+    total_test_failures: int = 0
+    open_failures: int | None = None  # None when participant has no next test
+    days_since_last_attended: int | None = None  # None when never attended a test
+    has_future_registration: bool = False
+
+
+@dataclass
+class NextTestSummaryRow:
+    """One row of the next-test summary table on the run overview."""
+
+    test: Test
+    up_next: int = 0
+    second_or_later_try: int = 0
 
 
 class ProgressCalculator:
@@ -585,11 +599,118 @@ class ProgressCalculator:
 
         return participants
 
+    # ---- Helper methods for per-student metrics on the run overview ----
+
+    def _count_total_test_failures(self, user_id: int) -> int:
+        """Count total failed sittings across all course tests.
+
+        A failed sitting is a TestResult where attended=True AND passed=False.
+        """
+        count = (
+            self.db.query(TestResult)
+            .join(TestRegistration, TestRegistration.id == TestResult.test_registration_id)
+            .join(Test, Test.id == TestRegistration.test_id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == False,  # noqa: E712
+            )
+            .count()
+        )
+        return count
+
+    def _get_next_test_for_user(self, user_id: int) -> Test | None:
+        """Return the lowest-numbered test with no recorded passing result."""
+        tests = (
+            self.db.query(Test)
+            .filter(Test.course_id == self.course.id)
+            .order_by(Test.running_number)
+            .all()
+        )
+        for test in tests:
+            has_passing = (
+                self.db.query(TestResult)
+                .join(TestRegistration, TestRegistration.id == TestResult.test_registration_id)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    TestRegistration.test_id == test.id,
+                    TestResult.attended == True,  # noqa: E712
+                    TestResult.passed == True,  # noqa: E712
+                )
+                .count()
+                > 0
+            )
+            if not has_passing:
+                return test
+        return None
+
+    def _count_failures_for_test(self, user_id: int, test_id: int) -> int:
+        """Count failed sittings of a specific test for a user."""
+        count = (
+            self.db.query(TestResult)
+            .join(TestRegistration, TestRegistration.id == TestResult.test_registration_id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id == test_id,
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == False,  # noqa: E712
+            )
+            .count()
+        )
+        return count
+
+    def _days_since_last_attended(self, user_id: int) -> int | None:
+        """Return whole days since the most recent attended test, or None if never attended."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Find the most recent test_date.scheduled_at where the user has an attended result
+        most_recent = (
+            self.db.query(TestDate.scheduled_at)
+            .join(TestRegistration, TestRegistration.test_date_id == TestDate.id)
+            .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .join(Test, Test.id == TestRegistration.test_id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                TestResult.attended == True,  # noqa: E712
+            )
+            .order_by(TestDate.scheduled_at.desc())
+            .first()
+        )
+        if most_recent is None:
+            return None
+
+        last_dt = most_recent[0]
+        if last_dt.tzinfo is None:
+            last_dt = last_dt.replace(tzinfo=BERLIN_TZ)
+        delta = now - last_dt
+        return delta.days
+
+    def _has_future_registration(self, user_id: int) -> bool:
+        """Check if the user has any test registration for a future date."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        count = (
+            self.db.query(TestRegistration)
+            .join(TestDate, TestDate.id == TestRegistration.test_date_id)
+            .join(Test, Test.id == TestRegistration.test_id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                TestDate.scheduled_at > now,
+            )
+            .count()
+        )
+        return count > 0
+
     def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
         """Return overview of participants enrolled in a specific course run.
 
         Excludes staff-role users and Demo-run enrollments from progression figures.
         Course runs count reflects all non-Demo enrollments the participant holds.
+        Enriches each participant with per-student metrics (total failures, open
+        failures, days since last attended, future registration).
         """
         # Get the user_ids enrolled in this run (exclude demo-run enrollments)
         enrollment_rows = (
@@ -646,6 +767,54 @@ class ProgressCalculator:
             pace = cu.pace if cu else "normal"
             info = self._build_participant_info(user.id, pace)
             info.course_run_count = run_counts.get(user.id, 0)
+
+            # Compute new per-student metrics
+            info.total_test_failures = self._count_total_test_failures(user.id)
+
+            next_test = self._get_next_test_for_user(user.id)
+            if next_test is not None:
+                info.open_failures = self._count_failures_for_test(user.id, next_test.id)
+            else:
+                info.open_failures = None  # Has passed every test
+
+            info.days_since_last_attended = self._days_since_last_attended(user.id)
+            info.has_future_registration = self._has_future_registration(user.id)
+
             participants.append(info)
 
         return participants
+
+    def get_next_test_summary(
+        self, course_run_id: int, participants: list[ParticipantInfo]
+    ) -> list[NextTestSummaryRow]:
+        """Compute the next-test summary for this run's participants.
+
+        For each course test, count how many participants have it as their
+        next test (up_next) and, of those, how many have at least one failed
+        sitting of it (second_or_later_try).
+        """
+        # Build a map: test_id -> list of user_ids who have this test as "next"
+        next_test_map: dict[int, list[int]] = {}
+        for p in participants:
+            next_test = self._get_next_test_for_user(p.user_id)
+            if next_test is not None:
+                next_test_map.setdefault(next_test.id, []).append(p.user_id)
+
+        # Build rows for every course test
+        summary: list[NextTestSummaryRow] = []
+        for test in self.course.tests:
+            user_ids_with_this_next = next_test_map.get(test.id, [])
+            up_next = len(user_ids_with_this_next)
+
+            # Of those, how many have at least one failed sitting?
+            second_or_later = 0
+            for uid in user_ids_with_this_next:
+                failures = self._count_failures_for_test(uid, test.id)
+                if failures > 0:
+                    second_or_later += 1
+
+            summary.append(
+                NextTestSummaryRow(test=test, up_next=up_next, second_or_later_try=second_or_later)
+            )
+
+        return summary

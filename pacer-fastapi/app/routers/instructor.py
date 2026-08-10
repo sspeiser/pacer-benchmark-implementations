@@ -661,6 +661,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run_id)
+    next_test_summary = calc.get_next_test_summary(course_run_id, participants)
 
     if format == "csv":
         output = io.StringIO()
@@ -674,9 +675,10 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -690,9 +692,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_test_failures,
+                    p.open_failures if p.open_failures is not None else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "✓" if p.has_future_registration else "",
                     p.status.label,
                 ]
             )
@@ -706,7 +709,13 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update(
+        {
+            "course_run": course_run,
+            "participants": participants,
+            "next_test_summary": next_test_summary,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
