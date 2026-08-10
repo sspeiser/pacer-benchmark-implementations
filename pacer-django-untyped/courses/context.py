@@ -8,7 +8,7 @@ user permissions and course information for views.
 
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 
 class CourseContext:
@@ -40,6 +40,7 @@ class CourseContext:
         # Course-specific (populated when course_slug is provided)
         self.course = course
         self.course_user = course_user
+        self._instructor_course_runs = None
 
     @property
     def is_instructor(self):
@@ -61,6 +62,22 @@ class CourseContext:
         if not self.course_user:
             return False
         return self.course_user.is_participant or self.course_user.is_instructor
+
+    @property
+    def instructor_course_runs(self):
+        """Active runs in this course assigned to the signed-in instructor."""
+        if self._instructor_course_runs is None:
+            if self.course is None:
+                self._instructor_course_runs = []
+            else:
+                self._instructor_course_runs = list(
+                    CourseRun.objects.filter(
+                        course=self.course,
+                        instructor_id=self.user_id,
+                        status=CourseRun.Status.ACTIVE,
+                    ).order_by("start_date", "title")
+                )
+        return self._instructor_course_runs
 
     @property
     def pace(self):
