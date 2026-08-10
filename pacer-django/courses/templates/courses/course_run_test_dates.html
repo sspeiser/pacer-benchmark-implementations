@@ -1,0 +1,65 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ course_run.title }} — Test dates</h2>
+
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <p class="muted">
+        {{ course_run.start_date|date }} – {{ course_run.end_date|date }} ·
+        Semester: {{ course_run.semester|default:"—" }} ·
+        Study program: {% if course_run.study_program %}{{ course_run.study_program }}{% else %}Needs review{% endif %} ·
+        Course level: {% if course_run.course_level %}{{ course_run.course_level }}{% else %}Needs review{% endif %} ·
+        Instructor: {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %} ·
+        <span class="status {% if course_run.status == 'active' %}status-green{% elif course_run.status == 'demo' %}status-blue{% else %}status-grey{% endif %}">{{ course_run.get_status_display }}</span>
+    </p>
+
+    <p>
+        <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-primary">Create test dates</a>
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">Schedule</a>
+    </p>
+
+    {% if course_run.test_dates.all %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for test_date in course_run.test_dates.all %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if test_date.registration_deadline %}
+                        {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ test_date.registrations.all|length }}</td>
+                <td>
+                    <a href="{% url 'courses:record_test_results' course.slug test_date.id %}">Record results</a>
+                    <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}">Export CSV</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates yet.</p>
+    {% endif %}
+</section>
+
+{% endblock %}
