@@ -12,12 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -468,7 +468,11 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = (
+                    float(past_reg.result.percentage)
+                    if past_reg.result.percentage is not None
+                    else None
+                )
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,36 +805,46 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        percentages: dict[int, Decimal | None] = {}
         for reg in registrations:
-            prefix = f"reg_{reg.id}"
-            attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
-            passed_str = request.POST.get(f"{prefix}_passed", "")
-            notes = request.POST.get(f"{prefix}_notes", "").strip()
+            value = request.POST.get(f"reg_{reg.id}_percentage", "").strip()
+            try:
+                percentage = Decimal(value) if value else None
+            except InvalidOperation:
+                percentage = None
+                messages.error(
+                    request, "Percentage must be a number between 0 and 100."
+                )
+                break
+            if percentage is not None and (
+                not percentage.is_finite()
+                or not Decimal("0") <= percentage <= Decimal("100")
+            ):
+                messages.error(request, "Percentage must be between 0 and 100.")
+                break
+            percentages[reg.id] = percentage
+        else:
+            for reg in registrations:
+                prefix = f"reg_{reg.id}"
+                passed_str = request.POST.get(f"{prefix}_passed", "")
+                passed: bool | None = None
+                if passed_str == "true":
+                    passed = True
+                elif passed_str == "false":
+                    passed = False
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults={
+                        "attended": request.POST.get(f"{prefix}_attended") == "on",
+                        "percentage": percentages[reg.id],
+                        "passed": passed,
+                        "notes": request.POST.get(f"{prefix}_notes", "").strip(),
+                        "recorded_by": request.user,
+                    },
+                )
 
-            passed: bool | None = None
-            if passed_str == "true":
-                passed = True
-            elif passed_str == "false":
-                passed = False
-
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
-
-        messages.success(request, "Test results saved successfully.")
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
