@@ -1047,6 +1047,154 @@ def participant_overview(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs, unit progress,
+    and complete test history across their whole history in the course.
+    """
+    from accounts.models import User
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Fetch the student's user record
+    student_user = get_object_or_404(
+        User, id=user_id
+    )
+
+    # Verify the student is actually a participant of this course
+    course_user = CourseUser.objects.filter(
+        user=student_user, course=course, is_participant=True
+    ).first()
+    if course_user is None:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get statistics from the instructor overview (course-wide, not scoped)
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    stats = None
+    for p in all_participants:
+        if p.user_id == user_id:
+            stats = p
+            break
+
+    if stats is None:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get the student's pace (use current pace from CourseUser, not cached)
+    pace_display = course_user.pace or "normal"
+
+    # Fetch next test info for display
+    next_test = _get_next_not_yet_passed_test(student_user, course)
+
+    # Fetch course runs the student is enrolled in
+    student_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    course_runs_info = []
+    for enrollment in student_enrollments:
+        run = enrollment.course_run
+        course_runs_info.append({
+            "run": run,
+            "title": run.title,
+            "start_date": run.start_date,
+            "end_date": run.end_date,
+            "status_display": run.get_status_display(),
+            "sequence": enrollment.sequence,
+        })
+
+    # Fetch unit progress - finished and in-progress units only
+    from .models import UnitProgress
+
+    finished_units = (
+        UnitProgress.objects.filter(
+            user=student_user,
+            unit__course=course,
+            finished_at__isnull=False,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    in_progress_units = (
+        UnitProgress.objects.filter(
+            user=student_user,
+            unit__course=course,
+            started_at__isnull=False,
+            finished_at__isnull=True,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Fetch test registration history with results
+    student_registrations = (
+        TestRegistration.objects.filter(
+            user=student_user,
+            test__course=course,
+        )
+        .exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    test_history = []
+    for reg in student_registrations:
+        entry = {
+            "registration": reg,
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        result = None
+        if hasattr(reg, "result") and reg.result:
+            result = reg.result
+        if result is not None:
+            entry["attended"] = result.attended
+            entry["score_percentage"] = result.score_percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes
+        else:
+            # No result recorded yet - awaiting
+            entry["attended"] = None
+            entry["score_percentage"] = None
+            entry["passed"] = None
+            entry["notes"] = ""
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student_user": student_user,
+            "stats": stats,
+            "pace_display": pace_display,
+            "next_test": next_test,
+            "course_runs_info": course_runs_info,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
+
+
 class WeekScheduleCell:
     """A cell in the schedule grid showing what's due for a pace/run combination."""
 
