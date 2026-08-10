@@ -220,12 +220,12 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -234,7 +234,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Registered";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -254,15 +254,22 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Attendance is authoritative: absent means the test was not taken.
+            if (!result.isAttended()) {
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail recorded → awaiting a grade
+            return TestStatus.PENDING_GRADE;
         }
-        return TestStatus.REGISTERED;
+        // Registered, no result yet → awaiting a grade
+        return TestStatus.PENDING_GRADE;
     }
 
     // =========================================================================
@@ -307,6 +314,7 @@ public class ProgressService {
     /**
      * Aggregate test results for a user across all runs they have ever been enrolled in.
      * For each test (by test ID), picks the best result: pass > fail > no result.
+     * A test counts as failed only when the student attended and was graded as failing.
      */
     private AggregatedTestResults aggregateTestResults(User user, Course course) {
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
@@ -321,13 +329,18 @@ public class ProgressService {
             for (TestRegistration reg : regs) {
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) {
-                        hasPass = true;
-                        best = reg; // prefer pass
-                    } else if (!hasPass && Boolean.FALSE.equals(result.get().getPassed())) {
-                        hasFail = true;
-                        if (best == null) best = reg;
+                    // Only count as pass/fail when the student actually attended.
+                    // An absence is treated as "not taken" — never a failure.
+                    if (result.get().isAttended()) {
+                        if (Boolean.TRUE.equals(result.get().getPassed())) {
+                            hasPass = true;
+                            best = reg; // prefer pass
+                        } else if (!hasPass && Boolean.FALSE.equals(result.get().getPassed())) {
+                            hasFail = true;
+                            if (best == null) best = reg;
+                        }
                     }
+                    // If not attended, treat as registration without a result.
                 } else if (best == null) {
                     best = reg; // fallback to registration without result
                 }
