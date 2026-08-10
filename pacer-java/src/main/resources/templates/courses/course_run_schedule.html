@@ -13,6 +13,14 @@
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 
+        <div class="card mb">
+            <strong th:text="${run.semester ?: 'Needs review'}">Semester</strong> ·
+            <span th:text="${run.studyProgram ?: 'Needs review'}">Study program</span> ·
+            <span th:text="${run.courseLevel ?: 'Needs review'}">Course level</span> ·
+            <span th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">Instructor</span>
+            <span class="status" th:classappend="'status-' + ${run.status}" th:text="${run.statusLabel}">Active</span>
+        </div>
+
         <div class="grid grid-2 mb">
             <div class="card">
                 <label>Start Date</label>
@@ -33,8 +41,8 @@
         </div>
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+               class="btn btn-primary">Test dates</a>
         </div>
 
         <h2>Test Dates</h2>
@@ -59,7 +67,7 @@
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>

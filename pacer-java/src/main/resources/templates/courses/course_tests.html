@@ -58,6 +58,13 @@
                     <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
                 </span>
             </div>
+            <p class="small">
+                <span th:text="${run.semester ?: 'Needs review'}"></span> ·
+                <span th:text="${run.studyProgram ?: 'Needs review'}"></span> ·
+                <span th:text="${run.courseLevel ?: 'Needs review'}"></span> ·
+                <span th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}"></span>
+                <span class="status" th:classappend="'status-' + ${run.status}" th:text="${run.statusLabel}">Active</span>
+            </p>
 
             <div th:if="${userEnrollments.containsKey(run.id)}" class="flex" style="gap:0.5rem;align-items:center;">
                 <span class="status status-green">Enrolled</span>

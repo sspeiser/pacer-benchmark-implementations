@@ -296,6 +296,8 @@ public class InstructorController {
 
     @GetMapping("/courseruns")
     public String listCourseRuns(@PathVariable String slug,
+                                 @RequestParam(defaultValue = "all") String status,
+                                 @RequestParam(defaultValue = "all") String scope,
                                  @AuthenticationPrincipal UserDetails principal,
                                  Model model) {
         User user = resolveUser(principal);
@@ -303,27 +305,156 @@ public class InstructorController {
         CourseContext ctx = buildContext(user, course);
         requireInstructor(ctx);
 
-        List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
+        Comparator<CourseRun> order = Comparator
+                .comparing(CourseRun::getSemester, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(CourseRun::getStudyProgram, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(CourseRun::getCourseLevel, Comparator.nullsLast(Comparator.naturalOrder()));
+        List<CourseRun> runs = courseRunRepository.findByCourseWithInstructor(course).stream()
+                .filter(r -> "all".equals(status) || status.equals(r.getStatus()))
+                .filter(r -> !"my".equals(scope) || (r.getInstructor() != null && r.getInstructor().getId().equals(user.getId())))
+                .sorted(order)
+                .toList();
         Map<Long, Long> enrollmentCounts = new HashMap<>();
-        Map<Long, List<TestDate>> testDatesByCourseRunId = new HashMap<>();
-        Map<Long, Integer> registrationCounts = new HashMap<>();
+        Map<Long, Integer> testDateCounts = new HashMap<>();
         for (CourseRun run : runs) {
             enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.countByCourseRun(run));
-            List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
-            testDatesByCourseRunId.put(run.getId(), testDates);
-            for (TestDate td : testDates) {
-                registrationCounts.put(td.getId(), testRegistrationRepository.findByTestDateWithDetails(td).size());
-            }
+            testDateCounts.put(run.getId(), testDateRepository.findByCourseRunOrderByScheduledAt(run).size());
         }
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("runs", runs);
         model.addAttribute("enrollmentCounts", enrollmentCounts);
-        model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
-        model.addAttribute("registrationCounts", registrationCounts);
+        model.addAttribute("testDateCounts", testDateCounts);
+        model.addAttribute("selectedStatus", status);
+        model.addAttribute("selectedScope", scope);
         model.addAttribute("currentUser", user);
         return "courses/manage_course_runs";
+    }
+
+    @GetMapping("/courseruns/new")
+    public String newCourseRun(@PathVariable String slug,
+                               @AuthenticationPrincipal UserDetails principal,
+                               Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+        CourseRun run = new CourseRun();
+        run.setStatus("active");
+        run.setWeeks(12);
+        run.setTestDateCount(6);
+        prepareRunForm(model, course, ctx, user, run, false);
+        return "courses/course_run_form";
+    }
+
+    @PostMapping("/courseruns/new")
+    public String createCourseRun(@PathVariable String slug,
+                                  @RequestParam Map<String, String> fields,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  Model model,
+                                  RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+        CourseRun run = new CourseRun();
+        run.setCourse(course);
+        if (!applyRunFields(run, fields)) {
+            prepareRunForm(model, course, ctx, user, run, false);
+            model.addAttribute("errorMessage", "Semester must look like 2026-WS or 2026-SS.");
+            return "courses/course_run_form";
+        }
+        courseRunRepository.save(run);
+        redirectAttributes.addFlashAttribute("successMessage", "Course run created.");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/";
+    }
+
+    @GetMapping("/courseruns/{id}/edit")
+    public String editCourseRun(@PathVariable String slug, @PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal, Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+        CourseRun run = resolveRun(course, id);
+        prepareRunForm(model, course, ctx, user, run, true);
+        return "courses/course_run_form";
+    }
+
+    @PostMapping("/courseruns/{id}/edit")
+    public String updateCourseRun(@PathVariable String slug, @PathVariable Long id,
+                                  @RequestParam Map<String, String> fields,
+                                  @AuthenticationPrincipal UserDetails principal,
+                                  Model model, RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+        CourseRun run = resolveRun(course, id);
+        if (!applyRunFields(run, fields)) {
+            prepareRunForm(model, course, ctx, user, run, true);
+            model.addAttribute("errorMessage", "Semester must look like 2026-WS or 2026-SS.");
+            return "courses/course_run_form";
+        }
+        courseRunRepository.save(run);
+        redirectAttributes.addFlashAttribute("successMessage", "Course run updated.");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/";
+    }
+
+    private CourseRun resolveRun(Course course, Long id) {
+        return courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private void prepareRunForm(Model model, Course course, CourseContext ctx, User user,
+                                CourseRun run, boolean editing) {
+        Map<Long, User> candidates = new LinkedHashMap<>();
+        userRepository.findByIsStaffTrueOrderByUsernameAsc().forEach(u -> candidates.put(u.getId(), u));
+        courseUserRepository.findInstructorsByCourse(course).stream().map(CourseUser::getUser)
+                .forEach(u -> candidates.put(u.getId(), u));
+        if (run.getInstructor() != null) candidates.put(run.getInstructor().getId(), run.getInstructor());
+        List<User> sortedCandidates = candidates.values().stream()
+                .sorted(Comparator.comparing(User::getUsername, String.CASE_INSENSITIVE_ORDER)).toList();
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("editing", editing);
+        model.addAttribute("instructors", sortedCandidates);
+        model.addAttribute("currentUser", user);
+    }
+
+    private boolean applyRunFields(CourseRun run, Map<String, String> fields) {
+        String status = fields.getOrDefault("status", "active");
+        String semester = blankToNull(fields.get("semester"));
+        run.setTitle(fields.getOrDefault("title", ""));
+        run.setSemester(semester);
+        run.setStudyProgram(blankToNull(fields.get("study_program")));
+        run.setCourseLevel(blankToNull(fields.get("course_level")));
+        run.setStatus(Set.of("active", "completed", "demo").contains(status) ? status : "active");
+        run.setInstructor(userRepository.findById(parseLong(fields.get("instructor"))).orElse(null));
+        if (fields.get("start_date") != null && !fields.get("start_date").isBlank())
+            run.setStartDate(LocalDate.parse(fields.get("start_date")));
+        if (fields.get("end_date") != null && !fields.get("end_date").isBlank())
+            run.setEndDate(LocalDate.parse(fields.get("end_date")));
+        run.setWeeks(parseInt(fields.get("weeks"), 12));
+        run.setTestDateCount(parseInt(fields.get("test_date_count"), 6));
+        String excluded = fields.getOrDefault("excluded_weeks", "").trim();
+        run.setExcludedWeeks(excluded.isEmpty() ? "[]" : "[" + excluded.replaceAll("[\\[\\]]", "") + "]");
+        return "demo".equals(status) || (semester != null && semester.matches("^\\d{4}-(SS|WS)$"));
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private long parseLong(String value) {
+        try { return Long.parseLong(value); } catch (Exception e) { return -1; }
+    }
+
+    private int parseInt(String value, int fallback) {
+        try { return Integer.parseInt(value); } catch (Exception e) { return fallback; }
     }
 
     @GetMapping("/courseruns/{id}/schedule")
@@ -352,6 +483,27 @@ public class InstructorController {
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("currentUser", user);
         return "courses/course_run_schedule";
+    }
+
+    @GetMapping("/courseruns/{id}/testdates")
+    public String courseRunTestDates(@PathVariable String slug, @PathVariable Long id,
+                                     @AuthenticationPrincipal UserDetails principal, Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+        CourseRun run = resolveRun(course, id);
+        List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
+        Map<Long, Integer> registrationCounts = new HashMap<>();
+        testDates.forEach(td -> registrationCounts.put(td.getId(),
+                testRegistrationRepository.findByTestDateWithDetails(td).size()));
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("testDates", testDates);
+        model.addAttribute("registrationCounts", registrationCounts);
+        model.addAttribute("currentUser", user);
+        return "courses/course_run_test_dates";
     }
 
     // =========================================================================
@@ -383,8 +535,8 @@ public class InstructorController {
     @Transactional
     public String createTestDates(@PathVariable String slug,
                                   @PathVariable Long id,
-                                  @RequestParam String firstDate,
-                                  @RequestParam String firstTime,
+                                  @RequestParam(name = "first_date") String firstDate,
+                                  @RequestParam(name = "first_time") String firstTime,
                                   @RequestParam(name = "interval", defaultValue = "2") int intervalWeeks,
                                   @RequestParam(name = "number_of_tests", required = false) Integer numberOfTests,
                                   @RequestParam(required = false) String skipDates,
@@ -436,7 +588,7 @@ public class InstructorController {
         }
 
         redirectAttributes.addFlashAttribute("successMessage", "Created " + generated + " test dates.");
-        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/schedule";
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/testdates/";
     }
 
     // =========================================================================
