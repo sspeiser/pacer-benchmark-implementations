@@ -429,11 +429,13 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        // The participant's test registrations, aggregated by test number across
+        // every (non-Demo) run they are enrolled in: a result recorded in one run
+        // and a result recorded in another run count toward the same progress.
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdNonDemo(user, course.getId());
+        Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            registrationsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,14 +443,10 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+            ProgressService.AggregatedTest agg = progressService.aggregateTest(
+                    registrationsByTestId.getOrDefault(test.getId(), List.of()), due, now);
+            testRows.add(new TestRow(test, agg.registration(), agg.result(), due, agg.status()));
         }
 
         // Test dates per course run (for enrollment info)
