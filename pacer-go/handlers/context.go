@@ -69,7 +69,7 @@ func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageDa
 	// The instructor navigation is available on every course page, not only on
 	// instructor handlers. Only active runs assigned to the signed-in user are
 	// included.
-	if data.User != nil && data.Course != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+	if data.User != nil && data.Course != nil && (data.User.IsStaff || (data.CourseUser != nil && data.CourseUser.IsInstructor)) {
 		rows, err := r.db.Query(`SELECT id, title FROM course_runs WHERE course_id = ? AND instructor_id = ? AND status = 'active' ORDER BY title, id`, data.Course.ID, data.User.ID)
 		if err == nil {
 			defer rows.Close()

@@ -15,9 +15,9 @@
         <a href="/courses/{{.Course.Slug}}" {{if eq .ActiveTab "overview"}}class="active"{{end}}>Overview</a>
         <a href="/courses/{{.Course.Slug}}/units" {{if eq .ActiveTab "units"}}class="active"{{end}}>Units</a>
         <a href="/courses/{{.Course.Slug}}/tests" {{if eq .ActiveTab "tests"}}class="active"{{end}}>Tests</a>
-        {{if .CourseUser}}{{if .CourseUser.IsInstructor}}
+        {{if or .User.IsStaff (and .CourseUser .CourseUser.IsInstructor)}}
         <a href="/courses/{{.Course.Slug}}/instructor" {{if eq .ActiveTab "instructor"}}class="active"{{end}}>Instructor</a>
-        {{end}}{{end}}
+        {{end}}
         <a href="/courses/{{.Course.Slug}}/help" {{if eq .ActiveTab "help"}}class="active"{{end}}>Help</a>
         {{end}}
     </nav>
@@ -42,14 +42,14 @@
             <a href="/courses/{{.Course.Slug}}/units" {{if eq .ActiveTab "units"}}class="active"{{end}}>Units</a>
             <a href="/courses/{{.Course.Slug}}/tests" {{if eq .ActiveTab "tests"}}class="active"{{end}}>Tests</a>
             <a href="/courses/{{.Course.Slug}}/help" {{if eq .ActiveTab "help"}}class="active"{{end}}>Help</a>
-            {{if .CourseUser}}{{if .CourseUser.IsInstructor}}
+            {{if or .User.IsStaff (and .CourseUser .CourseUser.IsInstructor)}}
             <h4>Instructor</h4>
             <a href="/courses/{{.Course.Slug}}/instructor" {{if eq .ActiveTab "instructor"}}class="active"{{end}}>Dashboard</a>
             {{range .InstructorRuns}}<a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.ID}}/overview/">{{.Title}}</a>{{end}}
             <a href="/courses/{{.Course.Slug}}/instructor/courseruns/">Course runs</a>
             <a href="/courses/{{.Course.Slug}}/instructor/requests/">Access requests</a>
             <a href="/courses/{{.Course.Slug}}/instructor/participants/">Participants</a>
-            {{end}}{{end}}
+            {{end}}
         </nav>
         <h4>Navigation</h4>
         <nav>
