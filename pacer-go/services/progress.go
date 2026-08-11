@@ -203,23 +203,46 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// A test is reported as failed only when the student attended it and a failing
+// result has been recorded. Attendance is authoritative: a recorded absence is
+// treated exactly as a test the student has not taken (not yet due before the
+// due date, overdue after it, never failed). A registered or attended test with
+// no recorded pass/fail result is awaiting a grade — never failed, never
+// overdue — even after its due date has passed.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
+		// Never registered: unchanged.
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+	if result == nil {
+		// Registered, nothing recorded yet: awaiting a grade.
+		return StatusRegisteredNotGraded
 	}
-	return StatusRegisteredNotGraded
+	if !result.Attended {
+		// Recorded absent: treated as a test not taken. Never failed,
+		// whatever else is stored against it.
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+	if result.Passed == nil {
+		// Attended but no pass/fail recorded (a score alone is not a
+		// pass-or-fail decision): awaiting a grade.
+		return StatusRegisteredNotGraded
+	}
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+	// Attended and graded as failing.
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
