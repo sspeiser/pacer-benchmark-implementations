@@ -18,69 +18,115 @@
             </div>
         </div>
 
+        <section class="card mb">
+            <h2>Add a walk-in</h2>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="flex gap">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <label>Participant
+                    <select id="add-participant" name="participant_id" required>
+                        <option value="">Choose participant</option>
+                        <option th:each="participant : ${participants}"
+                                th:value="${participant.id}"
+                                th:attr="data-default-test=${defaultTests[participant.user.id]}"
+                                th:text="${participant.user.username}">participant</option>
+                    </select>
+                </label>
+                <label>Test
+                    <select id="add-test" name="test_id">
+                        <option value="">Next not-yet-passed test</option>
+                        <option th:each="test : ${tests}" th:value="${test.id}" th:text="${test.title}">Test</option>
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </section>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
-        <form th:unless="${registrations.isEmpty()}"
-              th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
+        <!-- Grade controls point to this form so that each row can also contain a
+             separate, immediately-applied change-test form. -->
+        <form id="results-form"
+              th:action="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${testDate.id})}"
               method="post">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-
-            <table>
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Test</th>
-                        <th>Attended</th>
-                        <th>Percentage</th>
-                        <th>Passed</th>
-                        <th>Notes</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr th:each="reg : ${registrations}">
-                        <td th:text="${reg.user.displayName}">–</td>
-                        <td th:text="${reg.user.email}">–</td>
-                        <td th:text="${reg.test.title}">–</td>
-                        <td>
-                            <input type="checkbox"
-                                   th:name="|reg_${reg.id}_attended|"
-                                   th:checked="${results[reg.id] != null and results[reg.id].attended}"
-                                   style="width: auto;"/>
-                        </td>
-                        <td style="width: 80px;">
-                            <input type="number"
-                                   th:name="|reg_${reg.id}_percentage|"
-                                   th:value="${results[reg.id] != null and results[reg.id].percentage != null ? results[reg.id].percentage : ''}"
-                                   step="any" style="width:70px; padding: 0.25rem;"/>
-                        </td>
-                        <td>
-                            <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
-                                <option value="">–</option>
-                                <option value="true"
-                                        th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
-                                <option value="false"
-                                        th:selected="${results[reg.id] != null and results[reg.id].passed == false}">Failed</option>
-                            </select>
-                        </td>
-                        <td>
-                            <input type="text"
-                                   th:name="|reg_${reg.id}_notes|"
-                                   th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
-                                   style="padding: 0.25rem;"/>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <div class="mt">
-                <button type="submit" class="btn btn-primary">Save Results</button>
-            </div>
         </form>
+
+        <table th:unless="${registrations.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Test</th>
+                    <th>Attended</th>
+                    <th>Score</th>
+                    <th>Pass/fail</th>
+                    <th>Notes</th>
+                    <th>Change registration</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="reg : ${registrations}">
+                    <td th:text="${reg.user.username}">–</td>
+                    <td th:text="${reg.user.email}">–</td>
+                    <td th:text="${reg.test.title}">–</td>
+                    <td>
+                        <input form="results-form" type="checkbox"
+                               th:name="|reg_${reg.id}_attended|"
+                               th:checked="${results[reg.id] != null and results[reg.id].attended}"
+                               style="width: auto;"/>
+                    </td>
+                    <td style="width: 80px;">
+                        <input form="results-form" type="number" min="0" max="100"
+                               th:name="|reg_${reg.id}_percentage|"
+                               th:value="${results[reg.id] != null and results[reg.id].percentage != null ? results[reg.id].percentage : ''}"
+                               step="any" style="width:70px; padding: 0.25rem;"/>
+                    </td>
+                    <td>
+                        <select form="results-form" th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                            <option value="" th:selected="${results[reg.id] == null or results[reg.id].passed == null}">Unset</option>
+                            <option value="true" th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
+                            <option value="false" th:selected="${results[reg.id] != null and results[reg.id].passed == false}">Failed</option>
+                        </select>
+                    </td>
+                    <td>
+                        <input form="results-form" type="text"
+                               th:name="|reg_${reg.id}_notes|"
+                               th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
+                               style="padding: 0.25rem;"/>
+                    </td>
+                    <td>
+                        <form th:action="@{/courses/{slug}/instructor/test-dates/{dateId}/results/{regId}/change-test(slug=${course.slug},dateId=${testDate.id},regId=${reg.id})}"
+                              method="post">
+                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <label th:for="|change-test-${reg.id}|" class="sr-only">New test</label>
+                            <select th:id="|change-test-${reg.id}|" name="test_id" style="width:auto;">
+                                <option value="" th:selected="${defaultTests[reg.user.id] == null}">Choose test</option>
+                                <option th:each="test : ${tests}" th:value="${test.id}" th:text="${test.title}"
+                                        th:selected="${defaultTests[reg.user.id] != null and defaultTests[reg.user.id] == test.id}">Test</option>
+                            </select>
+                            <button type="submit" class="btn">Change test</button>
+                        </form>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="mt" th:unless="${registrations.isEmpty()}">
+            <button type="submit" form="results-form" class="btn btn-primary">Save Results</button>
+        </div>
     </main>
 </div>
 
 <footer th:replace="~{base :: footer}"></footer>
+<script>
+    const participantSelect = document.getElementById('add-participant');
+    const testSelect = document.getElementById('add-test');
+    participantSelect.addEventListener('change', () => {
+        const option = participantSelect.options[participantSelect.selectedIndex];
+        testSelect.value = option.dataset.defaultTest || '';
+    });
+</script>
 <script th:replace="~{base :: sidebar-script}"></script>
 </body>
 </html>
