@@ -1683,3 +1683,128 @@ def move_to_run(
     )
 
     return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_access=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course run enrollments,
+    unit progress (finished and in-progress), and complete test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+
+    from .models import (
+        CourseRunEnrollment,
+        TestRegistration,
+        UnitProgress,
+    )
+
+    User = get_user_model()
+    student_user = get_object_or_404(User, id=user_id)
+
+    # Verify the student is a participant of this course
+    if not CourseUser.objects.filter(
+        course=course, user=student_user, is_participant=True
+    ).exists():
+        from django.http import Http404
+        raise Http404("Student not found in this course.")
+
+    # --- Statistics: reuse ProgressCalculator for consistency ---
+    calc = ProgressCalculator(course)
+    overview_list = calc.get_instructor_overview()
+    stats = None
+    for p in overview_list:
+        if p.user_id == student_user.id:
+            stats = p
+            break
+
+    # --- Course run enrollments ---
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # --- Unit progress ---
+    unit_progress_records = UnitProgress.objects.filter(
+        user=student_user, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    finished_units = [
+        {
+            "unit_number": up.unit.running_number,
+            "unit_title": up.unit.title,
+            "finished_at": up.finished_at,
+        }
+        for up in unit_progress_records
+        if up.finished_at is not None
+    ]
+
+    in_progress_units = [
+        {
+            "unit_number": up.unit.running_number,
+            "unit_title": up.unit.title,
+            "started_at": up.started_at,
+        }
+        for up in unit_progress_records
+        if up.finished_at is None and up.started_at is not None
+    ]
+
+    # Units with no progress at all (not started)
+    finished_or_started_unit_ids = {up.unit_id for up in unit_progress_records}
+    not_started_units = list(
+        Unit.objects.filter(course=course)
+        .exclude(id__in=finished_or_started_unit_ids)
+        .order_by("running_number")
+        .values("running_number", "title")
+    )
+
+    # --- Test history (all registrations across all runs) ---
+    registrations = TestRegistration.objects.filter(
+        user=student_user, test__course=course
+    ).select_related("test", "test_date", "result").order_by("test_date__scheduled_at")
+
+    test_history = []
+    for reg in registrations:
+        sitting = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": hasattr(reg, "result") and reg.result is not None,
+        }
+        if sitting["has_result"]:
+            result = reg.result
+            sitting["attended"] = result.attended
+            sitting["percentage"] = result.percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        test_history.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "student_detail",
+            "instructor_runs": _get_instructor_runs(course, request.user),
+            "student_user": student_user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "not_started_units": not_started_units,
+            "test_history": test_history,
+        },
+    )
