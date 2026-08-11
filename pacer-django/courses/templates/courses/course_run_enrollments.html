@@ -37,6 +37,7 @@
                     <div class="muted small">{{ enrollment.user.email }}</div>
                 </td>
                 <td>
+                    {% if ctx.is_instructor %}
                     <div class="flex" style="gap: 0.5rem; align-items: flex-end;">
                         <form method="post">
                             {% csrf_token %}
@@ -58,6 +59,7 @@
                         {% endif %}
                         {% endwith %}
                     </div>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -67,6 +69,7 @@
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     <form method="post">
         {% csrf_token %}
@@ -79,6 +82,7 @@
     </form>
     {% if not available %}
     <p class="muted">All course participants are already enrolled in this run.</p>
+    {% endif %}
     {% endif %}
 </section>
 

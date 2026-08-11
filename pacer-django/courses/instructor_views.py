@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages import ERROR, Message
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -43,6 +44,17 @@ from .services import ProgressCalculator
 
 if TYPE_CHECKING:
     from .context import CourseContext
+
+
+INSTRUCTOR_ONLY_MESSAGE = "Only instructors can change enrollments."
+
+
+def _instructor_notice_queued(request: HttpRequest) -> bool:
+    """Return True if the instructor-only notice is already queued for display."""
+    storage = getattr(request, "_messages", None)
+    if storage is None:
+        return False
+    return Message(ERROR, INSTRUCTOR_ONLY_MESSAGE) in storage
 
 
 @login_required
@@ -372,7 +384,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_create(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -380,13 +392,18 @@ def course_run_create(
     Create a new course run through an ordinary in-application form.
 
     The run's course is fixed by the page's course; the form collects the
-    identity attributes, status and scheduling fields.
+    identity attributes, status and scheduling fields. Participants who are
+    not instructors can view the page but not the form, and any attempt to
+    create a run is refused.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, INSTRUCTOR_ONLY_MESSAGE)
+            return redirect("courses:course_run_create", slug=slug)
         form = CourseRunForm(request.POST, course=course)
         if form.is_valid():
             course_run = form.save(commit=False)
@@ -396,6 +413,9 @@ def course_run_create(
             return redirect("courses:manage_course_runs", slug=slug)
     else:
         form = CourseRunForm(course=course)
+
+    if not ctx.is_instructor and not _instructor_notice_queued(request):
+        messages.error(request, INSTRUCTOR_ONLY_MESSAGE)
 
     return render(
         request,
@@ -411,7 +431,7 @@ def course_run_create(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_edit(
     request: HttpRequest,
     slug: str,
@@ -420,6 +440,9 @@ def course_run_edit(
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Edit an existing course run through the ordinary in-application form.
+
+    Participants who are not instructors can view the page but not the form,
+    and any attempt to edit a run is refused.
     """
     assert ctx is not None
     course = ctx.course
@@ -428,6 +451,11 @@ def course_run_edit(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, INSTRUCTOR_ONLY_MESSAGE)
+            return redirect(
+                "courses:course_run_edit", slug=slug, course_run_id=course_run.id
+            )
         form = CourseRunForm(request.POST, instance=course_run, course=course)
         if form.is_valid():
             form.save()
@@ -443,6 +471,9 @@ def course_run_edit(
                 )
             },
         )
+
+    if not ctx.is_instructor and not _instructor_notice_queued(request):
+        messages.error(request, INSTRUCTOR_ONLY_MESSAGE)
 
     return render(
         request,
@@ -606,7 +637,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -617,6 +648,9 @@ def course_run_enrollments(
     Manage who is enrolled in a single course run.
 
     Enrolls course participants into the run, or removes them from it.
+    Participants who are not instructors can view the roster but cannot
+    change enrollments; they are told so on the page and any attempt to
+    change an enrollment is refused.
     """
     assert ctx is not None
     course = ctx.course
@@ -625,6 +659,14 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, INSTRUCTOR_ONLY_MESSAGE)
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+
         enrollment_id = request.POST.get("enrollment_id")
         target_run_id = request.POST.get("target_run_id")
 
@@ -736,6 +778,9 @@ def course_run_enrollments(
         candidates = [run for run in other_runs if run.id not in held]
         if candidates:
             move_candidates[enrollment.id] = candidates
+
+    if not ctx.is_instructor and not _instructor_notice_queued(request):
+        messages.error(request, INSTRUCTOR_ONLY_MESSAGE)
 
     return render(
         request,
