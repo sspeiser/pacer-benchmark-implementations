@@ -664,22 +664,32 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test failures,Open failures,Days since last attended,Registered ahead,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                writer.printf("%s,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s%n",
                         row.user().getDisplayName(), row.courseRunsCount(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(),
+                        row.totalFailedSittings(),
+                        row.openFailures() != null ? row.openFailures() : "",
+                        row.daysSinceLastAttended() != null ? row.daysSinceLastAttended() : "",
+                        row.hasUpcomingRegistration() ? "yes" : "",
+                        row.status().ordinal(),
+                        row.status().label());
             }
             return null;
         }
+
+        // Load tests for the next-test summary
+        List<Test> allTests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<ProgressService.NextTestSummaryRow> summaryRows = progressService.buildNextTestSummary(allTests, rows);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
