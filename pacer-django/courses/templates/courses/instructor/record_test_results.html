@@ -34,6 +34,9 @@
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
+                    {% if reg.result and not reg.result.attended and reg.result.passed is not None %}
+                    <br><small class="muted">Result recorded without attendance — will not be reported as passed or failed</small>
+                    {% endif %}
                 </td>
                 <td>{{ reg.test.title }}</td>
                 <td>
