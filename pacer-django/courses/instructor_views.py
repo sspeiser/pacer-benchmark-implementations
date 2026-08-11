@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1124,11 +1124,146 @@ def record_test_results(
         course_run__course=course,
     )
 
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    participant_user_ids = [participant.user_id for participant in participants]
+    passed_test_ids_by_user: dict[int, set[int]] = {}
+    for user_id, test_id in TestRegistration.objects.filter(
+        user_id__in=participant_user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id"):
+        passed_test_ids_by_user.setdefault(user_id, set()).add(test_id)
+
+    next_test_id_by_user = {
+        participant.user_id: next(
+            (
+                test.id
+                for test in tests
+                if test.id
+                not in passed_test_ids_by_user.get(participant.user_id, set())
+            ),
+            None,
+        )
+        for participant in participants
+    }
+    participant_rows = [
+        {
+            "course_user": participant,
+            "next_test_id": next_test_id_by_user[participant.user_id],
+        }
+        for participant in participants
+    ]
+
+    if request.method == "POST" and request.POST.get("action") == "add_participant":
+        participant = get_object_or_404(
+            CourseUser.objects.select_related("user"),
+            course=course,
+            is_participant=True,
+            user_id=request.POST.get("participant_id"),
+        )
+        selected_test_id = request.POST.get("test_id") or next_test_id_by_user.get(
+            participant.user_id
+        )
+        if selected_test_id is None:
+            messages.error(
+                request,
+                f"{participant.user.username} has passed every test; choose a test explicitly.",
+            )
+        else:
+            selected_test = get_object_or_404(Test, id=selected_test_id, course=course)
+            try:
+                with transaction.atomic():
+                    _, created = TestRegistration.objects.get_or_create(
+                        user=participant.user,
+                        test=selected_test,
+                        test_date=test_date,
+                    )
+            except IntegrityError:
+                created = False
+            if created:
+                messages.success(
+                    request,
+                    f"Registered {participant.user.username} for {selected_test.title}.",
+                )
+            else:
+                messages.error(
+                    request,
+                    f"{participant.user.username} is already registered for {selected_test.title} on this date.",
+                )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            course_run_id=course_run_id,
+            test_date_id=test_date_id,
+        )
+
+    if request.method == "POST" and request.POST.get("action") == "change_test":
+        registration = get_object_or_404(
+            TestRegistration.objects.select_related("user"),
+            id=request.POST.get("registration_id"),
+            test_date=test_date,
+        )
+        selected_test_id = request.POST.get("test_id") or next_test_id_by_user.get(
+            registration.user_id
+        )
+        if selected_test_id is None:
+            messages.error(
+                request,
+                f"{registration.user.username} has passed every test; choose a test explicitly.",
+            )
+        else:
+            selected_test = get_object_or_404(Test, id=selected_test_id, course=course)
+            duplicate = TestRegistration.objects.filter(
+                user=registration.user,
+                test=selected_test,
+                test_date=test_date,
+            ).exclude(id=registration.id)
+            if duplicate.exists():
+                messages.error(
+                    request,
+                    f"{registration.user.username} is already registered for {selected_test.title} on this date.",
+                )
+            else:
+                try:
+                    with transaction.atomic():
+                        registration.test = selected_test
+                        registration.save(update_fields=["test"])
+                except IntegrityError:
+                    messages.error(
+                        request,
+                        f"{registration.user.username} is already registered for {selected_test.title} on this date.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"Moved {registration.user.username}'s registration to {selected_test.title}.",
+                    )
+        return redirect(
+            "courses:record_test_results",
+            slug=slug,
+            course_run_id=course_run_id,
+            test_date_id=test_date_id,
+        )
+
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
+
+    registration_rows = [
+        {
+            "registration": registration,
+            "next_test_id": next_test_id_by_user.get(registration.user_id),
+        }
+        for registration in registrations
+    ]
 
     if request.method == "POST":
         submitted_results: list[
@@ -1195,5 +1330,10 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "registration_rows": registration_rows,
+            "participants": participants,
+            "participant_rows": participant_rows,
+            "tests": tests,
+            "next_test_id_by_user": next_test_id_by_user,
         },
     )
