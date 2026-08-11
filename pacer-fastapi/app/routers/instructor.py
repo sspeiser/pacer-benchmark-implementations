@@ -58,6 +58,7 @@ def _instructor_base_ctx(
         .order_by(CourseRun.start_date, CourseRun.id)
         .all()
     )
+    can_manage_course = current_user.is_staff or ctx.is_instructor
     return {
         "request": request,
         "current_user": current_user,
@@ -66,6 +67,8 @@ def _instructor_base_ctx(
         "messages": messages,
         "csrf_token": csrf_token,
         "instructor_runs": instructor_runs,
+        "can_manage_course_runs": can_manage_course,
+        "can_change_enrollments": can_manage_course,
     }
 
 
@@ -600,7 +603,7 @@ def course_run_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -669,7 +672,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -717,21 +720,39 @@ def course_run_enrollments(
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
 
+def _enrollment_permission_denied(
+    slug: str, course_run_id: int, request: Request
+) -> RedirectResponse:
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=303,
+    )
+    add_flash(
+        redirect,
+        request,
+        "Only instructors can change enrollments.",
+        "error",
+    )
+    return redirect
+
+
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/enroll/")
 def course_run_enroll(
     slug: str,
     course_run_id: int,
     request: Request,
-    course_user_id: int = Form(...),
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    course_user_id: int | None = Form(default=None),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not (current_user.is_staff or ctx.is_instructor):
+        return _enrollment_permission_denied(slug, course_run_id, request)
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
     course_run = _get_course_run(db, ctx.course.id, course_run_id)
-    course_user = db.get(CourseUser, course_user_id)
+    course_user = db.get(CourseUser, course_user_id) if course_user_id is not None else None
     if (
         not course_user
         or course_user.course_id != ctx.course.id
@@ -775,11 +796,13 @@ def course_run_remove_enrollment(
     course_run_id: int,
     enrollment_id: int,
     request: Request,
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not (current_user.is_staff or ctx.is_instructor):
+        return _enrollment_permission_denied(slug, course_run_id, request)
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
     course_run = _get_course_run(db, ctx.course.id, course_run_id)
@@ -808,17 +831,19 @@ def course_run_move_enrollment(
     course_run_id: int,
     enrollment_id: int,
     request: Request,
-    target_run_id: int = Form(...),
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    target_run_id: int | None = Form(default=None),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
+    if not (current_user.is_staff or ctx.is_instructor):
+        return _enrollment_permission_denied(slug, course_run_id, request)
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
     source_run = _get_course_run(db, ctx.course.id, course_run_id)
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
-    target_run = db.get(CourseRun, target_run_id)
+    target_run = db.get(CourseRun, target_run_id) if target_run_id is not None else None
     if (
         not enrollment
         or enrollment.course_run_id != source_run.id
@@ -855,7 +880,7 @@ def course_run_schedule_detail(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
