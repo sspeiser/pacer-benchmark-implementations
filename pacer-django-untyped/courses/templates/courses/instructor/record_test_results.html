@@ -40,6 +40,9 @@
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
                            {% if reg.result and reg.result.attended %}checked{% endif %}>
+                    {% if reg.result and reg.result.passed is not None and not reg.result.attended %}
+                    <br><small class="muted">Result recorded without attendance - review</small>
+                    {% endif %}
                 </td>
                 <td>
                     <input type="number"
