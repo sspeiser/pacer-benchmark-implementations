@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    next_test_id: int | None
+    total_test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
 
     @property
     def units_percentage(self) -> int:
@@ -663,6 +668,29 @@ class ProgressCalculator:
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         now = timezone.now()
 
+        # Whole-history aggregates over every registration (not just the most
+        # recent per test): failed sittings per test, tests ever passed, the
+        # most recent attended sitting, and any registration still upcoming.
+        failed_sittings_lookup: dict[int, dict[int, int]] = {}
+        passed_tests_lookup: dict[int, set[int]] = {}
+        last_attended_lookup: dict[int, datetime] = {}
+        upcoming_registration_users: set[int] = set()
+
+        for reg in all_registrations:
+            result = reg.result if hasattr(reg, "result") and reg.result else None
+            scheduled_at = reg.test_date.scheduled_at
+            if result and result.attended:
+                if result.passed is False:
+                    per_test = failed_sittings_lookup.setdefault(reg.user_id, {})
+                    per_test[reg.test_id] = per_test.get(reg.test_id, 0) + 1
+                elif result.passed is True:
+                    passed_tests_lookup.setdefault(reg.user_id, set()).add(reg.test_id)
+                previous = last_attended_lookup.get(reg.user_id)
+                if previous is None or scheduled_at > previous:
+                    last_attended_lookup[reg.user_id] = scheduled_at
+            if scheduled_at > now:
+                upcoming_registration_users.add(reg.user_id)
+
         results: list[ParticipantOverviewRow] = []
 
         for participant in participants:
@@ -760,6 +788,27 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            # Whole-history figures: total failed sittings, failures of the
+            # next (lowest not-yet-passed) test, days since last attended
+            # sitting, and whether any registration lies ahead.
+            failed_per_test = failed_sittings_lookup.get(user.id, {})
+            total_test_failures = sum(failed_per_test.values())
+            passed_test_ids = passed_tests_lookup.get(user.id, set())
+            next_test = next(
+                (t for t in tests if t.id not in passed_test_ids), None
+            )
+            next_test_id = next_test.id if next_test else None
+            open_failures = (
+                failed_per_test.get(next_test.id, 0) if next_test else None
+            )
+            last_attended = last_attended_lookup.get(user.id)
+            days_since_last_attended = (
+                (timezone.localdate(now) - timezone.localdate(last_attended)).days
+                if last_attended
+                else None
+            )
+            registered_ahead = user.id in upcoming_registration_users
+
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
@@ -785,6 +834,11 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    next_test_id=next_test_id,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             )
 
