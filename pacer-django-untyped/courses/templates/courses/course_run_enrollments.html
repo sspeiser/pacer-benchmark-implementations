@@ -24,7 +24,7 @@
         <tr>
             <th>Participant</th>
             <th>Email</th>
-            <th>Actions</th>
+            {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -32,6 +32,7 @@
         <tr>
             <td>{{ enrollment.user.username }}</td>
             <td>{{ enrollment.user.email }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">
                     {% csrf_token %}
@@ -51,6 +52,7 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
     {% endfor %}
     </tbody>
@@ -59,6 +61,7 @@
 <p class="muted">No participants enrolled in this run.</p>
 {% endif %}
 
+{% if ctx.is_instructor %}
 <h2>Enroll participant</h2>
 
 {% if available_participants %}
@@ -74,6 +77,7 @@
 </form>
 {% else %}
 <p class="muted">All course participants are already enrolled in this run.</p>
+{% endif %}
 {% endif %}
 
 {% endblock %}

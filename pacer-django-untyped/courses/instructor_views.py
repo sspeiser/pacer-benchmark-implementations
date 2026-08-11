@@ -823,7 +823,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -831,7 +831,9 @@ def course_run_enrollments(
     Manage which course participants are enrolled in one course run.
 
     Lists the participants enrolled in the run, allows enrolling a course
-    participant who is not yet in it and removing one who is.
+    participant who is not yet in it and removing one who is. Only
+    instructors of the course (or staff) may change enrollments; anyone
+    else sees the roster but no controls and is told why.
     """
     assert ctx is not None
     course = ctx.course
@@ -839,7 +841,9 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method == "POST":
+    if not ctx.is_instructor:
+        messages.info(request, "Only instructors can change enrollments.")
+    elif request.method == "POST":
         course_user_id = request.POST.get("course_user_id")
         if course_user_id:
             course_user = get_object_or_404(
