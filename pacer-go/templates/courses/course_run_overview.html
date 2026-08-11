@@ -13,9 +13,9 @@
   </div>
 </div>
 {{if not $participants}}<p class="muted">No participants enrolled in this run.</p>{{else}}
-<table><thead><tr><th>Name</th><th>Email</th><th>Units completed</th><th>Tests completed</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead>
+<table><thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units completed</th><th>Tests completed</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead>
 <tbody>{{range $participants}}<tr>
-<td>{{.User.FullName}}</td><td>{{.User.Email}}</td><td>{{.UnitsDone}} / {{.TotalUnits}}</td><td>{{.TestsDone}} / {{.TotalTests}}</td><td>{{.Failed}}</td><td>{{.NextUnit}}</td><td>{{.NextTest}}</td>
+<td>{{.User.FullName}}</td><td>{{.CourseRuns}}</td><td>{{.User.Email}}</td><td>{{.UnitsDone}} / {{.TotalUnits}}</td><td>{{.TestsDone}} / {{.TotalTests}}</td><td>{{.Failed}}</td><td>{{.NextUnit}}</td><td>{{.NextTest}}</td>
 <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
 </tr>{{end}}</tbody></table>{{end}}
 {{end}}

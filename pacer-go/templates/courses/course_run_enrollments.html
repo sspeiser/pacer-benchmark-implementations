@@ -14,5 +14,13 @@
 <table><thead><tr><th>Participant</th><th>Email</th><th>Action</th></tr></thead><tbody>
 {{range $participants}}<tr><td>{{.User.Username}}</td><td>{{.User.Email}}</td><td>
 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.CourseUserID}}/remove/"><button type="submit" class="btn-danger">Remove from run</button></form>
+{{if .MoveRuns}}
+<form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.CourseUserID}}/move/" class="mt">
+<label>Move to another run
+<select name="target_run_id" required>{{range .MoveRuns}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select>
+</label>
+<button type="submit">Move to another run</button>
+</form>
+{{end}}
 </td></tr>{{end}}</tbody></table>{{end}}
 {{end}}

@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -557,7 +557,10 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData aggregates attempts by test number across every
+// non-Demo run. A passing attempt wins over failed attempts, and a failed
+// attempt wins over an ungraded registration; within a category the newest
+// attempt is used for display.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -567,68 +570,73 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap = make(map[int64]*models.TestRegistration)
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
+	ranks := make(map[int64]int)
 
-	// Load registrations (most recent per test)
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       td.course_run_id, td.scheduled_at, td.registration_deadline,
+		       res.id, res.attended, res.percentage, res.passed, res.notes,
+		       res.recorded_at, res.recorded_by_id
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status <> 'demo'
+		ORDER BY tr.registered_at DESC, tr.id DESC`, userID, p.course.ID)
 	if err != nil {
-		return
+		return nil, nil, nil, err
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
 	for rows.Next() {
-		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
-			return
+		var reg models.TestRegistration
+		var td models.TestDate
+		var resultID, attended, passed, recordedBy sql.NullInt64
+		var percentage sql.NullFloat64
+		var notes sql.NullString
+		var recordedAt sql.NullTime
+		if err = rows.Scan(&reg.ID, &reg.UserID, &reg.TestID, &reg.TestDateID, &reg.RegisteredAt,
+			&td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
+			&resultID, &attended, &percentage, &passed, &notes, &recordedAt, &recordedBy); err != nil {
+			return nil, nil, nil, err
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+		td.ID = reg.TestDateID
+		rank := 1 // registered, not graded
+		if resultID.Valid {
+			rank = 2
+			if passed.Valid && passed.Int64 == 1 {
+				rank = 3
+			}
+		}
+		if oldRank, exists := ranks[reg.TestID]; exists && oldRank >= rank {
+			continue
+		}
+		ranks[reg.TestID] = rank
+		regCopy, tdCopy := reg, td
+		regMap[reg.TestID] = &regCopy
+		testDateMap[td.ID] = &tdCopy
+		if resultID.Valid {
+			res := models.TestResult{ID: resultID.Int64, TestRegistrationID: reg.ID,
+				Attended: attended.Int64 == 1, Notes: notes.String, RecordedByID: recordedBy.Int64}
+			if percentage.Valid {
+				value := percentage.Float64
+				res.Percentage = &value
+			}
+			if passed.Valid {
+				value := passed.Int64 == 1
+				res.Passed = &value
+			}
+			if recordedAt.Valid {
+				res.RecordedAt = recordedAt.Time
+			}
+			resultMap[reg.ID] = &res
 		}
 	}
 	if err = rows.Err(); err != nil {
-		return
+		return nil, nil, nil, err
 	}
-
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
-		}
-	}
-
-	// Load test dates
-	for _, tdID := range testDateIDs {
-		var td models.TestDate
-		scanErr := p.db.QueryRow(`
-			SELECT id, course_run_id, scheduled_at, registration_deadline
-			FROM test_dates WHERE id = ?`, tdID).Scan(
-			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
-		)
-		if scanErr == nil {
-			copy := td
-			testDateMap[tdID] = &copy
-		}
-	}
-
-	return
+	return regMap, resultMap, testDateMap, nil
 }
 
 // WeekEntry represents a single week in the course run schedule grid.
