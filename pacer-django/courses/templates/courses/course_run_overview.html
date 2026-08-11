@@ -26,9 +26,10 @@
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next unit</th>
-                <th>Next test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -40,8 +41,9 @@
                 <td>{{ p.units_completed }}/{{ p.units_due }} <span class="muted small">({{ p.units_percentage }}%)</span></td>
                 <td>{{ p.tests_completed }}/{{ p.tests_due }} <span class="muted small">({{ p.tests_percentage }}%)</span></td>
                 <td>{{ p.tests_failed }}</td>
-                <td>{% if p.next_unit_number %}Unit {{ p.next_unit_number }}<br><span class="muted small">{{ p.next_unit_title }}</span>{% else %}—{% endif %}</td>
-                <td>{% if p.next_test_number %}Test {{ p.next_test_number }}<br><span class="muted small">{{ p.next_test_title }}</span>{% else %}—{% endif %}</td>
+                <td>{% if p.open_failures != None %}{{ p.open_failures }}{% else %}—{% endif %}</td>
+                <td>{% if p.days_since_last_attended != None %}{{ p.days_since_last_attended }}{% else %}—{% endif %}</td>
+                <td>{% if p.registered_ahead %}✓{% endif %}</td>
                 <td><span class="status {{ p.status.css_class }}">{{ p.status.label }}</span></td>
             </tr>
         {% endfor %}
@@ -50,5 +52,25 @@
     {% else %}
     <p>No participants enrolled in this course run.</p>
     {% endif %}
+
+    <h2>Next-test distribution for this run</h2>
+    <table id="next-test-summary">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in next_test_summary %}
+            <tr>
+                <td>Test {{ row.test.running_number }}: {{ row.test.title }}</td>
+                <td>{{ row.up_next }}</td>
+                <td>{{ row.second_or_later }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
 </section>
 {% endblock %}

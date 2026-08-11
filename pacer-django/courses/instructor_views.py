@@ -435,8 +435,29 @@ def course_run_overview(
         else set()
     )
     participants = ProgressCalculator(course).get_instructor_overview(
-        enrolled_user_ids
+        enrolled_user_ids, include_run_metrics=True
     )
+    tests = list(course.tests.order_by("running_number"))
+    next_test_counts: dict[int, int] = {}
+    repeat_test_counts: dict[int, int] = {}
+    for participant in participants:
+        if participant.next_test_number is None:
+            continue
+        next_test_counts[participant.next_test_number] = (
+            next_test_counts.get(participant.next_test_number, 0) + 1
+        )
+        if participant.open_failures:
+            repeat_test_counts[participant.next_test_number] = (
+                repeat_test_counts.get(participant.next_test_number, 0) + 1
+            )
+    next_test_summary = [
+        {
+            "test": test,
+            "up_next": next_test_counts.get(test.running_number, 0),
+            "second_or_later": repeat_test_counts.get(test.running_number, 0),
+        }
+        for test in tests
+    ]
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -453,9 +474,10 @@ def course_run_overview(
                 "Units Due",
                 "Tests Completed",
                 "Tests Due",
-                "Tests Failed",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -470,8 +492,13 @@ def course_run_overview(
                     participant.tests_completed,
                     participant.tests_due,
                     participant.tests_failed,
-                    participant.next_unit_number or "",
-                    participant.next_test_number or "",
+                    participant.open_failures
+                    if participant.open_failures is not None
+                    else "",
+                    participant.days_since_last_attended
+                    if participant.days_since_last_attended is not None
+                    else "",
+                    "Yes" if participant.registered_ahead else "",
                     participant.status.label,
                 ]
             )
@@ -486,6 +513,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
