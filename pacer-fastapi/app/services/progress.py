@@ -147,6 +147,18 @@ class ParticipantInfo:
     next_unit: str | None
     next_test: str | None
     enrolled_run_count: int = 0
+    next_test_id: int | None = None
+    total_failed_sittings: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+
+
+@dataclass
+class NextTestSummaryRow:
+    test: Test
+    up_next: int
+    second_or_later: int
 
 
 class ProgressCalculator:
@@ -499,13 +511,60 @@ class ProgressCalculator:
             ),
             None,
         )
-        next_test = next(
+        next_test_info = next(
             (
-                ti.test.title
+                ti
                 for ti in test_infos
                 if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             ),
             None,
+        )
+        next_test = next_test_info.test.title if next_test_info else None
+        next_test_id = next_test_info.test.id if next_test_info else None
+
+        # Every registration the participant ever made for this course, one
+        # per sitting — deliberately not collapsed per test like reg_by_test.
+        raw_reg_query = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user.id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+        )
+        if exclude_demo:
+            raw_reg_query = (
+                raw_reg_query.join(TestRegistration.test_date)
+                .join(TestDate.course_run)
+                .filter(CourseRun.status != "demo")
+            )
+        all_registrations = raw_reg_query.all()
+
+        def is_failed_sitting(reg: TestRegistration) -> bool:
+            return bool(reg.result and reg.result.attended and reg.result.passed is False)
+
+        total_failed_sittings = sum(1 for reg in all_registrations if is_failed_sitting(reg))
+        open_failures: int | None = None
+        if next_test_id is not None:
+            open_failures = sum(
+                1
+                for reg in all_registrations
+                if reg.test_id == next_test_id and is_failed_sitting(reg)
+            )
+
+        def as_berlin(dt: datetime) -> datetime:
+            return dt if dt.tzinfo else dt.replace(tzinfo=BERLIN_TZ)
+
+        now = datetime.now(tz=BERLIN_TZ)
+        attended_dates = [
+            as_berlin(reg.test_date.scheduled_at)
+            for reg in all_registrations
+            if reg.result and reg.result.attended
+        ]
+        days_since_last_attended: int | None = None
+        if attended_dates:
+            days_since_last_attended = (now.date() - max(attended_dates).date()).days
+
+        registered_ahead = any(
+            as_berlin(reg.test_date.scheduled_at) > now for reg in all_registrations
         )
 
         if overdue_units >= 4 or overdue_tests >= 2:
@@ -532,6 +591,11 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             enrolled_run_count=enrolled_run_count,
+            next_test_id=next_test_id,
+            total_failed_sittings=total_failed_sittings,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -562,3 +626,20 @@ class ProgressCalculator:
             for e in enrollments
             if not e.user.is_staff
         ]
+
+    def get_next_test_summary(
+        self, participants: list[ParticipantInfo]
+    ) -> list[NextTestSummaryRow]:
+        """Per course test: how many participants have it up next, and how
+        many of those are on a second-or-later try (failed it before)."""
+        rows: list[NextTestSummaryRow] = []
+        for test in self.course.tests:
+            up_next = [p for p in participants if p.next_test_id == test.id]
+            rows.append(
+                NextTestSummaryRow(
+                    test=test,
+                    up_next=len(up_next),
+                    second_or_later=sum(1 for p in up_next if (p.open_failures or 0) >= 1),
+                )
+            )
+        return rows
