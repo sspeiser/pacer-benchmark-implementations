@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$instructorName := index .Data "InstructorName"}}
 {{$participants := index .Data "Participants"}}
+{{$testSummary := index .Data "TestSummary"}}
 
 <div class="flex flex-between mb">
     <h1>{{$run.Title}}</h1>
@@ -41,9 +42,10 @@
             <th>Email</th>
             <th>Units</th>
             <th>Tests</th>
-            <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -55,15 +57,36 @@
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsPassed}} / {{.TotalTests}}</td>
-        <td>{{.Failed}}</td>
-        <td>{{.NextUnit}}</td>
-        <td>{{.NextTest}}</td>
+        <td>{{.TestFailures}}</td>
+        <td>{{.OpenFailures}}</td>
+        <td>{{.DaysSince}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
     </tr>
     {{end}}
     </tbody>
 </table>
 {{end}}
+
+<h2 class="mt">Next tests in this run</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testSummary}}
+    <tr>
+        <td>{{.RunningNumber}}. {{.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.Retry}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
