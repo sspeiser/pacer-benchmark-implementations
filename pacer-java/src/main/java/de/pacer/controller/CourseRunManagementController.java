@@ -444,9 +444,24 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
+        // The enrollments page itself is viewable by anyone who reaches it; the
+        // mutating controls are restricted to instructors (see the template and
+        // the POST handlers below).
         CourseRun run = resolveRun(id, course);
+        populateEnrollmentsModel(model, ctx, course, run);
+        model.addAttribute("currentUser", user);
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", "Only instructors can change enrollments.");
+        }
+        return "courses/course_run_enrollments";
+    }
+
+    /**
+     * Shared model for the per-run enrollments page. Rendered both for the GET
+     * page and when a non-instructor attempt at enroll/move/remove is refused.
+     */
+    private void populateEnrollmentsModel(Model model, CourseContext ctx, Course course, CourseRun run) {
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUsers(run);
 
         Set<Long> enrolledUserIds = new HashSet<>();
@@ -485,8 +500,6 @@ public class CourseRunManagementController {
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("candidates", candidates);
         model.addAttribute("moveCandidates", moveCandidates);
-        model.addAttribute("currentUser", user);
-        return "courses/course_run_enrollments";
     }
 
     @PostMapping("/{id}/enroll")
@@ -494,11 +507,14 @@ public class CourseRunManagementController {
                                     @PathVariable Long id,
                                     @RequestParam(name = "course_user_id") Long courseUserId,
                                     @AuthenticationPrincipal UserDetails principal,
-                                    RedirectAttributes redirectAttributes) {
+                                    RedirectAttributes redirectAttributes,
+                                    Model model) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return refuseEnrollmentChange(model, user, ctx, course, id);
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findWithUserById(courseUserId)
@@ -527,11 +543,14 @@ public class CourseRunManagementController {
                                 @PathVariable Long id,
                                 @PathVariable Long enrollmentId,
                                 @AuthenticationPrincipal UserDetails principal,
-                                RedirectAttributes redirectAttributes) {
+                                RedirectAttributes redirectAttributes,
+                                Model model) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return refuseEnrollmentChange(model, user, ctx, course, id);
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithUserById(enrollmentId)
@@ -553,11 +572,14 @@ public class CourseRunManagementController {
                                   @PathVariable Long enrollmentId,
                                   @RequestParam(name = "target_run_id") Long targetRunId,
                                   @AuthenticationPrincipal UserDetails principal,
-                                  RedirectAttributes redirectAttributes) {
+                                  RedirectAttributes redirectAttributes,
+                                  Model model) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            return refuseEnrollmentChange(model, user, ctx, course, id);
+        }
 
         CourseRun sourceRun = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithUserById(enrollmentId)
@@ -587,6 +609,19 @@ public class CourseRunManagementController {
         redirectAttributes.addFlashAttribute("successMessage",
                 "Moved " + username + " to " + targetRun.getTitle() + ".");
         return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    /**
+     * Non-instructors may view the enrollments page but not change anything on
+     * it. Renders the page (without controls) together with the reason, so a
+     * refused attempt lands back on a page that explains itself.
+     */
+    private String refuseEnrollmentChange(Model model, User user, CourseContext ctx, Course course, Long runId) {
+        CourseRun run = resolveRun(runId, course);
+        populateEnrollmentsModel(model, ctx, course, run);
+        model.addAttribute("currentUser", user);
+        model.addAttribute("errorMessage", "Only instructors can change enrollments.");
+        return "courses/course_run_enrollments";
     }
 
     /**
