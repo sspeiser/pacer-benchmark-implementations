@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -17,8 +18,49 @@
 </div>
 {% endif %}
 
+<h2>Add participant</h2>
+<form method="post" action="{% url 'courses:add_walk_in' course.slug test_date.id %}"
+      id="add-participant-form">
+    {% csrf_token %}
+    <label for="walk_in_user">Participant:</label>
+    <select name="walk_in_user" id="walk_in_user">
+        <option value="">-- Choose participant --</option>
+        {% for cu in available_participants %}
+        <option value="{{ cu.user.id }}"
+                data-next-test-id="{{ next_test_id_map|get_item:cu.user.id|default:'' }}">
+            {{ cu.user.username }}
+        </option>
+        {% endfor %}
+    </select>
+    <label for="walk_in_test">Test:</label>
+    <select name="walk_in_test" id="walk_in_test">
+        <option value="">-- Choose test --</option>
+        {% for test in all_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit">Add participant</button>
+</form>
+
+<script>
+(function() {
+    var userSelect = document.getElementById('walk_in_user');
+    var testSelect = document.getElementById('walk_in_test');
+    if (!userSelect || !testSelect) return;
+    userSelect.addEventListener('change', function() {
+        var opt = userSelect.options[userSelect.selectedIndex];
+        var nextTestId = opt.getAttribute('data-next-test-id');
+        if (nextTestId && nextTestId !== '') {
+            testSelect.value = nextTestId;
+        } else {
+            testSelect.value = '';
+        }
+    });
+})();
+</script>
+
 {% if registrations %}
-<form method="post">
+<form method="post" action="{% url 'courses:record_test_results' course.slug test_date.id %}">
     {% csrf_token %}
     <table>
         <thead>
@@ -29,6 +71,7 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -52,7 +95,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="">--</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -61,6 +104,24 @@
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    {% with next_tid=next_test_id_map|get_item:reg.user.id %}
+                    <form method="post" action="{% url 'courses:change_registration_test' course.slug test_date.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                        <select name="change_test">
+                            <option value="">-- Choose test --</option>
+                            {% for test in all_tests %}
+                            <option value="{{ test.id }}"
+                                {% if next_tid and next_tid|stringformat:'s' == test.id|stringformat:'s' %}selected{% endif %}>
+                                {{ test.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit">Change test</button>
+                    </form>
+                    {% endwith %}
                 </td>
             </tr>
             {% endfor %}
