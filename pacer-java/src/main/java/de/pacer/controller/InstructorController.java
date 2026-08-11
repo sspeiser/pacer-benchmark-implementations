@@ -89,6 +89,15 @@ public class InstructorController {
         }
     }
 
+    private static final String ENROLLMENT_PERMISSION_MESSAGE =
+            "Only instructors can change enrollments.";
+
+    private String rejectEnrollmentChange(String slug, Long runId,
+                                          RedirectAttributes redirectAttributes) {
+        redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_PERMISSION_MESSAGE);
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments/";
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -645,26 +654,32 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
         CourseRun run = resolveRun(course, id);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
-        Set<Long> enrolledUserIds = new HashSet<>();
-        enrollments.forEach(e -> enrolledUserIds.add(e.getUser().getId()));
-        List<CourseUser> available = new ArrayList<>(courseUserRepository.findParticipantsByCourse(course));
-        available.removeIf(cu -> enrolledUserIds.contains(cu.getUser().getId()));
-
-        List<CourseRun> courseRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        List<CourseUser> available = new ArrayList<>();
         Map<Long, List<CourseRun>> moveCandidates = new HashMap<>();
-        for (CourseRunEnrollment enrollment : enrollments) {
-            Set<Long> heldRunIds = courseRunEnrollmentRepository
-                    .findByUserAndCourseId(enrollment.getUser(), course.getId()).stream()
-                    .map(e -> e.getCourseRun().getId()).collect(java.util.stream.Collectors.toSet());
-            moveCandidates.put(enrollment.getId(), courseRuns.stream()
-                    .filter(candidate -> !heldRunIds.contains(candidate.getId()))
-                    .toList());
+        if (ctx.canInstruct()) {
+            Set<Long> enrolledUserIds = new HashSet<>();
+            enrollments.forEach(e -> enrolledUserIds.add(e.getUser().getId()));
+            available.addAll(courseUserRepository.findParticipantsByCourse(course));
+            available.removeIf(cu -> enrolledUserIds.contains(cu.getUser().getId()));
+
+            List<CourseRun> courseRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+            for (CourseRunEnrollment enrollment : enrollments) {
+                Set<Long> heldRunIds = courseRunEnrollmentRepository
+                        .findByUserAndCourseId(enrollment.getUser(), course.getId()).stream()
+                        .map(e -> e.getCourseRun().getId()).collect(java.util.stream.Collectors.toSet());
+                moveCandidates.put(enrollment.getId(), courseRuns.stream()
+                        .filter(candidate -> !heldRunIds.contains(candidate.getId()))
+                        .toList());
+            }
         }
 
         model.addAttribute("ctx", ctx);
+        model.addAttribute("canManageEnrollments", ctx.canInstruct());
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("enrollments", enrollments);
@@ -683,7 +698,9 @@ public class InstructorController {
                                     RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
-        requireInstructor(buildContext(user, course));
+        if (!buildContext(user, course).canInstruct()) {
+            return rejectEnrollmentChange(slug, id, redirectAttributes);
+        }
         CourseRun run = resolveRun(course, id);
         CourseUser participant = courseUserRepository.findById(courseUserId)
                 .filter(cu -> cu.getCourse().getId().equals(course.getId()) && cu.isParticipant())
@@ -708,7 +725,9 @@ public class InstructorController {
                                       RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
-        requireInstructor(buildContext(user, course));
+        if (!buildContext(user, course).canInstruct()) {
+            return rejectEnrollmentChange(slug, id, redirectAttributes);
+        }
         CourseRun run = resolveRun(course, id);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
                 .filter(e -> e.getCourseRun().getId().equals(run.getId()))
@@ -730,7 +749,9 @@ public class InstructorController {
                                   RedirectAttributes redirectAttributes) {
         User actor = resolveUser(principal);
         Course course = resolveCourse(slug);
-        requireInstructor(buildContext(actor, course));
+        if (!buildContext(actor, course).canInstruct()) {
+            return rejectEnrollmentChange(slug, id, redirectAttributes);
+        }
         CourseRun source = resolveRun(course, id);
         CourseRun target = resolveRun(course, targetRunId);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
