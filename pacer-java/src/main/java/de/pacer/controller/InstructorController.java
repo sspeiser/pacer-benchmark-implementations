@@ -38,6 +38,7 @@ public class InstructorController {
     private final TestResultRepository testResultRepository;
     private final TestRepository testRepository;
     private final UserRepository userRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final ProgressService progressService;
 
     public InstructorController(CourseRepository courseRepository,
@@ -51,6 +52,7 @@ public class InstructorController {
                                 TestResultRepository testResultRepository,
                                 TestRepository testRepository,
                                 UserRepository userRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
         this.courseUserRepository = courseUserRepository;
@@ -63,6 +65,7 @@ public class InstructorController {
         this.testResultRepository = testResultRepository;
         this.testRepository = testRepository;
         this.userRepository = userRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.progressService = progressService;
     }
 
@@ -681,6 +684,77 @@ public class InstructorController {
         model.addAttribute("runCounts", runCounts);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    /** One test registration with its recorded result (null while awaiting one). */
+    public record StudentSittingRow(TestRegistration registration, TestResult result, String scoreDisplay) {}
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        String pace = courseUserRepository.findByUserAndCourse(student, course)
+                .map(CourseUser::getPace)
+                .orElse("normal");
+        ProgressService.RunParticipantRow row = progressService
+                .getRunOverview(course, List.of(student), Map.of(student.getId(), pace))
+                .get(0);
+
+        // Same figure the run overview shows: enrollments excluding demo runs.
+        List<CourseRunEnrollment> enrollments = new ArrayList<>(
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()));
+        enrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+        long runCount = enrollments.stream()
+                .filter(e -> !"demo".equals(e.getCourseRun().getStatus()))
+                .count();
+
+        Test nextTest = row.nextTestId() == null ? null
+                : testRepository.findById(row.nextTestId()).orElse(null);
+
+        List<UnitProgress> unitProgress = unitProgressRepository
+                .findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .filter(up -> up.getStartedAt() != null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .toList();
+
+        List<StudentSittingRow> sittings = new ArrayList<>();
+        for (TestRegistration reg : testRegistrationRepository
+                .findByUserAndCourseIdWithTestAndDate(student, course.getId())) {
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String scoreDisplay = null;
+            if (result != null && result.getScore() != null) {
+                double score = result.getScore();
+                scoreDisplay = score == Math.floor(score)
+                        ? String.valueOf((long) score) : String.valueOf(score);
+            }
+            sittings.add(new StudentSittingRow(reg, result, scoreDisplay));
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", row.pace());
+        model.addAttribute("row", row);
+        model.addAttribute("runCount", runCount);
+        model.addAttribute("nextTest", nextTest);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("unitProgress", unitProgress);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     @GetMapping("/courseruns/{id}/enrollments")
