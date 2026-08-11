@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,13 +266,15 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if result.passed is False:
+                return TestStatus.FAILED
+            return TestStatus.REGISTERED_NOT_GRADED
+        if registration and result is None:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
@@ -369,19 +371,28 @@ class ProgressCalculator:
             )
             .all()
         )
+        # Aggregate attempts by test number. Attendance is authoritative:
+        # contradictory outcomes on an absent result do not outrank an
+        # attended outcome or an attempt that is still awaiting a grade.
+        def attempt_rank(item: TestRegistration | None) -> int:
+            if item is None:
+                return -1
+            attempt_result = item.result
+            if attempt_result and attempt_result.attended:
+                if attempt_result.passed is True:
+                    return 4
+                if attempt_result.passed is False:
+                    return 3
+                return 2
+            if attempt_result is None:
+                return 2
+            return 1
+
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             current = reg_by_test.get(reg.test_id)
-            # Aggregate attempts by test number. A pass is final; otherwise a
-            # graded failure wins over an ungraded registration.
-            rank = 2 if reg.result and reg.result.passed else 1 if reg.result else 0
-            current_rank = (
-                2
-                if current and current.result and current.result.passed
-                else 1
-                if current and current.result
-                else 0
-            )
+            rank = attempt_rank(reg)
+            current_rank = attempt_rank(current)
             if current is None or rank > current_rank or (
                 rank == current_rank and reg.registered_at > current.registered_at
             ):
