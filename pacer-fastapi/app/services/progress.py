@@ -598,6 +598,10 @@ class ProgressCalculator:
             registered_ahead=registered_ahead,
         )
 
+    def get_participant_detail(self, user: User) -> ParticipantInfo:
+        """Figures for one participant, matching what the run overview shows."""
+        return self._participant_info(user, exclude_demo=True)
+
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
         from app.models import CourseUser
