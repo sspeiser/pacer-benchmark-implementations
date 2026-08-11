@@ -652,9 +652,10 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -668,9 +669,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_failed_sittings,
+                    p.open_failures if p.open_failures is not None else "—",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                    "✓" if p.has_upcoming_registration else "",
                     p.status.label,
                 ]
             )
@@ -683,8 +685,33 @@ def course_run_overview(
             },
         )
 
+    # Build next-test summary: for each course test, count participants whose
+    # next test is that test ("up next"), and of those, how many have at least
+    # one failed sitting ("2nd+ try").
+    from collections import defaultdict
+
+    up_next_counts: dict[int, int] = defaultdict(int)
+    second_plus_counts: dict[int, int] = defaultdict(int)
+
+    for p in participants:
+        if p.next_test_obj is not None:
+            test_id = p.next_test_obj.id
+            up_next_counts[test_id] += 1
+            # Check if this participant has any failed sitting of that test
+            if p.open_failures is not None and p.open_failures > 0:
+                second_plus_counts[test_id] += 1
+
+    next_test_summary = []
+    for test in ctx.course.tests:
+        next_test_summary.append({
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "up_next": up_next_counts.get(test.id, 0),
+            "second_plus_try": second_plus_counts.get(test.id, 0),
+        })
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "next_test_summary": next_test_summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 

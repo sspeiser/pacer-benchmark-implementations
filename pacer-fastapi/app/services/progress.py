@@ -141,6 +141,12 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_runs_count: int = 1
+    # Run-overview-only metrics (populated by get_run_participant_overview)
+    total_failed_sittings: int = 0
+    open_failures: int | None = None  # None = no next test
+    days_since_last_attended: int | None = None  # None = never attended
+    has_upcoming_registration: bool = False
+    next_test_obj: Test | None = None  # internal: the next Test object (not for template)
 
 
 class ProgressCalculator:
@@ -399,7 +405,7 @@ class ProgressCalculator:
         # Get test date IDs across all course runs (not just enrolled ones)
         all_test_date_ids: list[int] = []
         if all_test_ids:
-            all_test_date_ids = (
+            raw_rows = (
                 self.db.query(TestDate.id)
                 .join(TestDate.test)
                 .filter(
@@ -411,7 +417,7 @@ class ProgressCalculator:
                 .with_entities(TestDate.id)
                 .all()
             )
-            all_test_date_ids = [td[0] for td in all_test_date_ids]
+            all_test_date_ids = [row[0] for row in raw_rows]
 
         registrations = (
             self.db.query(TestRegistration)
@@ -590,6 +596,92 @@ class ProgressCalculator:
                 result.append(self._build_participant_info(cu.user, cu.pace, course_runs_count=count))
         return result
 
+    def _compute_run_metrics(
+        self, user_id: int
+    ) -> tuple[int, int | None, int | None, bool, Test | None]:
+        """Compute run-overview metrics for a participant.
+
+        Returns (total_failed_sittings, open_failures, days_since_last_attended,
+                 has_upcoming_registration, next_test_obj).
+        All figures are over the participant's entire history in the course.
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+        today = now.date()
+
+        # Gather ALL registrations for this user across ALL runs of the course
+        all_registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestDate.course_run_id.in_(
+                    self.db.query(CourseRun.id).filter(CourseRun.course_id == self.course.id)
+                ),
+            )
+            .all()
+        )
+
+        # 1. Total failed sittings: attended + graded as failing (across all tests/runs)
+        total_failed = 0
+        for reg in all_registrations:
+            if reg.result and reg.result.attended and reg.result.passed is False:  # noqa: E712
+                total_failed += 1
+
+        # 2. Next test: lowest-numbered test with no recorded passing result
+        passed_test_ids = {
+            row[0] for row in self.db.query(TestRegistration.test_id)
+            .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == True,  # noqa: E712
+            )
+            .all()
+        }
+        next_test: Test | None = None
+        for test in self.course.tests:
+            if test.id not in passed_test_ids:
+                next_test = test
+                break
+
+        # 3. Open failures: failed sittings of the next test
+        open_failures: int | None = None
+        if next_test is not None:
+            open_failures = sum(
+                1
+                for reg in all_registrations
+                if reg.test_id == next_test.id
+                and reg.result is not None
+                and reg.result.attended
+                and reg.result.passed is False  # noqa: E712
+            )
+
+        # 4. Days since last attended: most recent test they actually attended
+        days_since_last_attended: int | None = None
+        last_attended_dt: datetime | None = None
+        for reg in all_registrations:
+            if reg.result and reg.result.attended:
+                # Use the test_date's scheduled_at as the attendance date
+                scheduled = reg.test_date.scheduled_at
+                if scheduled.tzinfo is None:
+                    scheduled = scheduled.replace(tzinfo=BERLIN_TZ)
+                if last_attended_dt is None or scheduled > last_attended_dt:
+                    last_attended_dt = scheduled
+        if last_attended_dt is not None:
+            days_since_last_attended = (today - last_attended_dt.date()).days
+
+        # 5. Has upcoming registration: any registration for a future date
+        has_upcoming = False
+        for reg in all_registrations:
+            sched = reg.test_date.scheduled_at
+            if sched.tzinfo is None:
+                sched = sched.replace(tzinfo=BERLIN_TZ)
+            if sched > now:
+                has_upcoming = True
+                break
+
+        return (total_failed, open_failures, days_since_last_attended, has_upcoming, next_test)
+
     def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
         """Return an overview scoped to the participants enrolled in one run.
 
@@ -624,6 +716,23 @@ class ProgressCalculator:
             pace = cu.pace if cu else "normal"
             # Count non-demo runs this user is enrolled in
             count = self._count_course_runs(user.id)
-            participants.append(self._build_participant_info(user, pace, course_runs_count=count))
+            pi = self._build_participant_info(user, pace, course_runs_count=count)
+
+            # Compute run-overview metrics
+            (
+                total_failed,
+                open_failures,
+                days_since_last_attended,
+                has_upcoming,
+                next_test,
+            ) = self._compute_run_metrics(user.id)
+
+            pi.total_failed_sittings = total_failed
+            pi.open_failures = open_failures
+            pi.days_since_last_attended = days_since_last_attended
+            pi.has_upcoming_registration = has_upcoming
+            pi.next_test_obj = next_test
+
+            participants.append(pi)
 
         return participants
