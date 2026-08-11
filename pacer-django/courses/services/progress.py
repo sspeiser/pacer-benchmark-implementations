@@ -191,6 +191,10 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -789,6 +793,93 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_course_run_overview(
+        self, user_ids: set[int]
+    ) -> tuple[list[ParticipantOverviewRow], list[dict[str, int | str]]]:
+        """Build the course-history metrics and next-test distribution for one run."""
+        from courses.models import Test, TestRegistration
+
+        participants = self.get_instructor_overview(user_ids)
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        participant_ids = [participant.user_id for participant in participants]
+        registrations = TestRegistration.objects.filter(
+            test__course=self.course,
+            user_id__in=participant_ids,
+        ).select_related("result", "test_date")
+
+        passed_test_ids: dict[int, set[int]] = {}
+        failures_by_test: dict[tuple[int, int], int] = {}
+        total_failures: dict[int, int] = {}
+        last_attended: dict[int, datetime] = {}
+        registered_ahead: set[int] = set()
+        now = timezone.now()
+
+        for registration in registrations:
+            result = (
+                registration.result if hasattr(registration, "result") else None
+            )
+            if result and result.attended:
+                previous = last_attended.get(registration.user_id)
+                if previous is None or registration.test_date.scheduled_at > previous:
+                    last_attended[registration.user_id] = (
+                        registration.test_date.scheduled_at
+                    )
+                if result.passed is True:
+                    passed_test_ids.setdefault(registration.user_id, set()).add(
+                        registration.test_id
+                    )
+                elif result.passed is False:
+                    key = (registration.user_id, registration.test_id)
+                    failures_by_test[key] = failures_by_test.get(key, 0) + 1
+                    total_failures[registration.user_id] = (
+                        total_failures.get(registration.user_id, 0) + 1
+                    )
+            if registration.test_date.scheduled_at > now:
+                registered_ahead.add(registration.user_id)
+
+        summary_by_test = {
+            test.id: {"up_next": 0, "second_or_later_try": 0} for test in tests
+        }
+        today = timezone.localdate()
+        for participant in participants:
+            passed = passed_test_ids.get(participant.user_id, set())
+            next_test = next((test for test in tests if test.id not in passed), None)
+            participant.tests_failed = total_failures.get(participant.user_id, 0)
+            participant.registered_ahead = participant.user_id in registered_ahead
+
+            attended_at = last_attended.get(participant.user_id)
+            if attended_at is not None:
+                participant.days_since_last_attended = (
+                    today - timezone.localdate(attended_at)
+                ).days
+
+            if next_test is not None:
+                participant.next_test_id = next_test.id
+                participant.next_test_number = next_test.running_number
+                participant.next_test_title = next_test.title
+                participant.open_failures = failures_by_test.get(
+                    (participant.user_id, next_test.id), 0
+                )
+                summary_by_test[next_test.id]["up_next"] += 1
+                if participant.open_failures:
+                    summary_by_test[next_test.id]["second_or_later_try"] += 1
+            else:
+                participant.next_test_number = None
+                participant.next_test_title = None
+
+        summary: list[dict[str, int | str]] = []
+        for test in tests:
+            counts = summary_by_test[test.id]
+            summary.append(
+                {
+                    "test_number": test.running_number,
+                    "test_title": test.title,
+                    "up_next": counts["up_next"],
+                    "second_or_later_try": counts["second_or_later_try"],
+                }
+            )
+        return participants, summary
 
     def _get_user_pace(self, user: User) -> str:
         """Get the pace level for a user in this course."""

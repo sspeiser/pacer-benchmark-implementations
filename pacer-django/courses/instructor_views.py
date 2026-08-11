@@ -434,9 +434,9 @@ def course_run_overview(
         if course_run.status != CourseRun.Status.DEMO
         else set()
     )
-    participants = ProgressCalculator(course).get_instructor_overview(
-        enrolled_user_ids
-    )
+    participants, next_test_summary = ProgressCalculator(
+        course
+    ).get_course_run_overview(enrolled_user_ids)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -453,9 +453,10 @@ def course_run_overview(
                 "Units Due",
                 "Tests Completed",
                 "Tests Due",
-                "Tests Failed",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -470,8 +471,13 @@ def course_run_overview(
                     participant.tests_completed,
                     participant.tests_due,
                     participant.tests_failed,
-                    participant.next_unit_number or "",
-                    participant.next_test_number or "",
+                    participant.open_failures
+                    if participant.open_failures is not None
+                    else "",
+                    participant.days_since_last_attended
+                    if participant.days_since_last_attended is not None
+                    else "",
+                    "✓" if participant.registered_ahead else "",
                     participant.status.label,
                 ]
             )
@@ -486,6 +492,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
