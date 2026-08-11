@@ -96,8 +96,11 @@ def course_detail(
     ).count()
 
     total_tests = Test.objects.filter(course=course).count()
+    # A test counts as passed only when the student attended it and a
+    # passing result was recorded: a pass stored against an absence is a
+    # data-quality signal, not a pass.
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__attended=True, result__passed=True
     ).count()
 
     # Log activity
