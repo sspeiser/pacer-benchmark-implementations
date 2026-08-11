@@ -491,7 +491,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -507,6 +507,14 @@ def course_run_enrollments(
     )
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+
         course_user_id = request.POST.get("course_user_id")
         enrollment_id = request.POST.get("remove_enrollment_id")
         move_enrollment_id = request.POST.get("move_enrollment_id")
