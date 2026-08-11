@@ -60,9 +60,28 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user)
 
 
+def can_manage_course(user: User, ctx: CourseContext) -> bool:
+    """Whether the user may create/edit course runs and change enrollments:
+    any instructor of the course, or any staff user of the application."""
+    return ctx.is_instructor or user.is_staff
+
+
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
 ) -> CourseContext:
-    if not ctx.is_instructor:
+    # Staff users count as course managers for the whole instructor section.
+    if not can_manage_course(current_user, ctx):
         raise HTTPException(status_code=403, detail="Instructor access required")
+    return ctx
+
+
+def require_course_viewer(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    """Gate for pages a participant may open but not act on: anyone with
+    course access may view, as may any staff user."""
+    if not (ctx.has_course_access or current_user.is_staff):
+        raise HTTPException(status_code=403, detail="Course access required")
     return ctx

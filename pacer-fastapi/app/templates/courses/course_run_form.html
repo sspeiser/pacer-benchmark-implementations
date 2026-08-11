@@ -5,6 +5,11 @@
 {% block content %}
 <h1>{{ heading }}</h1>
 
+{% if not can_manage %}
+  <div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
+{% if can_manage %}
 <form method="post" class="card" style="max-width:640px">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -100,4 +105,5 @@
     <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
   </div>
 </form>
+{% endif %}
 {% endblock %}

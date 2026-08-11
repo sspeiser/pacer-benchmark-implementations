@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    can_manage_course,
+    get_course_context,
+    get_current_user,
+    require_course_viewer,
+    require_instructor,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -32,6 +39,8 @@ from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
+
+ENROLLMENT_PERMISSION_MESSAGE = "Only instructors can change enrollments."
 
 
 def _templates() -> Jinja2Templates:
@@ -66,6 +75,7 @@ def _instructor_base_ctx(
         "messages": messages,
         "csrf_token": csrf_token,
         "instructor_runs": instructor_runs,
+        "can_manage": can_manage_course(current_user, ctx),
     }
 
 
@@ -416,7 +426,7 @@ def manage_course_runs(
 def course_run_create_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_viewer),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -464,10 +474,13 @@ async def course_run_create_post(
     excluded_weeks: list[int] = Form(default=[]),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not can_manage_course(current_user, ctx):
+        raise HTTPException(status_code=403, detail=ENROLLMENT_PERMISSION_MESSAGE)
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -519,7 +532,7 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_viewer),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -580,10 +593,13 @@ async def course_run_edit_post(
     excluded_weeks: list[int] = Form(default=[]),
     test_date_count: int = Form(default=6),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not can_manage_course(current_user, ctx):
+        raise HTTPException(status_code=403, detail=ENROLLMENT_PERMISSION_MESSAGE)
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -734,7 +750,7 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_viewer),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -805,10 +821,13 @@ async def course_run_enroll_post(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not can_manage_course(current_user, ctx):
+        raise HTTPException(status_code=403, detail=ENROLLMENT_PERMISSION_MESSAGE)
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -866,10 +885,13 @@ async def course_run_enroll_move(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not can_manage_course(current_user, ctx):
+        raise HTTPException(status_code=403, detail=ENROLLMENT_PERMISSION_MESSAGE)
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -921,10 +943,13 @@ async def course_run_enroll_remove(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not can_manage_course(current_user, ctx):
+        raise HTTPException(status_code=403, detail=ENROLLMENT_PERMISSION_MESSAGE)
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
