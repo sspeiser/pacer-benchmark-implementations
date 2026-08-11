@@ -32,9 +32,22 @@
             <tbody><tr th:each="enrollment : ${enrollments}">
                 <td th:text="${enrollment.user.displayName}">Name</td>
                 <td th:text="${enrollment.user.email}">Email</td>
-                <td><form method="post" th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentId}/remove/(slug=${course.slug},id=${run.id},enrollmentId=${enrollment.id})}">
-                    <button type="submit" class="btn">Remove from run</button>
-                </form></td>
+                <td>
+                    <form method="post" style="display:inline" th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentId}/remove/(slug=${course.slug},id=${run.id},enrollmentId=${enrollment.id})}">
+                        <button type="submit" class="btn">Remove from run</button>
+                    </form>
+                    <form th:if="${not #lists.isEmpty(moveCandidates[enrollment.id])}" method="post" style="display:inline"
+                          th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentId}/move/(slug=${course.slug},id=${run.id},enrollmentId=${enrollment.id})}">
+                        <label>Move to another run
+                            <select name="target_run_id" required>
+                                <option value="" disabled selected>Select run</option>
+                                <option th:each="candidate : ${moveCandidates[enrollment.id]}"
+                                        th:value="${candidate.id}" th:text="${candidate.title}">Course run</option>
+                            </select>
+                        </label>
+                        <button type="submit" class="btn">Move to another run</button>
+                    </form>
+                </td>
             </tr></tbody>
         </table>
     </main>
