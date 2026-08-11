@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # New per-student metrics (run overview)
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    has_future_registration: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -209,6 +214,16 @@ class ParticipantOverviewRow:
         if self.first_name or self.last_name:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
+
+
+@dataclass
+class NextTestSummaryRow:
+    """A row in the next-test summary table."""
+
+    test_number: int
+    test_title: str
+    up_next: int = 0
+    second_or_later_try: int = 0
 
 
 class ProgressCalculator:
@@ -873,6 +888,22 @@ class ProgressCalculator:
             if self._reg_is_better(reg, existing):
                 user_test_map[user_id][test_num] = reg
 
+        # ALSO build a per-user list of ALL non-Demo registrations (not deduped).
+        # Used for computing total failures, open failures, days since last attended,
+        # and future registration checks.
+        all_regs_by_user: dict[int, list[TestRegistration]] = {}
+        for reg in all_registrations:
+            td = reg.test_date
+            if td is None:
+                continue
+            cr = getattr(td, "course_run", None)
+            if cr is not None and cr.status == CourseRun.Status.DEMO:
+                continue
+            uid = reg.user_id
+            if uid not in all_regs_by_user:
+                all_regs_by_user[uid] = []
+            all_regs_by_user[uid].append(reg)
+
         # Build map of user -> all non-Demo enrollments (for course_run_count)
         user_non_demo_enrollments = CourseRunEnrollment.objects.filter(
             user_id__in=participant_ids,
@@ -972,6 +1003,46 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # --- New per-student metrics (computed from ALL non-Demo registrations) ---
+            user_all_regs = all_regs_by_user.get(user.id, [])
+
+            # 1. Total test failures: count of attended+failed results across all tests/runs
+            total_test_failures = 0
+            for _r in user_all_regs:
+                _res = getattr(_r, "result", None)
+                if _res is not None and _res.attended and _res.passed is False:
+                    total_test_failures += 1
+
+            # 2. Open failures: failed sittings of the next test (or None if no next test)
+            open_failures: int | None = None
+            if next_test_number is not None:
+                open_failures = 0
+                for _r in user_all_regs:
+                    if _r.test.running_number == next_test_number:
+                        _res = getattr(_r, "result", None)
+                        if _res is not None and _res.attended and _res.passed is False:
+                            open_failures += 1
+
+            # 3. Days since last attended test
+            days_since_last_attended: int | None = None
+            today = now.date()
+            last_attended_date: date | None = None
+            for _r in user_all_regs:
+                _res = getattr(_r, "result", None)
+                if _res is not None and _res.attended:
+                    td_date = _r.test_date.scheduled_at.date()
+                    if last_attended_date is None or td_date > last_attended_date:
+                        last_attended_date = td_date
+            if last_attended_date is not None:
+                days_since_last_attended = (today - last_attended_date).days
+
+            # 4. Has future registration?
+            has_future_registration = False
+            for _r in user_all_regs:
+                if _r.test_date.scheduled_at.date() > today:
+                    has_future_registration = True
+                    break
+
             # Determine overall status
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -994,7 +1065,7 @@ class ProgressCalculator:
                     units_due=units_due,
                     tests_completed=tests_completed,
                     tests_due=tests_due,
-                    tests_failed=tests_failed,
+                    tests_failed=total_test_failures,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
@@ -1002,6 +1073,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
                 )
             )
 
