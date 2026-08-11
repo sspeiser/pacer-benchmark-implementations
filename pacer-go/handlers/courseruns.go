@@ -238,8 +238,8 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, canManage, ok := loadRunManagePage(w, r, db, slug)
+		if !ok {
 			return
 		}
 
@@ -330,6 +330,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":  canManage,
 			},
 		})
 	}
@@ -342,7 +343,7 @@ func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
 		if course == nil {
 			return
 		}
@@ -408,7 +409,7 @@ func CourseRunUnenrollPost(db *sql.DB) http.HandlerFunc {
 		enrollmentIDStr := r.PathValue("enrollmentID")
 		enrollmentID, _ := strconv.ParseInt(enrollmentIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
 		if course == nil {
 			return
 		}
@@ -456,7 +457,7 @@ func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 		enrollmentIDStr := r.PathValue("enrollmentID")
 		enrollmentID, _ := strconv.ParseInt(enrollmentIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
 		if course == nil {
 			return
 		}
@@ -712,15 +713,19 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, canManage, ok := loadRunManagePage(w, r, db, slug)
+		if !ok {
 			return
 		}
 
-		instructors, err := loadInstructorCandidates(db, course.ID, nil)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
+		var instructors []models.User
+		if canManage {
+			var err error
+			instructors, err = loadInstructorCandidates(db, course.ID, nil)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
 		}
 
 		run := models.CourseRun{Status: "active", Weeks: 12, TestDateCount: 6, EnrollmentOpen: true}
@@ -734,6 +739,7 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":         run,
 				"Instructors": instructors,
 				"IsEdit":      false,
+				"CanManage":   canManage,
 				"FormAction":  "/courses/" + slug + "/instructor/courseruns/new",
 			},
 		})
@@ -745,7 +751,7 @@ func CourseRunCreatePost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/new")
 		if course == nil {
 			return
 		}
@@ -786,8 +792,8 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, canManage, ok := loadRunManagePage(w, r, db, slug)
+		if !ok {
 			return
 		}
 
@@ -797,10 +803,14 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		instructors, err := loadInstructorCandidates(db, course.ID, run.InstructorID)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
+		var instructors []models.User
+		if canManage {
+			var err error
+			instructors, err = loadInstructorCandidates(db, course.ID, run.InstructorID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
 		}
 
 		tmpl.Render(w, "courses/course_run_form.html", PageData{
@@ -813,6 +823,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":         run,
 				"Instructors": instructors,
 				"IsEdit":      true,
+				"CanManage":   canManage,
 				"FormAction":  "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/edit/",
 			},
 		})
@@ -826,7 +837,7 @@ func CourseRunEditPost(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit/")
 		if course == nil {
 			return
 		}

@@ -31,6 +31,63 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// enrollmentsPermissionMessage is shown to participants who are not
+// instructors (and not staff) on a run's enrollments page — both when they
+// open it and when they attempt to change an enrollment — so they are told
+// why the controls are missing on the page itself, not only after a futile
+// attempt.
+const enrollmentsPermissionMessage = "Only instructors can change enrollments."
+
+// canManageEnrollments reports whether the user may create or edit a course
+// run and enroll, move or remove participants on any of its runs: any
+// instructor of the course, or any staff user. There is no fine-grained
+// per-run access control — any instructor of the course may act on any run.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	if user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
+// requireEnrollmentManager loads the course and checks that the current user
+// may change enrollments (an instructor of the course or a staff user). On
+// denial it writes the standard refusal message and redirects to the given
+// URL so the user is told why; it returns nil, nil when it has already
+// written the response.
+func requireEnrollmentManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug, redirectTo string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !canManageEnrollments(user, cu) {
+		SetFlash(w, FlashMessage{Type: "error", Message: enrollmentsPermissionMessage})
+		http.Redirect(w, r, redirectTo, http.StatusFound)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// loadRunManagePage loads the course and the current user's role for pages
+// whose controls are instructor/staff-only but whose content stays visible to
+// course members: the run's enrollments page and the create/edit run forms.
+// It writes an error response and returns ok=false when the course does not
+// exist or the user is neither a course member nor staff.
+func loadRunManagePage(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (course *models.Course, cu *models.CourseUser, canManage bool, ok bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false, false
+	}
+	if !user.IsStaff && (cu == nil || (!cu.IsParticipant && !cu.IsInstructor)) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil, false, false
+	}
+	return course, cu, canManageEnrollments(user, cu), true
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
