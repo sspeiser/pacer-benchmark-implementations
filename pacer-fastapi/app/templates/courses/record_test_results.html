@@ -8,13 +8,53 @@
     <h1>Record Test Results</h1>
     <p class="muted">{{ test_date.scheduled_at | format_datetime }}</p>
     {% if test_date.test %}
-      <p class="muted small">Test: {{ test_date.test.title }}</p>
+      <p class="muted small">Scheduled test: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+<div class="card mb">
+  <h2>Add a walk-in</h2>
+  {% if participants and tests %}
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" id="add-participant-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="flex">
+        <label>
+          Participant
+          <select name="user_id" id="add-participant-select">
+            {% for participant in participants %}
+              <option value="{{ participant.user_id }}">{{ participant.user.username or participant.user.email }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Test
+          <select name="test_id" id="add-test-select">
+            <option value="">Choose a test</option>
+            {% set initial_user_id = participants[0].user_id %}
+            {% for test in tests %}
+              <option value="{{ test.id }}" {% if default_test_ids.get(initial_user_id) == test.id %}selected{% endif %}>{{ test.title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Add participant</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="muted">There are no participants or tests available.</p>
+  {% endif %}
+</div>
+
 {% if registrations %}
+  {% for reg in registrations %}
+    <form method="post"
+      action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/registrations/{{ reg.id }}/change-test/"
+      id="change-test-{{ reg.id }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
+  {% endfor %}
+
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
@@ -26,6 +66,8 @@
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Test</th>
+          <th>Change registration</th>
         </tr>
       </thead>
       <tbody>
@@ -53,6 +95,16 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>{{ reg.test.title }}</td>
+            <td>
+              <select name="test_id" aria-label="New test" form="change-test-{{ reg.id }}">
+                <option value="">Choose a test</option>
+                {% for test in tests %}
+                  <option value="{{ test.id }}" {% if default_test_ids.get(reg.user_id) == test.id %}selected{% endif %}>{{ test.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn" form="change-test-{{ reg.id }}">Change test</button>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
@@ -67,4 +119,16 @@
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const defaultTests = {{ default_test_ids | tojson }};
+  const participantSelect = document.getElementById('add-participant-select');
+  const testSelect = document.getElementById('add-test-select');
+  participantSelect?.addEventListener('change', function () {
+    const defaultTest = defaultTests[this.value];
+    testSelect.value = defaultTest == null ? '' : String(defaultTest);
+  });
+</script>
 {% endblock %}
