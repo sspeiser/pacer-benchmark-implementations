@@ -32,11 +32,29 @@ from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
+ENROLLMENT_PERMISSION_MESSAGE = "Only instructors can change enrollments."
 
 
 def _templates() -> Jinja2Templates:
     from app.main import get_templates
     return get_templates()
+
+
+def _can_manage_course(ctx: CourseContext, current_user: User) -> bool:
+    return ctx.is_instructor or current_user.is_staff
+
+
+def _enrollment_permission_denied(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+) -> RedirectResponse:
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=303,
+    )
+    add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+    return redirect
 
 
 def _instructor_base_ctx(
@@ -66,6 +84,7 @@ def _instructor_base_ctx(
         "messages": messages,
         "csrf_token": csrf_token,
         "instructor_runs": instructor_runs,
+        "can_manage_course": _can_manage_course(ctx, current_user),
     }
 
 
@@ -669,11 +688,12 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = _get_course_run(db, ctx.course.id, course_run_id)
+    can_manage_enrollments = _can_manage_course(ctx, current_user)
     enrolled_user_ids = {enrollment.user_id for enrollment in course_run.enrollments}
     available_course_users = (
         db.query(CourseUser)
@@ -712,6 +732,8 @@ def course_run_enrollments(
             "enrollments": course_run.enrollments,
             "available_course_users": available_course_users,
             "candidate_runs_by_enrollment": candidate_runs_by_enrollment,
+            "can_manage_enrollments": can_manage_enrollments,
+            "enrollment_permission_message": ENROLLMENT_PERMISSION_MESSAGE,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -724,10 +746,12 @@ def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not _can_manage_course(ctx, current_user):
+        return _enrollment_permission_denied(slug, course_run_id, request)
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
     course_run = _get_course_run(db, ctx.course.id, course_run_id)
@@ -776,10 +800,12 @@ def course_run_remove_enrollment(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not _can_manage_course(ctx, current_user):
+        return _enrollment_permission_denied(slug, course_run_id, request)
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
     course_run = _get_course_run(db, ctx.course.id, course_run_id)
@@ -810,10 +836,12 @@ def course_run_move_enrollment(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
+    if not _can_manage_course(ctx, current_user):
+        return _enrollment_permission_denied(slug, course_run_id, request)
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
     source_run = _get_course_run(db, ctx.course.id, course_run_id)

@@ -6,6 +6,7 @@
 <h1>Enrollments — {{ course_run.title }}</h1>
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if can_manage_enrollments %}
 <div class="card mb">
   <h2>Enroll participant</h2>
   {% if available_course_users %}
@@ -24,6 +25,9 @@
   <p class="muted">All course participants are enrolled in this run.</p>
   {% endif %}
 </div>
+{% else %}
+<div class="alert alert-error">{{ enrollment_permission_message }}</div>
+{% endif %}
 
 {% if enrollments %}
 <table>
@@ -34,6 +38,7 @@
       <td>{{ enrollment.user.full_name }}</td>
       <td>{{ enrollment.user.email }}</td>
       <td>
+        {% if can_manage_enrollments %}
         <div class="flex" style="gap:0.5rem;align-items:flex-end">
           <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove/">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -53,6 +58,7 @@
           </form>
           {% endif %}
         </div>
+        {% endif %}
       </td>
     </tr>
   {% endfor %}
