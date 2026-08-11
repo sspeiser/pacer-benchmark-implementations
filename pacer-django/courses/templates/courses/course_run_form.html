@@ -13,12 +13,20 @@
     </div>
     {% endif %}
 
+    {% if not ctx.is_instructor %}
+    <div class="messages">
+        <div class="alert alert-error">Only instructors can change enrollments.</div>
+    </div>
+    {% endif %}
+
+    {% if ctx.is_instructor %}
     <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit" class="btn-primary">Save</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}

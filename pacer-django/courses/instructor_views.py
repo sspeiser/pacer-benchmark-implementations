@@ -372,7 +372,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_create(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -380,13 +380,29 @@ def course_run_create(
     Create a new course run through an ordinary in-application form.
 
     The run's course is fixed by the page's course; the form collects the
-    identity attributes, status and scheduling fields.
+    identity attributes, status and scheduling fields. Only instructors of
+    the course (or staff) may create a run; everyone else sees the page but
+    not the form.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
-    if request.method == "POST":
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:course_run_create", slug=slug)
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_courseruns",
+                "heading": "Create course run",
+            },
+        )
+    elif request.method == "POST":
         form = CourseRunForm(request.POST, course=course)
         if form.is_valid():
             course_run = form.save(commit=False)
@@ -411,7 +427,7 @@ def course_run_create(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_edit(
     request: HttpRequest,
     slug: str,
@@ -420,6 +436,9 @@ def course_run_edit(
 ) -> HttpResponse | HttpResponseRedirect:
     """
     Edit an existing course run through the ordinary in-application form.
+
+    Only instructors of the course (or staff) may edit a run; everyone else
+    sees the page but not the form.
     """
     assert ctx is not None
     course = ctx.course
@@ -427,7 +446,24 @@ def course_run_edit(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method == "POST":
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_edit", slug=slug, course_run_id=course_run.id
+            )
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_courseruns",
+                "heading": "Edit course run",
+                "course_run": course_run,
+            },
+        )
+    elif request.method == "POST":
         form = CourseRunForm(request.POST, instance=course_run, course=course)
         if form.is_valid():
             form.save()
@@ -606,7 +642,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -616,7 +652,9 @@ def course_run_enrollments(
     """
     Manage who is enrolled in a single course run.
 
-    Enrolls course participants into the run, or removes them from it.
+    Enrolls course participants into the run, or removes them from it. Only
+    instructors of the course (or staff) may change enrollments; everyone
+    else sees the roster but no controls.
     """
     assert ctx is not None
     course = ctx.course
@@ -624,7 +662,15 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method == "POST":
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+    elif request.method == "POST":
         enrollment_id = request.POST.get("enrollment_id")
         target_run_id = request.POST.get("target_run_id")
 
