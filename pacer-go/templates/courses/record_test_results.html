@@ -36,6 +36,9 @@
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
+                {{if .Result}}{{if not .Result.Attended}}{{if .Result.Passed}}
+                <br><span class="alert alert-warning" style="padding:0.25rem 0.5rem;margin:0.25rem 0 0;font-size:0.8rem;">Result recorded without attendance</span>
+                {{end}}{{end}}{{end}}
             </td>
             <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
             <td>

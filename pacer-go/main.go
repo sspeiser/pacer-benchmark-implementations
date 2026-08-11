@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -272,7 +273,7 @@ func parseTemplates() (*template.Template, error) {
 			case "RED":
 				return "status-red"
 			case "REGISTERED_NOT_GRADED":
-				return "status-registered"
+				return "status-registered status-pending"
 			default:
 				return "status-grey"
 			}
@@ -289,7 +290,7 @@ func parseTemplates() (*template.Template, error) {
 				"PASSED_ON_TIME":        "Passed",
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
-				"REGISTERED_NOT_GRADED": "Registered",
+				"REGISTERED_NOT_GRADED": "Pending grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On Track",
 				"YELLOW":                "At Risk",
@@ -311,7 +312,21 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// A typed nil (e.g. (*bool)(nil)) boxed into an interface{} is not
+			// == nil — the interface carries a type alongside the nil pointer.
+			// Unwrap it so template branches asking about nil pointers take the
+			// right path.
+			rv := reflect.ValueOf(v)
+			switch rv.Kind() {
+			case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func, reflect.Interface, reflect.UnsafePointer:
+				return rv.IsNil()
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
