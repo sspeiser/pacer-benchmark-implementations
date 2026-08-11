@@ -300,6 +300,20 @@ public class ProgressService {
         return result.isAttended() ? 2 : 0;
     }
 
+    /**
+     * The lowest-numbered test of the course the user has no passing result for
+     * (failed, missed, merely registered or ungraded all still count as not yet
+     * passed), or null if they have passed every test.
+     */
+    public Test nextNotYetPassedTest(Course course, User user) {
+        Map<Long, TestOutcome> outcomes = aggregateTestOutcomes(user, course.getId());
+        for (Test test : testRepository.findByCourseOrderByRunningNumber(course)) {
+            TestOutcome outcome = outcomes.get(test.getId());
+            if (!isPassedResult(outcome == null ? null : outcome.result())) return test;
+        }
+        return null;
+    }
+
     // =========================================================================
     // Instructor overview
     // =========================================================================
