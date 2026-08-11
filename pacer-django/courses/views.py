@@ -97,7 +97,10 @@ def course_detail(
 
     total_tests = Test.objects.filter(course=course).count()
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
     ).count()
 
     # Log activity
@@ -485,7 +488,9 @@ def course_tests(
                     test_date__course_run__status__in=("active", "completed"),
                 )
                 .select_related("result", "test_date")
-                .order_by("-result__passed", "-test_date__scheduled_at"),
+                .order_by(
+                    "-result__attended", "-result__passed", "-test_date__scheduled_at"
+                ),
                 to_attr="user_registrations",
             )
         )
