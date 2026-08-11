@@ -1683,3 +1683,117 @@ def move_to_run(
     )
 
     return redirect("courses:run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's whole history in the course: statistics, course runs,
+    unit progress, and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.utils import timezone
+
+    from .models import (
+        CourseRunEnrollment,
+        TestRegistration,
+        UnitProgress,
+    )
+
+    student_user = get_object_or_404(User, id=user_id)
+
+    # Verify student is a participant of this course
+    if not CourseUser.objects.filter(
+        course=course, user=student_user, is_participant=True
+    ).exists():
+        from django.http import Http404
+        raise Http404("Student is not a participant of this course.")
+
+    # Get student's CourseUser record for pace and display name
+    course_user = CourseUser.objects.get(
+        course=course, user=student_user, is_participant=True
+    )
+    pace = course_user.pace
+
+    # Compute overview row using ProgressCalculator for consistent statistics
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview()
+    overview_row = None
+    for row in overview_rows:
+        if row.user_id == student_user.id:
+            overview_row = row
+            break
+
+    # Build display_name (same logic as ParticipantOverviewRow)
+    if student_user.first_name or student_user.last_name:
+        display_name = f"{student_user.last_name}, {student_user.first_name}".strip(", ")
+    else:
+        display_name = student_user.username
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Unit progress: finished and in-progress units
+    finished_units = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course, finished_at__isnull=False
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    in_progress_units = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course,
+            started_at__isnull=False, finished_at__isnull=True,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Test history: all registrations with results
+    now = timezone.now()
+    registrations = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        )
+        .select_related("test", "test_date", "test_date__course_run")
+        .prefetch_related("result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "student_detail",
+            "instructor_runs": _get_instructor_runs(course, request.user),
+            "student_user": student_user,
+            "display_name": display_name,
+            "pace": course_user.get_pace_display(),
+            "overview_row": overview_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        },
+    )
