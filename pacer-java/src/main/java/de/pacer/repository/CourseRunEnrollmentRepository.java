@@ -18,6 +18,15 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :courseRun " +
+           "AND e.user.isStaff = false AND LOWER(COALESCE(e.courseRun.status, 'active')) <> 'demo'")
+    long countVisibleByCourseRun(@Param("courseRun") CourseRun courseRun);
+
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.user = :user " +
+           "AND e.courseRun.course.id = :courseId " +
+           "AND LOWER(COALESCE(e.courseRun.status, 'active')) <> 'demo'")
+    long countNonDemoByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun ORDER BY e.user.username")
     List<CourseRunEnrollment> findByCourseRun(@Param("courseRun") CourseRun courseRun);
 }
