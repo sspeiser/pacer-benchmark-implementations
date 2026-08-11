@@ -658,20 +658,23 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        ProgressService.RunOverviewData data = progressService.getRunOverviewData(course, run, participants);
+        List<ProgressService.ParticipantOverviewRow> rows = data.rows();
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test failures,Open failures,Days since last attended,Registered ahead");
             for (ProgressService.ParticipantOverviewRow row : rows) {
                 writer.printf("%s,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
                         row.user().getDisplayName(), row.courseRunsCount(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(), row.totalTestFailures(),
+                        row.openFailures() != null ? row.openFailures() : "",
+                        row.daysSinceLastAttended() != null ? row.daysSinceLastAttended() : "",
+                        row.hasUpcomingRegistration() ? "yes" : "");
             }
             return null;
         }
@@ -680,6 +683,8 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summaryByTestId", data.summaryByTestId());
+        model.addAttribute("tests", testRepository.findByCourseOrderByRunningNumber(course));
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
