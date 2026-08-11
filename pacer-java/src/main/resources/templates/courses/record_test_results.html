@@ -18,7 +18,35 @@
             </div>
         </div>
 
+        <section class="card mb">
+            <h2>Add a walk-in</h2>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add(slug=${course.slug},id=${testDate.id})}"
+                  method="post">
+                <label>Participant
+                    <select name="participant_id" id="add-participant" required>
+                        <option th:each="participant : ${participants}"
+                                th:value="${participant.id}"
+                                th:attr="data-next-test=${nextTestByUserId[participant.user.id]}"
+                                th:text="${participant.user.username}">participant</option>
+                    </select>
+                </label>
+                <label>Test
+                    <select name="test_id" id="add-test">
+                        <option value="">Choose a test</option>
+                        <option th:each="test : ${tests}" th:value="${test.id}" th:text="${test.title}"
+                                th:selected="${!participants.isEmpty() and nextTestByUserId[participants[0].user.id] == test.id}">Test</option>
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary" th:disabled="${participants.isEmpty()}">Add participant</button>
+            </form>
+        </section>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
+
+        <!-- These independent forms ensure changing a test never submits grade-grid edits. -->
+        <form th:each="reg : ${registrations}" th:id="|change-test-${reg.id}|"
+              th:action="@{/courses/{slug}/instructor/test-dates/{dateId}/results/{regId}/change-test(slug=${course.slug},dateId=${testDate.id},regId=${reg.id})}"
+              method="post"></form>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
@@ -31,6 +59,7 @@
                         <th>Name</th>
                         <th>Email</th>
                         <th>Test</th>
+                        <th>Change test</th>
                         <th>Attended</th>
                         <th>Percentage</th>
                         <th>Passed</th>
@@ -42,6 +71,15 @@
                         <td th:text="${reg.user.displayName}">–</td>
                         <td th:text="${reg.user.email}">–</td>
                         <td th:text="${reg.test.title}">–</td>
+                        <td>
+                            <label th:for="|target-test-${reg.id}|" class="sr-only">New test</label>
+                            <select name="test_id" th:id="|target-test-${reg.id}|" th:form="|change-test-${reg.id}|">
+                                <option value="" th:selected="${nextTestByUserId[reg.user.id] == null}">Choose a test</option>
+                                <option th:each="test : ${tests}" th:value="${test.id}" th:text="${test.title}"
+                                        th:selected="${nextTestByUserId[reg.user.id] == test.id}">Test</option>
+                            </select>
+                            <button type="submit" class="btn" th:form="|change-test-${reg.id}|">Change test</button>
+                        </td>
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
@@ -81,6 +119,16 @@
 </div>
 
 <footer th:replace="~{base :: footer}"></footer>
+<script>
+    const participant = document.getElementById('add-participant');
+    const test = document.getElementById('add-test');
+    function selectNextTest() {
+        if (participant && participant.selectedOptions.length) {
+            test.value = participant.selectedOptions[0].dataset.nextTest || '';
+        }
+    }
+    if (participant) participant.addEventListener('change', selectNextTest);
+</script>
 <script th:replace="~{base :: sidebar-script}"></script>
 </body>
 </html>
