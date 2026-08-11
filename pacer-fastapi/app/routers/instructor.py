@@ -14,7 +14,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    can_manage_enrollments,
+    get_course_context,
+    get_current_user,
+    require_instructor,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -412,17 +418,8 @@ def manage_course_runs(
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
 
 
-@router.get("/{slug}/instructor/courseruns/new/", response_class=HTMLResponse)
-def course_run_create_get(
-    request: Request,
-    response: Response,
-    ctx: CourseContext = Depends(require_instructor),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    candidates = _instructor_candidates(db, ctx.course.id)
-    form = {
+def _default_run_form() -> dict:
+    return {
         "title": "",
         "semester": "",
         "study_program": "",
@@ -435,39 +432,122 @@ def course_run_create_get(
         "excluded_weeks": [],
         "test_date_count": 6,
     }
+
+
+def _edit_run_form(course_run: CourseRun) -> tuple[dict, range]:
+    try:
+        excluded = json.loads(course_run.excluded_weeks)
+        if not isinstance(excluded, list):
+            excluded = []
+        excluded = [int(w) for w in excluded]
+    except (json.JSONDecodeError, TypeError, ValueError):
+        excluded = []
+    form = {
+        "title": course_run.title,
+        "semester": course_run.semester or "",
+        "study_program": course_run.study_program or "",
+        "course_level": course_run.course_level or "",
+        "instructor": str(course_run.instructor_id) if course_run.instructor_id else "",
+        "status": course_run.status,
+        "start_date": course_run.start_date.isoformat(),
+        "end_date": course_run.end_date.isoformat(),
+        "weeks": course_run.weeks,
+        "excluded_weeks": excluded,
+        "test_date_count": course_run.test_date_count,
+    }
+    return form, range(1, max(12, course_run.weeks) + 1)
+
+
+def _render_course_run_form(
+    request: Request,
+    response: Response,
+    ctx: CourseContext,
+    current_user: User,
+    db: Session,
+    *,
+    heading: str,
+    form: dict,
+    instructor_id: int | None = None,
+    excluded_week_range: range,
+) -> HTMLResponse:
+    """Render the create/edit course-run form for the current user's permission level.
+
+    Non-managers see the page's title and the reason the form is absent;
+    instructors of the course and staff users see the full form.
+    """
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    candidates = _instructor_candidates(db, ctx.course.id, instructor_id)
     base.update(
         {
-            "heading": "Create course run",
+            "heading": heading,
             "form": form,
             "instructor_candidates": candidates,
             "study_programs": STUDY_PROGRAMS,
             "course_levels": COURSE_LEVELS,
-            "excluded_week_range": range(1, 13),
+            "excluded_week_range": excluded_week_range,
+            "can_manage": can_manage_enrollments(ctx, current_user),
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
+
+
+@router.get("/{slug}/instructor/courseruns/new/", response_class=HTMLResponse)
+def course_run_create_get(
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not can_manage_enrollments(ctx, current_user) and not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+    return _render_course_run_form(
+        request,
+        response,
+        ctx,
+        current_user,
+        db,
+        heading="Create course run",
+        form=_default_run_form(),
+        excluded_week_range=range(1, 13),
+    )
 
 
 @router.post("/{slug}/instructor/courseruns/new/")
 async def course_run_create_post(
     slug: str,
     request: Request,
-    title: str = Form(...),
+    response: Response,
+    title: str = Form(default=""),
     semester: str = Form(default=""),
     study_program: str = Form(default=""),
     course_level: str = Form(default=""),
     instructor: str = Form(default=""),
     status: str = Form(default="active"),
-    start_date: str = Form(...),
-    end_date: str = Form(...),
+    start_date: str = Form(default=""),
+    end_date: str = Form(default=""),
     weeks: int = Form(default=12),
     excluded_weeks: list[int] = Form(default=[]),
     test_date_count: int = Form(default=6),
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # A participant who reaches the page sees it but has no control; any
+    # attempt to create a run is refused with the same message.
+    if not can_manage_enrollments(ctx, current_user):
+        return _render_course_run_form(
+            request,
+            response,
+            ctx,
+            current_user,
+            db,
+            heading="Create course run",
+            form=_default_run_form(),
+            excluded_week_range=range(1, 13),
+        )
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -519,48 +599,29 @@ def course_run_edit_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    try:
-        excluded = json.loads(course_run.excluded_weeks)
-        if not isinstance(excluded, list):
-            excluded = []
-        excluded = [int(w) for w in excluded]
-    except (json.JSONDecodeError, TypeError, ValueError):
-        excluded = []
+    if not can_manage_enrollments(ctx, current_user) and not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
 
-    candidates = _instructor_candidates(db, ctx.course.id, course_run.instructor_id)
-    form = {
-        "title": course_run.title,
-        "semester": course_run.semester or "",
-        "study_program": course_run.study_program or "",
-        "course_level": course_run.course_level or "",
-        "instructor": str(course_run.instructor_id) if course_run.instructor_id else "",
-        "status": course_run.status,
-        "start_date": course_run.start_date.isoformat(),
-        "end_date": course_run.end_date.isoformat(),
-        "weeks": course_run.weeks,
-        "excluded_weeks": excluded,
-        "test_date_count": course_run.test_date_count,
-    }
-    base.update(
-        {
-            "heading": "Edit course run",
-            "form": form,
-            "instructor_candidates": candidates,
-            "study_programs": STUDY_PROGRAMS,
-            "course_levels": COURSE_LEVELS,
-            "excluded_week_range": range(1, max(12, course_run.weeks) + 1),
-        }
+    form, excluded_week_range = _edit_run_form(course_run)
+    return _render_course_run_form(
+        request,
+        response,
+        ctx,
+        current_user,
+        db,
+        heading="Edit course run",
+        form=form,
+        instructor_id=course_run.instructor_id,
+        excluded_week_range=excluded_week_range,
     )
-    return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
 
 
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/edit/")
@@ -568,28 +629,45 @@ async def course_run_edit_post(
     slug: str,
     course_run_id: int,
     request: Request,
-    title: str = Form(...),
+    response: Response,
+    title: str = Form(default=""),
     semester: str = Form(default=""),
     study_program: str = Form(default=""),
     course_level: str = Form(default=""),
     instructor: str = Form(default=""),
     status: str = Form(default="active"),
-    start_date: str = Form(...),
-    end_date: str = Form(...),
+    start_date: str = Form(default=""),
+    end_date: str = Form(default=""),
     weeks: int = Form(default=12),
     excluded_weeks: list[int] = Form(default=[]),
     test_date_count: int = Form(default=6),
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_csrf_token(request, csrf_token):
-        raise HTTPException(status_code=403, detail="Invalid CSRF token")
-
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # A participant who reaches the page sees it but has no control; any
+    # attempt to edit a run is refused with the same message.
+    if not can_manage_enrollments(ctx, current_user):
+        form, excluded_week_range = _edit_run_form(course_run)
+        return _render_course_run_form(
+            request,
+            response,
+            ctx,
+            current_user,
+            db,
+            heading="Edit course run",
+            form=form,
+            instructor_id=course_run.instructor_id,
+            excluded_week_range=excluded_week_range,
+        )
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     semester = semester.strip()
     if status not in VALID_STATUSES:
@@ -728,24 +806,15 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
-@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
-def course_run_enrollments_get(
-    slug: str,
-    course_run_id: int,
-    request: Request,
-    response: Response,
-    ctx: CourseContext = Depends(require_instructor),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    course_run = db.get(CourseRun, course_run_id)
-    if not course_run or course_run.course_id != ctx.course.id:
-        raise HTTPException(status_code=404)
-
+def _course_run_enrollments_data(
+    db: Session,
+    ctx: CourseContext,
+    course_run: CourseRun,
+) -> tuple[list[CourseRunEnrollment], list[CourseUser], dict[int, list[CourseRun]]]:
+    """Build the (enrollments, available_participants, move_candidates) context."""
     enrollments = (
         db.query(CourseRunEnrollment)
-        .filter(CourseRunEnrollment.course_run_id == course_run_id)
+        .filter(CourseRunEnrollment.course_run_id == course_run.id)
         .options(selectinload(CourseRunEnrollment.user))
         .order_by(CourseRunEnrollment.enrolled_at)
         .all()
@@ -787,15 +856,57 @@ def course_run_enrollments_get(
         held = held_run_ids_by_user.get(e.user_id, set())
         move_candidates[e.id] = [r for r in course_runs if r.id not in held]
 
+    return enrollments, available_participants, move_candidates
+
+
+def _render_enrollments_page(
+    request: Request,
+    response: Response,
+    ctx: CourseContext,
+    current_user: User,
+    db: Session,
+    course_run: CourseRun,
+) -> HTMLResponse:
+    """Render the run's enrollments page for the current user's permission level.
+
+    Non-managers see the roster and the reason their controls are absent;
+    instructors of the course and staff users see the full set of controls.
+    """
+    enrollments, available_participants, move_candidates = _course_run_enrollments_data(
+        db, ctx, course_run
+    )
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
             "available_participants": available_participants,
             "move_candidates": move_candidates,
+            "can_manage": can_manage_enrollments(ctx, current_user),
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
+
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
+def course_run_enrollments_get(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Everyone who can reach the page sees it; only managers get the controls.
+    if not can_manage_enrollments(ctx, current_user) and not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Course access required")
+
+    return _render_enrollments_page(request, response, ctx, current_user, db, course_run)
 
 
 @router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/")
@@ -803,18 +914,24 @@ async def course_run_enroll_post(
     slug: str,
     course_run_id: int,
     request: Request,
-    course_user_id: int = Form(...),
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    response: Response,
+    course_user_id: int | None = Form(default=None),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_csrf_token(request, csrf_token):
-        raise HTTPException(status_code=403, detail="Invalid CSRF token")
-
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # A participant who reaches the page sees it but has no control; any
+    # attempt to change an enrollment is refused with the same message.
+    if not can_manage_enrollments(ctx, current_user):
+        return _render_enrollments_page(request, response, ctx, current_user, db, course_run)
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id or not course_user.is_participant:
@@ -864,15 +981,13 @@ async def course_run_enroll_move(
     course_run_id: int,
     enrollment_id: int,
     request: Request,
-    target_run_id: int = Form(...),
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    response: Response,
+    target_run_id: int | None = Form(default=None),
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_csrf_token(request, csrf_token):
-        raise HTTPException(status_code=403, detail="Invalid CSRF token")
-
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
@@ -880,6 +995,14 @@ async def course_run_enroll_move(
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
+
+    # A participant who reaches the page sees it but has no control; any
+    # attempt to change an enrollment is refused with the same message.
+    if not can_manage_enrollments(ctx, current_user):
+        return _render_enrollments_page(request, response, ctx, current_user, db, course_run)
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     target_run = db.get(CourseRun, target_run_id)
     redirect = RedirectResponse(
@@ -889,7 +1012,7 @@ async def course_run_enroll_move(
     if not target_run or target_run.course_id != ctx.course.id:
         add_flash(redirect, request, "Target course run not found.", "error")
         return redirect
-    if target_run_id == course_run_id:
+    if target_run.id == course_run_id:
         add_flash(redirect, request, "Cannot move a participant to the run they are already in.", "warning")
         return redirect
 
@@ -897,7 +1020,7 @@ async def course_run_enroll_move(
         db.query(CourseRunEnrollment)
         .filter(
             CourseRunEnrollment.user_id == enrollment.user_id,
-            CourseRunEnrollment.course_run_id == target_run_id,
+            CourseRunEnrollment.course_run_id == target_run.id,
         )
         .first()
     )
@@ -907,7 +1030,7 @@ async def course_run_enroll_move(
 
     username = enrollment.user.username
     target_title = target_run.title
-    enrollment.course_run_id = target_run_id
+    enrollment.course_run_id = target_run.id
     db.commit()
 
     add_flash(redirect, request, f"Moved {username} to {target_title}.", "success")
@@ -920,14 +1043,12 @@ async def course_run_enroll_remove(
     course_run_id: int,
     enrollment_id: int,
     request: Request,
-    csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    response: Response,
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not verify_csrf_token(request, csrf_token):
-        raise HTTPException(status_code=403, detail="Invalid CSRF token")
-
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
@@ -935,6 +1056,14 @@ async def course_run_enroll_remove(
     enrollment = db.get(CourseRunEnrollment, enrollment_id)
     if not enrollment or enrollment.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
+
+    # A participant who reaches the page sees it but has no control; any
+    # attempt to change an enrollment is refused with the same message.
+    if not can_manage_enrollments(ctx, current_user):
+        return _render_enrollments_page(request, response, ctx, current_user, db, course_run)
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     username = enrollment.user.username
     db.delete(enrollment)
