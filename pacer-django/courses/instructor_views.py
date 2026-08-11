@@ -364,12 +364,14 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
     assert ctx is not None
     assert ctx.course is not None
+    if request.method == "POST" and not ctx.is_instructor:
+        return redirect("courses:create_course_run", slug=slug)
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
         if form.is_valid():
@@ -388,7 +390,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest,
     slug: str,
@@ -397,6 +399,10 @@ def edit_course_run(
 ) -> HttpResponse | HttpResponseRedirect:
     assert ctx is not None
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    if request.method == "POST" and not ctx.is_instructor:
+        return redirect(
+            "courses:edit_course_run", slug=slug, course_run_id=course_run.id
+        )
     if request.method == "POST":
         form = CourseRunForm(request.POST, instance=course_run, course=ctx.course)
         if form.is_valid():
@@ -491,20 +497,27 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
     course_run_id: int,
     ctx: CourseContext | None = None,
 ) -> HttpResponse | HttpResponseRedirect:
-    """Add and remove course participants from a course run."""
+    """Show a run's roster and let course instructors change it."""
     assert ctx is not None
     course_run = get_object_or_404(
         CourseRun.objects.select_related("instructor"),
         id=course_run_id,
         course=ctx.course,
     )
+
+    if request.method == "POST" and not ctx.is_instructor:
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run.id,
+        )
 
     if request.method == "POST":
         course_user_id = request.POST.get("course_user_id")

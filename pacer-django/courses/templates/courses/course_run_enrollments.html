@@ -11,6 +11,7 @@
 
     {% if messages %}<div class="messages">{% for message in messages %}<div class="alert">{{ message }}</div>{% endfor %}</div>{% endif %}
 
+    {% if ctx.is_instructor %}
     <h2>Enroll participant</h2>
     <form method="post">
         {% csrf_token %}
@@ -23,6 +24,9 @@
         </select>
         <button type="submit">Enroll</button>
     </form>
+    {% else %}
+    <div class="alert">Only instructors can change enrollments.</div>
+    {% endif %}
 
     <h2>Enrolled participants</h2>
     <table>
@@ -32,6 +36,7 @@
         <tr>
             <td>{{ row.enrollment.user.username }} ({{ row.enrollment.user.email }})</td>
             <td>
+                {% if ctx.is_instructor %}
                 <form method="post">
                     {% csrf_token %}
                     <input type="hidden" name="remove_enrollment_id" value="{{ row.enrollment.id }}">
@@ -50,6 +55,7 @@
                     <button type="submit">Move to another run</button>
                 </form>
                 {% endif %}
+                {% else %}—{% endif %}
             </td>
         </tr>
         {% empty %}<tr><td colspan="2">No participants enrolled.</td></tr>{% endfor %}
