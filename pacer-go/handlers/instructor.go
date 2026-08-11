@@ -762,18 +762,26 @@ func loadCourseRun(db *sql.DB, runID, courseID int64) (*models.CourseRun, error)
 }
 
 type runParticipantRow struct {
-	CourseUserID int64
-	User         models.User
-	Pace         string
-	Status       string
-	UnitsDone    int
-	TotalUnits   int
-	TestsDone    int
-	TotalTests   int
-	Failed       int
-	NextUnit     string
-	NextTest     string
-	CourseRuns   int
+	CourseUserID      int64
+	User              models.User
+	Pace              string
+	Status            string
+	UnitsDone         int
+	TotalUnits        int
+	TestsDone         int
+	TotalTests        int
+	TestFailures      int
+	OpenFailures      string
+	DaysSinceAttended string
+	RegisteredAhead   bool
+	NextTestID        int64
+	CourseRuns        int
+}
+
+type nextTestSummaryRow struct {
+	Test         models.Test
+	UpNext       int
+	SecondOrMore int
 }
 
 // loadRunParticipants builds the same progress figures as the former
@@ -812,30 +820,87 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]runP
 			  AND other_run.status <> 'demo'`, p.User.ID, course.ID).Scan(&p.CourseRuns); err != nil {
 			return nil, err
 		}
-		p.NextUnit = "—"
 		for _, unit := range units {
 			if unit.Status == services.StatusCompleted || unit.Status == services.StatusCompletedLate {
 				p.UnitsDone++
-			} else if p.NextUnit == "—" {
-				p.NextUnit = unit.Unit.Title
 			}
 		}
-		tests, err := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
-		if err != nil {
+
+		// These test figures deliberately use every sitting in every run of this
+		// course. A later pass does not erase an earlier failed sitting.
+		if err := db.QueryRow(`
+			SELECT COUNT(*) FROM test_results tr
+			JOIN test_registrations reg ON reg.id = tr.test_registration_id
+			JOIN tests t ON t.id = reg.test_id
+			WHERE reg.user_id = ? AND t.course_id = ?
+			  AND tr.attended = 1 AND tr.passed = 0`,
+			p.User.ID, course.ID).Scan(&p.TestFailures); err != nil {
 			return nil, err
 		}
-		p.TotalTests = len(tests)
-		p.NextTest = "—"
-		for _, test := range tests {
-			switch test.Status {
-			case services.StatusPassedOnTime, services.StatusPassedLate:
-				p.TestsDone++
-			case services.StatusFailed:
-				p.Failed++
+		if err := db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&p.TotalTests); err != nil {
+			return nil, err
+		}
+		if err := db.QueryRow(`
+			SELECT COUNT(DISTINCT t.id) FROM tests t
+			JOIN test_registrations reg ON reg.test_id = t.id AND reg.user_id = ?
+			JOIN test_results tr ON tr.test_registration_id = reg.id
+			WHERE t.course_id = ? AND tr.passed = 1`,
+			p.User.ID, course.ID).Scan(&p.TestsDone); err != nil {
+			return nil, err
+		}
+
+		p.OpenFailures = "—"
+		err = db.QueryRow(`
+			SELECT t.id FROM tests t
+			WHERE t.course_id = ? AND NOT EXISTS (
+				SELECT 1 FROM test_registrations reg
+				JOIN test_results tr ON tr.test_registration_id = reg.id
+				WHERE reg.user_id = ? AND reg.test_id = t.id AND tr.passed = 1
+			)
+			ORDER BY t.running_number LIMIT 1`, course.ID, p.User.ID).Scan(&p.NextTestID)
+		if err != nil && err != sql.ErrNoRows {
+			return nil, err
+		}
+		if err == nil {
+			var openFailures int
+			if err := db.QueryRow(`
+				SELECT COUNT(*) FROM test_results tr
+				JOIN test_registrations reg ON reg.id = tr.test_registration_id
+				WHERE reg.user_id = ? AND reg.test_id = ?
+				  AND tr.attended = 1 AND tr.passed = 0`,
+				p.User.ID, p.NextTestID).Scan(&openFailures); err != nil {
+				return nil, err
 			}
-			if test.Status != services.StatusPassedOnTime && test.Status != services.StatusPassedLate && p.NextTest == "—" {
-				p.NextTest = test.Test.Title
+			p.OpenFailures = strconv.Itoa(openFailures)
+		}
+
+		p.DaysSinceAttended = "—"
+		var lastAttended time.Time
+		err = db.QueryRow(`
+			SELECT td.scheduled_at FROM test_results tr
+			JOIN test_registrations reg ON reg.id = tr.test_registration_id
+			JOIN tests t ON t.id = reg.test_id
+			JOIN test_dates td ON td.id = reg.test_date_id
+			WHERE reg.user_id = ? AND t.course_id = ? AND tr.attended = 1
+			ORDER BY td.scheduled_at DESC LIMIT 1`, p.User.ID, course.ID).Scan(&lastAttended)
+		if err != nil && err != sql.ErrNoRows {
+			return nil, err
+		}
+		if err == nil {
+			days := int(time.Since(lastAttended).Hours() / 24)
+			if days < 0 {
+				days = 0
 			}
+			p.DaysSinceAttended = strconv.Itoa(days)
+		}
+		if err := db.QueryRow(`
+			SELECT EXISTS (
+				SELECT 1 FROM test_registrations reg
+				JOIN tests t ON t.id = reg.test_id
+				JOIN test_dates td ON td.id = reg.test_date_id
+				WHERE reg.user_id = ? AND t.course_id = ? AND td.scheduled_at > ?
+			)`, p.User.ID, course.ID, time.Now()).Scan(&p.RegisteredAhead); err != nil {
+			return nil, err
 		}
 		p.Status, _ = pc.ParticipantStatus(p.User.ID, p.Pace)
 		participants = append(participants, p)
@@ -871,15 +936,50 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="course_run_%d.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Name", "Course runs", "Email", "Units completed", "Total units", "Tests completed", "Total tests", "Failed", "Next unit", "Next test", "Status"})
+			cw.Write([]string{"Name", "Course runs", "Email", "Units completed", "Total units", "Tests completed", "Total tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"})
 			for _, p := range participants {
-				cw.Write([]string{p.User.FullName(), strconv.Itoa(p.CourseRuns), p.User.Email, strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits), strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests), strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, statusText(p.Status)})
+				registeredAhead := ""
+				if p.RegisteredAhead {
+					registeredAhead = "yes"
+				}
+				cw.Write([]string{p.User.FullName(), strconv.Itoa(p.CourseRuns), p.User.Email, strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits), strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests), strconv.Itoa(p.TestFailures), p.OpenFailures, p.DaysSinceAttended, registeredAhead, statusText(p.Status)})
 			}
 			cw.Flush()
 			return
 		}
+
+		testRows, err := db.Query(`
+			SELECT id, course_id, running_number, title, description, after_unit_id
+			FROM tests WHERE course_id = ? ORDER BY running_number`, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		var summary []nextTestSummaryRow
+		for testRows.Next() {
+			var row nextTestSummaryRow
+			if err := testRows.Scan(&row.Test.ID, &row.Test.CourseID, &row.Test.RunningNumber,
+				&row.Test.Title, &row.Test.Description, &row.Test.AfterUnitID); err != nil {
+				testRows.Close()
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
+			for _, participant := range participants {
+				if participant.NextTestID == row.Test.ID {
+					row.UpNext++
+					if participant.OpenFailures != "0" {
+						row.SecondOrMore++
+					}
+				}
+			}
+			summary = append(summary, row)
+		}
+		if err := testRows.Close(); err != nil || testRows.Err() != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
 		tmpl.Render(w, "courses/course_run_overview.html", PageData{User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor", Data: map[string]any{
-			"Run": run, "Instructor": instructor.String, "Participants": participants,
+			"Run": run, "Instructor": instructor.String, "Participants": participants, "NextTestSummary": summary,
 		}})
 	}
 }
