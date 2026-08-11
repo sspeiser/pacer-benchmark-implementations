@@ -203,6 +203,12 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+//
+// A test is reported as failed only when the student attended it and a failing
+// result was recorded. A recorded absence is treated as a test that was not
+// taken: it falls due and becomes overdue, but is never a failure. A test that
+// is registered or attended but has no recorded pass/fail is awaiting a grade
+// — never failed, never overdue.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
@@ -210,16 +216,30 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+	// Registered. Nothing recorded yet: awaiting a grade.
+	if result == nil {
+		return StatusRegisteredNotGraded
 	}
-	return StatusRegisteredNotGraded
+	// Recorded absent: the test was not taken. It may fall due and become
+	// overdue, but it is never a failure — even with a stray pass/fail stored.
+	if !result.Attended {
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+	// Attended but no pass-or-fail result recorded: awaiting a grade. A
+	// recorded score is not, on its own, a pass-or-fail decision.
+	if result.Passed == nil {
+		return StatusRegisteredNotGraded
+	}
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
