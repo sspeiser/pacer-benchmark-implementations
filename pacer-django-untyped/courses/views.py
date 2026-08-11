@@ -95,6 +95,7 @@ def course_detail(
             user=request.user,
             test__course=course,
             test_date__course_run__status__in=("active", "completed"),
+            result__attended=True,
             result__passed=True,
         )
         .values("test_id")
