@@ -453,6 +453,22 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
     participants = ProgressCalculator(ctx.course).get_instructor_overview(
         course_run=course_run
     )
+    next_test_summary = []
+    for test in Test.objects.filter(course=ctx.course).order_by("running_number"):
+        up_next = [
+            participant
+            for participant in participants
+            if participant.next_test_number == test.running_number
+        ]
+        next_test_summary.append(
+            {
+                "test": test,
+                "up_next": len(up_next),
+                "second_or_later": sum(
+                    1 for participant in up_next if participant.open_failures > 0
+                ),
+            }
+        )
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -470,9 +486,10 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                 "Units Due",
                 "Tests Completed",
                 "Tests Due",
-                "Failed",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -488,8 +505,13 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
                     participant.tests_completed,
                     participant.tests_due,
                     participant.tests_failed,
-                    participant.next_unit_number or "",
-                    participant.next_test_number or "",
+                    participant.open_failures
+                    if participant.open_failures is not None
+                    else "",
+                    participant.days_since_last_attended
+                    if participant.days_since_last_attended is not None
+                    else "",
+                    "Yes" if participant.registered_ahead else "",
                     participant.status.label,
                 ]
             )
@@ -504,6 +526,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
             "active_tab": f"course_run_{course_run.id}",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 

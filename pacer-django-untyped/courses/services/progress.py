@@ -170,6 +170,9 @@ class ParticipantOverviewRow:
         tests_completed,
         tests_due,
         tests_failed,
+        open_failures,
+        days_since_last_attended,
+        registered_ahead,
         next_unit_number,
         next_unit_title,
         next_test_number,
@@ -191,6 +194,9 @@ class ParticipantOverviewRow:
         self.tests_completed = tests_completed
         self.tests_due = tests_due
         self.tests_failed = tests_failed
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
         self.next_unit_number = next_unit_number
         self.next_unit_title = next_unit_title
         self.next_test_number = next_test_number
@@ -673,8 +679,10 @@ class ProgressCalculator:
         ).select_related("result", "test", "test_date")
 
         registrations_by_test = {}
+        registrations_by_user = {}
         for reg in all_registrations:
             registrations_by_test.setdefault((reg.user_id, reg.test_id), []).append(reg)
+            registrations_by_user.setdefault(reg.user_id, []).append(reg)
         registration_lookup = {}
         for (user_id, test_id), registrations in registrations_by_test.items():
             registration_lookup.setdefault(user_id, {})[test_id] = (
@@ -737,8 +745,26 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            next_test_id = None
 
             user_registrations = registration_lookup.get(user.id, {})
+            registration_history = registrations_by_user.get(user.id, [])
+            failed_sittings = [
+                reg
+                for reg in registration_history
+                if hasattr(reg, "result")
+                and reg.result
+                and reg.result.attended
+                and reg.result.passed is False
+            ]
+            attended_sittings = [
+                reg
+                for reg in registration_history
+                if hasattr(reg, "result") and reg.result and reg.result.attended
+            ]
+            registered_ahead = any(
+                reg.test_date.scheduled_at > now for reg in registration_history
+            )
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
@@ -771,8 +797,25 @@ class ProgressCalculator:
 
                 # Track next unpassed test
                 if not is_passed and next_test_number is None:
+                    next_test_id = test.id
                     next_test_number = test.running_number
                     next_test_title = test.title
+
+            if course_run is not None:
+                tests_failed = len(failed_sittings)
+            open_failures = None
+            if next_test_id is not None:
+                open_failures = sum(
+                    1 for reg in failed_sittings if reg.test_id == next_test_id
+                )
+            days_since_last_attended = None
+            if attended_sittings:
+                last_attended_at = max(
+                    reg.test_date.scheduled_at for reg in attended_sittings
+                )
+                days_since_last_attended = (
+                    timezone.localdate() - timezone.localtime(last_attended_at).date()
+                ).days
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -803,6 +846,9 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
