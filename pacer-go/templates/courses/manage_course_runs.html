@@ -6,9 +6,14 @@
 {{$courseRuns := index .Data "CourseRuns"}}
 {{$statusFilter := index .Data "StatusFilter"}}
 {{$scope := index .Data "Scope"}}
+{{$canManage := index .Data "CanManage"}}
 
 <h1>Course runs</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{if not $canManage}}
+<div class="alert alert-error">Only instructors can change enrollments.</div>
+{{end}}
 
 <div class="flex flex-between mb">
     <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns" class="flex" style="gap:0.75rem;align-items:flex-end;">
@@ -30,7 +35,9 @@
         </div>
         <button type="submit" class="btn">Filter</button>
     </form>
+    {{if $canManage}}
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new/" class="btn-primary">Create course run</a>
+    {{end}}
 </div>
 
 {{if not $courseRuns}}
@@ -63,10 +70,12 @@
         <td>{{.EnrollmentCount}}</td>
         <td>
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/overview/">View</a>
+            {{if $canManage}}
             &nbsp;
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/testdates/">Create test dates</a>
             &nbsp;
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit/">Edit</a>
+            {{end}}
         </td>
     </tr>
     {{end}}

@@ -405,7 +405,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireRunViewer(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -502,6 +502,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"CourseRuns":   runItems,
 				"StatusFilter": statusFilter,
 				"Scope":        scope,
+				"CanManage":    canManageCourseRuns(user, cu),
 			},
 		})
 	}

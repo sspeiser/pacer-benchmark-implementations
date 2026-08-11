@@ -6,12 +6,17 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$canManage := index .Data "CanManage"}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
 <div class="mb">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
 </div>
+
+{{if not $canManage}}
+<div class="alert alert-error">Only instructors can change enrollments.</div>
+{{end}}
 
 {{if not $enrolled}}
 <p class="muted">No participants enrolled in this run yet.</p>
@@ -21,7 +26,7 @@
         <tr>
             <th>Participant</th>
             <th>Email</th>
-            <th>Actions</th>
+            {{if $canManage}}<th>Actions</th>{{end}}
         </tr>
     </thead>
     <tbody>
@@ -29,6 +34,7 @@
     <tr>
         <td>{{.User.Username}}</td>
         <td>{{.User.Email}}</td>
+        {{if $canManage}}
         <td>
             <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.EnrollmentID}}/remove/" style="display:inline;">
                 <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
@@ -44,12 +50,14 @@
             </form>
             {{end}}
         </td>
+        {{end}}
     </tr>
     {{end}}
     </tbody>
 </table>
 {{end}}
 
+{{if $canManage}}
 <div class="card mt">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -68,6 +76,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
