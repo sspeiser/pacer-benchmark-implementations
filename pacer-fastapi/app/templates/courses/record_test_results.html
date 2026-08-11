@@ -14,6 +14,33 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+<!-- Add walk-in participant -->
+<div class="card mb">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" class="flex flex-gap items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <label for="add_participant_select">Participant</label><br>
+      <select id="add_participant_select" name="user_id" required>
+        <option value="">— Select participant —</option>
+        {% for cu in all_participants %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="add_test_select">Test</label><br>
+      <select id="add_test_select" name="test_id">
+        <option value="">— Default (next not passed) —</option>
+        {% for test in all_tests %}
+          <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary" aria-label="Add participant">Add participant</button>
+  </form>
+</div>
+
 {% if registrations %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -22,6 +49,8 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
+          <th>Change test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -31,8 +60,24 @@
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '(none)' }}</td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test/">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                <select name="test_id">
+                  {% if next_not_passed.get(reg.user_id) %}
+                    <option value="">— Default (next not passed) —</option>
+                  {% endif %}
+                  {% for test in all_tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-small" aria-label="Change test">Change test</button>
+              </form>
+            </td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -65,6 +110,35 @@
   </form>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/" >&larr; Back to course runs</a></p>
 {% endif %}
+
+<!-- Test data for dynamic select updates -->
+<script id="test-options" type="application/json">
+{{ test_options_json | tojson }}
+</script>
+<script>
+(function() {
+  // Map from user_id to next-not-passed test id
+  var nextNotPassedMap = {};
+  {% for user_id, test in next_not_passed.items() %}
+    nextNotPassedMap[{{ user_id }}] = {{ test.id if test else 'null' }};
+  {% endfor %}
+
+  // When participant changes in the add form, update test select
+  var addParticipantSelect = document.getElementById('add_participant_select');
+  var addTestSelect = document.getElementById('add_test_select');
+  if (addParticipantSelect && addTestSelect) {
+    addParticipantSelect.addEventListener('change', function() {
+      var userId = this.value;
+      if (userId && nextNotPassedMap[userId]) {
+        // Pre-select the next not passed test
+        addTestSelect.value = String(nextNotPassedMap[userId]);
+      } else {
+        addTestSelect.value = '';
+      }
+    });
+  }
+})();
+</script>
 {% endblock %}
