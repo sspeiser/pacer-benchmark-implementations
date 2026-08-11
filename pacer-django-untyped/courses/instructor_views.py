@@ -1132,6 +1132,10 @@ def course_run_schedule(
     )
 
 
+def _next_not_yet_passed_test(tests, passed_test_ids):
+    return next((test for test in tests if test.id not in passed_test_ids), None)
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1152,13 +1156,127 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
-    registrations = (
+    tests = list(course.tests.order_by("running_number"))
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    registrations = list(
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    user_ids = {participant.user_id for participant in participants}
+    user_ids.update(reg.user_id for reg in registrations)
+    passed_test_ids = {}
+    for user_id, test_id in TestResult.objects.filter(
+        test_registration__user_id__in=user_ids,
+        test_registration__test__course=course,
+        attended=True,
+        passed=True,
+    ).values_list("test_registration__user_id", "test_registration__test_id"):
+        passed_test_ids.setdefault(user_id, set()).add(test_id)
+    next_tests = {
+        user_id: _next_not_yet_passed_test(
+            tests, passed_test_ids.get(user_id, set())
+        )
+        for user_id in user_ids
+    }
+    for participant in participants:
+        next_test = next_tests[participant.user_id]
+        participant.next_test_id = next_test.id if next_test else ""
+    for reg in registrations:
+        next_test = next_tests[reg.user_id]
+        reg.next_test_id = next_test.id if next_test else None
+
+    def page_context():
+        return {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "test_date": test_date,
+            "registrations": registrations,
+            "participants": participants,
+            "tests": tests,
+        }
+
     if request.method == "POST":
+        action = request.POST.get("action", "save_results")
+
+        if action == "add_participant":
+            participant = get_object_or_404(
+                CourseUser.objects.select_related("user"),
+                user_id=request.POST.get("participant_id"),
+                course=course,
+                is_participant=True,
+            )
+            test_id = request.POST.get("test_id")
+            test = (
+                get_object_or_404(Test, id=test_id, course=course)
+                if test_id
+                else next_tests.get(participant.user_id)
+            )
+            if test is None:
+                messages.error(
+                    request,
+                    f"{participant.user.username} has passed every test; choose a test explicitly.",
+                )
+            elif TestRegistration.objects.filter(
+                user=participant.user, test=test, test_date=test_date
+            ).exists():
+                messages.error(
+                    request,
+                    f"{participant.user.username} is already registered for {test.title} on this test date.",
+                )
+            else:
+                TestRegistration.objects.create(
+                    user=participant.user, test=test, test_date=test_date
+                )
+                messages.success(
+                    request,
+                    f"{participant.user.username} was registered for {test.title}.",
+                )
+            return redirect(
+                "courses:record_test_results", slug=slug, test_date_id=test_date_id
+            )
+
+        if action == "change_test":
+            registration = get_object_or_404(
+                TestRegistration.objects.select_related("user", "test"),
+                id=request.POST.get("registration_id"),
+                test_date=test_date,
+            )
+            test_id = request.POST.get("test_id")
+            test = (
+                get_object_or_404(Test, id=test_id, course=course)
+                if test_id
+                else next_tests.get(registration.user_id)
+            )
+            if test is None:
+                messages.error(
+                    request,
+                    f"{registration.user.username} has passed every test; choose a test explicitly.",
+                )
+            elif TestRegistration.objects.filter(
+                user=registration.user, test=test, test_date=test_date
+            ).exclude(id=registration.id).exists():
+                messages.error(
+                    request,
+                    f"{registration.user.username} is already registered for {test.title} on this test date.",
+                )
+            else:
+                registration.test = test
+                registration.save(update_fields=["test"])
+                messages.success(
+                    request,
+                    f"{registration.user.username}'s registration was moved to {test.title}.",
+                )
+            return redirect(
+                "courses:record_test_results", slug=slug, test_date_id=test_date_id
+            )
+
         parsed = []
         errors = []
 
@@ -1201,16 +1319,18 @@ def record_test_results(
             return render(
                 request,
                 "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                },
+                page_context(),
             )
 
         for reg, attended, score, passed, notes in parsed:
+            if (
+                not hasattr(reg, "result")
+                and not attended
+                and score is None
+                and passed is None
+                and not notes
+            ):
+                continue
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
@@ -1232,11 +1352,5 @@ def record_test_results(
     return render(
         request,
         "courses/instructor/record_test_results.html",
-        {
-            "course": course,
-            "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "test_date": test_date,
-            "registrations": registrations,
-        },
+        page_context(),
     )
