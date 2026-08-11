@@ -15,8 +15,9 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// requireInstructor checks that the current user may use the instructor
+// section: any instructor of the course, or a staff user. Returns course and
+// courseUser or writes an error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,8 +25,60 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !user.IsStaff && (cu == nil || !cu.IsInstructor) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// canManageEnrollments reports whether the user may create or edit course
+// runs and change enrollments: any instructor of the course, or a staff user.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// requireCourseAccess loads the course and the user's role in it for run
+// pages that stay visible to participants (the mutating controls on them are
+// limited separately). Users who are neither participant, nor instructor, nor
+// staff are refused.
+func requireCourseAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if user.IsStaff {
+		return course, cu
+	}
+	if cu == nil || (!cu.IsParticipant && !cu.IsInstructor) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// denyEnrollmentChange refuses a mutating attempt by a non-instructor with the
+// mandated message, flashing it on the given target page.
+func denyEnrollmentChange(w http.ResponseWriter, r *http.Request, target string) {
+	SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// loadCourseForChange loads the course for a mutating run/enrollment handler
+// and checks the current user may act: any instructor of the course, or a
+// staff user. When not allowed, the attempt is refused with the mandated
+// message flashed on target and nil is returned.
+func loadCourseForChange(w http.ResponseWriter, r *http.Request, db *sql.DB, slug, target string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !canManageEnrollments(user, cu) {
+		denyEnrollmentChange(w, r, target)
 		return nil, nil
 	}
 	return course, cu
