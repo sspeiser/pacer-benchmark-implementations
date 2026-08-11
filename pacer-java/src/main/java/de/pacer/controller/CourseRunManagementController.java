@@ -50,6 +50,7 @@ public class CourseRunManagementController {
 
     private static final Pattern SEMESTER_PATTERN = Pattern.compile("^\\d{4}-(SS|WS)$");
     private static final String SEMESTER_MESSAGE = "Semester must look like 2026-WS or 2026-SS.";
+    private static final String ENROLLMENTS_FORBIDDEN_MESSAGE = "Only instructors can change enrollments.";
 
     private final CourseRepository courseRepository;
     private final CourseUserRepository courseUserRepository;
@@ -104,6 +105,20 @@ public class CourseRunManagementController {
         if (!ctx.canInstruct()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
         }
+    }
+
+    /**
+     * Refuses a mutating action (create/edit run, enroll/move/remove
+     * participant) for anyone who cannot instruct. The refusal redirects to
+     * {@code redirectTarget} with a flash message so the reason is shown on the
+     * page itself rather than a bare error page. Returns {@code null} when the
+     * caller may proceed (and should not redirect), otherwise the redirect to
+     * return immediately.
+     */
+    private String refusalRedirect(CourseContext ctx, RedirectAttributes redirectAttributes, String redirectTarget) {
+        if (ctx.canInstruct()) return null;
+        redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENTS_FORBIDDEN_MESSAGE);
+        return redirectTarget;
     }
 
     private CourseRun resolveRun(Long id, Course course) {
@@ -222,7 +237,6 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = new CourseRun();
         run.setCourse(course);
@@ -250,7 +264,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refusalRedirect(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/");
+        if (refusal != null) return refusal;
 
         String effectiveStatus = (status == null || status.isBlank()) ? "active" : status.toLowerCase();
 
@@ -278,7 +294,6 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         populateFormModel(model, ctx, course, run, user);
@@ -305,7 +320,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refusalRedirect(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/");
+        if (refusal != null) return refusal;
 
         CourseRun run = resolveRun(id, course);
         String effectiveStatus = (status == null || status.isBlank()) ? run.getStatus() : status.toLowerCase();
@@ -444,7 +461,6 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUsers(run);
@@ -498,7 +514,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refusalRedirect(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/");
+        if (refusal != null) return refusal;
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findWithUserById(courseUserId)
@@ -531,7 +549,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refusalRedirect(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/");
+        if (refusal != null) return refusal;
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithUserById(enrollmentId)
@@ -557,7 +577,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refusalRedirect(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/");
+        if (refusal != null) return refusal;
 
         CourseRun sourceRun = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithUserById(enrollmentId)

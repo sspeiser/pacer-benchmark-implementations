@@ -8,12 +8,13 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-warning">Only instructors can change enrollments.</div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.id == null ? 'Create course run' : 'Edit course run'}">Course run</h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 
-        <div class="card container-md">
+        <div class="card container-md" th:if="${ctx.canInstruct()}">
             <form th:action="${run.id == null} ? @{/courses/{slug}/instructor/courseruns/new(slug=${course.slug})} : @{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}"
                   method="post">
                 <div class="field">

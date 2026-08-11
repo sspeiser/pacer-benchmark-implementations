@@ -8,13 +8,14 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-warning">Only instructors can change enrollments.</div>
         <div class="flex flex-between mb">
             <h1>Enrollments — <span th:text="${run.title}">Run</span></h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug},id=${run.id})}"
                class="btn">← Back to course run</a>
         </div>
 
-        <div class="card mb">
+        <div class="card mb" th:if="${ctx.canInstruct()}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -41,7 +42,7 @@
                     <th>Name</th>
                     <th>Email</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${ctx.canInstruct()}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -49,7 +50,7 @@
                     <td th:text="${e.user.displayName}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">–</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove(slug=${course.slug},id=${run.id},eid=${e.id})}"
                               method="post" style="display:inline;">
                             <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Remove from run</button>
