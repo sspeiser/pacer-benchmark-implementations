@@ -605,6 +605,114 @@ func participantOverviewLabel(status string) (label, class string) {
 	}
 }
 
+// participantStats holds the headline figures the run overview shows for one
+// participant; the student detail page shows the same figures.
+type participantStats struct {
+	CourseRunCount   int
+	UnitsDone        int
+	TotalUnits       int
+	TestsPassed      int
+	TotalTests       int
+	TestFailures     int
+	OpenFailures     string
+	DaysSince        string
+	RegisteredAhead  bool
+	StatusLabel      string
+	StatusClass      string
+	NextTestID       int64
+	NextTestFound    bool
+	NextTestFailures int
+}
+
+// computeParticipantStats computes one participant's headline figures over
+// their whole history in the course, across every run.
+func computeParticipantStats(db *sql.DB, pc *services.ProgressCalculator, course *models.Course, userID int64, pace string, now time.Time, berlin *time.Location) participantStats {
+	var p participantStats
+
+	// Course runs count: enrollments in this course's runs, Demo runs
+	// excluded so the count reads the same on every run's overview.
+	db.QueryRow(`
+		SELECT COUNT(*) FROM course_run_enrollments e
+		JOIN course_runs r ON r.id = e.course_run_id
+		WHERE e.user_id = ? AND r.course_id = ? AND r.status != 'demo'`,
+		userID, course.ID).Scan(&p.CourseRunCount)
+
+	units, _ := pc.ComputeUnitsWithStatus(userID, pace)
+	p.TotalUnits = len(units)
+	for _, u := range units {
+		if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+			p.UnitsDone++
+		}
+	}
+
+	tests, _ := pc.ComputeTestsWithStatus(userID, pace)
+	p.TotalTests = len(tests)
+	for _, t := range tests {
+		passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
+		if passed {
+			p.TestsPassed++
+		} else if !p.NextTestFound {
+			p.NextTestID = t.Test.ID
+			p.NextTestFound = true
+		}
+	}
+
+	// Every registration the participant has ever made for this course's
+	// tests, across all runs, with sitting outcome and test date.
+	failuresByTest := make(map[int64]int)
+	var lastAttended *time.Time
+	regRows, regErr := db.Query(`
+		SELECT tr.test_id, td.scheduled_at, COALESCE(res.attended, 0), res.passed
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ?`, userID, course.ID)
+	if regErr == nil {
+		for regRows.Next() {
+			var testID int64
+			var scheduledAt time.Time
+			var attended int
+			var passed sql.NullBool
+			if err := regRows.Scan(&testID, &scheduledAt, &attended, &passed); err != nil {
+				continue
+			}
+			if attended == 1 && passed.Valid && !passed.Bool {
+				p.TestFailures++
+				failuresByTest[testID]++
+			}
+			if attended == 1 && (lastAttended == nil || scheduledAt.After(*lastAttended)) {
+				at := scheduledAt
+				lastAttended = &at
+			}
+			if scheduledAt.After(now) {
+				p.RegisteredAhead = true
+			}
+		}
+		regRows.Close()
+	}
+
+	p.OpenFailures = "—"
+	if p.NextTestFound {
+		p.NextTestFailures = failuresByTest[p.NextTestID]
+		p.OpenFailures = strconv.Itoa(p.NextTestFailures)
+	}
+
+	p.DaysSince = "—"
+	if lastAttended != nil {
+		nowB := now.In(berlin)
+		lastB := lastAttended.In(berlin)
+		nowD := time.Date(nowB.Year(), nowB.Month(), nowB.Day(), 0, 0, 0, 0, berlin)
+		lastD := time.Date(lastB.Year(), lastB.Month(), lastB.Day(), 0, 0, 0, 0, berlin)
+		p.DaysSince = strconv.Itoa(int(nowD.Sub(lastD).Hours() / 24))
+	}
+
+	status, _ := pc.ParticipantStatus(userID, pace)
+	p.StatusLabel, p.StatusClass = participantOverviewLabel(status)
+
+	return p
+}
+
 // CourseRunOverview shows one run's enrolled participants with progress figures.
 func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -643,18 +751,8 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type OverviewRow struct {
-			User            models.User
-			CourseRunCount  int
-			UnitsDone       int
-			TotalUnits      int
-			TestsPassed     int
-			TotalTests      int
-			TestFailures    int
-			OpenFailures    string
-			DaysSince       string
-			RegisteredAhead bool
-			StatusLabel     string
-			StatusClass     string
+			User models.User
+			participantStats
 		}
 
 		type TestSummaryRow struct {
@@ -698,93 +796,16 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				continue
 			}
 
-			// Course runs count: enrollments in this course's runs, Demo runs
-			// excluded so the count reads the same on every run's overview.
-			db.QueryRow(`
-				SELECT COUNT(*) FROM course_run_enrollments e
-				JOIN course_runs r ON r.id = e.course_run_id
-				WHERE e.user_id = ? AND r.course_id = ? AND r.status != 'demo'`,
-				p.User.ID, course.ID).Scan(&p.CourseRunCount)
+			p.participantStats = computeParticipantStats(db, pc, course, p.User.ID, pace, now, berlin)
 
-			units, _ := pc.ComputeUnitsWithStatus(p.User.ID, pace)
-			p.TotalUnits = len(units)
-			for _, u := range units {
-				if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
-					p.UnitsDone++
-				}
-			}
-
-			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, pace)
-			p.TotalTests = len(tests)
-			var nextTestID int64
-			nextTestFound := false
-			for _, t := range tests {
-				passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
-				if passed {
-					p.TestsPassed++
-				} else if !nextTestFound {
-					nextTestID = t.Test.ID
-					nextTestFound = true
-				}
-			}
-
-			// Every registration the participant has ever made for this course's
-			// tests, across all runs, with sitting outcome and test date.
-			failuresByTest := make(map[int64]int)
-			var lastAttended *time.Time
-			regRows, regErr := db.Query(`
-				SELECT tr.test_id, td.scheduled_at, COALESCE(res.attended, 0), res.passed
-				FROM test_registrations tr
-				JOIN tests t ON t.id = tr.test_id
-				JOIN test_dates td ON td.id = tr.test_date_id
-				LEFT JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ?`, p.User.ID, course.ID)
-			if regErr == nil {
-				for regRows.Next() {
-					var testID int64
-					var scheduledAt time.Time
-					var attended int
-					var passed sql.NullBool
-					if err := regRows.Scan(&testID, &scheduledAt, &attended, &passed); err != nil {
-						continue
-					}
-					if attended == 1 && passed.Valid && !passed.Bool {
-						p.TestFailures++
-						failuresByTest[testID]++
-					}
-					if attended == 1 && (lastAttended == nil || scheduledAt.After(*lastAttended)) {
-						at := scheduledAt
-						lastAttended = &at
-					}
-					if scheduledAt.After(now) {
-						p.RegisteredAhead = true
-					}
-				}
-				regRows.Close()
-			}
-
-			p.OpenFailures = "—"
-			if nextTestFound {
-				p.OpenFailures = strconv.Itoa(failuresByTest[nextTestID])
-				if idx, ok := summaryIdxByTestID[nextTestID]; ok {
+			if p.NextTestFound {
+				if idx, ok := summaryIdxByTestID[p.NextTestID]; ok {
 					summary[idx].UpNext++
-					if failuresByTest[nextTestID] > 0 {
+					if p.NextTestFailures > 0 {
 						summary[idx].Retry++
 					}
 				}
 			}
-
-			p.DaysSince = "—"
-			if lastAttended != nil {
-				nowB := now.In(berlin)
-				lastB := lastAttended.In(berlin)
-				nowD := time.Date(nowB.Year(), nowB.Month(), nowB.Day(), 0, 0, 0, 0, berlin)
-				lastD := time.Date(lastB.Year(), lastB.Month(), lastB.Day(), 0, 0, 0, 0, berlin)
-				p.DaysSince = strconv.Itoa(int(nowD.Sub(lastD).Hours() / 24))
-			}
-
-			status, _ := pc.ParticipantStatus(p.User.ID, pace)
-			p.StatusLabel, p.StatusClass = participantOverviewLabel(status)
 
 			participants = append(participants, p)
 		}
