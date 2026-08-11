@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -133,6 +133,7 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int
 
 
 @dataclass
@@ -289,12 +290,26 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
-            if result.passed:
+            # Attendance is authoritative: an absence is treated exactly as a
+            # test that was not taken. Whatever else is stored against it, an
+            # absent test is never reported as passed and never as failed.
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            # Attended: only a recorded pass-or-fail decides the outcome.
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
+            # Attended but no pass-or-fail recorded yet: awaiting a grade.
+            # A recorded score without a pass/fail is still awaiting a grade.
+            return TestStatus.REGISTERED_NOT_GRADED
         if registration:
+            # Registered but nothing recorded yet: awaiting a grade — never
+            # failed, and never overdue even after the due date has passed.
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
@@ -470,6 +485,7 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -491,6 +507,7 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=failed_tests,
                 )
             )
 
