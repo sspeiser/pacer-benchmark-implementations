@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, IntegerField, Q, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1132,18 +1132,27 @@ def course_run_schedule(
     )
 
 
+def _next_tests_for_users(course, user_ids, tests):
+    passed = set(
+        TestResult.objects.filter(
+            test_registration__user_id__in=user_ids,
+            test_registration__test__course=course,
+            attended=True,
+            passed=True,
+        ).values_list("test_registration__user_id", "test_registration__test_id")
+    )
+    return {
+        user_id: next(
+            (test for test in tests if (user_id, test.id) not in passed), None
+        )
+        for user_id in user_ids
+    }
+
+
 @login_required
 @with_course_context(require_instructor=True)
-def record_test_results(
-    request,
-    slug,
-    test_date_id,
-    ctx = None,
-):
-    """
-    Record or edit test results for all registrations on a test date.
-
-    """
+def record_test_results(request, slug, test_date_id, ctx=None):
+    """Record results and correct registrations for one test date."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -1151,24 +1160,122 @@ def record_test_results(
     test_date = get_object_or_404(
         TestDate, id=test_date_id, course_run__course=course
     )
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    participant_user_ids = [participant.user_id for participant in participants]
+    next_tests = _next_tests_for_users(course, participant_user_ids, tests)
 
-    registrations = (
+    action = request.POST.get("action") if request.method == "POST" else None
+    if action == "add":
+        participant = get_object_or_404(
+            CourseUser.objects.select_related("user"),
+            course=course,
+            is_participant=True,
+            user_id=request.POST.get("participant_id"),
+        )
+        test_id = request.POST.get("test_id")
+        test = (
+            get_object_or_404(Test, id=test_id, course=course)
+            if test_id
+            else next_tests.get(participant.user_id)
+        )
+        if test is None:
+            messages.error(
+                request,
+                f"Choose a test for {participant.user.username}; all tests are passed.",
+            )
+        elif TestRegistration.objects.filter(
+            user=participant.user, test=test, test_date=test_date
+        ).exists():
+            messages.error(
+                request,
+                f"{participant.user.username} is already registered for {test.title} on this date.",
+            )
+        else:
+            try:
+                TestRegistration.objects.create(
+                    user=participant.user, test=test, test_date=test_date
+                )
+            except IntegrityError:
+                messages.error(
+                    request,
+                    f"{participant.user.username} is already registered for {test.title} on this date.",
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Registered {participant.user.username} for {test.title}.",
+                )
+        return redirect(
+            "courses:record_test_results", slug=slug, test_date_id=test_date.id
+        )
+
+    if action == "change":
+        registration = get_object_or_404(
+            TestRegistration.objects.select_related("user", "test"),
+            id=request.POST.get("registration_id"),
+            test_date=test_date,
+            test__course=course,
+        )
+        test_id = request.POST.get("test_id")
+        test = (
+            get_object_or_404(Test, id=test_id, course=course)
+            if test_id
+            else next_tests.get(registration.user_id)
+        )
+        if test is None:
+            messages.error(
+                request,
+                f"Choose a test for {registration.user.username}; all tests are passed.",
+            )
+        elif TestRegistration.objects.filter(
+            user=registration.user, test=test, test_date=test_date
+        ).exclude(id=registration.id).exists():
+            messages.error(
+                request,
+                f"{registration.user.username} is already registered for {test.title} on this date.",
+            )
+        else:
+            registration.test = test
+            try:
+                registration.save(update_fields=["test"])
+            except IntegrityError:
+                messages.error(
+                    request,
+                    f"{registration.user.username} is already registered for {test.title} on this date.",
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Moved {registration.user.username}'s registration to {test.title}.",
+                )
+        return redirect(
+            "courses:record_test_results", slug=slug, test_date_id=test_date.id
+        )
+
+    registrations = list(
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
+    for registration in registrations:
+        registration.next_test = next_tests.get(registration.user_id)
+    for participant in participants:
+        participant.next_test = next_tests.get(participant.user_id)
 
     if request.method == "POST":
         parsed = []
         errors = []
-
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
             score_str = request.POST.get(f"{prefix}_score_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
-
             name = reg.user.get_full_name() or reg.user.username
             score = None
             if score_str:
@@ -1186,48 +1293,34 @@ def record_test_results(
                         "Enter a percentage between 0 and 100."
                     )
                     continue
-
-            passed = None
-            if passed_str == "true":
-                passed = True
-            elif passed_str == "false":
-                passed = False
-
+            passed = (
+                True
+                if passed_str == "true"
+                else False
+                if passed_str == "false"
+                else None
+            )
             parsed.append((reg, attended, score, passed, notes))
 
         if errors:
             for error in errors:
                 messages.error(request, error)
-            return render(
-                request,
-                "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                },
+        else:
+            for reg, attended, score, passed, notes in parsed:
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults={
+                        "attended": attended,
+                        "score_percentage": score,
+                        "passed": passed,
+                        "notes": notes,
+                        "recorded_by": request.user,
+                    },
+                )
+            messages.success(request, "Test results saved successfully.")
+            return redirect(
+                "courses:record_test_results", slug=slug, test_date_id=test_date.id
             )
-
-        for reg, attended, score, passed, notes in parsed:
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "score_percentage": score,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
-
-        messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
 
     return render(
         request,
@@ -1238,5 +1331,7 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "participants": participants,
+            "tests": tests,
         },
     )
