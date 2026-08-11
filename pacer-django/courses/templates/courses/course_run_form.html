@@ -13,12 +13,14 @@
     </div>
     {% endif %}
 
+    {% if form %}
     <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit" class="btn-primary">Save</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}
