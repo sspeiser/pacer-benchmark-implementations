@@ -133,6 +133,7 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int
 
 
 @dataclass
@@ -288,12 +289,25 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
+        if result and not result.attended:
+            # A recorded absence is authoritative: the test was not taken.
+            # It is never a failure, whatever else is stored against it;
+            # it is not yet due before its due date and overdue after.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
         if result:
             if result.passed:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.passed is False:
+                # Failed only when the student attended and a failing
+                # result was actually recorded.
+                return TestStatus.FAILED
+            # Attended but no pass/fail recorded yet: awaiting a grade.
+            # Never failed, never overdue — regardless of the due date.
+            return TestStatus.REGISTERED_NOT_GRADED
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
@@ -470,6 +484,7 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -491,6 +506,7 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                    failed_tests=failed_tests,
                 )
             )
 
