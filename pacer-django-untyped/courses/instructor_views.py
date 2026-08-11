@@ -997,6 +997,46 @@ def course_run_schedule(
     )
 
 
+def _get_next_not_yet_passed_test(user, course):
+    """Return the lowest-numbered Test in *course* for which *user* has no recorded passing result."""
+    tests = Test.objects.filter(course=course).order_by("running_number")
+    passed_ids = set(
+        TestRegistration.objects
+        .filter(user=user)
+        .select_related("result", "test")
+        .exclude(result=None)
+        .exclude(result__attended=False)
+        .exclude(result__passed=False)
+        .exclude(result__passed__isnull=True)
+        .values_list("test_id", flat=True)
+    )
+    for test in tests:
+        if test.id not in passed_ids:
+            return test
+    return None
+
+
+def _do_add_walk_in(request, course_user, test, test_date):
+    """Add a walk-in registration. Returns True on success, False on duplicate."""
+    if TestRegistration.objects.filter(
+        user=course_user.user, test=test, test_date=test_date
+    ).exists():
+        messages.warning(
+            request,
+            f"{course_user.user.username} is already registered for "
+            f"{test.title} on this date.",
+        )
+        return False
+    TestRegistration.objects.create(
+        user=course_user.user, test=test, test_date=test_date
+    )
+    messages.success(
+        request,
+        f"Registered {course_user.user.username} for {test.title}.",
+    )
+    return True
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1005,10 +1045,7 @@ def record_test_results(
     test_date_id,
     ctx = None,
 ):
-    """
-    Record or edit test results for all registrations on a test date.
-
-    """
+    """Record or edit test results for all registrations on a test date."""
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -1022,6 +1059,19 @@ def record_test_results(
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
+
+    # Additional context for new features
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    next_unpassed_test_by_user_id = {}
+    for cu in participants:
+        nxt = _get_next_not_yet_passed_test(cu.user, course)
+        if nxt is not None:
+            next_unpassed_test_by_user_id[str(cu.user_id)] = nxt.id
 
     if request.method == "POST":
         save_errors = []
@@ -1083,6 +1133,9 @@ def record_test_results(
             "instructor_runs": _get_instructor_runs(course, request.user),
             "test_date": test_date,
             "registrations": registrations,
+            "all_tests": all_tests,
+            "participants": participants,
+            "next_unpassed_test_by_user_id": next_unpassed_test_by_user_id,
         },
     )
 
