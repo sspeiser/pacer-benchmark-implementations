@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load static %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}">Course runs</a> / Record results{% endblock %}
 
@@ -10,69 +11,115 @@
 </p>
 
 {% if messages %}
+    <div class="messages">
     {% for message in messages %}
-    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
     {% endfor %}
+    </div>
 {% endif %}
 
-{% if registrations %}
-<form method="post">
-    {% csrf_token %}
-    <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Percentage</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
-                <td>{{ reg.test.title }}</td>
-                <td>
-                    <input type="checkbox"
-                           name="reg_{{ reg.id }}_attended"
-                           {% if reg.result and reg.result.attended %}checked{% endif %}>
-                </td>
-                <td>
-                    <input type="number"
-                           name="reg_{{ reg.id }}_percentage"
-                           value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
-                           min="0"
-                           max="100"
-                           step="any">
-                </td>
-                <td>
-                    <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
-                    </select>
-                </td>
-                <td>
-                    <textarea name="reg_{{ reg.id }}_notes"
-                              rows="1"
-                              style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
-                </td>
-            </tr>
+<section class="card mb">
+    <h2>Add a walk-in</h2>
+    <form method="post" id="add-participant-form">
+        {% csrf_token %}
+        <label for="participant-id">Participant</label>
+        <select name="participant_id" id="participant-id" required>
+            {% for participant in participants %}
+            <option value="{{ participant.user_id }}" data-next-test-id="{{ participant.next_test.id|default:'' }}">
+                {{ participant.user.username }}
+            </option>
             {% endfor %}
-        </tbody>
-    </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}" class="btn-secondary">Back</a>
-    </div>
+        </select>
+
+        <label for="add-test-id">Test</label>
+        <select name="test_id" id="add-test-id">
+            <option value="" selected>Next not-yet-passed test</option>
+            {% for test in tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" name="action" value="add_participant" class="btn-primary">Add participant</button>
+    </form>
+</section>
+
+{% if registrations %}
+<form method="post" id="results-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_results">
 </form>
+<table>
+    <thead>
+        <tr>
+            <th>Student</th>
+            <th>Test</th>
+            <th>Attended</th>
+            <th>Score</th>
+            <th>Pass/fail</th>
+            <th>Notes</th>
+            <th>Change registration</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for reg in registrations %}
+        <tr>
+            <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+            <td>{{ reg.test.title }}</td>
+            <td>
+                <input type="checkbox"
+                       aria-label="Attended"
+                       name="reg_{{ reg.id }}_attended"
+                       form="results-form"
+                       {% if reg.result and reg.result.attended %}checked{% endif %}>
+            </td>
+            <td>
+                <input type="number"
+                       aria-label="Score"
+                       name="reg_{{ reg.id }}_percentage"
+                       form="results-form"
+                       value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
+                       min="0"
+                       max="100"
+                       step="any">
+            </td>
+            <td>
+                <select name="reg_{{ reg.id }}_passed" aria-label="Pass/fail" form="results-form">
+                    <option value="">Unset</option>
+                    <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Passed</option>
+                    <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>Failed</option>
+                </select>
+            </td>
+            <td>
+                <textarea name="reg_{{ reg.id }}_notes"
+                          aria-label="Notes"
+                          form="results-form"
+                          rows="1">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+            </td>
+            <td>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                    <label class="sr-only" for="change-test-{{ reg.id }}">New test</label>
+                    <select name="test_id" id="change-test-{{ reg.id }}">
+                        <option value="">Choose a test</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}" {% if reg.next_test.id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="action" value="change_test">Change test</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<div class="mt">
+    <button type="submit" form="results-form" class="btn-primary">Save Results</button>
+    <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}" class="btn-secondary">Back</a>
+</div>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run_id %}" class="btn-secondary">Back</a>
 {% endif %}
 
+<script src="{% static 'js/record-test-results.js' %}" defer></script>
 {% endblock %}
