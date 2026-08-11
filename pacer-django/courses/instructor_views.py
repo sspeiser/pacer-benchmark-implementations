@@ -731,6 +731,16 @@ class WeekScheduleCell:
 
 
 @dataclass
+class NextTestSummaryRow:
+    """A row in the next-test summary table."""
+
+    test_number: int
+    test_title: str
+    up_next: int = 0
+    retry_count: int = 0
+
+
+@dataclass
 class WeekRow:
     """A row in the schedule grid representing one calendar week."""
 
@@ -1236,7 +1246,9 @@ def course_run_overview(
 
     Shows the run's title as heading, with instructor and status badge beneath.
     Participant table lists only this run's enrolled participants with their
-    unit/test completion figures, failed count, next unit/test, and status.
+    unit/test completion figures, test failures, open failures, days since last
+    attended, registered ahead flag, and status.
+    A next-test summary table shows per-test up-next counts below the participant table.
     Supports CSV export via ?format=csv.
     """
     assert ctx is not None
@@ -1264,9 +1276,10 @@ def course_run_overview(
             "Units Due",
             "Tests Completed",
             "Tests Due",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -1280,13 +1293,37 @@ def course_run_overview(
                 p.units_due,
                 p.tests_completed,
                 p.tests_due,
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✓" if p.has_future_registration else "",
                 p.status.label,
             ])
 
         return response
+
+    # Compute next-test summary for this run's participants
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    test_up_next: dict[int, int] = {}       # test_num -> count of participants with it as next
+    test_retry:   dict[int, int] = {}       # test_num -> of those, how many have a prior failure
+
+    for p in participants:
+        if p.next_test_number is not None:
+            tnum = p.next_test_number
+            test_up_next[tnum] = test_up_next.get(tnum, 0) + 1
+            # "2nd+ try" means the participant has at least one failed sitting of this test
+            if (p.open_failures is not None and p.open_failures > 0):
+                test_retry[tnum] = test_retry.get(tnum, 0) + 1
+
+    next_test_summary: list[NextTestSummaryRow] = [
+        NextTestSummaryRow(
+            test_number=t.running_number,
+            test_title=t.title,
+            up_next=test_up_next.get(t.running_number, 0),
+            retry_count=test_retry.get(t.running_number, 0),
+        )
+        for t in all_tests
+    ]
 
     # Get summary stats
     total = len(participants)
@@ -1303,6 +1340,7 @@ def course_run_overview(
             "active_tab": f"run_{course_run_id}_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,

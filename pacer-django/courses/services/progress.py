@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # New fields for the run overview page
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    has_future_registration: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -854,6 +859,9 @@ class ProgressCalculator:
         # excluding Demo-run registrations.
         # {user_id: {test_running_number: registration with best result}}
         user_test_map: dict[int, dict[int, TestRegistration]] = {}
+        # Also build list of ALL non-Demo registrations per user, and per-user-per-test.
+        user_all_regs: dict[int, list[TestRegistration]] = {}
+        user_test_all_regs: dict[int, dict[int, list[TestRegistration]]] = {}
         for reg in all_registrations:
             # Skip registrations tied to Demo runs (Requirement 6)
             td = reg.test_date
@@ -867,11 +875,20 @@ class ProgressCalculator:
             test_num = reg.test.running_number
             if user_id not in user_test_map:
                 user_test_map[user_id] = {}
+            if user_id not in user_all_regs:
+                user_all_regs[user_id] = []
+            if user_id not in user_test_all_regs:
+                user_test_all_regs[user_id] = {}
 
             existing = user_test_map[user_id].get(test_num)
             # Prefer a passed result over anything else; otherwise keep latest.
             if self._reg_is_better(reg, existing):
                 user_test_map[user_id][test_num] = reg
+
+            user_all_regs[user_id].append(reg)
+            if test_num not in user_test_all_regs[user_id]:
+                user_test_all_regs[user_id][test_num] = []
+            user_test_all_regs[user_id][test_num].append(reg)
 
         # Build map of user -> all non-Demo enrollments (for course_run_count)
         user_non_demo_enrollments = CourseRunEnrollment.objects.filter(
@@ -972,6 +989,51 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # --- New per-student metrics (computed over whole history) ---
+            all_regs = user_all_regs.get(user.id, [])
+            test_all_regs = user_test_all_regs.get(user.id, {})
+
+            # 1. Total test failures: count of attended+failed results across ALL regs
+            total_test_failures = sum(
+                1 for reg in all_regs
+                if hasattr(reg, "result")
+                and reg.result is not None
+                and reg.result.attended
+                and reg.result.passed is False
+            )
+
+            # 2. Open failures: failed sittings of the next test
+            open_failures: int | None = None
+            if next_test_number is not None:
+                next_test_regs = test_all_regs.get(next_test_number, [])
+                open_failures = sum(
+                    1 for reg in next_test_regs
+                    if hasattr(reg, "result")
+                    and reg.result is not None
+                    and reg.result.attended
+                    and reg.result.passed is False
+                )
+
+            # 3. Days since last attended: whole days from most recent attended test
+            days_since_last_attended: int | None = None
+            latest_attended_date: date | None = None
+            for reg in all_regs:
+                if hasattr(reg, "result") and reg.result is not None and reg.result.attended:
+                    td = reg.test_date
+                    if td is not None:
+                        sched_date = td.scheduled_at.date()
+                        if latest_attended_date is None or sched_date > latest_attended_date:
+                            latest_attended_date = sched_date
+            if latest_attended_date is not None:
+                days_since_last_attended = (now.date() - latest_attended_date).days
+
+            # 4. Has future registration: any registration for a date still in the future
+            has_future_registration = any(
+                reg.test_date is not None and reg.test_date.scheduled_at > now
+                for reg in all_regs
+            )
+            # -----------------------------------------------------------------
+
             # Determine overall status
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -1002,6 +1064,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
                 )
             )
 
