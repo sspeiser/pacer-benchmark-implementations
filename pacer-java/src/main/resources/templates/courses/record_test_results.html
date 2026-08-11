@@ -14,15 +14,50 @@
                 <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
                    class="btn">Export CSV</a>
                 <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${testDate.courseRun.id})}"
-                   class="btn">← Back</a>
+                   class="btn">&larr; Back</a>
             </div>
+        </div>
+
+        <!-- Add walk-in participant -->
+        <div class="card mb">
+            <h3>Add participant</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" id="addParticipantForm">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+                    <div>
+                        <label for="add_participant_id">Participant</label><br/>
+                        <select id="add_participant_id" name="participant_id" style="width:auto; padding:0.25rem;">
+                            <option value="">— select participant —</option>
+                            <option th:each="p : ${addableParticipants}"
+                                    th:value="${p.id}"
+                                    th:text="${p.username}"
+                                    th:data-next-test="${nextNotYetPassedByUserId.containsKey(p.id) ? nextNotYetPassedByUserId.get(p.id) : ''}">
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="add_test_id">Test</label><br/>
+                        <select id="add_test_id" name="test_id" style="width:auto; padding:0.25rem;">
+                            <option value="">— select test —</option>
+                            <option th:each="t : ${courseTests}"
+                                    th:value="${t.id}"
+                                    th:text="${t.title}">
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn-primary" aria-label="Add participant">Add participant</button>
+                    </div>
+                </div>
+            </form>
         </div>
 
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" id="resultsForm">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -35,28 +70,41 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th>Change test</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr th:each="reg : ${registrations}">
-                        <td th:text="${reg.user.displayName}">–</td>
-                        <td th:text="${reg.user.email}">–</td>
-                        <td th:text="${reg.test.title}">–</td>
+                        <td th:text="${reg.user.displayName}">&ndash;</td>
+                        <td th:text="${reg.user.email}">&ndash;</td>
+                        <td th:text="${reg.test.title}">&ndash;</td>
                         <td>
+                            <!-- Hidden field for change detection: default = current value -->
+                            <input type="hidden"
+                                   th:name="|reg_${reg.id}_attended_hidden|"
+                                   th:value="${results[reg.id] != null and results[reg.id].attended ? 'on' : ''}"/>
                             <input type="checkbox"
-                                   th:name="|reg_${reg.id}_attended|"
+                                   th:name="|reg_${reg.id}_attended_raw|"
                                    th:checked="${results[reg.id] != null and results[reg.id].attended}"
                                    style="width: auto;"/>
                         </td>
                         <td style="width: 80px;">
+                            <!-- Hidden field for change detection -->
+                            <input type="hidden"
+                                   th:name="|reg_${reg.id}_percentage_hidden|"
+                                   th:value="${results[reg.id] != null and results[reg.id].percentage != null ? results[reg.id].percentage : ''}"/>
                             <input type="number"
                                    th:name="|reg_${reg.id}_percentage|"
                                    th:value="${results[reg.id] != null and results[reg.id].percentage != null ? results[reg.id].percentage : ''}"
                                    step="any" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>
+                            <!-- Hidden field for change detection -->
+                            <input type="hidden"
+                                   th:name="|reg_${reg.id}_passed_hidden|"
+                                   th:value="${results[reg.id] != null ? (results[reg.id].passed == true ? 'true' : (results[reg.id].passed == false ? 'false' : '')) : ''}"/>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
-                                <option value="">–</option>
+                                <option value="">—</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
                                 <option value="false"
@@ -68,6 +116,23 @@
                                    th:name="|reg_${reg.id}_notes|"
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
+                        </td>
+                        <td>
+                            <div style="display: flex; gap: 0.25rem; align-items: center;">
+                                <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/registrations/{regId}/change-test/(slug=${course.slug},id=${testDate.id},regId=${reg.id})}"
+                                      method="post" style="display:inline-flex; gap:0.25rem; align-items:center;">
+                                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                    <select name="test_id" style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                                        <option th:each="t : ${courseTests}"
+                                                th:value="${t.id}"
+                                                th:text="${t.title}"
+                                                th:selected="${nextNotYetPassedByUserId.containsKey(reg.user.id) and t.id == nextNotYetPassedByUserId.get(reg.user.id)}">
+                                        </option>
+                                    </select>
+                                    <button type="submit" class="btn" style="font-size:0.85rem; padding: 0.2rem 0.5rem;"
+                                            aria-label="Change test">Change test</button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 </tbody>
@@ -82,5 +147,37 @@
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+<script>
+// When the participant select in the add form changes, update the test select
+// default to that participant's next not-yet-passed test.
+(function() {
+    var participantSelect = document.getElementById('add_participant_id');
+    var testSelect = document.getElementById('add_test_id');
+    if (!participantSelect || !testSelect) return;
+
+    // Store the next-not-yet-passed test per participant
+    var defaults = {};
+    var options = participantSelect.options;
+    for (var i = 0; i < options.length; i++) {
+        var nextTest = options[i].getAttribute('data-next-test');
+        if (nextTest) {
+            defaults[options[i].value] = nextTest;
+        }
+    }
+
+    participantSelect.addEventListener('change', function() {
+        var val = this.value;
+        if (val && defaults[val]) {
+            testSelect.value = defaults[val];
+        } else {
+            testSelect.value = '';
+        }
+    });
+})();
+
+// When a change-test row's participant context might differ, pre-select the next not-yet-passed.
+// (The server already renders reg.test.id as selected; this JS is for convenience to allow
+// quickly switching to the default. We let the initial render handle it.)
+</script>
 </body>
 </html>
