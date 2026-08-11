@@ -12,7 +12,10 @@
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}">Back to course run</a>
         </div>
 
-        <div class="card mb">
+        <div th:if="${not ctx.canInstruct() and errorMessage == null}"
+             class="alert alert-error">Only instructors can change enrollments.</div>
+
+        <div th:if="${ctx.canInstruct()}" class="card mb">
             <h2>Enroll participant</h2>
             <form method="post" th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/(slug=${course.slug},id=${run.id})}">
                 <label for="course_user_id">Participant</label>
@@ -28,11 +31,11 @@
 
         <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled.</div>
         <table th:unless="${enrollments.isEmpty()}">
-            <thead><tr><th>Name</th><th>Email</th><th>Action</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th th:if="${ctx.canInstruct()}">Action</th></tr></thead>
             <tbody><tr th:each="enrollment : ${enrollments}">
                 <td th:text="${enrollment.user.displayName}">Name</td>
                 <td th:text="${enrollment.user.email}">Email</td>
-                <td>
+                <td th:if="${ctx.canInstruct()}">
                     <form method="post" style="display:inline" th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentId}/remove/(slug=${course.slug},id=${run.id},enrollmentId=${enrollment.id})}">
                         <button type="submit" class="btn">Remove from run</button>
                     </form>
