@@ -690,6 +690,39 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    @Transactional(readOnly = true)
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User currentUser = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(currentUser, course);
+        requireInstructor(ctx);
+
+        // Resolve the student user
+        User studentUser = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Look up pace; fall back to default if no CourseUser record exists
+        String pace = courseUserRepository.findByUserAndCourse(studentUser, course)
+                .map(de.pacer.domain.CourseUser::getPace)
+                .orElse("normal");
+
+        ProgressService.StudentDetailData data = progressService.getStudentDetail(studentUser, course, pace);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", data);
+        model.addAttribute("currentUser", currentUser);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================
 
