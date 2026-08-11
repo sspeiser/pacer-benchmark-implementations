@@ -130,6 +130,11 @@ class ParticipantInfo:
     course_runs: int
     next_unit: str
     next_test: str
+    next_test_id: int | None
+    test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
 
 
 class ProgressCalculator:
@@ -492,6 +497,59 @@ class ProgressCalculator:
                 None,
             )
 
+            # Run-overview metrics use every sitting in the participant's course
+            # history, rather than the representative/latest attempt used above.
+            registrations = (
+                self.db.query(TestRegistration)
+                .join(TestRegistration.test)
+                .join(TestRegistration.test_date)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    Test.course_id == self.course.id,
+                )
+                .all()
+            )
+            passed_test_ids = {
+                registration.test_id
+                for registration in registrations
+                if registration.result
+                and registration.result.attended
+                and registration.result.passed is True
+            }
+            history_next_test = next(
+                (test for test in self.course.tests if test.id not in passed_test_ids),
+                None,
+            )
+            failed_sittings = [
+                registration
+                for registration in registrations
+                if registration.result
+                and registration.result.attended
+                and registration.result.passed is False
+            ]
+            attended_sittings = [
+                registration
+                for registration in registrations
+                if registration.result and registration.result.attended
+            ]
+            last_attended_at = max(
+                (
+                    registration.test_date.scheduled_at
+                    for registration in attended_sittings
+                ),
+                default=None,
+            )
+            open_failures = (
+                sum(
+                    1
+                    for registration in failed_sittings
+                    if registration.test_id == history_next_test.id
+                )
+                if history_next_test
+                else None
+            )
+            today = date.today()
+
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
             elif overdue_units >= 2 or overdue_tests >= 1:
@@ -527,6 +585,21 @@ class ProgressCalculator:
                     course_runs=course_run_count,
                     next_unit=next_unit_info.unit.title if next_unit_info else "—",
                     next_test=next_test_info.test.title if next_test_info else "—",
+                    next_test_id=history_next_test.id if history_next_test else None,
+                    test_failures=len(failed_sittings),
+                    open_failures=open_failures,
+                    days_since_last_attended=(
+                        (today - last_attended_at.date()).days
+                        if last_attended_at
+                        else None
+                    ),
+                    registered_ahead=any(
+                        registration.test_date.scheduled_at
+                        > datetime.now(
+                            tz=registration.test_date.scheduled_at.tzinfo
+                        )
+                        for registration in registrations
+                    ),
                 )
             )
 
