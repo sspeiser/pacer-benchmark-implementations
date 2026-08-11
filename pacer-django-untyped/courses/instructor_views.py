@@ -997,6 +997,28 @@ def course_run_schedule(
     )
 
 
+def _next_not_yet_passed_test(user, course):
+    """
+    Find the lowest-numbered test in the course for which the user has no
+    passing result. A passing result requires attended=True and passed=True.
+
+    Returns a Test or None if all tests are passed.
+    """
+    passed_test_ids = set(
+        Test.objects.filter(course=course)
+        .filter(
+            registrations__user=user,
+            registrations__result__attended=True,
+            registrations__result__passed=True,
+        )
+        .values_list("id", flat=True)
+    )
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1008,6 +1030,7 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Also supports adding walk-in participants and changing a registration's test.
     """
     assert ctx is not None
     course = ctx.course
@@ -1023,7 +1046,150 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # All course tests and participants (for add/change controls)
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    all_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
     if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        if action == "add_participant":
+            # --- Add a walk-in participant ---
+            participant_id = request.POST.get("participant_id")
+            test_id = request.POST.get("test_id")
+
+            if not participant_id:
+                messages.error(request, "Please select a participant.")
+            else:
+                try:
+                    participant = CourseUser.objects.get(
+                        id=participant_id, course=course, is_participant=True
+                    )
+                except CourseUser.DoesNotExist:
+                    messages.error(request, "Invalid participant selected.")
+                else:
+                    # Check for duplicate registration (any test on this date)
+                    if TestRegistration.objects.filter(
+                        user=participant.user, test_date=test_date
+                    ).exists():
+                        messages.error(
+                            request,
+                            f"{participant.user.username} is already registered "
+                            f"for a test on this date.",
+                        )
+                    else:
+                        # Resolve target test: explicit selection or next-not-yet-passed
+                        if test_id:
+                            target_test = get_object_or_404(
+                                Test, id=test_id, course=course
+                            )
+                        else:
+                            target_test = _next_not_yet_passed_test(
+                                participant.user, course
+                            )
+
+                        if target_test is not None:
+                            reg, created = TestRegistration.objects.get_or_create(
+                                user=participant.user,
+                                test_date=test_date,
+                                defaults={"test": target_test},
+                            )
+                            if created:
+                                messages.success(
+                                    request,
+                                    f"Registered {participant.user.username} "
+                                    f"for {target_test.title}.",
+                                )
+                            else:
+                                messages.error(
+                                    request,
+                                    f"{participant.user.username} is already registered "
+                                    f"for a test on this date.",
+                                )
+                        else:
+                            messages.error(
+                                request,
+                                f"{participant.user.username} has passed all "
+                                f"tests; please choose a test explicitly.",
+                            )
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        if action == "change_test":
+            # --- Change a registration's test ---
+            reg_id = request.POST.get("reg_id")
+            new_test_id = request.POST.get("new_test_id")
+
+            if not reg_id:
+                messages.error(request, "Invalid registration selected.")
+            else:
+                try:
+                    reg = TestRegistration.objects.get(
+                        id=reg_id, test_date=test_date
+                    )
+                except TestRegistration.DoesNotExist:
+                    messages.error(request, "Invalid registration selected.")
+                else:
+                    # Resolve target test: explicit selection or next-not-yet-passed
+                    if new_test_id:
+                        new_test = get_object_or_404(
+                            Test, id=new_test_id, course=course
+                        )
+                    else:
+                        new_test = _next_not_yet_passed_test(reg.user, course)
+
+                    if new_test is not None:
+                        # Check if moving to same test would create a duplicate
+                        existing_count = (
+                            TestRegistration.objects.filter(
+                                user=reg.user, test=new_test, test_date=test_date
+                            )
+                            .exclude(id=reg.id)
+                            .count()
+                        )
+
+                        if existing_count > 0:
+                            messages.error(
+                                request,
+                                f"{reg.user.username} is already registered for "
+                                f"{new_test.title} on this date.",
+                            )
+                        else:
+                            old_test_title = reg.test.title
+                            reg.test = new_test
+                            reg.save()
+                            messages.success(
+                                request,
+                                f"Moved {reg.user.username}'s registration from "
+                                f"{old_test_title} to {new_test.title}.",
+                            )
+                    else:
+                        messages.error(
+                            request,
+                            f"{reg.user.username} has passed all tests; "
+                            f"please choose a test explicitly.",
+                        )
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # --- Save grades (default POST behavior) ---
+        registrations = (
+            TestRegistration.objects.filter(test_date=test_date)
+            .select_related("user", "test", "result")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
         save_errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
@@ -1034,16 +1200,19 @@ def record_test_results(
 
             student_name = reg.user.get_full_name() or reg.user.username
 
+            # Validate percentage; skip this row if invalid
             percentage = None
             if percentage_str:
-                with contextlib.suppress(ValueError):
+                try:
                     percentage = float(percentage_str)
+                except ValueError:
+                    pass
                 if percentage is not None and (percentage < 0 or percentage > 100):
                     save_errors.append(
                         f"{student_name}: score must be between 0 and 100 "
                         f"(got {percentage_str})."
                     )
-                    percentage = None
+                    continue  # Do not modify this registration's data
 
             passed = None
             if passed_str == "true":
@@ -1073,6 +1242,18 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # Compute next-not-yet-passed test for each registration (for data attribute)
+    for reg in registrations:
+        nxt = _next_not_yet_passed_test(reg.user, course)
+        reg.next_test_id = nxt.id if nxt is not None else 0
+
+    # Build mapping of CourseUser id -> next not-yet-passed test id (for JS defaults)
+    user_next_test = {}
+    for cu in all_participants:
+        nxt = _next_not_yet_passed_test(cu.user, course)
+        if nxt is not None:
+            user_next_test[str(cu.id)] = str(nxt.id)
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1083,6 +1264,9 @@ def record_test_results(
             "instructor_runs": _get_instructor_runs(course, request.user),
             "test_date": test_date,
             "registrations": registrations,
+            "all_tests": all_tests,
+            "all_participants": all_participants,
+            "user_next_test_json": json.dumps(user_next_test),
         },
     )
 
