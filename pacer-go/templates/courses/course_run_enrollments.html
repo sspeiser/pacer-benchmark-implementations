@@ -1,22 +1,26 @@
 {{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
 {{define "title"}}Enrollments — {{(index .Data "Run").Title}} – Pacer{{end}}
 {{define "content"}}
-{{$run := index .Data "Run"}} {{$participants := index .Data "Participants"}} {{$candidates := index .Data "Candidates"}} {{$slug := .Course.Slug}}
+{{$run := index .Data "Run"}} {{$participants := index .Data "Participants"}} {{$candidates := index .Data "Candidates"}} {{$canManage := index .Data "CanManage"}} {{$slug := .Course.Slug}}
 <h1>Enrollments — {{$run.Title}}</h1>
 <p><a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">Back to course run</a></p>
+{{if not $canManage}}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{{else}}
 <div class="card mb"><h2>Enroll participant</h2>
 {{if $candidates}}<form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/enroll/">
 <select name="course_user_id" required>{{range $candidates}}<option value="{{.CourseUserID}}">{{.User.Username}} ({{.User.Email}})</option>{{end}}</select>
 <button type="submit" class="btn-primary">Enroll participant</button></form>{{else}}<p class="muted">All course participants are enrolled in this run.</p>{{end}}
 </div>
+{{end}}
 <h2>Enrolled participants</h2>
 {{if not $participants}}<p class="muted">No participants enrolled in this run.</p>{{else}}
-<table><thead><tr><th>Participant</th><th>Email</th><th>Action</th></tr></thead><tbody>
-{{range $participants}}<tr><td>{{.User.Username}}</td><td>{{.User.Email}}</td><td>
+<table><thead><tr><th>Participant</th><th>Email</th>{{if $canManage}}<th>Action</th>{{end}}</tr></thead><tbody>
+{{range $participants}}<tr><td>{{.User.Username}}</td><td>{{.User.Email}}</td>{{if $canManage}}<td>
 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.CourseUserID}}/remove/"><button type="submit" class="btn-danger">Remove from run</button></form>
 {{if .MoveRuns}}<form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.CourseUserID}}/move/" class="mt">
 <label>Move to another run
 <select name="target_run_id" required>{{range .MoveRuns}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
 <button type="submit" class="btn">Move to another run</button></form>{{end}}
-</td></tr>{{end}}</tbody></table>{{end}}
+</td>{{end}}</tr>{{end}}</tbody></table>{{end}}
 {{end}}
