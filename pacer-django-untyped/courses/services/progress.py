@@ -681,6 +681,46 @@ class ProgressCalculator:
                 self._select_test_registration(registrations)
             )
 
+        run_metrics = None
+        if course_run is not None:
+            history = TestRegistration.objects.filter(
+                test__course=self.course,
+                test_date__course_run__course=self.course,
+                user_id__in=participant_ids,
+            ).select_related("result", "test_date")
+            passed_tests = set()
+            failures_by_test = {}
+            total_failures = {}
+            last_attended = {}
+            registered_ahead = set()
+            metrics_now = timezone.now()
+
+            for registration in history:
+                result = getattr(registration, "result", None)
+                key = (registration.user_id, registration.test_id)
+                if result and result.attended:
+                    attended_on = registration.test_date.scheduled_at
+                    previous = last_attended.get(registration.user_id)
+                    if previous is None or attended_on > previous:
+                        last_attended[registration.user_id] = attended_on
+                    if result.passed is True:
+                        passed_tests.add(key)
+                    elif result.passed is False:
+                        failures_by_test[key] = failures_by_test.get(key, 0) + 1
+                        total_failures[registration.user_id] = (
+                            total_failures.get(registration.user_id, 0) + 1
+                        )
+                if registration.test_date.scheduled_at > metrics_now:
+                    registered_ahead.add(registration.user_id)
+
+            run_metrics = {
+                "passed_tests": passed_tests,
+                "failures_by_test": failures_by_test,
+                "total_failures": total_failures,
+                "last_attended": last_attended,
+                "registered_ahead": registered_ahead,
+            }
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
@@ -788,30 +828,62 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
-            results.append(
-                ParticipantOverviewRow(
-                    user_id=user.id,
-                    username=user.username,
-                    first_name=user.first_name,
-                    last_name=user.last_name,
-                    email=user.email,
-                    pace=pace,
-                    earliest_course_run=earliest_run_title,
-                    course_run_count=len(runs),
-                    units_completed=units_completed,
-                    units_due=units_due,
-                    tests_completed=tests_completed,
-                    tests_due=tests_due,
-                    tests_failed=tests_failed,
-                    next_unit_number=next_unit_number,
-                    next_unit_title=next_unit_title,
-                    next_test_number=next_test_number,
-                    next_test_title=next_test_title,
-                    overdue_units=overdue_units,
-                    overdue_tests=overdue_tests,
-                    status=status,
-                )
+            row = ParticipantOverviewRow(
+                user_id=user.id,
+                username=user.username,
+                first_name=user.first_name,
+                last_name=user.last_name,
+                email=user.email,
+                pace=pace,
+                earliest_course_run=earliest_run_title,
+                course_run_count=len(runs),
+                units_completed=units_completed,
+                units_due=units_due,
+                tests_completed=tests_completed,
+                tests_due=tests_due,
+                tests_failed=tests_failed,
+                next_unit_number=next_unit_number,
+                next_unit_title=next_unit_title,
+                next_test_number=next_test_number,
+                next_test_title=next_test_title,
+                overdue_units=overdue_units,
+                overdue_tests=overdue_tests,
+                status=status,
             )
+
+            if run_metrics is not None:
+                next_test = next(
+                    (
+                        test
+                        for test in tests
+                        if (user.id, test.id) not in run_metrics["passed_tests"]
+                    ),
+                    None,
+                )
+                row.next_test_id = next_test.id if next_test else None
+                row.next_test_number = (
+                    next_test.running_number if next_test else None
+                )
+                row.next_test_title = next_test.title if next_test else None
+                row.total_test_failures = run_metrics["total_failures"].get(
+                    user.id, 0
+                )
+                row.open_failures = (
+                    run_metrics["failures_by_test"].get(
+                        (user.id, next_test.id), 0
+                    )
+                    if next_test
+                    else None
+                )
+                attended_on = run_metrics["last_attended"].get(user.id)
+                row.days_since_last_attended = (
+                    (timezone.localdate() - timezone.localtime(attended_on).date()).days
+                    if attended_on
+                    else None
+                )
+                row.registered_ahead = user.id in run_metrics["registered_ahead"]
+
+            results.append(row)
 
         return results
 
