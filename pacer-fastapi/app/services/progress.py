@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,13 +266,15 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        if result and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if result.passed is False:
+                return TestStatus.FAILED
+            return TestStatus.REGISTERED_NOT_GRADED
+        if registration and result is None:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
@@ -372,14 +374,25 @@ class ProgressCalculator:
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             current = reg_by_test.get(reg.test_id)
-            # Aggregate attempts by test number. A pass is final; otherwise a
-            # graded failure wins over an ungraded registration.
-            rank = 2 if reg.result and reg.result.passed else 1 if reg.result else 0
-            current_rank = (
-                2
-                if current and current.result and current.result.passed
+            # Aggregate attempts by test number. An attended pass is final;
+            # otherwise an attended, graded failure wins over an attempt still
+            # awaiting a grade. An absence has no outcome and ranks last.
+            rank = (
+                3
+                if reg.result and reg.result.attended and reg.result.passed is True
+                else 2
+                if reg.result and reg.result.attended and reg.result.passed is False
                 else 1
-                if current and current.result
+                if reg.result is None or reg.result.attended
+                else 0
+            )
+            current_rank = (
+                3
+                if current and current.result and current.result.attended and current.result.passed is True
+                else 2
+                if current and current.result and current.result.attended and current.result.passed is False
+                else 1
+                if current and (current.result is None or current.result.attended)
                 else 0
             )
             if current is None or rank > current_rank or (
