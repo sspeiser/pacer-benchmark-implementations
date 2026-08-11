@@ -1361,6 +1361,25 @@ def run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview_for_run(course_run)
 
+    # Build next-test summary: for each course test, count how many of this run's
+    # participants have it as their next test, and how many of those have at least
+    # one failed sitting of it.
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in all_tests:
+        up_next = 0
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_id == test.id:
+                up_next += 1
+                if p.open_failures is not None and p.open_failures > 0:
+                    second_or_later += 1
+        next_test_summary.append({
+            "test": test,
+            "up_next": up_next,
+            "second_or_later": second_or_later,
+        })
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -1379,9 +1398,10 @@ def run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -1399,9 +1419,10 @@ def run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✓" if p.has_future_registration else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -1431,6 +1452,7 @@ def run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
