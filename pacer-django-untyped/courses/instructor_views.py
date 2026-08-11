@@ -1,12 +1,16 @@
 """
 Instructor-specific views for course management.
 
-All views in this file require instructor role, enforced by
-@with_course_context(require_instructor=True).
+Most views in this file require instructor role, enforced by
+@with_course_context(require_instructor=True). The course run creation/
+editing and enrollment views are an exception: they render for any
+participant with access, but the mutating controls are only shown to
+instructors (or staff) and every change attempt is refused for everyone
+else.
 
 The ctx object provides:
 - ctx.course: The course being managed
-- ctx.is_instructor: Always True in this file
+- ctx.is_instructor: Whether the user may manage the course
 - ctx.is_staff, ctx.is_superuser: Global permissions
 """
 
@@ -381,14 +385,33 @@ def _validate_semester_format(request, form):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request, slug, ctx = None
 ):
     """
     Create a new course run through the in-application form.
+
+    Participants who are not instructors can open the page but see no form
+    and are told why; any attempt to submit is refused.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:create_course_run", slug=slug)
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": CourseRunForm(course=ctx.course),
+                "course": ctx.course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "can_manage": False,
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
@@ -409,21 +432,45 @@ def create_course_run(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "can_manage": ctx.is_instructor,
         },
     )
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request, slug, course_run_id, ctx = None
 ):
     """
     Edit an existing course run through the in-application form.
+
+    Participants who are not instructors can open the page but see no form
+    and are told why; any attempt to submit is refused.
     """
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:edit_course_run",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": CourseRunForm(instance=course_run, course=ctx.course),
+                "course": ctx.course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "can_manage": False,
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, instance=course_run, course=ctx.course)
@@ -442,6 +489,7 @@ def edit_course_run(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "can_manage": ctx.is_instructor,
         },
     )
 
@@ -823,7 +871,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -832,6 +880,10 @@ def course_run_enrollments(
 
     Lists the participants enrolled in the run, allows enrolling a course
     participant who is not yet in it and removing one who is.
+
+    Participants who are not instructors can view the roster but get no
+    enroll, move or remove controls and are told why; every change attempt
+    from them is refused.
     """
     assert ctx is not None
     course = ctx.course
@@ -840,6 +892,14 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+
         course_user_id = request.POST.get("course_user_id")
         if course_user_id:
             course_user = get_object_or_404(
@@ -953,6 +1013,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollments": enrollments,
             "available_participants": available_participants,
+            "can_manage": ctx.is_instructor,
         },
     )
 
