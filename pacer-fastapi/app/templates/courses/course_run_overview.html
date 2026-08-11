@@ -31,8 +31,9 @@
 <table>
   <thead>
     <tr>
-      <th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th><th>Failed</th>
-      <th>Next unit</th><th>Next test</th><th>Status</th>
+      <th>Name</th><th>Course runs</th><th>Email</th><th>Units</th><th>Tests</th>
+      <th>Test failures</th><th>Open failures</th><th>Days since last attended</th>
+      <th>Registered ahead</th><th>Status</th>
     </tr>
   </thead>
   <tbody>
@@ -43,9 +44,10 @@
       <td>{{ p.email }}</td>
       <td>{{ p.completed_units }} / {{ p.total_units }}</td>
       <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
-      <td>{{ p.failed_tests }}</td>
-      <td>{{ p.next_unit }}</td>
-      <td>{{ p.next_test }}</td>
+      <td>{{ p.total_test_failures }}</td>
+      <td>{{ p.open_failures if p.open_failures is not none else "—" }}</td>
+      <td>{{ p.days_since_last_attended if p.days_since_last_attended is not none else "—" }}</td>
+      <td>{% if p.registered_ahead %}✓{% endif %}</td>
       <td>
         <span class="status status-{{ p.status.value }}">{% if p.status.value == "green" %}On track{% elif p.status.value == "yellow" %}Behind{% else %}At risk{% endif %}</span>
       </td>
@@ -56,4 +58,20 @@
 {% else %}
 <p class="muted">No participants enrolled yet.</p>
 {% endif %}
+
+<h2>Next-test distribution for this run</h2>
+<table>
+  <thead>
+    <tr><th>Test</th><th>Up next</th><th>2nd+ try</th></tr>
+  </thead>
+  <tbody>
+  {% for summary in next_test_summary %}
+    <tr>
+      <td>{{ summary.test.running_number }}. {{ summary.test.title }}</td>
+      <td>{{ summary.up_next }}</td>
+      <td>{{ summary.repeat }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
 {% endblock %}
