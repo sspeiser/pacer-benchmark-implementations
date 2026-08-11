@@ -177,6 +177,11 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=1,
+        total_test_failures=None,
+        open_failures=None,
+        days_since_last_attended=None,
+        has_future_registration=False,
+        next_test_id=None,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +203,14 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs_count = course_runs_count
+        # New fields for run overview
+        if total_test_failures is None:
+            total_test_failures = tests_failed
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.has_future_registration = has_future_registration
+        self.next_test_id = next_test_id
 
     @property
     def units_percentage(self):
@@ -698,6 +711,13 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # Build all-registrations-per-user lookup (for counting total failures etc.)
+        all_reg_by_user = {}
+        for reg in all_registrations:
+            if reg.user_id not in all_reg_by_user:
+                all_reg_by_user[reg.user_id] = []
+            all_reg_by_user[reg.user_id].append(reg)
+
         # Build schedules cache — use the current run for schedule calculation
         schedule_cache = {}
         test_schedule_cache = {}
@@ -747,6 +767,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            next_test_obj = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -770,6 +791,49 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_obj = test
+
+            # --- New metrics computed over whole history ---
+
+            # All registrations for this user (across every run)
+            user_all_regs = all_reg_by_user.get(user.id, [])
+
+            # Total test failures: count every attended+failed sitting
+            total_test_failures = 0
+            last_attended_date = None
+            has_future_registration = False
+
+            for reg in user_all_regs:
+                if hasattr(reg, "result") and reg.result:
+                    res = reg.result
+                    if res.attended and res.passed is False:
+                        total_test_failures += 1
+                    # Track last attended test date
+                    if res.attended and reg.test_date:
+                        attended_dt = reg.test_date.scheduled_at
+                        if last_attended_date is None or attended_dt > last_attended_date:
+                            last_attended_date = attended_dt
+
+                # Check for future registration
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    has_future_registration = True
+
+            # Open failures: failed sittings of the next test only
+            open_failures = None  # Not applicable when no next test
+            if next_test_obj is not None:
+                open_failures = 0
+                for reg in user_all_regs:
+                    if reg.test_id == next_test_obj.id:
+                        if hasattr(reg, "result") and reg.result:
+                            res = reg.result
+                            if res.attended and res.passed is False:
+                                open_failures += 1
+
+            # Days since last attended
+            days_since_last_attended = None
+            if last_attended_date is not None:
+                delta = now - last_attended_date
+                days_since_last_attended = delta.days
 
             # Determine overall status
             if overdue_units >= 4 or overdue_tests >= 2:
@@ -801,6 +865,11 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs_count=course_runs_counts.get(user.id, 1),
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
+                    next_test_id=next_test_obj.id if next_test_obj else None,
                 )
             )
 
