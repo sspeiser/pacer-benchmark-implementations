@@ -1236,8 +1236,9 @@ def course_run_overview(
 
     Shows the run's title as heading, with instructor and status badge beneath.
     Participant table lists only this run's enrolled participants with their
-    unit/test completion figures, failed count, next unit/test, and status.
-    Supports CSV export via ?format=csv.
+    unit/test completion figures, test failures, open failures, days since
+    last attended, registered ahead mark, and status. Includes a next-test
+    summary table below. Supports CSV export via ?format=csv.
     """
     assert ctx is not None
     course = ctx.course
@@ -1246,7 +1247,7 @@ def course_run_overview(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     calc = ProgressCalculator(course)
-    participants = calc.get_run_overview(course_run)
+    participants, summary_rows = calc.get_run_overview(course_run)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -1264,9 +1265,10 @@ def course_run_overview(
             "Units Due",
             "Tests Completed",
             "Tests Due",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -1280,9 +1282,10 @@ def course_run_overview(
                 p.units_due,
                 p.tests_completed,
                 p.tests_due,
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "N/A",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "N/A",
+                "Yes" if p.registered_ahead else "No",
                 p.status.label,
             ])
 
@@ -1303,6 +1306,7 @@ def course_run_overview(
             "active_tab": f"run_{course_run_id}_overview",
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
             "stats": {
                 "total": total,
                 "green": green_count,
