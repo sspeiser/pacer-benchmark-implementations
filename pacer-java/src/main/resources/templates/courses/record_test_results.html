@@ -47,6 +47,8 @@
                                    th:name="|reg_${reg.id}_attended|"
                                    th:checked="${results[reg.id] != null and results[reg.id].attended}"
                                    style="width: auto;"/>
+                            <span th:if="${results[reg.id] != null and results[reg.id].passed != null and !results[reg.id].attended}"
+                                  class="small muted">result recorded without attendance</span>
                         </td>
                         <td style="width: 80px;">
                             <input type="number"
