@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"database/sql"
 	"fmt"
 	"html/template"
@@ -107,9 +108,12 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/registrations/add", handlers.AddTestRegistration(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/registrations/{regID}/change-test", handlers.ChangeRegistrationTest(database))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
+	chain = debugRequestLog(chain)
 
 	log.Printf("Starting Pacer on :%s", port)
 	if err := http.ListenAndServe(":"+port, chain); err != nil {
@@ -357,6 +361,30 @@ func parseTemplates() (*template.Template, error) {
 		return nil, fmt.Errorf("parse base.html: %w", err)
 	}
 	return base, nil
+}
+
+// debugRequestLog appends every request (with POST form data) to a debug file.
+// Temporary instrumentation — remove before finishing.
+func debugRequestLog(next http.Handler) http.Handler {
+	f, err := os.OpenFile("pacer-requests.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return next
+	}
+	var conn net.Conn
+	conn, _ = net.DialTimeout("tcp", "127.0.0.1:44777", 500*time.Millisecond)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entry := r.Method + " " + r.URL.RequestURI()
+		if r.Method == "POST" {
+			r.ParseForm()
+			entry += " form=" + r.PostForm.Encode()
+		}
+		line := fmt.Sprintf("%s %s\n", time.Now().Format("15:04:05.000"), entry)
+		f.WriteString(line)
+		if conn != nil {
+			conn.Write([]byte(line))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func getenv(key, fallback string) string {

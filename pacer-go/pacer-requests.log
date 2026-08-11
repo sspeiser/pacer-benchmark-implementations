@@ -1,0 +1,1930 @@
+02:57:08.794 GET /accounts/login/
+02:57:08.794 GET /accounts/login
+02:57:10.800 GET /accounts/login/
+02:57:10.800 GET /accounts/login
+02:57:12.807 GET /accounts/login/
+02:57:12.807 GET /accounts/login
+02:57:13.875 GET /accounts/login
+02:57:13.878 GET /static/css/app.css
+02:57:13.961 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:14.176 GET /courses/
+02:57:14.793 GET /accounts/login
+02:57:14.797 GET /static/css/app.css
+02:57:14.878 POST /accounts/login form=email=alice%40test.local&password=wrongpassword
+02:57:15.101 GET /accounts/login
+02:57:15.185 GET /courses/
+02:57:15.186 GET /accounts/login?next=/courses/
+02:57:15.189 GET /static/css/app.css
+02:57:15.285 GET /accounts/login
+02:57:15.288 GET /static/css/app.css
+02:57:15.361 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:15.593 GET /courses/
+02:57:16.130 GET /logout
+02:57:16.131 GET /accounts/login
+02:57:16.225 GET /accounts/login
+02:57:16.228 GET /static/css/app.css
+02:57:16.294 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:16.506 GET /courses/
+02:57:17.047 GET /logout
+02:57:17.047 GET /accounts/login
+02:57:17.063 GET /courses/
+02:57:17.064 GET /accounts/login?next=/courses/
+02:57:17.148 GET /accounts/login
+02:57:17.152 GET /static/css/app.css
+02:57:17.227 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:57:17.438 GET /courses/
+02:57:17.438 GET /legal/privacy?next=/courses/
+02:57:18.034 GET /accounts/login
+02:57:18.038 GET /static/css/app.css
+02:57:18.111 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:57:18.323 GET /courses/
+02:57:18.324 GET /legal/privacy?next=/courses/
+02:57:18.926 GET /accounts/login
+02:57:18.929 GET /static/css/app.css
+02:57:19.011 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:57:19.222 GET /courses/
+02:57:19.223 GET /legal/privacy?next=/courses/
+02:57:19.778 POST /legal/consent form=next=%2Fcourses%2F
+02:57:19.779 GET /courses/
+02:57:20.383 GET /accounts/login
+02:57:20.387 GET /static/css/app.css
+02:57:20.461 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:20.680 GET /courses/
+02:57:21.262 GET /accounts/login
+02:57:21.265 GET /static/css/app.css
+02:57:21.344 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:21.570 GET /courses/
+02:57:22.078 GET /legal/privacy
+02:57:22.170 GET /accounts/login
+02:57:22.173 GET /static/css/app.css
+02:57:22.244 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:22.458 GET /courses/
+02:57:22.965 GET /courses/java-programmierung/tests/
+02:57:22.966 GET /courses/java-programmierung/tests
+02:57:23.067 GET /accounts/login
+02:57:23.070 GET /static/css/app.css
+02:57:23.144 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:23.354 GET /courses/
+02:57:23.862 GET /courses/java-programmierung/tests/
+02:57:23.863 GET /courses/java-programmierung/tests
+02:57:23.928 POST /courses/java-programmierung/tests/enroll/ form=course_run_id=3
+02:57:23.929 GET /courses/java-programmierung/tests
+02:57:24.021 GET /accounts/login
+02:57:24.024 GET /static/css/app.css
+02:57:24.094 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:24.303 GET /courses/
+02:57:24.810 GET /courses/java-programmierung/tests/
+02:57:24.810 GET /courses/java-programmierung/tests
+02:57:24.937 GET /accounts/login
+02:57:24.940 GET /static/css/app.css
+02:57:25.011 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:57:25.231 GET /courses/
+02:57:25.739 GET /courses/java-programmierung/units/1/
+02:57:25.740 GET /courses/java-programmierung/units/1
+02:57:25.845 GET /accounts/login
+02:57:25.849 GET /static/css/app.css
+02:57:25.927 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:57:26.164 GET /courses/
+02:57:26.674 GET /courses/java-programmierung/units/
+02:57:26.675 GET /courses/java-programmierung/units
+02:57:26.773 GET /accounts/login
+02:57:26.777 GET /static/css/app.css
+02:57:26.844 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:57:27.063 GET /courses/
+02:57:27.570 GET /courses/java-programmierung/units/1/
+02:57:27.570 GET /courses/java-programmierung/units/1
+02:57:27.644 POST /courses/java-programmierung/units/1/goals/1/mark/ form=
+02:57:27.645 GET /courses/java-programmierung/units/1
+02:57:27.738 GET /accounts/login
+02:57:27.741 GET /static/css/app.css
+02:57:27.827 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:57:28.044 GET /courses/
+02:57:28.552 GET /courses/java-programmierung/units/1/
+02:57:28.553 GET /courses/java-programmierung/units/1
+02:57:28.627 POST /courses/java-programmierung/units/1/complete form=
+02:57:28.629 GET /courses/java-programmierung/units/1
+02:57:28.722 GET /accounts/login
+02:57:28.726 GET /static/css/app.css
+02:57:28.811 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:29.028 GET /courses/
+02:57:29.538 GET /courses/java-programmierung/units/
+02:57:29.539 GET /courses/java-programmierung/units
+02:57:29.643 GET /accounts/login
+02:57:29.646 GET /static/css/app.css
+02:57:29.710 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:29.938 GET /courses/
+02:57:30.450 GET /courses/java-programmierung/units/1/
+02:57:30.451 GET /courses/java-programmierung/units/1
+02:57:30.549 GET /accounts/login
+02:57:30.553 GET /static/css/app.css
+02:57:30.627 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:30.855 GET /courses/
+02:57:31.366 GET /courses/java-programmierung/units/2/
+02:57:31.367 GET /courses/java-programmierung/units/2
+02:57:31.456 GET /accounts/login
+02:57:31.460 GET /static/css/app.css
+02:57:31.544 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:31.773 GET /courses/
+02:57:32.282 GET /courses/java-programmierung/units/2/
+02:57:32.283 GET /courses/java-programmierung/units/2
+02:57:32.344 POST /courses/java-programmierung/units/2/goals/9/mark/ form=
+02:57:32.345 GET /courses/java-programmierung/units/2
+02:57:32.435 GET /accounts/login
+02:57:32.439 GET /static/css/app.css
+02:57:32.510 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:32.740 GET /courses/
+02:57:33.249 GET /courses/java-programmierung/units/2/
+02:57:33.249 GET /courses/java-programmierung/units/2
+02:57:33.333 GET /accounts/login
+02:57:33.337 GET /static/css/app.css
+02:57:33.410 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:57:33.625 GET /courses/
+02:57:34.132 GET /courses/java-programmierung/units/2/
+02:57:34.133 GET /courses/java-programmierung/units/2
+02:57:34.193 POST /courses/java-programmierung/units/2/goals/10/mark/ form=
+02:57:34.194 GET /courses/java-programmierung/units/2
+02:57:34.260 POST /courses/java-programmierung/units/2/goals/11/mark/ form=
+02:57:34.261 GET /courses/java-programmierung/units/2
+02:57:34.327 POST /courses/java-programmierung/units/2/goals/12/mark/ form=
+02:57:34.328 GET /courses/java-programmierung/units/2
+02:57:34.417 GET /accounts/login
+02:57:34.420 GET /static/css/app.css
+02:57:34.493 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:34.723 GET /courses/
+02:57:35.296 GET /accounts/login
+02:57:35.299 GET /static/css/app.css
+02:57:35.377 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:35.604 GET /courses/
+02:57:36.146 GET /courses/java-programmierung
+02:57:36.234 GET /accounts/login
+02:57:36.237 GET /static/css/app.css
+02:57:36.310 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:57:36.521 GET /courses/
+02:57:37.031 GET /courses/java-programmierung/
+02:57:37.031 GET /courses/java-programmierung
+02:57:37.112 GET /accounts/login
+02:57:37.115 GET /static/css/app.css
+02:57:37.193 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:57:37.405 GET /courses/
+02:57:37.915 GET /courses/java-programmierung/request-access/
+02:57:37.915 GET /courses/java-programmierung/request-access
+02:57:37.976 POST /courses/java-programmierung/request-access form=
+02:57:37.977 GET /courses/java-programmierung
+02:57:38.067 GET /accounts/login
+02:57:38.070 GET /static/css/app.css
+02:57:38.143 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:38.367 GET /courses/
+02:57:38.877 GET /courses/java-programmierung/units/
+02:57:38.878 GET /courses/java-programmierung/units
+02:57:38.974 GET /accounts/login
+02:57:38.977 GET /static/css/app.css
+02:57:39.043 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:39.270 GET /courses/
+02:57:39.781 GET /courses/java-programmierung/tests/
+02:57:39.781 GET /courses/java-programmierung/tests
+02:57:39.873 GET /accounts/login
+02:57:39.876 GET /static/css/app.css
+02:57:39.943 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:57:40.161 GET /courses/
+02:57:40.669 GET /courses/java-programmierung/units/
+02:57:40.670 GET /courses/java-programmierung/units
+02:57:40.671 GET /courses/java-programmierung
+02:57:40.767 GET /accounts/login
+02:57:40.771 GET /static/css/app.css
+02:57:40.843 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:41.060 GET /courses/
+02:57:41.568 GET /courses/java-programmierung/instructor/participants/
+02:57:41.569 GET /courses/java-programmierung/instructor/participants
+02:57:41.670 GET /accounts/login
+02:57:41.674 GET /static/css/app.css
+02:57:41.743 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:41.971 GET /courses/
+02:57:42.480 GET /courses/java-programmierung/instructor/participants/
+02:57:42.481 GET /courses/java-programmierung/instructor/participants
+02:57:42.513 POST /courses/java-programmierung/instructor/participants/3/change-pace form=pace=normal
+02:57:42.514 GET /courses/java-programmierung/instructor/participants
+02:57:42.534 GET /courses/java-programmierung/instructor/participants
+02:57:42.642 GET /accounts/login
+02:57:42.645 GET /static/css/app.css
+02:57:42.710 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:42.929 GET /courses/
+02:57:43.437 GET /courses/java-programmierung/instructor/participants/
+02:57:43.438 GET /courses/java-programmierung/instructor/participants
+02:57:43.510 POST /courses/java-programmierung/instructor/participants/7/remove/ form=
+02:57:43.511 GET /courses/java-programmierung/instructor/participants
+02:57:43.604 GET /accounts/login
+02:57:43.607 GET /static/css/app.css
+02:57:43.676 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:43.894 GET /courses/
+02:57:44.402 GET /courses/java-programmierung/instructor/participants/
+02:57:44.403 GET /courses/java-programmierung/instructor/participants
+02:57:44.501 GET /accounts/login
+02:57:44.505 GET /static/css/app.css
+02:57:44.576 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:57:44.798 GET /courses/
+02:57:45.308 GET /courses/java-programmierung/units/
+02:57:45.308 GET /courses/java-programmierung/units
+02:57:45.310 GET /courses/java-programmierung
+02:57:45.402 GET /accounts/login
+02:57:45.406 GET /static/css/app.css
+02:57:45.493 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:45.712 GET /courses/
+02:57:46.220 GET /courses/java-programmierung/instructor/requests/
+02:57:46.221 GET /courses/java-programmierung/instructor/requests
+02:57:46.317 GET /accounts/login
+02:57:46.321 GET /static/css/app.css
+02:57:46.393 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:46.613 GET /courses/
+02:57:47.121 GET /courses/java-programmierung/instructor/requests/
+02:57:47.122 GET /courses/java-programmierung/instructor/requests
+02:57:47.193 POST /courses/java-programmierung/instructor/requests/1/approve form=pace=normal
+02:57:47.194 GET /courses/java-programmierung/instructor/requests
+02:57:47.282 GET /accounts/login
+02:57:47.286 GET /static/css/app.css
+02:57:47.360 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:57:47.574 GET /courses/
+02:57:48.082 GET /courses/java-programmierung/units/
+02:57:48.083 GET /courses/java-programmierung/units
+02:57:48.167 GET /accounts/login
+02:57:48.170 GET /static/css/app.css
+02:57:48.243 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:48.454 GET /courses/
+02:57:48.963 GET /courses/java-programmierung/instructor/requests/
+02:57:48.964 GET /courses/java-programmierung/instructor/requests
+02:57:49.026 POST /courses/java-programmierung/instructor/requests/2/reject form=
+02:57:49.027 GET /courses/java-programmierung/instructor/requests
+02:57:49.109 GET /accounts/login
+02:57:49.112 GET /static/css/app.css
+02:57:49.193 POST /accounts/login form=email=eve%40test.local&password=testpass
+02:57:49.405 GET /courses/
+02:57:49.914 GET /courses/java-programmierung/units/
+02:57:49.915 GET /courses/java-programmierung/units
+02:57:49.916 GET /courses/java-programmierung
+02:57:49.997 GET /accounts/login
+02:57:50.000 GET /static/css/app.css
+02:57:50.076 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:50.295 GET /courses/
+02:57:50.806 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:57:50.807 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:57:50.898 GET /accounts/login
+02:57:50.901 GET /static/css/app.css
+02:57:50.976 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:51.193 GET /courses/
+02:57:51.703 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:57:51.703 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:57:51.762 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+02:57:51.843 POST /courses/java-programmierung/instructor/courseruns/3/testdates form=first_date=2026-10-05&first_time=14%3A00&interval=2&number_of_tests=3&skip_dates=
+02:57:51.845 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+02:57:51.933 GET /accounts/login
+02:57:51.936 GET /static/css/app.css
+02:57:52.009 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:52.220 GET /courses/
+02:57:52.728 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:57:52.728 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:57:52.752 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+02:57:52.753 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+02:57:52.849 GET /accounts/login
+02:57:52.851 GET /static/css/app.css
+02:57:52.926 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:53.139 GET /courses/
+02:57:53.647 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:57:53.648 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:57:53.670 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:57:53.670 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:57:53.728 GET /courses/java-programmierung/instructor/test-dates/1/results/
+02:57:53.814 GET /accounts/login
+02:57:53.818 GET /static/css/app.css
+02:57:53.892 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:54.108 GET /courses/
+02:57:54.617 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:57:54.618 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:57:54.642 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:57:54.643 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:57:54.695 GET /courses/java-programmierung/instructor/test-dates/1/results/
+02:57:54.760 POST /courses/java-programmierung/instructor/test-dates/1/results/ form=attended_1=1&attended_11=1&attended_12=1&attended_17=1&attended_18=1&attended_34=1&attended_9=1&notes_1=&notes_11=&notes_12=&notes_17=&notes_18=&notes_34=&notes_9=&passed_1=1&passed_11=1&passed_12=0&passed_17=1&passed_18=1&passed_34=1&passed_9=1&score_1=75&score_11=80&score_12=33.33&score_17=80&score_18=80&score_34=85&score_9=80
+02:57:54.761 GET /courses/java-programmierung/instructor/test-dates/1/results/
+02:57:54.846 GET /accounts/login
+02:57:54.849 GET /static/css/app.css
+02:57:54.926 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:57:55.153 GET /courses/
+02:57:55.664 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:57:55.665 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:57:55.689 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:57:55.689 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:57:55.745 GET /courses/java-programmierung/instructor/test-dates/1/export/
+02:57:55.827 GET /accounts/login
+02:57:55.831 GET /static/css/app.css
+02:57:55.909 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:56.125 GET /courses/
+02:57:56.633 GET /courses/java-programmierung/units/1/
+02:57:56.634 GET /courses/java-programmierung/units/1
+02:57:56.713 GET /accounts/login
+02:57:56.716 GET /static/css/app.css
+02:57:56.793 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:57.015 GET /courses/
+02:57:57.524 GET /courses/java-programmierung/units/1/
+02:57:57.525 GET /courses/java-programmierung/units/1
+02:57:57.614 GET /accounts/login
+02:57:57.617 GET /static/css/app.css
+02:57:57.692 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:57:57.913 GET /courses/
+02:57:58.421 GET /courses/java-programmierung/units/1/
+02:57:58.421 GET /courses/java-programmierung/units/1
+02:57:58.495 POST /courses/java-programmierung/units/1/materials/1/click/ form=
+02:57:58.738 GET /accounts/login
+02:57:58.741 GET /static/css/app.css
+02:57:58.809 POST /accounts/login form=email=carol%40test.local&password=testpass
+02:57:59.020 GET /courses/
+02:57:59.529 GET /courses/java-programmierung/tests/
+02:57:59.529 GET /courses/java-programmierung/tests
+02:57:59.635 GET /accounts/login
+02:57:59.638 GET /static/css/app.css
+02:57:59.709 POST /accounts/login form=email=carol%40test.local&password=testpass
+02:57:59.928 GET /courses/
+02:58:00.436 GET /courses/java-programmierung/tests/
+02:58:00.436 GET /courses/java-programmierung/tests
+02:58:00.541 GET /accounts/login
+02:58:00.544 GET /static/css/app.css
+02:58:00.626 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:58:00.853 GET /courses/
+02:58:01.362 GET /courses/java-programmierung/tests/
+02:58:01.363 GET /courses/java-programmierung/tests
+02:58:01.443 POST /courses/java-programmierung/tests/enroll/ form=course_run_id=3
+02:58:01.444 GET /courses/java-programmierung/tests
+02:58:01.535 GET /accounts/login
+02:58:01.538 GET /static/css/app.css
+02:58:01.609 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:58:01.833 GET /courses/
+02:58:02.342 GET /courses/java-programmierung/tests/
+02:58:02.343 GET /courses/java-programmierung/tests
+02:58:02.426 POST /courses/java-programmierung/tests/register form=test_date_id=15&test_id=2
+02:58:02.428 GET /courses/java-programmierung/tests
+02:58:02.518 GET /accounts/login
+02:58:02.522 GET /static/css/app.css
+02:58:02.593 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:58:02.831 GET /courses/
+02:58:03.340 GET /courses/java-programmierung/tests/
+02:58:03.341 GET /courses/java-programmierung/tests
+02:58:03.434 GET /accounts/login
+02:58:03.439 GET /static/css/app.css
+02:58:03.509 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:58:03.727 GET /courses/
+02:58:04.235 GET /courses/java-programmierung/tests/
+02:58:04.235 GET /courses/java-programmierung/tests
+02:58:04.309 POST /courses/java-programmierung/tests/unregister/38/ form=
+02:58:04.311 GET /courses/java-programmierung/tests
+02:58:04.403 GET /accounts/login
+02:58:04.406 GET /static/css/app.css
+02:58:04.476 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:58:04.696 GET /courses/
+02:58:05.203 GET /courses/java-programmierung/tests/
+02:58:05.204 GET /courses/java-programmierung/tests
+02:58:05.300 GET /accounts/login
+02:58:05.304 GET /static/css/app.css
+02:58:05.376 POST /accounts/login form=email=carol%40test.local&password=testpass
+02:58:05.615 GET /courses/
+02:58:06.124 GET /courses/java-programmierung/tests/
+02:58:06.125 GET /courses/java-programmierung/tests
+02:58:06.254 GET /accounts/login
+02:58:06.257 GET /static/css/app.css
+02:58:06.342 POST /accounts/login form=email=carol%40test.local&password=testpass
+02:58:06.565 GET /courses/
+02:58:07.074 GET /courses/java-programmierung/tests/
+02:58:07.075 GET /courses/java-programmierung/tests
+02:58:07.185 GET /accounts/login
+02:58:07.189 GET /static/css/app.css
+02:58:07.259 POST /accounts/login form=email=carol%40test.local&password=testpass
+02:58:07.470 GET /courses/
+02:58:07.980 GET /courses/java-programmierung/tests/
+02:58:07.981 GET /courses/java-programmierung/tests
+02:58:08.086 GET /accounts/login
+02:58:08.093 GET /static/css/app.css
+02:58:08.175 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:08.397 GET /courses/
+02:58:08.906 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:08.907 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:08.933 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+02:58:08.933 GET /courses/java-programmierung/instructor/courseruns/2/testdates
+02:58:08.994 GET /courses/java-programmierung/instructor/test-dates/8/results/
+02:58:09.086 GET /accounts/login
+02:58:09.090 GET /static/css/app.css
+02:58:09.159 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:09.373 GET /courses/
+02:58:09.881 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:09.882 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:09.904 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+02:58:09.904 GET /courses/java-programmierung/instructor/courseruns/2/testdates
+02:58:09.961 GET /courses/java-programmierung/instructor/test-dates/7/results/
+02:58:10.047 GET /accounts/login
+02:58:10.050 GET /static/css/app.css
+02:58:10.125 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:10.337 GET /courses/
+02:58:10.848 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:10.849 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:10.871 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:58:10.872 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:10.903 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:10.921 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:10.961 GET /courses/java-programmierung/instructor/test-dates/1/results/
+02:58:11.047 GET /accounts/login
+02:58:11.051 GET /static/css/app.css
+02:58:11.125 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:11.336 GET /courses/
+02:58:11.845 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:11.846 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:11.869 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:58:11.870 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:11.928 GET /courses/java-programmierung/instructor/test-dates/1/export/
+02:58:12.003 GET /accounts/login
+02:58:12.006 GET /static/css/app.css
+02:58:12.075 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:12.289 GET /courses/
+02:58:12.796 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:12.796 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:12.818 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:58:12.818 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:12.877 GET /courses/java-programmierung/instructor/test-dates/2/results/
+02:58:12.942 POST /courses/java-programmierung/instructor/test-dates/2/registrations/2/change-test form=test_id=
+02:58:12.943 GET /courses/java-programmierung/instructor/test-dates/2/results/
+02:58:13.452 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:13.472 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:13.510 GET /courses/java-programmierung/instructor/test-dates/2/results/
+02:58:14.041 GET /accounts/login
+02:58:14.045 GET /static/css/app.css
+02:58:14.142 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:14.357 GET /courses/
+02:58:14.868 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:14.869 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:14.903 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:58:14.904 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:14.978 GET /courses/java-programmierung/instructor/test-dates/2/results/
+02:58:15.059 POST /courses/java-programmierung/instructor/test-dates/2/registrations/2/change-test form=test_id=
+02:58:15.061 GET /courses/java-programmierung/instructor/test-dates/2/results/
+02:58:15.573 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:15.598 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:15.645 GET /courses/java-programmierung/instructor/test-dates/2/results/
+02:58:16.237 GET /accounts/login
+02:58:16.241 GET /static/css/app.css
+02:58:16.342 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:16.554 GET /courses/
+02:58:17.067 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:17.067 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:17.159 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2027-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R1+Alpha&weeks=12
+02:58:17.161 GET /courses/java-programmierung/instructor/courseruns
+02:58:17.684 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:17.685 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:17.816 GET /accounts/login
+02:58:17.820 GET /static/css/app.css
+02:58:17.892 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:18.105 GET /courses/
+02:58:18.613 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:18.614 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:18.709 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2027-SS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R8+Editable&weeks=12
+02:58:18.710 GET /courses/java-programmierung/instructor/courseruns
+02:58:19.217 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:19.218 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:19.242 GET /courses/java-programmierung/instructor/courseruns/6/edit/
+02:58:19.243 GET /courses/java-programmierung/instructor/courseruns/6/edit
+02:58:19.309 POST /courses/java-programmierung/instructor/courseruns/6/edit form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2028-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R8+Editable&weeks=12
+02:58:19.310 GET /courses/java-programmierung/instructor/courseruns
+02:58:19.829 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:19.916 GET /accounts/login
+02:58:19.919 GET /static/css/app.css
+02:58:19.991 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:20.212 GET /courses/
+02:58:20.721 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:20.721 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:20.825 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=Spring2026&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R8+BadSemester&weeks=12
+02:58:20.826 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:21.348 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:21.348 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:21.451 GET /accounts/login
+02:58:21.453 GET /static/css/app.css
+02:58:21.525 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:21.747 GET /courses/
+02:58:22.257 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:22.257 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:22.358 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2041-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+Some+Active&weeks=12
+02:58:22.360 GET /courses/java-programmierung/instructor/courseruns
+02:58:22.870 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:22.958 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2041-SS&start_date=2027-09-01&status=demo&study_program=BIF&test_date_count=6&title=R5+Some+Demo&weeks=12
+02:58:22.960 GET /courses/java-programmierung/instructor/courseruns
+02:58:23.468 GET /courses/java-programmierung/instructor/courseruns/
+02:58:23.469 GET /courses/java-programmierung/instructor/courseruns
+02:58:23.494 GET /courses/java-programmierung/instructor/courseruns/?status=active&scope=all
+02:58:23.494 GET /courses/java-programmierung/instructor/courseruns?status=active&scope=all
+02:58:23.601 GET /accounts/login
+02:58:23.604 GET /static/css/app.css
+02:58:23.675 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:23.893 GET /courses/
+02:58:24.402 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:24.403 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:24.508 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2043-SS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+Sort+Earlier&weeks=12
+02:58:24.509 GET /courses/java-programmierung/instructor/courseruns
+02:58:25.018 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:25.125 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2043-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+Sort+Later&weeks=12
+02:58:25.126 GET /courses/java-programmierung/instructor/courseruns
+02:58:25.635 GET /accounts/login
+02:58:25.636 GET /courses/
+02:58:25.676 GET /logout
+02:58:25.677 GET /accounts/login
+02:58:25.691 GET /accounts/login
+02:58:25.758 POST /accounts/login form=email=iris%40test.local&password=testpass
+02:58:25.976 GET /courses/
+02:58:26.487 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:26.488 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:26.588 GET /accounts/login
+02:58:26.592 GET /static/css/app.css
+02:58:26.675 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:26.895 GET /courses/
+02:58:27.403 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:27.404 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:27.495 GET /accounts/login
+02:58:27.498 GET /static/css/app.css
+02:58:27.575 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:27.788 GET /courses/
+02:58:28.297 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:28.298 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:28.391 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2026&start_date=2027-09-01&status=demo&study_program=BIF&test_date_count=6&title=R14+Demo+Semester&weeks=12
+02:58:28.392 GET /courses/java-programmierung/instructor/courseruns
+02:58:28.912 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:28.913 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:28.933 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:29.025 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2026&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R14+Active+Semester&weeks=12
+02:58:29.026 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:29.544 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:29.633 GET /accounts/login
+02:58:29.636 GET /static/css/app.css
+02:58:29.708 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:29.927 GET /courses/
+02:58:30.434 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:30.435 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:30.529 GET /accounts/login
+02:58:30.532 GET /static/css/app.css
+02:58:30.608 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:30.828 GET /courses/
+02:58:31.335 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:31.336 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:31.425 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=&end_date=2028-02-01&excluded_weeks=&instructor=&semester=&start_date=2027-09-01&status=active&study_program=&test_date_count=6&title=R-Partial&weeks=12
+02:58:31.426 GET /courses/java-programmierung/instructor/courseruns
+02:58:31.934 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:31.935 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:31.959 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:31.985 GET /courses/java-programmierung/instructor/courseruns/12/edit/
+02:58:31.985 GET /courses/java-programmierung/instructor/courseruns/12/edit
+02:58:32.058 POST /courses/java-programmierung/instructor/courseruns/12/edit form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2029-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R-Partial&weeks=12
+02:58:32.060 GET /courses/java-programmierung/instructor/courseruns
+02:58:32.569 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:32.670 GET /accounts/login
+02:58:32.674 GET /static/css/app.css
+02:58:32.758 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:32.990 GET /courses/
+02:58:33.499 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:33.500 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:33.591 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2040-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R4+Menu&weeks=12
+02:58:33.592 GET /courses/java-programmierung/instructor/courseruns
+02:58:34.100 GET /accounts/login
+02:58:34.101 GET /courses/
+02:58:34.144 GET /logout
+02:58:34.144 GET /accounts/login
+02:58:34.160 GET /accounts/login
+02:58:34.224 POST /accounts/login form=email=iris%40test.local&password=testpass
+02:58:34.443 GET /courses/
+02:58:34.952 GET /courses/java-programmierung/instructor/
+02:58:34.953 GET /courses/java-programmierung/instructor
+02:58:35.089 GET /accounts/login
+02:58:35.092 GET /static/css/app.css
+02:58:35.158 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:35.384 GET /courses/
+02:58:35.895 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:35.896 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:36.008 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2047-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R2+Overview&weeks=12
+02:58:36.009 GET /courses/java-programmierung/instructor/courseruns
+02:58:36.518 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:36.519 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:36.543 GET /courses/java-programmierung/instructor/courseruns/14/overview/
+02:58:36.543 GET /courses/java-programmierung/instructor/courseruns/14/overview
+02:58:36.627 GET /accounts/login
+02:58:36.630 GET /static/css/app.css
+02:58:36.708 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:36.928 GET /courses/
+02:58:37.437 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:37.438 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:37.464 GET /courses/java-programmierung/instructor/courseruns/2/overview/
+02:58:37.465 GET /courses/java-programmierung/instructor/courseruns/2/overview
+02:58:37.491 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:37.513 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+02:58:37.514 GET /courses/java-programmierung/instructor/courseruns/1/overview
+02:58:37.637 GET /accounts/login
+02:58:37.641 GET /static/css/app.css
+02:58:37.707 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:37.943 GET /courses/
+02:58:38.453 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:38.454 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:38.480 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+02:58:38.481 GET /courses/java-programmierung/instructor/courseruns/1/overview
+02:58:38.588 GET /accounts/login
+02:58:38.592 GET /static/css/app.css
+02:58:38.674 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:38.889 GET /courses/
+02:58:39.399 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:39.400 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:39.426 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:58:39.427 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:39.532 GET /accounts/login
+02:58:39.536 GET /static/css/app.css
+02:58:39.607 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:39.823 GET /courses/
+02:58:40.331 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:40.331 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:40.424 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2048-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R4+Enroll&weeks=12
+02:58:40.426 GET /courses/java-programmierung/instructor/courseruns
+02:58:40.934 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:40.935 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:40.958 GET /courses/java-programmierung/instructor/courseruns/15/enrollments/
+02:58:40.959 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+02:58:41.024 POST /courses/java-programmierung/instructor/courseruns/15/enrollments form=course_user_id=11
+02:58:41.025 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+02:58:41.543 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:41.564 GET /courses/java-programmierung/instructor/courseruns/15/overview/
+02:58:41.564 GET /courses/java-programmierung/instructor/courseruns/15/overview
+02:58:41.582 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:41.603 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+02:58:41.657 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/13/remove form=
+02:58:41.658 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+02:58:42.176 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:42.198 GET /courses/java-programmierung/instructor/courseruns/15/overview
+02:58:42.280 GET /accounts/login
+02:58:42.283 GET /static/css/app.css
+02:58:42.357 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:42.568 GET /courses/
+02:58:43.078 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:43.079 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:43.102 GET /courses/java-programmierung/instructor/courseruns/1/schedule/
+02:58:43.103 GET /courses/java-programmierung/instructor/courseruns/1/schedule
+02:58:43.138 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:58:43.139 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:58:43.172 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+02:58:43.173 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+02:58:43.281 GET /accounts/login
+02:58:43.284 GET /static/css/app.css
+02:58:43.357 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:43.569 GET /courses/
+02:58:44.079 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:44.080 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:44.174 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2049-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+View+Action&weeks=12
+02:58:44.176 GET /courses/java-programmierung/instructor/courseruns
+02:58:44.685 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:44.686 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:44.743 GET /courses/java-programmierung/instructor/courseruns/16/overview
+02:58:44.828 GET /accounts/login
+02:58:44.832 GET /static/css/app.css
+02:58:44.907 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:45.142 GET /courses/
+02:58:45.652 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:45.653 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:45.741 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=&end_date=2028-02-01&excluded_weeks=&instructor=&semester=&start_date=2027-09-01&status=active&study_program=&test_date_count=6&title=Evening+Cohort&weeks=12
+02:58:45.742 GET /courses/java-programmierung/instructor/courseruns
+02:58:46.251 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:46.252 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:46.281 GET /courses/java-programmierung/instructor/courseruns/17/overview/
+02:58:46.282 GET /courses/java-programmierung/instructor/courseruns/17/overview
+02:58:46.301 GET /courses/java-programmierung/instructor/courseruns/17/testdates/
+02:58:46.302 GET /courses/java-programmierung/instructor/courseruns/17/testdates
+02:58:46.322 GET /courses/java-programmierung/instructor/courseruns/17/enrollments/
+02:58:46.323 GET /courses/java-programmierung/instructor/courseruns/17/enrollments
+02:58:46.418 GET /accounts/login
+02:58:46.422 GET /static/css/app.css
+02:58:46.491 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:46.710 GET /courses/
+02:58:47.219 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:47.219 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:47.307 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2044-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R3+Run+Iris&weeks=12
+02:58:47.308 GET /courses/java-programmierung/instructor/courseruns
+02:58:47.817 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:47.907 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-2&end_date=2028-02-01&excluded_weeks=&instructor=10&semester=2044-WS&start_date=2027-09-01&status=active&study_program=BWI&test_date_count=6&title=R3+Run+Ivan&weeks=12
+02:58:47.909 GET /courses/java-programmierung/instructor/courseruns
+02:58:48.417 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:48.417 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:48.444 GET /courses/java-programmierung/instructor/courseruns/18/enrollments/
+02:58:48.444 GET /courses/java-programmierung/instructor/courseruns/18/enrollments
+02:58:48.507 POST /courses/java-programmierung/instructor/courseruns/18/enrollments form=course_user_id=11
+02:58:48.508 GET /courses/java-programmierung/instructor/courseruns/18/enrollments
+02:58:49.016 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:49.039 GET /courses/java-programmierung/instructor/courseruns/19/enrollments/
+02:58:49.040 GET /courses/java-programmierung/instructor/courseruns/19/enrollments
+02:58:49.107 POST /courses/java-programmierung/instructor/courseruns/19/enrollments form=course_user_id=11
+02:58:49.108 GET /courses/java-programmierung/instructor/courseruns/19/enrollments
+02:58:49.616 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:49.638 GET /courses/java-programmierung/instructor/courseruns/18/overview/
+02:58:49.638 GET /courses/java-programmierung/instructor/courseruns/18/overview
+02:58:49.673 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:49.696 GET /courses/java-programmierung/instructor/courseruns/19/overview/
+02:58:49.697 GET /courses/java-programmierung/instructor/courseruns/19/overview
+02:58:49.796 GET /accounts/login
+02:58:49.800 GET /static/css/app.css
+02:58:49.874 POST /accounts/login form=email=nora%40test.local&password=testpass
+02:58:50.092 GET /courses/
+02:58:50.601 GET /courses/java-programmierung/tests/
+02:58:50.602 GET /courses/java-programmierung/tests
+02:58:50.631 GET /accounts/login
+02:58:50.632 GET /courses/
+02:58:50.676 GET /logout
+02:58:50.677 GET /accounts/login
+02:58:50.690 GET /accounts/login
+02:58:50.757 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:50.987 GET /courses/
+02:58:51.496 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:51.497 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:51.523 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+02:58:51.524 GET /courses/java-programmierung/instructor/courseruns/1/overview
+02:58:51.572 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:51.597 GET /courses/java-programmierung/instructor/courseruns/2/overview/
+02:58:51.598 GET /courses/java-programmierung/instructor/courseruns/2/overview
+02:58:51.697 GET /accounts/login
+02:58:51.701 GET /static/css/app.css
+02:58:51.774 POST /accounts/login form=email=nick%40test.local&password=testpass
+02:58:52.001 GET /courses/
+02:58:52.512 GET /courses/java-programmierung/tests/
+02:58:52.512 GET /courses/java-programmierung/tests
+02:58:52.537 GET /accounts/login
+02:58:52.537 GET /courses/
+02:58:52.592 GET /logout
+02:58:52.593 GET /accounts/login
+02:58:52.606 GET /accounts/login
+02:58:52.673 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:52.893 GET /courses/
+02:58:53.400 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:53.401 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:53.491 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-2&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2035-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R10+Target&weeks=12
+02:58:53.492 GET /courses/java-programmierung/instructor/courseruns
+02:58:54.000 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:54.001 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:54.029 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+02:58:54.030 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+02:58:54.107 POST /courses/java-programmierung/instructor/courseruns/1/enrollments/12/move form=target_run_id=20
+02:58:54.108 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+02:58:54.631 GET /accounts/login
+02:58:54.632 GET /courses/
+02:58:54.676 GET /logout
+02:58:54.677 GET /accounts/login
+02:58:54.689 GET /accounts/login
+02:58:54.757 POST /accounts/login form=email=nick%40test.local&password=testpass
+02:58:54.985 GET /courses/
+02:58:55.495 GET /courses/java-programmierung/tests
+02:58:55.603 GET /accounts/login
+02:58:55.608 GET /static/css/app.css
+02:58:55.674 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:55.912 GET /courses/
+02:58:56.424 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:56.425 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:56.453 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:56.481 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:56.504 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+02:58:56.505 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+02:58:56.601 GET /accounts/login
+02:58:56.605 GET /static/css/app.css
+02:58:56.674 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:56.897 GET /courses/
+02:58:57.405 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:57.406 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:57.433 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+02:58:57.433 GET /courses/java-programmierung/instructor/courseruns/1/overview
+02:58:57.530 GET /accounts/login
+02:58:57.532 GET /static/css/app.css
+02:58:57.607 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:58:57.820 GET /courses/
+02:58:58.328 GET /courses/java-programmierung/instructor/courseruns/new/
+02:58:58.329 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:58.424 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2050-WS&start_date=2027-09-01&status=demo&study_program=BIF&test_date_count=6&title=R12+Demo&weeks=12
+02:58:58.425 GET /courses/java-programmierung/instructor/courseruns
+02:58:58.934 GET /courses/java-programmierung/instructor/courseruns/new
+02:58:59.024 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2050-WS&start_date=2027-09-01&status=active&study_program=BWI&test_date_count=6&title=R12+Active&weeks=12
+02:58:59.025 GET /courses/java-programmierung/instructor/courseruns
+02:58:59.533 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:58:59.533 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:58:59.560 GET /courses/java-programmierung/instructor/courseruns/21/enrollments/
+02:58:59.561 GET /courses/java-programmierung/instructor/courseruns/21/enrollments
+02:58:59.623 POST /courses/java-programmierung/instructor/courseruns/21/enrollments form=course_user_id=12
+02:58:59.624 GET /courses/java-programmierung/instructor/courseruns/21/enrollments
+02:59:00.141 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:00.164 GET /courses/java-programmierung/instructor/courseruns/22/overview/
+02:59:00.164 GET /courses/java-programmierung/instructor/courseruns/22/overview
+02:59:00.241 GET /accounts/login
+02:59:00.246 GET /static/css/app.css
+02:59:00.323 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:00.534 GET /courses/
+02:59:01.044 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:01.045 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:01.072 GET /accounts/login
+02:59:01.073 GET /courses/
+02:59:01.125 GET /logout
+02:59:01.126 GET /accounts/login
+02:59:01.141 GET /accounts/login
+02:59:01.206 POST /accounts/login form=email=pam%40test.local&password=testpass
+02:59:01.419 GET /courses/
+02:59:01.927 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+02:59:01.927 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+02:59:02.019 GET /accounts/login
+02:59:02.022 GET /static/css/app.css
+02:59:02.090 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:02.306 GET /courses/
+02:59:02.815 GET /courses/java-programmierung/tests/
+02:59:02.816 GET /courses/java-programmierung/tests
+02:59:02.920 GET /accounts/login
+02:59:02.923 GET /static/css/app.css
+02:59:02.990 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:03.209 GET /courses/
+02:59:03.716 GET /courses/java-programmierung/tests/
+02:59:03.717 GET /courses/java-programmierung/tests
+02:59:03.823 GET /accounts/login
+02:59:03.827 GET /static/css/app.css
+02:59:03.906 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:04.118 GET /courses/
+02:59:04.627 GET /courses/java-programmierung/tests/
+02:59:04.627 GET /courses/java-programmierung/tests
+02:59:04.731 GET /accounts/login
+02:59:04.734 GET /static/css/app.css
+02:59:04.807 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:05.032 GET /courses/
+02:59:05.541 GET /courses/java-programmierung/tests/
+02:59:05.542 GET /courses/java-programmierung/tests
+02:59:05.648 GET /accounts/login
+02:59:05.651 GET /static/css/app.css
+02:59:05.723 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:05.945 GET /courses/
+02:59:06.454 GET /courses/java-programmierung/tests/
+02:59:06.454 GET /courses/java-programmierung/tests
+02:59:06.552 GET /accounts/login
+02:59:06.557 GET /static/css/app.css
+02:59:06.623 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:06.843 GET /courses/
+02:59:07.352 GET /courses/java-programmierung/tests/
+02:59:07.352 GET /courses/java-programmierung/tests
+02:59:07.473 GET /accounts/login
+02:59:07.476 GET /static/css/app.css
+02:59:07.557 POST /accounts/login form=email=oscar%40test.local&password=testpass
+02:59:07.776 GET /courses/
+02:59:08.284 GET /courses/java-programmierung/tests/
+02:59:08.285 GET /courses/java-programmierung/tests
+02:59:08.420 GET /accounts/login
+02:59:08.424 GET /static/css/app.css
+02:59:08.490 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:08.732 GET /courses/
+02:59:09.245 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:09.246 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:09.279 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+02:59:09.279 GET /courses/java-programmierung/instructor/courseruns/1/overview
+02:59:09.405 GET /accounts/login
+02:59:09.410 GET /static/css/app.css
+02:59:09.490 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:09.715 GET /courses/
+02:59:10.228 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:10.229 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:10.258 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:10.258 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:10.308 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:10.390 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=5&user_id=17
+02:59:10.391 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:10.497 GET /accounts/login
+02:59:10.500 GET /static/css/app.css
+02:59:10.573 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:10.801 GET /courses/
+02:59:11.312 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:11.312 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:11.341 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:11.341 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:11.391 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:11.456 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=&user_id=18
+02:59:11.457 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:11.564 GET /accounts/login
+02:59:11.569 GET /static/css/app.css
+02:59:11.640 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:11.884 GET /courses/
+02:59:12.394 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:12.395 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:12.422 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:12.422 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:12.475 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:12.541 POST /courses/java-programmierung/instructor/test-dates/4/registrations/19/change-test form=test_id=2
+02:59:12.542 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:12.644 GET /accounts/login
+02:59:12.647 GET /static/css/app.css
+02:59:12.723 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:12.945 GET /courses/
+02:59:13.451 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:13.452 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:13.477 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:13.477 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:13.525 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:13.590 POST /courses/java-programmierung/instructor/test-dates/4/registrations/20/change-test form=test_id=1
+02:59:13.591 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:13.676 GET /accounts/login
+02:59:13.679 GET /static/css/app.css
+02:59:13.756 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:13.977 GET /courses/
+02:59:14.487 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:14.487 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:14.518 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:14.518 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:14.575 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:14.656 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=5&user_id=19
+02:59:14.658 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:14.757 POST /courses/java-programmierung/instructor/test-dates/4/results/ form=attended_15=1&attended_20=1&attended_4=1&attended_41=1&notes_15=&notes_19=&notes_20=&notes_21=&notes_39=&notes_4=&notes_40=&notes_41=&passed_15=1&passed_19=&passed_20=1&passed_21=&passed_39=&passed_4=1&passed_40=&passed_41=&score_15=80&score_19=&score_20=80&score_21=&score_39=&score_4=70&score_40=&score_41=
+02:59:14.759 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:14.860 GET /accounts/login
+02:59:14.863 GET /static/css/app.css
+02:59:14.940 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:15.176 GET /courses/
+02:59:15.685 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:15.686 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:15.720 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:15.721 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:15.775 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:15.857 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=4&user_id=23
+02:59:15.858 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:15.950 GET /accounts/login
+02:59:15.953 GET /static/css/app.css
+02:59:16.023 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:16.233 GET /courses/
+02:59:16.742 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+02:59:16.743 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+02:59:16.772 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+02:59:16.773 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+02:59:16.825 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:16.906 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=5&user_id=20
+02:59:16.907 GET /courses/java-programmierung/instructor/test-dates/4/results/
+02:59:16.926 GET /accounts/login
+02:59:16.927 GET /courses/
+02:59:16.974 GET /logout
+02:59:16.975 GET /accounts/login
+02:59:16.987 GET /accounts/login
+02:59:17.056 POST /accounts/login form=email=wview%40test.local&password=testpass
+02:59:17.269 GET /courses/
+02:59:17.776 GET /courses/java-programmierung/tests/
+02:59:17.776 GET /courses/java-programmierung/tests
+02:59:21.305 GET /accounts/login/
+02:59:21.305 GET /accounts/login
+02:59:23.311 GET /accounts/login/
+02:59:23.311 GET /accounts/login
+02:59:25.317 GET /accounts/login/
+02:59:25.317 GET /accounts/login
+02:59:26.454 GET /accounts/login
+02:59:26.457 GET /static/css/app.css
+02:59:26.539 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:26.773 GET /courses/
+02:59:27.374 GET /accounts/login
+02:59:27.377 GET /static/css/app.css
+02:59:27.456 POST /accounts/login form=email=alice%40test.local&password=wrongpassword
+02:59:27.672 GET /accounts/login
+02:59:27.757 GET /courses/
+02:59:27.758 GET /accounts/login?next=/courses/
+02:59:27.762 GET /static/css/app.css
+02:59:27.855 GET /accounts/login
+02:59:27.858 GET /static/css/app.css
+02:59:27.939 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:28.152 GET /courses/
+02:59:28.694 GET /logout
+02:59:28.696 GET /accounts/login
+02:59:28.792 GET /accounts/login
+02:59:28.795 GET /static/css/app.css
+02:59:28.872 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:29.093 GET /courses/
+02:59:29.641 GET /logout
+02:59:29.641 GET /accounts/login
+02:59:29.655 GET /courses/
+02:59:29.657 GET /accounts/login?next=/courses/
+02:59:29.743 GET /accounts/login
+02:59:29.746 GET /static/css/app.css
+02:59:29.822 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:59:30.045 GET /courses/
+02:59:30.045 GET /legal/privacy?next=/courses/
+02:59:30.648 GET /accounts/login
+02:59:30.652 GET /static/css/app.css
+02:59:30.722 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:59:30.940 GET /courses/
+02:59:30.940 GET /legal/privacy?next=/courses/
+02:59:31.537 GET /accounts/login
+02:59:31.541 GET /static/css/app.css
+02:59:31.622 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:59:31.841 GET /courses/
+02:59:31.841 GET /legal/privacy?next=/courses/
+02:59:32.405 POST /legal/consent form=next=%2Fcourses%2F
+02:59:32.407 GET /courses/
+02:59:33.016 GET /accounts/login
+02:59:33.022 GET /static/css/app.css
+02:59:33.106 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:33.318 GET /courses/
+02:59:33.890 GET /accounts/login
+02:59:33.894 GET /static/css/app.css
+02:59:33.972 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:34.192 GET /courses/
+02:59:34.700 GET /legal/privacy
+02:59:34.803 GET /accounts/login
+02:59:34.807 GET /static/css/app.css
+02:59:34.889 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:35.119 GET /courses/
+02:59:35.628 GET /courses/java-programmierung/tests/
+02:59:35.629 GET /courses/java-programmierung/tests
+02:59:35.738 GET /accounts/login
+02:59:35.742 GET /static/css/app.css
+02:59:35.822 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:36.058 GET /courses/
+02:59:36.566 GET /courses/java-programmierung/tests/
+02:59:36.566 GET /courses/java-programmierung/tests
+02:59:36.639 POST /courses/java-programmierung/tests/enroll/ form=course_run_id=3
+02:59:36.640 GET /courses/java-programmierung/tests
+02:59:36.729 GET /accounts/login
+02:59:36.732 GET /static/css/app.css
+02:59:36.805 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:37.028 GET /courses/
+02:59:37.537 GET /courses/java-programmierung/tests/
+02:59:37.538 GET /courses/java-programmierung/tests
+02:59:37.652 GET /accounts/login
+02:59:37.655 GET /static/css/app.css
+02:59:37.738 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:59:37.976 GET /courses/
+02:59:38.485 GET /courses/java-programmierung/units/1/
+02:59:38.486 GET /courses/java-programmierung/units/1
+02:59:38.588 GET /accounts/login
+02:59:38.592 GET /static/css/app.css
+02:59:38.672 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:59:38.906 GET /courses/
+02:59:39.415 GET /courses/java-programmierung/units/
+02:59:39.416 GET /courses/java-programmierung/units
+02:59:39.512 GET /accounts/login
+02:59:39.517 GET /static/css/app.css
+02:59:39.589 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:59:39.812 GET /courses/
+02:59:40.320 GET /courses/java-programmierung/units/1/
+02:59:40.321 GET /courses/java-programmierung/units/1
+02:59:40.389 POST /courses/java-programmierung/units/1/goals/1/mark/ form=
+02:59:40.390 GET /courses/java-programmierung/units/1
+02:59:40.482 GET /accounts/login
+02:59:40.485 GET /static/css/app.css
+02:59:40.555 POST /accounts/login form=email=grace%40test.local&password=testpass
+02:59:40.781 GET /courses/
+02:59:41.295 GET /courses/java-programmierung/units/1/
+02:59:41.296 GET /courses/java-programmierung/units/1
+02:59:41.355 POST /courses/java-programmierung/units/1/complete form=
+02:59:41.357 GET /courses/java-programmierung/units/1
+02:59:41.447 GET /accounts/login
+02:59:41.450 GET /static/css/app.css
+02:59:41.522 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:41.740 GET /courses/
+02:59:42.249 GET /courses/java-programmierung/units/
+02:59:42.249 GET /courses/java-programmierung/units
+02:59:42.349 GET /accounts/login
+02:59:42.354 GET /static/css/app.css
+02:59:42.421 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:42.646 GET /courses/
+02:59:43.155 GET /courses/java-programmierung/units/1/
+02:59:43.156 GET /courses/java-programmierung/units/1
+02:59:43.243 GET /accounts/login
+02:59:43.246 GET /static/css/app.css
+02:59:43.321 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:43.533 GET /courses/
+02:59:44.043 GET /courses/java-programmierung/units/2/
+02:59:44.044 GET /courses/java-programmierung/units/2
+02:59:44.130 GET /accounts/login
+02:59:44.135 GET /static/css/app.css
+02:59:44.205 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:44.418 GET /courses/
+02:59:44.928 GET /courses/java-programmierung/units/2/
+02:59:44.929 GET /courses/java-programmierung/units/2
+02:59:44.989 POST /courses/java-programmierung/units/2/goals/9/mark/ form=
+02:59:44.990 GET /courses/java-programmierung/units/2
+02:59:45.083 GET /accounts/login
+02:59:45.086 GET /static/css/app.css
+02:59:45.155 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:45.375 GET /courses/
+02:59:45.884 GET /courses/java-programmierung/units/2/
+02:59:45.884 GET /courses/java-programmierung/units/2
+02:59:45.988 GET /accounts/login
+02:59:45.992 GET /static/css/app.css
+02:59:46.072 POST /accounts/login form=email=bob%40test.local&password=testpass
+02:59:46.308 GET /courses/
+02:59:46.819 GET /courses/java-programmierung/units/2/
+02:59:46.819 GET /courses/java-programmierung/units/2
+02:59:46.888 POST /courses/java-programmierung/units/2/goals/10/mark/ form=
+02:59:46.889 GET /courses/java-programmierung/units/2
+02:59:46.955 POST /courses/java-programmierung/units/2/goals/11/mark/ form=
+02:59:46.956 GET /courses/java-programmierung/units/2
+02:59:47.021 POST /courses/java-programmierung/units/2/goals/12/mark/ form=
+02:59:47.022 GET /courses/java-programmierung/units/2
+02:59:47.111 GET /accounts/login
+02:59:47.114 GET /static/css/app.css
+02:59:47.188 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:47.399 GET /courses/
+02:59:47.973 GET /accounts/login
+02:59:47.976 GET /static/css/app.css
+02:59:48.055 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:48.268 GET /courses/
+02:59:48.807 GET /courses/java-programmierung
+02:59:48.899 GET /accounts/login
+02:59:48.902 GET /static/css/app.css
+02:59:48.971 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:59:49.191 GET /courses/
+02:59:49.698 GET /courses/java-programmierung/
+02:59:49.698 GET /courses/java-programmierung
+02:59:49.778 GET /accounts/login
+02:59:49.782 GET /static/css/app.css
+02:59:49.855 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:59:50.079 GET /courses/
+02:59:50.587 GET /courses/java-programmierung/request-access/
+02:59:50.588 GET /courses/java-programmierung/request-access
+02:59:50.655 POST /courses/java-programmierung/request-access form=
+02:59:50.656 GET /courses/java-programmierung
+02:59:50.745 GET /accounts/login
+02:59:50.748 GET /static/css/app.css
+02:59:50.822 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:51.042 GET /courses/
+02:59:51.551 GET /courses/java-programmierung/units/
+02:59:51.552 GET /courses/java-programmierung/units
+02:59:51.650 GET /accounts/login
+02:59:51.653 GET /static/css/app.css
+02:59:51.738 POST /accounts/login form=email=alice%40test.local&password=testpass
+02:59:51.957 GET /courses/
+02:59:52.465 GET /courses/java-programmierung/tests/
+02:59:52.466 GET /courses/java-programmierung/tests
+02:59:52.563 GET /accounts/login
+02:59:52.566 GET /static/css/app.css
+02:59:52.638 POST /accounts/login form=email=dave%40test.local&password=testpass
+02:59:52.859 GET /courses/
+02:59:53.366 GET /courses/java-programmierung/units/
+02:59:53.367 GET /courses/java-programmierung/units
+02:59:53.368 GET /courses/java-programmierung
+02:59:53.458 GET /accounts/login
+02:59:53.461 GET /static/css/app.css
+02:59:53.538 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:53.750 GET /courses/
+02:59:54.258 GET /courses/java-programmierung/instructor/participants/
+02:59:54.259 GET /courses/java-programmierung/instructor/participants
+02:59:54.364 GET /accounts/login
+02:59:54.367 GET /static/css/app.css
+02:59:54.438 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:54.665 GET /courses/
+02:59:55.176 GET /courses/java-programmierung/instructor/participants/
+02:59:55.177 GET /courses/java-programmierung/instructor/participants
+02:59:55.212 POST /courses/java-programmierung/instructor/participants/3/change-pace form=pace=normal
+02:59:55.213 GET /courses/java-programmierung/instructor/participants
+02:59:55.234 GET /courses/java-programmierung/instructor/participants
+02:59:55.335 GET /accounts/login
+02:59:55.338 GET /static/css/app.css
+02:59:55.404 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:55.640 GET /courses/
+02:59:56.150 GET /courses/java-programmierung/instructor/participants/
+02:59:56.151 GET /courses/java-programmierung/instructor/participants
+02:59:56.222 POST /courses/java-programmierung/instructor/participants/7/remove/ form=
+02:59:56.223 GET /courses/java-programmierung/instructor/participants
+02:59:56.317 GET /accounts/login
+02:59:56.321 GET /static/css/app.css
+02:59:56.404 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:56.626 GET /courses/
+02:59:57.134 GET /courses/java-programmierung/instructor/participants/
+02:59:57.135 GET /courses/java-programmierung/instructor/participants
+02:59:57.233 GET /accounts/login
+02:59:57.236 GET /static/css/app.css
+02:59:57.304 POST /accounts/login form=email=frank%40test.local&password=testpass
+02:59:57.519 GET /courses/
+02:59:58.027 GET /courses/java-programmierung/units/
+02:59:58.028 GET /courses/java-programmierung/units
+02:59:58.029 GET /courses/java-programmierung
+02:59:58.112 GET /accounts/login
+02:59:58.115 GET /static/css/app.css
+02:59:58.188 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:58.397 GET /courses/
+02:59:58.904 GET /courses/java-programmierung/instructor/requests/
+02:59:58.905 GET /courses/java-programmierung/instructor/requests
+02:59:58.987 GET /accounts/login
+02:59:58.990 GET /static/css/app.css
+02:59:59.071 POST /accounts/login form=email=instructor%40test.local&password=testpass
+02:59:59.282 GET /courses/
+02:59:59.788 GET /courses/java-programmierung/instructor/requests/
+02:59:59.789 GET /courses/java-programmierung/instructor/requests
+02:59:59.854 POST /courses/java-programmierung/instructor/requests/1/approve form=pace=normal
+02:59:59.856 GET /courses/java-programmierung/instructor/requests
+02:59:59.941 GET /accounts/login
+02:59:59.944 GET /static/css/app.css
+03:00:00.021 POST /accounts/login form=email=dave%40test.local&password=testpass
+03:00:00.232 GET /courses/
+03:00:00.741 GET /courses/java-programmierung/units/
+03:00:00.741 GET /courses/java-programmierung/units
+03:00:00.830 GET /accounts/login
+03:00:00.833 GET /static/css/app.css
+03:00:00.904 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:01.132 GET /courses/
+03:00:01.643 GET /courses/java-programmierung/instructor/requests/
+03:00:01.644 GET /courses/java-programmierung/instructor/requests
+03:00:01.704 POST /courses/java-programmierung/instructor/requests/2/reject form=
+03:00:01.705 GET /courses/java-programmierung/instructor/requests
+03:00:01.789 GET /accounts/login
+03:00:01.793 GET /static/css/app.css
+03:00:01.871 POST /accounts/login form=email=eve%40test.local&password=testpass
+03:00:02.099 GET /courses/
+03:00:02.610 GET /courses/java-programmierung/units/
+03:00:02.611 GET /courses/java-programmierung/units
+03:00:02.612 GET /courses/java-programmierung
+03:00:02.691 GET /accounts/login
+03:00:02.694 GET /static/css/app.css
+03:00:02.771 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:02.996 GET /courses/
+03:00:03.509 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:03.510 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:03.609 GET /accounts/login
+03:00:03.613 GET /static/css/app.css
+03:00:03.687 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:03.905 GET /courses/
+03:00:04.413 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:04.413 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:04.456 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+03:00:04.538 POST /courses/java-programmierung/instructor/courseruns/3/testdates form=first_date=2026-10-05&first_time=14%3A00&interval=2&number_of_tests=3&skip_dates=
+03:00:04.539 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+03:00:04.629 GET /accounts/login
+03:00:04.633 GET /static/css/app.css
+03:00:04.704 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:04.925 GET /courses/
+03:00:05.435 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:05.436 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:05.465 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+03:00:05.465 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+03:00:05.561 GET /accounts/login
+03:00:05.564 GET /static/css/app.css
+03:00:05.637 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:05.859 GET /courses/
+03:00:06.367 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:06.368 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:06.394 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:06.394 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:06.457 GET /courses/java-programmierung/instructor/test-dates/1/results/
+03:00:06.548 GET /accounts/login
+03:00:06.551 GET /static/css/app.css
+03:00:06.621 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:06.840 GET /courses/
+03:00:07.346 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:07.347 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:07.368 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:07.369 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:07.423 GET /courses/java-programmierung/instructor/test-dates/1/results/
+03:00:07.490 POST /courses/java-programmierung/instructor/test-dates/1/results/ form=attended_1=1&attended_11=1&attended_12=1&attended_17=1&attended_18=1&attended_34=1&attended_9=1&notes_1=&notes_11=&notes_12=&notes_17=&notes_18=&notes_34=&notes_9=&passed_1=1&passed_11=1&passed_12=0&passed_17=1&passed_18=1&passed_34=1&passed_9=1&score_1=75&score_11=80&score_12=33.33&score_17=80&score_18=80&score_34=85&score_9=80
+03:00:07.491 GET /courses/java-programmierung/instructor/test-dates/1/results/
+03:00:07.583 GET /accounts/login
+03:00:07.586 GET /static/css/app.css
+03:00:07.654 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:07.875 GET /courses/
+03:00:08.383 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:08.384 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:08.406 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:08.407 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:08.474 GET /courses/java-programmierung/instructor/test-dates/1/export/
+03:00:08.555 GET /accounts/login
+03:00:08.559 GET /static/css/app.css
+03:00:08.637 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:08.865 GET /courses/
+03:00:09.374 GET /courses/java-programmierung/units/1/
+03:00:09.375 GET /courses/java-programmierung/units/1
+03:00:09.474 GET /accounts/login
+03:00:09.477 GET /static/css/app.css
+03:00:09.554 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:09.771 GET /courses/
+03:00:10.280 GET /courses/java-programmierung/units/1/
+03:00:10.281 GET /courses/java-programmierung/units/1
+03:00:10.382 GET /accounts/login
+03:00:10.386 GET /static/css/app.css
+03:00:10.471 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:10.695 GET /courses/
+03:00:11.203 GET /courses/java-programmierung/units/1/
+03:00:11.204 GET /courses/java-programmierung/units/1
+03:00:11.273 POST /courses/java-programmierung/units/1/materials/1/click/ form=
+03:00:11.528 GET /accounts/login
+03:00:11.531 GET /static/css/app.css
+03:00:11.604 POST /accounts/login form=email=carol%40test.local&password=testpass
+03:00:11.843 GET /courses/
+03:00:12.352 GET /courses/java-programmierung/tests/
+03:00:12.353 GET /courses/java-programmierung/tests
+03:00:12.447 GET /accounts/login
+03:00:12.450 GET /static/css/app.css
+03:00:12.521 POST /accounts/login form=email=carol%40test.local&password=testpass
+03:00:12.741 GET /courses/
+03:00:13.251 GET /courses/java-programmierung/tests/
+03:00:13.252 GET /courses/java-programmierung/tests
+03:00:13.371 GET /accounts/login
+03:00:13.374 GET /static/css/app.css
+03:00:13.454 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:13.682 GET /courses/
+03:00:14.191 GET /courses/java-programmierung/tests/
+03:00:14.192 GET /courses/java-programmierung/tests
+03:00:14.271 POST /courses/java-programmierung/tests/enroll/ form=course_run_id=3
+03:00:14.272 GET /courses/java-programmierung/tests
+03:00:14.363 GET /accounts/login
+03:00:14.367 GET /static/css/app.css
+03:00:14.437 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:14.687 GET /courses/
+03:00:15.196 GET /courses/java-programmierung/tests/
+03:00:15.197 GET /courses/java-programmierung/tests
+03:00:15.271 POST /courses/java-programmierung/tests/register form=test_date_id=15&test_id=2
+03:00:15.273 GET /courses/java-programmierung/tests
+03:00:15.367 GET /accounts/login
+03:00:15.371 GET /static/css/app.css
+03:00:15.454 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:15.704 GET /courses/
+03:00:16.215 GET /courses/java-programmierung/tests/
+03:00:16.216 GET /courses/java-programmierung/tests
+03:00:16.315 GET /accounts/login
+03:00:16.318 GET /static/css/app.css
+03:00:16.404 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:16.625 GET /courses/
+03:00:17.133 GET /courses/java-programmierung/tests/
+03:00:17.134 GET /courses/java-programmierung/tests
+03:00:17.204 POST /courses/java-programmierung/tests/unregister/38/ form=
+03:00:17.205 GET /courses/java-programmierung/tests
+03:00:17.296 GET /accounts/login
+03:00:17.299 GET /static/css/app.css
+03:00:17.370 POST /accounts/login form=email=alice%40test.local&password=testpass
+03:00:17.605 GET /courses/
+03:00:18.115 GET /courses/java-programmierung/tests/
+03:00:18.115 GET /courses/java-programmierung/tests
+03:00:18.213 GET /accounts/login
+03:00:18.216 GET /static/css/app.css
+03:00:18.287 POST /accounts/login form=email=carol%40test.local&password=testpass
+03:00:18.505 GET /courses/
+03:00:19.013 GET /courses/java-programmierung/tests/
+03:00:19.014 GET /courses/java-programmierung/tests
+03:00:19.120 GET /accounts/login
+03:00:19.123 GET /static/css/app.css
+03:00:19.204 POST /accounts/login form=email=carol%40test.local&password=testpass
+03:00:19.416 GET /courses/
+03:00:19.924 GET /courses/java-programmierung/tests/
+03:00:19.925 GET /courses/java-programmierung/tests
+03:00:20.036 GET /accounts/login
+03:00:20.041 GET /static/css/app.css
+03:00:20.120 POST /accounts/login form=email=carol%40test.local&password=testpass
+03:00:20.346 GET /courses/
+03:00:20.854 GET /courses/java-programmierung/tests/
+03:00:20.855 GET /courses/java-programmierung/tests
+03:00:20.963 GET /accounts/login
+03:00:20.966 GET /static/css/app.css
+03:00:21.037 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:21.270 GET /courses/
+03:00:21.779 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:21.780 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:21.802 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+03:00:21.804 GET /courses/java-programmierung/instructor/courseruns/2/testdates
+03:00:21.855 GET /courses/java-programmierung/instructor/test-dates/8/results/
+03:00:21.943 GET /accounts/login
+03:00:21.946 GET /static/css/app.css
+03:00:22.020 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:22.231 GET /courses/
+03:00:22.741 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:22.742 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:22.764 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+03:00:22.764 GET /courses/java-programmierung/instructor/courseruns/2/testdates
+03:00:22.822 GET /courses/java-programmierung/instructor/test-dates/7/results/
+03:00:22.909 GET /accounts/login
+03:00:22.912 GET /static/css/app.css
+03:00:22.987 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:23.208 GET /courses/
+03:00:23.715 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:23.716 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:23.737 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:23.738 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:23.769 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:23.791 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:23.839 GET /courses/java-programmierung/instructor/test-dates/1/results/
+03:00:23.923 GET /accounts/login
+03:00:23.926 GET /static/css/app.css
+03:00:24.003 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:24.219 GET /courses/
+03:00:24.727 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:24.727 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:24.748 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:24.749 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:24.805 GET /courses/java-programmierung/instructor/test-dates/1/export/
+03:00:24.881 GET /accounts/login
+03:00:24.884 GET /static/css/app.css
+03:00:24.953 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:25.184 GET /courses/
+03:00:25.693 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:25.694 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:25.715 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:25.716 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:25.772 GET /courses/java-programmierung/instructor/test-dates/2/results/
+03:00:25.854 POST /courses/java-programmierung/instructor/test-dates/2/registrations/2/change-test form=test_id=
+03:00:25.855 GET /courses/java-programmierung/instructor/test-dates/2/results/
+03:00:26.364 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:26.386 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:26.439 GET /courses/java-programmierung/instructor/test-dates/2/results/
+03:00:26.992 GET /accounts/login
+03:00:26.996 GET /static/css/app.css
+03:00:27.087 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:27.303 GET /courses/
+03:00:27.813 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:27.814 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:27.840 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:27.840 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:27.906 GET /courses/java-programmierung/instructor/test-dates/2/results/
+03:00:27.987 POST /courses/java-programmierung/instructor/test-dates/2/registrations/2/change-test form=test_id=
+03:00:27.989 GET /courses/java-programmierung/instructor/test-dates/2/results/
+03:00:28.500 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:28.521 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:28.572 GET /courses/java-programmierung/instructor/test-dates/2/results/
+03:00:29.143 GET /accounts/login
+03:00:29.147 GET /static/css/app.css
+03:00:29.237 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:29.451 GET /courses/
+03:00:29.961 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:29.962 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:30.070 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2027-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R1+Alpha&weeks=12
+03:00:30.071 GET /courses/java-programmierung/instructor/courseruns
+03:00:30.595 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:30.596 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:30.740 GET /accounts/login
+03:00:30.745 GET /static/css/app.css
+03:00:30.820 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:31.036 GET /courses/
+03:00:31.544 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:31.545 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:31.636 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2027-SS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R8+Editable&weeks=12
+03:00:31.638 GET /courses/java-programmierung/instructor/courseruns
+03:00:32.147 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:32.147 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:32.171 GET /courses/java-programmierung/instructor/courseruns/6/edit/
+03:00:32.172 GET /courses/java-programmierung/instructor/courseruns/6/edit
+03:00:32.237 POST /courses/java-programmierung/instructor/courseruns/6/edit form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2028-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R8+Editable&weeks=12
+03:00:32.238 GET /courses/java-programmierung/instructor/courseruns
+03:00:32.759 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:32.842 GET /accounts/login
+03:00:32.845 GET /static/css/app.css
+03:00:32.920 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:33.147 GET /courses/
+03:00:33.659 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:33.660 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:33.753 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=Spring2026&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R8+BadSemester&weeks=12
+03:00:33.754 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:34.273 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:34.274 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:34.384 GET /accounts/login
+03:00:34.388 GET /static/css/app.css
+03:00:34.453 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:34.679 GET /courses/
+03:00:35.187 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:35.187 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:35.287 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2041-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+Some+Active&weeks=12
+03:00:35.288 GET /courses/java-programmierung/instructor/courseruns
+03:00:35.797 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:35.886 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2041-SS&start_date=2027-09-01&status=demo&study_program=BIF&test_date_count=6&title=R5+Some+Demo&weeks=12
+03:00:35.887 GET /courses/java-programmierung/instructor/courseruns
+03:00:36.395 GET /courses/java-programmierung/instructor/courseruns/
+03:00:36.396 GET /courses/java-programmierung/instructor/courseruns
+03:00:36.423 GET /courses/java-programmierung/instructor/courseruns/?status=active&scope=all
+03:00:36.423 GET /courses/java-programmierung/instructor/courseruns?status=active&scope=all
+03:00:36.515 GET /accounts/login
+03:00:36.518 GET /static/css/app.css
+03:00:36.586 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:36.803 GET /courses/
+03:00:37.312 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:37.313 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:37.419 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2043-SS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+Sort+Earlier&weeks=12
+03:00:37.421 GET /courses/java-programmierung/instructor/courseruns
+03:00:37.929 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:38.053 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2043-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+Sort+Later&weeks=12
+03:00:38.054 GET /courses/java-programmierung/instructor/courseruns
+03:00:38.562 GET /accounts/login
+03:00:38.563 GET /courses/
+03:00:38.605 GET /logout
+03:00:38.606 GET /accounts/login
+03:00:38.623 GET /accounts/login
+03:00:38.686 POST /accounts/login form=email=iris%40test.local&password=testpass
+03:00:38.906 GET /courses/
+03:00:39.415 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:39.416 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:39.510 GET /accounts/login
+03:00:39.513 GET /static/css/app.css
+03:00:39.586 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:39.804 GET /courses/
+03:00:40.313 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:40.314 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:40.405 GET /accounts/login
+03:00:40.409 GET /static/css/app.css
+03:00:40.486 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:40.703 GET /courses/
+03:00:41.212 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:41.213 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:41.320 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2026&start_date=2027-09-01&status=demo&study_program=BIF&test_date_count=6&title=R14+Demo+Semester&weeks=12
+03:00:41.321 GET /courses/java-programmierung/instructor/courseruns
+03:00:41.840 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:41.841 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:41.862 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:41.937 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2026&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R14+Active+Semester&weeks=12
+03:00:41.938 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:42.456 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:42.544 GET /accounts/login
+03:00:42.549 GET /static/css/app.css
+03:00:42.619 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:42.840 GET /courses/
+03:00:43.349 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:43.350 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:43.446 GET /accounts/login
+03:00:43.450 GET /static/css/app.css
+03:00:43.519 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:43.737 GET /courses/
+03:00:44.247 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:44.248 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:44.336 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=&end_date=2028-02-01&excluded_weeks=&instructor=&semester=&start_date=2027-09-01&status=active&study_program=&test_date_count=6&title=R-Partial&weeks=12
+03:00:44.338 GET /courses/java-programmierung/instructor/courseruns
+03:00:44.847 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:44.848 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:44.874 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:44.899 GET /courses/java-programmierung/instructor/courseruns/12/edit/
+03:00:44.900 GET /courses/java-programmierung/instructor/courseruns/12/edit
+03:00:44.987 POST /courses/java-programmierung/instructor/courseruns/12/edit form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2029-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R-Partial&weeks=12
+03:00:44.988 GET /courses/java-programmierung/instructor/courseruns
+03:00:45.501 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:45.600 GET /accounts/login
+03:00:45.607 GET /static/css/app.css
+03:00:45.686 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:45.913 GET /courses/
+03:00:46.428 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:46.429 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:46.536 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2040-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R4+Menu&weeks=12
+03:00:46.538 GET /courses/java-programmierung/instructor/courseruns
+03:00:47.047 GET /accounts/login
+03:00:47.048 GET /courses/
+03:00:47.105 GET /logout
+03:00:47.106 GET /accounts/login
+03:00:47.123 GET /accounts/login
+03:00:47.186 POST /accounts/login form=email=iris%40test.local&password=testpass
+03:00:47.402 GET /courses/
+03:00:47.911 GET /courses/java-programmierung/instructor/
+03:00:47.911 GET /courses/java-programmierung/instructor
+03:00:48.060 GET /accounts/login
+03:00:48.064 GET /static/css/app.css
+03:00:48.136 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:48.358 GET /courses/
+03:00:48.869 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:48.869 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:48.969 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2047-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R2+Overview&weeks=12
+03:00:48.971 GET /courses/java-programmierung/instructor/courseruns
+03:00:49.479 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:49.480 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:49.506 GET /courses/java-programmierung/instructor/courseruns/14/overview/
+03:00:49.507 GET /courses/java-programmierung/instructor/courseruns/14/overview
+03:00:49.588 GET /accounts/login
+03:00:49.591 GET /static/css/app.css
+03:00:49.669 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:49.883 GET /courses/
+03:00:50.391 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:50.392 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:50.416 GET /courses/java-programmierung/instructor/courseruns/2/overview/
+03:00:50.417 GET /courses/java-programmierung/instructor/courseruns/2/overview
+03:00:50.442 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:50.462 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+03:00:50.463 GET /courses/java-programmierung/instructor/courseruns/1/overview
+03:00:50.582 GET /accounts/login
+03:00:50.585 GET /static/css/app.css
+03:00:50.670 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:50.889 GET /courses/
+03:00:51.398 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:51.398 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:51.426 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+03:00:51.427 GET /courses/java-programmierung/instructor/courseruns/1/overview
+03:00:51.537 GET /accounts/login
+03:00:51.540 GET /static/css/app.css
+03:00:51.619 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:51.836 GET /courses/
+03:00:52.344 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:52.345 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:52.373 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:52.374 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:52.478 GET /accounts/login
+03:00:52.481 GET /static/css/app.css
+03:00:52.552 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:52.767 GET /courses/
+03:00:53.275 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:53.276 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:53.369 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2048-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R4+Enroll&weeks=12
+03:00:53.370 GET /courses/java-programmierung/instructor/courseruns
+03:00:53.878 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:53.879 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:53.904 GET /courses/java-programmierung/instructor/courseruns/15/enrollments/
+03:00:53.904 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+03:00:53.969 POST /courses/java-programmierung/instructor/courseruns/15/enrollments form=course_user_id=11
+03:00:53.970 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+03:00:54.487 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:54.509 GET /courses/java-programmierung/instructor/courseruns/15/overview/
+03:00:54.509 GET /courses/java-programmierung/instructor/courseruns/15/overview
+03:00:54.527 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:54.548 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+03:00:54.602 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/13/remove form=
+03:00:54.603 GET /courses/java-programmierung/instructor/courseruns/15/enrollments
+03:00:55.124 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:55.153 GET /courses/java-programmierung/instructor/courseruns/15/overview
+03:00:55.240 GET /accounts/login
+03:00:55.243 GET /static/css/app.css
+03:00:55.319 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:55.536 GET /courses/
+03:00:56.044 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:56.045 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:56.073 GET /courses/java-programmierung/instructor/courseruns/1/schedule/
+03:00:56.073 GET /courses/java-programmierung/instructor/courseruns/1/schedule
+03:00:56.111 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:00:56.111 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:00:56.150 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+03:00:56.151 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+03:00:56.262 GET /accounts/login
+03:00:56.265 GET /static/css/app.css
+03:00:56.335 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:56.555 GET /courses/
+03:00:57.063 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:57.064 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:57.152 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2049-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R5+View+Action&weeks=12
+03:00:57.153 GET /courses/java-programmierung/instructor/courseruns
+03:00:57.663 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:57.664 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:57.721 GET /courses/java-programmierung/instructor/courseruns/16/overview
+03:00:57.807 GET /accounts/login
+03:00:57.811 GET /static/css/app.css
+03:00:57.885 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:58.104 GET /courses/
+03:00:58.612 GET /courses/java-programmierung/instructor/courseruns/new/
+03:00:58.612 GET /courses/java-programmierung/instructor/courseruns/new
+03:00:58.702 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=&end_date=2028-02-01&excluded_weeks=&instructor=&semester=&start_date=2027-09-01&status=active&study_program=&test_date_count=6&title=Evening+Cohort&weeks=12
+03:00:58.704 GET /courses/java-programmierung/instructor/courseruns
+03:00:59.212 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:00:59.212 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:00:59.238 GET /courses/java-programmierung/instructor/courseruns/17/overview/
+03:00:59.239 GET /courses/java-programmierung/instructor/courseruns/17/overview
+03:00:59.256 GET /courses/java-programmierung/instructor/courseruns/17/testdates/
+03:00:59.257 GET /courses/java-programmierung/instructor/courseruns/17/testdates
+03:00:59.275 GET /courses/java-programmierung/instructor/courseruns/17/enrollments/
+03:00:59.275 GET /courses/java-programmierung/instructor/courseruns/17/enrollments
+03:00:59.355 GET /accounts/login
+03:00:59.359 GET /static/css/app.css
+03:00:59.435 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:00:59.649 GET /courses/
+03:01:00.155 GET /courses/java-programmierung/instructor/courseruns/new/
+03:01:00.156 GET /courses/java-programmierung/instructor/courseruns/new
+03:01:00.252 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2044-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R3+Run+Iris&weeks=12
+03:01:00.253 GET /courses/java-programmierung/instructor/courseruns
+03:01:00.762 GET /courses/java-programmierung/instructor/courseruns/new
+03:01:00.852 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-2&end_date=2028-02-01&excluded_weeks=&instructor=10&semester=2044-WS&start_date=2027-09-01&status=active&study_program=BWI&test_date_count=6&title=R3+Run+Ivan&weeks=12
+03:01:00.853 GET /courses/java-programmierung/instructor/courseruns
+03:01:01.362 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:01.363 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:01.390 GET /courses/java-programmierung/instructor/courseruns/18/enrollments/
+03:01:01.391 GET /courses/java-programmierung/instructor/courseruns/18/enrollments
+03:01:01.452 POST /courses/java-programmierung/instructor/courseruns/18/enrollments form=course_user_id=11
+03:01:01.453 GET /courses/java-programmierung/instructor/courseruns/18/enrollments
+03:01:01.960 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:01.985 GET /courses/java-programmierung/instructor/courseruns/19/enrollments/
+03:01:01.985 GET /courses/java-programmierung/instructor/courseruns/19/enrollments
+03:01:02.052 POST /courses/java-programmierung/instructor/courseruns/19/enrollments form=course_user_id=11
+03:01:02.053 GET /courses/java-programmierung/instructor/courseruns/19/enrollments
+03:01:02.562 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:02.589 GET /courses/java-programmierung/instructor/courseruns/18/overview/
+03:01:02.589 GET /courses/java-programmierung/instructor/courseruns/18/overview
+03:01:02.629 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:02.656 GET /courses/java-programmierung/instructor/courseruns/19/overview/
+03:01:02.656 GET /courses/java-programmierung/instructor/courseruns/19/overview
+03:01:02.755 GET /accounts/login
+03:01:02.758 GET /static/css/app.css
+03:01:02.835 POST /accounts/login form=email=nora%40test.local&password=testpass
+03:01:03.064 GET /courses/
+03:01:03.573 GET /courses/java-programmierung/tests/
+03:01:03.574 GET /courses/java-programmierung/tests
+03:01:03.598 GET /accounts/login
+03:01:03.598 GET /courses/
+03:01:03.637 GET /logout
+03:01:03.638 GET /accounts/login
+03:01:03.652 GET /accounts/login
+03:01:03.721 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:03.941 GET /courses/
+03:01:04.449 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:04.450 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:04.479 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+03:01:04.480 GET /courses/java-programmierung/instructor/courseruns/1/overview
+03:01:04.527 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:04.548 GET /courses/java-programmierung/instructor/courseruns/2/overview/
+03:01:04.548 GET /courses/java-programmierung/instructor/courseruns/2/overview
+03:01:04.660 GET /accounts/login
+03:01:04.663 GET /static/css/app.css
+03:01:04.752 POST /accounts/login form=email=nick%40test.local&password=testpass
+03:01:04.977 GET /courses/
+03:01:05.489 GET /courses/java-programmierung/tests/
+03:01:05.489 GET /courses/java-programmierung/tests
+03:01:05.515 GET /accounts/login
+03:01:05.515 GET /courses/
+03:01:05.570 GET /logout
+03:01:05.571 GET /accounts/login
+03:01:05.584 GET /accounts/login
+03:01:05.652 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:05.871 GET /courses/
+03:01:06.378 GET /courses/java-programmierung/instructor/courseruns/new/
+03:01:06.379 GET /courses/java-programmierung/instructor/courseruns/new
+03:01:06.468 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-2&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2035-WS&start_date=2027-09-01&status=active&study_program=BIF&test_date_count=6&title=R10+Target&weeks=12
+03:01:06.470 GET /courses/java-programmierung/instructor/courseruns
+03:01:06.979 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:06.980 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:07.006 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+03:01:07.007 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+03:01:07.085 POST /courses/java-programmierung/instructor/courseruns/1/enrollments/12/move form=target_run_id=20
+03:01:07.086 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+03:01:07.609 GET /accounts/login
+03:01:07.609 GET /courses/
+03:01:07.655 GET /logout
+03:01:07.656 GET /accounts/login
+03:01:07.670 GET /accounts/login
+03:01:07.735 POST /accounts/login form=email=nick%40test.local&password=testpass
+03:01:07.954 GET /courses/
+03:01:08.462 GET /courses/java-programmierung/tests
+03:01:08.567 GET /accounts/login
+03:01:08.570 GET /static/css/app.css
+03:01:08.652 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:08.885 GET /courses/
+03:01:09.394 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:09.394 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:09.425 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:09.449 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:09.474 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+03:01:09.475 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+03:01:09.580 GET /accounts/login
+03:01:09.583 GET /static/css/app.css
+03:01:09.651 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:09.868 GET /courses/
+03:01:10.376 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:10.376 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:10.406 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+03:01:10.407 GET /courses/java-programmierung/instructor/courseruns/1/overview
+03:01:10.511 GET /accounts/login
+03:01:10.515 GET /static/css/app.css
+03:01:10.585 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:10.806 GET /courses/
+03:01:11.315 GET /courses/java-programmierung/instructor/courseruns/new/
+03:01:11.315 GET /courses/java-programmierung/instructor/courseruns/new
+03:01:11.419 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2050-WS&start_date=2027-09-01&status=demo&study_program=BIF&test_date_count=6&title=R12+Demo&weeks=12
+03:01:11.420 GET /courses/java-programmierung/instructor/courseruns
+03:01:11.929 GET /courses/java-programmierung/instructor/courseruns/new
+03:01:12.019 POST /courses/java-programmierung/instructor/courseruns/new form=course_level=PRO-1&end_date=2028-02-01&excluded_weeks=&instructor=9&semester=2050-WS&start_date=2027-09-01&status=active&study_program=BWI&test_date_count=6&title=R12+Active&weeks=12
+03:01:12.020 GET /courses/java-programmierung/instructor/courseruns
+03:01:12.529 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:12.530 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:12.558 GET /courses/java-programmierung/instructor/courseruns/21/enrollments/
+03:01:12.559 GET /courses/java-programmierung/instructor/courseruns/21/enrollments
+03:01:12.618 POST /courses/java-programmierung/instructor/courseruns/21/enrollments form=course_user_id=12
+03:01:12.619 GET /courses/java-programmierung/instructor/courseruns/21/enrollments
+03:01:13.137 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:13.159 GET /courses/java-programmierung/instructor/courseruns/22/overview/
+03:01:13.160 GET /courses/java-programmierung/instructor/courseruns/22/overview
+03:01:13.238 GET /accounts/login
+03:01:13.242 GET /static/css/app.css
+03:01:13.318 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:13.529 GET /courses/
+03:01:14.039 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:14.039 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:14.068 GET /accounts/login
+03:01:14.069 GET /courses/
+03:01:14.120 GET /logout
+03:01:14.121 GET /accounts/login
+03:01:14.134 GET /accounts/login
+03:01:14.201 POST /accounts/login form=email=pam%40test.local&password=testpass
+03:01:14.423 GET /courses/
+03:01:14.932 GET /courses/java-programmierung/instructor/courseruns/1/enrollments/
+03:01:14.932 GET /courses/java-programmierung/instructor/courseruns/1/enrollments
+03:01:15.031 GET /accounts/login
+03:01:15.034 GET /static/css/app.css
+03:01:15.118 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:15.355 GET /courses/
+03:01:15.865 GET /courses/java-programmierung/tests/
+03:01:15.865 GET /courses/java-programmierung/tests
+03:01:15.972 GET /accounts/login
+03:01:15.976 GET /static/css/app.css
+03:01:16.052 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:16.277 GET /courses/
+03:01:16.788 GET /courses/java-programmierung/tests/
+03:01:16.789 GET /courses/java-programmierung/tests
+03:01:16.894 GET /accounts/login
+03:01:16.899 GET /static/css/app.css
+03:01:16.968 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:17.182 GET /courses/
+03:01:17.691 GET /courses/java-programmierung/tests/
+03:01:17.691 GET /courses/java-programmierung/tests
+03:01:17.820 GET /accounts/login
+03:01:17.824 GET /static/css/app.css
+03:01:17.901 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:18.126 GET /courses/
+03:01:18.635 GET /courses/java-programmierung/tests/
+03:01:18.636 GET /courses/java-programmierung/tests
+03:01:18.748 GET /accounts/login
+03:01:18.752 GET /static/css/app.css
+03:01:18.834 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:19.055 GET /courses/
+03:01:19.563 GET /courses/java-programmierung/tests/
+03:01:19.564 GET /courses/java-programmierung/tests
+03:01:19.662 GET /accounts/login
+03:01:19.667 GET /static/css/app.css
+03:01:19.734 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:19.953 GET /courses/
+03:01:20.462 GET /courses/java-programmierung/tests/
+03:01:20.463 GET /courses/java-programmierung/tests
+03:01:20.585 GET /accounts/login
+03:01:20.589 GET /static/css/app.css
+03:01:20.668 POST /accounts/login form=email=oscar%40test.local&password=testpass
+03:01:20.907 GET /courses/
+03:01:21.416 GET /courses/java-programmierung/tests/
+03:01:21.417 GET /courses/java-programmierung/tests
+03:01:21.567 GET /accounts/login
+03:01:21.570 GET /static/css/app.css
+03:01:21.651 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:21.882 GET /courses/
+03:01:22.392 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:22.392 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:22.420 GET /courses/java-programmierung/instructor/courseruns/1/overview/
+03:01:22.421 GET /courses/java-programmierung/instructor/courseruns/1/overview
+03:01:22.548 GET /accounts/login
+03:01:22.552 GET /static/css/app.css
+03:01:22.635 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:22.853 GET /courses/
+03:01:23.362 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:23.363 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:23.392 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:23.392 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:23.453 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:23.534 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=5&user_id=17
+03:01:23.535 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:23.642 GET /accounts/login
+03:01:23.645 GET /static/css/app.css
+03:01:23.717 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:23.933 GET /courses/
+03:01:24.441 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:24.442 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:24.475 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:24.476 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:24.536 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:24.601 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=&user_id=18
+03:01:24.602 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:24.718 GET /accounts/login
+03:01:24.721 GET /static/css/app.css
+03:01:24.801 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:25.017 GET /courses/
+03:01:25.527 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:25.528 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:25.559 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:25.560 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:25.622 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:25.702 POST /courses/java-programmierung/instructor/test-dates/4/registrations/19/change-test form=test_id=2
+03:01:25.703 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:25.804 GET /accounts/login
+03:01:25.806 GET /static/css/app.css
+03:01:25.884 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:26.104 GET /courses/
+03:01:26.613 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:26.614 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:26.646 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:26.646 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:26.703 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:26.769 POST /courses/java-programmierung/instructor/test-dates/4/registrations/20/change-test form=test_id=1
+03:01:26.770 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:26.856 GET /accounts/login
+03:01:26.860 GET /static/css/app.css
+03:01:26.934 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:27.156 GET /courses/
+03:01:27.664 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:27.665 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:27.693 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:27.694 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:27.753 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:27.834 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=5&user_id=19
+03:01:27.835 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:27.934 POST /courses/java-programmierung/instructor/test-dates/4/results/ form=attended_15=1&attended_20=1&attended_4=1&attended_41=1&notes_15=&notes_19=&notes_20=&notes_21=&notes_39=&notes_4=&notes_40=&notes_41=&passed_15=1&passed_19=&passed_20=1&passed_21=&passed_39=&passed_4=1&passed_40=&passed_41=&score_15=80&score_19=&score_20=80&score_21=&score_39=&score_4=70&score_40=&score_41=
+03:01:27.936 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:28.041 GET /accounts/login
+03:01:28.044 GET /static/css/app.css
+03:01:28.117 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:28.331 GET /courses/
+03:01:28.840 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:28.840 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:28.867 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:28.868 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:28.919 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:29.001 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=4&user_id=23
+03:01:29.002 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:29.087 GET /accounts/login
+03:01:29.091 GET /static/css/app.css
+03:01:29.167 POST /accounts/login form=email=instructor%40test.local&password=testpass
+03:01:29.378 GET /courses/
+03:01:29.888 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+03:01:29.889 GET /courses/java-programmierung/instructor/courseruns?status=all&scope=all
+03:01:29.916 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+03:01:29.917 GET /courses/java-programmierung/instructor/courseruns/1/testdates
+03:01:29.969 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:30.051 POST /courses/java-programmierung/instructor/test-dates/4/registrations/add form=test_id=5&user_id=20
+03:01:30.052 GET /courses/java-programmierung/instructor/test-dates/4/results/
+03:01:30.067 GET /accounts/login
+03:01:30.069 GET /courses/
+03:01:30.120 GET /logout
+03:01:30.120 GET /accounts/login
+03:01:30.133 GET /accounts/login
+03:01:30.201 POST /accounts/login form=email=wview%40test.local&password=testpass
+03:01:30.413 GET /courses/
+03:01:30.921 GET /courses/java-programmierung/tests/
+03:01:30.922 GET /courses/java-programmierung/tests
