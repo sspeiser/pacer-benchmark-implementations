@@ -691,6 +691,83 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/student/{user_id}")
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student belongs to this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+        )
+        .first()
+    )
+    if not course_user or not course_user.is_participant:
+        raise HTTPException(status_code=404, detail="Student not found in this course")
+
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    # Gather statistics via ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    participant_info = calc._build_participant_info(
+        student, course_user.pace, course_runs_count=calc._count_course_runs(user_id)
+    )
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+
+    # Unit progress: get all units with this student's progress
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+
+    # Test history: ALL test registrations for this user in this course
+    # Join through TestDate -> CourseRun to ensure we only get registrations
+    # for tests belonging to this course.
+    all_registrations = (
+        db.query(TestRegistration)
+        .join(TestDate, TestRegistration.test_date_id == TestDate.id)
+        .join(CourseRun, TestDate.course_run_id == CourseRun.id)
+        .filter(
+            TestRegistration.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(TestDate.scheduled_at, TestRegistration.registered_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "student": student,
+        "course_user": course_user,
+        "participant_info": participant_info,
+        "enrollments": enrollments,
+        "unit_infos": unit_infos,
+        "all_registrations": all_registrations,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course-run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
