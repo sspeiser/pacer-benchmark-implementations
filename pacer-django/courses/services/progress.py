@@ -191,6 +191,11 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -789,6 +794,87 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_course_run_overview(
+        self, user_ids: set[int]
+    ) -> tuple[list[ParticipantOverviewRow], list[dict[str, Any]]]:
+        """Return run participants with course-history test metrics and a summary."""
+        from courses.models import Test, TestRegistration
+
+        participants = self.get_instructor_overview(user_ids)
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        summary_counts = {test.id: [0, 0] for test in tests}
+        if not participants:
+            return participants, [
+                {"test": test, "up_next": 0, "second_or_later": 0}
+                for test in tests
+            ]
+
+        participant_by_id = {participant.user_id: participant for participant in participants}
+        failed_by_user_test: dict[tuple[int, int], int] = {}
+        passed_by_user: dict[int, set[int]] = {}
+        last_attended_by_user: dict[int, datetime] = {}
+        now = timezone.now()
+
+        registrations = TestRegistration.objects.filter(
+            test__course=self.course, user_id__in=participant_by_id
+        ).select_related("result", "test_date")
+        for registration in registrations:
+            participant = participant_by_id[registration.user_id]
+            if registration.test_date.scheduled_at > now:
+                participant.registered_ahead = True
+
+            result = (
+                registration.result if hasattr(registration, "result") else None
+            )
+            if not result or not result.attended:
+                continue
+
+            previous_attendance = last_attended_by_user.get(registration.user_id)
+            if (
+                previous_attendance is None
+                or registration.test_date.scheduled_at > previous_attendance
+            ):
+                last_attended_by_user[registration.user_id] = (
+                    registration.test_date.scheduled_at
+                )
+
+            if result.passed is True:
+                passed_by_user.setdefault(registration.user_id, set()).add(
+                    registration.test_id
+                )
+            elif result.passed is False:
+                key = (registration.user_id, registration.test_id)
+                failed_by_user_test[key] = failed_by_user_test.get(key, 0) + 1
+                participant.total_test_failures += 1
+
+        for participant in participants:
+            passed_tests = passed_by_user.get(participant.user_id, set())
+            next_test = next((test for test in tests if test.id not in passed_tests), None)
+            if next_test is not None:
+                participant.next_test_id = next_test.id
+                participant.open_failures = failed_by_user_test.get(
+                    (participant.user_id, next_test.id), 0
+                )
+                summary_counts[next_test.id][0] += 1
+                if participant.open_failures:
+                    summary_counts[next_test.id][1] += 1
+
+            last_attended = last_attended_by_user.get(participant.user_id)
+            if last_attended is not None:
+                participant.days_since_last_attended = max(
+                    0, (now - last_attended).days
+                )
+
+        summary = [
+            {
+                "test": test,
+                "up_next": summary_counts[test.id][0],
+                "second_or_later": summary_counts[test.id][1],
+            }
+            for test in tests
+        ]
+        return participants, summary
 
     def _get_user_pace(self, user: User) -> str:
         """Get the pace level for a user in this course."""
