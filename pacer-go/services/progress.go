@@ -204,22 +204,33 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
-	if reg == nil {
+	unresolvedStatus := func() string {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+
+	if reg == nil {
+		return unresolvedStatus()
 	}
-	return StatusRegisteredNotGraded
+	// Attendance is authoritative. Even a contradictory stored grade does not
+	// turn an absence into a pass or failure.
+	if result != nil && !result.Attended {
+		return unresolvedStatus()
+	}
+	// Registration, attendance, and a score can all precede the grading
+	// decision. Until Passed is explicitly set, the result remains pending.
+	if result == nil || result.Passed == nil {
+		return StatusRegisteredNotGraded
+	}
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
@@ -558,8 +569,9 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 }
 
 // loadTestRegistrationData aggregates registrations by course test number. A
-// passing result wins over failed attempts, which win over an ungraded
-// registration; recency breaks ties. Demo-run attempts never contribute.
+// valid attended pass wins over an attended failure, which wins over a pending
+// registration; an absence never outranks one of those states. Recency breaks
+// ties. Demo-run attempts never contribute.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -582,7 +594,12 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		LEFT JOIN test_results res ON res.test_registration_id = tr.id
 		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status <> 'demo'
 		ORDER BY t.running_number,
-		         CASE WHEN res.passed = 1 THEN 3 WHEN res.id IS NOT NULL THEN 2 ELSE 1 END DESC,
+		         CASE
+		           WHEN res.attended = 1 AND res.passed = 1 THEN 4
+		           WHEN res.attended = 1 AND res.passed = 0 THEN 3
+		           WHEN res.id IS NULL OR (res.attended = 1 AND res.passed IS NULL) THEN 2
+		           ELSE 1
+		         END DESC,
 		         COALESCE(res.recorded_at, tr.registered_at) DESC,
 		         tr.id DESC`, userID, p.course.ID)
 	if queryErr != nil {
