@@ -71,7 +71,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-registered status-pending",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -266,13 +266,22 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
+        if result and result.attended:
+            if result.passed is True:
+                scheduled_at = registration.test_date.scheduled_at if registration else None
+                if scheduled_at and scheduled_at.tzinfo is None:
+                    scheduled_at = scheduled_at.replace(tzinfo=BERLIN_TZ)
+                if due_date and scheduled_at and scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if result.passed is False:
+                return TestStatus.FAILED
+            return TestStatus.REGISTERED_NOT_GRADED
+
+        # A registration with no recorded result is awaiting grading. Once an
+        # absence is recorded, attendance is authoritative and the test is
+        # treated as not taken, regardless of any contradictory stored outcome.
+        if registration and result is None:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
@@ -372,16 +381,22 @@ class ProgressCalculator:
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             current = reg_by_test.get(reg.test_id)
-            # Aggregate attempts by test number. A pass is final; otherwise a
-            # graded failure wins over an ungraded registration.
-            rank = 2 if reg.result and reg.result.passed else 1 if reg.result else 0
-            current_rank = (
-                2
-                if current and current.result and current.result.passed
-                else 1
-                if current and current.result
-                else 0
-            )
+            # Aggregate attempts by test number. Only attended, explicitly
+            # graded outcomes rank as passed or failed. An absence never wins
+            # over an attempt that is still awaiting a grade.
+            def registration_rank(item: TestRegistration) -> int:
+                if item.result and item.result.attended:
+                    if item.result.passed is True:
+                        return 3
+                    if item.result.passed is False:
+                        return 2
+                    return 1
+                if item.result is None:
+                    return 1
+                return 0
+
+            rank = registration_rank(reg)
+            current_rank = registration_rank(current) if current else -1
             if current is None or rank > current_rank or (
                 rank == current_rank and reg.registered_at > current.registered_at
             ):
