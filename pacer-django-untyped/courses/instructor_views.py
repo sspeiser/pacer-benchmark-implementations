@@ -509,7 +509,7 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(request, slug, course_run_id, ctx=None):
     """List and manage the course participants enrolled in one run."""
     assert ctx is not None
@@ -521,6 +521,13 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
     )
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+
         course_user = get_object_or_404(
             CourseUser.objects.select_related("user"),
             id=request.POST.get("course_user_id"),
@@ -581,12 +588,19 @@ def course_run_enrollments(request, slug, course_run_id, ctx=None):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_course_run_enrollment(
     request, slug, course_run_id, enrollment_id, ctx=None
 ):
     """Remove a participant from a run."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
 
     enrollment = get_object_or_404(
         CourseRunEnrollment.objects.select_related("user", "course_run"),
@@ -608,12 +622,19 @@ def remove_course_run_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_course_run_enrollment(
     request, slug, course_run_id, enrollment_id, ctx=None
 ):
     """Move a participant to a run they are not already enrolled in."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
 
     enrollment = get_object_or_404(
         CourseRunEnrollment.objects.select_related("user", "course_run"),

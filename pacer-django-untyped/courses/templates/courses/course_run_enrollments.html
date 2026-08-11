@@ -12,6 +12,7 @@
     </div>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <h2>Enroll participant</h2>
     {% if available_participants %}
     <form method="post">
@@ -26,11 +27,14 @@
     {% else %}
     <p class="muted">All course participants are enrolled in this run.</p>
     {% endif %}
+    {% else %}
+    <div class="alert alert-info">Only instructors can change enrollments.</div>
+    {% endif %}
 
     <h2>Enrolled participants</h2>
     {% if enrollments %}
     <table>
-        <thead><tr><th>Participant</th><th>Action</th></tr></thead>
+        <thead><tr><th>Participant</th>{% if ctx.is_instructor %}<th>Action</th>{% endif %}</tr></thead>
         <tbody>
             {% for enrollment in enrollments %}
             <tr>
@@ -38,6 +42,7 @@
                     <strong>{{ enrollment.user.username }}</strong>
                     <span class="muted">{{ enrollment.user.email }}</span>
                 </td>
+                {% if ctx.is_instructor %}
                 <td>
                     <form method="post" action="{% url 'courses:remove_course_run_enrollment' course.slug course_run.id enrollment.id %}">
                         {% csrf_token %}
@@ -58,6 +63,7 @@
                     </form>
                     {% endif %}
                 </td>
+                {% endif %}
             </tr>
             {% endfor %}
         </tbody>
