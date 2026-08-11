@@ -381,7 +381,7 @@ def _validate_semester_format(request, form):
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request, slug, ctx = None
 ):
@@ -389,6 +389,21 @@ def create_course_run(
     Create a new course run through the in-application form.
     """
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": None,
+                "page_title": "Create course run",
+                "course": ctx.course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=ctx.course)
@@ -406,6 +421,7 @@ def create_course_run(
         "courses/course_run_form.html",
         {
             "form": form,
+            "page_title": "Create course run",
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
@@ -414,7 +430,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request, slug, course_run_id, ctx = None
 ):
@@ -424,6 +440,22 @@ def edit_course_run(
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            messages.error(request, "Only instructors can change enrollments.")
+        return render(
+            request,
+            "courses/course_run_form.html",
+            {
+                "form": None,
+                "page_title": "Edit course run",
+                "course": ctx.course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "course_run": course_run,
+            },
+        )
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, instance=course_run, course=ctx.course)
@@ -439,9 +471,11 @@ def edit_course_run(
         "courses/course_run_form.html",
         {
             "form": form,
+            "page_title": "Edit course run",
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "course_run": course_run,
         },
     )
 
@@ -823,7 +857,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -840,6 +874,14 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments",
+                slug=slug,
+                course_run_id=course_run.id,
+            )
+
         course_user_id = request.POST.get("course_user_id")
         if course_user_id:
             course_user = get_object_or_404(

@@ -1,10 +1,10 @@
 {% extends 'courses/course_base.html' %}
 
-{% block title %}{{ course.title }} - {% if form.instance.pk %}Edit course run{% else %}Create course run{% endif %}{% endblock %}
+{% block title %}{{ course.title }} - {{ page_title }}{% endblock %}
 
 {% block course_content %}
 
-<h1>{% if form.instance.pk %}Edit course run{% else %}Create course run{% endif %}</h1>
+<h1>{{ page_title }}</h1>
 
 {% if messages %}
     {% for message in messages %}
@@ -12,6 +12,11 @@
     {% endfor %}
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{% endif %}
+
+{% if ctx.is_instructor %}
 <form method="post">
     {% csrf_token %}
     {{ form.non_field_errors }}
@@ -20,5 +25,6 @@
     </table>
     <button type="submit" class="btn btn-primary">Save</button>
 </form>
+{% endif %}
 
 {% endblock %}
