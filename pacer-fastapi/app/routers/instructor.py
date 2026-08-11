@@ -25,6 +25,7 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    UnitProgress,
     User,
 )
 
@@ -689,6 +690,112 @@ def course_run_overview(
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({"course_run": course_run, "participants": participants, "next_test_summary": next_test_summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/participants/{user_id}")
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Validate the student exists and is a participant of this course
+    cu = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not cu:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Statistics via ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    runs_count = calc._count_course_runs(user_id)
+    participant_info = calc._build_participant_info(student, cu.pace, course_runs_count=runs_count)
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress: finished and in-progress units
+    all_units = ctx.course.units  # already ordered by running_number
+    unit_progress_records = (
+        db.query(UnitProgress)
+        .filter(
+            UnitProgress.user_id == user_id,
+            UnitProgress.unit_id.in_([u.id for u in all_units]),
+        )
+        .all()
+    )
+    progress_map = {r.unit_id: r for r in unit_progress_records}
+
+    finished_units = []
+    in_progress_units = []
+    for unit in all_units:
+        prog = progress_map.get(unit.id)
+        if prog:
+            if prog.finished_at:
+                finished_units.append((unit, prog))
+            elif prog.started_at:
+                in_progress_units.append((unit, prog))
+
+    # Test history: ALL registrations across all runs
+    all_test_ids = [t.id for t in ctx.course.tests] if ctx.course.tests else []
+    all_regs = (
+        db.query(TestRegistration)
+        .filter(
+            TestRegistration.user_id == user_id,
+            TestRegistration.test_id.in_(all_test_ids),
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    test_history = []
+    for reg in all_regs:
+        result = reg.result
+        test_history.append({
+            "test": reg.test,
+            "scheduled_at": reg.test_date.scheduled_at,
+            "attended": result.attended if result else None,
+            "percentage": result.percentage if result else None,
+            "passed": result.passed if result else None,
+            "notes": result.notes if result else "",
+            "has_result": result is not None,
+        })
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update({
+        "student": student,
+        "course_user": cu,
+        "participant_info": participant_info,
+        "enrollments": enrollments,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_history": test_history,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course-run enrollments ----
