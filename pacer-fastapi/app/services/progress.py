@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
@@ -13,8 +13,6 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -130,6 +128,11 @@ class ParticipantInfo:
     course_runs: int
     next_unit: str
     next_test: str
+    next_test_id: int | None
+    total_test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
 
 
 class ProgressCalculator:
@@ -475,6 +478,61 @@ class ProgressCalculator:
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
             failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+
+            # The run-management metrics use every sitting in this course, rather
+            # than the representative/latest attempt used by TestInfo above.
+            registrations = (
+                self.db.query(TestRegistration)
+                .join(TestRegistration.test)
+                .join(TestRegistration.test_date)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    Test.course_id == self.course.id,
+                )
+                .all()
+            )
+            failed_sittings = [
+                registration
+                for registration in registrations
+                if registration.result
+                and registration.result.attended
+                and registration.result.passed is False
+            ]
+            passed_test_ids = {
+                registration.test_id
+                for registration in registrations
+                if registration.result
+                and registration.result.attended
+                and registration.result.passed is True
+            }
+            next_test = next(
+                (test for test in self.course.tests if test.id not in passed_test_ids),
+                None,
+            )
+            open_failures = (
+                sum(1 for registration in failed_sittings if registration.test_id == next_test.id)
+                if next_test
+                else None
+            )
+            def local_naive(value: datetime) -> datetime:
+                if value.tzinfo is not None:
+                    return value.astimezone(BERLIN_TZ).replace(tzinfo=None)
+                return value
+
+            attended_dates = [
+                local_naive(registration.test_date.scheduled_at)
+                for registration in registrations
+                if registration.result and registration.result.attended
+            ]
+            now = datetime.now(tz=BERLIN_TZ).replace(tzinfo=None)
+            days_since_last_attended = (
+                max(0, (now - max(attended_dates)).days) if attended_dates else None
+            )
+            registered_ahead = any(
+                local_naive(registration.test_date.scheduled_at) > now
+                for registration in registrations
+            )
+
             next_unit_info = next(
                 (
                     ui
@@ -527,6 +585,11 @@ class ProgressCalculator:
                     course_runs=course_run_count,
                     next_unit=next_unit_info.unit.title if next_unit_info else "—",
                     next_test=next_test_info.test.title if next_test_info else "—",
+                    next_test_id=next_test.id if next_test else None,
+                    total_test_failures=len(failed_sittings),
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             )
 

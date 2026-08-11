@@ -27,7 +27,6 @@ from app.models import (
     TestResult,
     User,
 )
-from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
@@ -639,10 +638,11 @@ def course_run_overview(
                 "Completed Units",
                 "Total Units",
                 "Passed Tests",
-                "Failed",
+                "Test failures",
                 "Total Tests",
-                "Next Unit",
-                "Next Test",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -656,10 +656,15 @@ def course_run_overview(
                     participant.completed_units,
                     participant.total_units,
                     participant.passed_tests,
-                    participant.failed_tests,
+                    participant.total_test_failures,
                     participant.total_tests,
-                    participant.next_unit,
-                    participant.next_test,
+                    participant.open_failures if participant.open_failures is not None else "—",
+                    (
+                        participant.days_since_last_attended
+                        if participant.days_since_last_attended is not None
+                        else "—"
+                    ),
+                    "✓" if participant.registered_ahead else "",
                     status_labels[participant.status.value],
                 ]
             )
@@ -673,8 +678,27 @@ def course_run_overview(
             },
         )
 
+    next_test_summary = []
+    for test in ctx.course.tests:
+        up_next = [participant for participant in participants if participant.next_test_id == test.id]
+        next_test_summary.append(
+            {
+                "test": test,
+                "up_next": len(up_next),
+                "second_or_later": sum(
+                    1 for participant in up_next if (participant.open_failures or 0) > 0
+                ),
+            }
+        )
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update(
+        {
+            "course_run": course_run,
+            "participants": participants,
+            "next_test_summary": next_test_summary,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
