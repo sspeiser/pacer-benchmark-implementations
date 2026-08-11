@@ -189,6 +189,10 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=0,
+        test_failures_total=0,
+        open_failures=None,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -210,6 +214,10 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.test_failures_total = test_failures_total
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -652,28 +660,40 @@ class ProgressCalculator:
             "result", "test", "test_date"
         )
 
+        now = timezone.now()
+
         # Aggregate registrations by test number across runs:
-        # {user_id: {test_id: {"registered", "passed", "failed"}}}
+        # {user_id: {test_id: {"registered", "passed", "failed", "failed_count"}}}
         registration_lookup = {}
+        # {user_id: latest scheduled_at of an attended test}
+        last_attended_lookup = {}
+        # user_ids with a registration for a date still in the future
+        registered_ahead_ids = set()
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
             entry = registration_lookup[reg.user_id].setdefault(
-                reg.test_id, {"registered": True, "passed": False, "failed": False}
+                reg.test_id,
+                {"registered": True, "passed": False, "failed": False, "failed_count": 0},
             )
+            if reg.test_date.scheduled_at > now:
+                registered_ahead_ids.add(reg.user_id)
             result = getattr(reg, "result", None)
             # Only an attended test with a recorded pass/fail decision counts
             # as an outcome: absences and ungraded results are neither
             if result and result.attended:
+                previous = last_attended_lookup.get(reg.user_id)
+                if previous is None or reg.test_date.scheduled_at > previous:
+                    last_attended_lookup[reg.user_id] = reg.test_date.scheduled_at
                 if result.passed:
                     entry["passed"] = True
                 elif result.passed is False:
                     entry["failed"] = True
+                    entry["failed_count"] += 1
 
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
-        now = timezone.now()
 
         results = []
 
@@ -726,6 +746,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            next_test_id = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -755,6 +776,28 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
+
+            # Failed sittings across the participant's whole history
+            test_failures_total = sum(
+                e["failed_count"] for e in user_registrations.values()
+            )
+
+            # Failed sittings of the test they are currently trying to pass;
+            # None once they have passed everything
+            if next_test_id is None:
+                open_failures = None
+            else:
+                next_entry = user_registrations.get(next_test_id)
+                open_failures = next_entry["failed_count"] if next_entry else 0
+
+            last_attended_at = last_attended_lookup.get(user.id)
+            if last_attended_at is None:
+                days_since_last_attended = None
+            else:
+                days_since_last_attended = (
+                    timezone.localdate() - timezone.localtime(last_attended_at).date()
+                ).days
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -792,6 +835,10 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs_count=len(runs),
+                    test_failures_total=test_failures_total,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=user.id in registered_ahead_ids,
                 )
             )
 
