@@ -243,14 +243,20 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        // Attendance is authoritative. An absent student did not take the test,
+        // even if a contradictory pass/fail value happens to be stored.
+        if (result != null && !result.isAttended()) {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
+        // Registration, attendance, and a score do not imply a grading decision.
         return TestStatus.REGISTERED;
     }
 
@@ -313,13 +319,18 @@ public class ProgressService {
         return progress;
     }
 
-    // A pass is definitive. Otherwise retain a failed attempt over an attempt with
-    // no result, so one badge and one aggregate count represent each test number.
+    // Prefer an attended, graded attempt when collapsing attempts. Outcomes on an
+    // absent result are not valid passes or failures and must not outrank one.
     private boolean isBetterResult(TestResult candidate, TestResult current) {
-        if (candidate == null) return false;
-        if (current == null) return true;
-        if (Boolean.TRUE.equals(candidate.getPassed())) return !Boolean.TRUE.equals(current.getPassed());
-        return Boolean.FALSE.equals(candidate.getPassed()) && current.getPassed() == null;
+        return resultRank(candidate) > resultRank(current);
+    }
+
+    private int resultRank(TestResult result) {
+        if (result == null) return 1;
+        if (!result.isAttended()) return 0;
+        if (Boolean.TRUE.equals(result.getPassed())) return 4;
+        if (Boolean.FALSE.equals(result.getPassed())) return 3;
+        return 2;
     }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -360,8 +371,8 @@ public class ProgressService {
             for (Map.Entry<Long, AggregatedTestProgress> entry : testProgress.entrySet()) {
                 registrationByTestId.put(entry.getKey(), entry.getValue().registration());
                 TestResult result = entry.getValue().result();
-                if (result != null && Boolean.TRUE.equals(result.getPassed())) passed++;
-                if (result != null && Boolean.FALSE.equals(result.getPassed())) failed++;
+                if (result != null && result.isAttended() && Boolean.TRUE.equals(result.getPassed())) passed++;
+                if (result != null && result.isAttended() && Boolean.FALSE.equals(result.getPassed())) failed++;
             }
 
             String nextUnit = units.stream()
@@ -374,6 +385,7 @@ public class ProgressService {
                     .filter(test -> {
                         AggregatedTestProgress progress = testProgress.get(test.getId());
                         return progress == null || progress.result() == null
+                                || !progress.result().isAttended()
                                 || !Boolean.TRUE.equals(progress.result().getPassed());
                     })
                     .map(Test::getTitle).findFirst().orElse("—");
