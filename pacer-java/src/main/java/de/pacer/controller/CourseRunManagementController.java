@@ -50,6 +50,7 @@ public class CourseRunManagementController {
 
     private static final Pattern SEMESTER_PATTERN = Pattern.compile("^\\d{4}-(SS|WS)$");
     private static final String SEMESTER_MESSAGE = "Semester must look like 2026-WS or 2026-SS.";
+    private static final String ENROLLMENT_DENIED_MESSAGE = "Only instructors can change enrollments.";
 
     private final CourseRepository courseRepository;
     private final CourseUserRepository courseUserRepository;
@@ -222,7 +223,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
 
         CourseRun run = new CourseRun();
         run.setCourse(course);
@@ -250,7 +253,10 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_DENIED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/new";
+        }
 
         String effectiveStatus = (status == null || status.isBlank()) ? "active" : status.toLowerCase();
 
@@ -278,7 +284,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
 
         CourseRun run = resolveRun(id, course);
         populateFormModel(model, ctx, course, run, user);
@@ -305,7 +313,10 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_DENIED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/edit";
+        }
 
         CourseRun run = resolveRun(id, course);
         String effectiveStatus = (status == null || status.isBlank()) ? run.getStatus() : status.toLowerCase();
@@ -444,7 +455,9 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            return "redirect:/courses/" + slug;
+        }
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUsers(run);
@@ -498,7 +511,10 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_DENIED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findWithUserById(courseUserId)
@@ -531,7 +547,10 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_DENIED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithUserById(enrollmentId)
@@ -557,7 +576,10 @@ public class CourseRunManagementController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_DENIED_MESSAGE);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun sourceRun = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithUserById(enrollmentId)
