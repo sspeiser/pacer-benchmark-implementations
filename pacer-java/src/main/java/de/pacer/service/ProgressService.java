@@ -208,6 +208,12 @@ public class ProgressService {
         }
     }
 
+    /**
+     * Per-test badge states. Failed means attended-and-graded-as-fail only;
+     * REGISTERED is the neutral "awaiting a grade" state (registered or attended,
+     * no pass/fail decision recorded yet); OVERDUE covers tests past their due
+     * date that were never registered or recorded as absent.
+     */
     public enum TestStatus {
         NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
 
@@ -242,15 +248,33 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    /**
+     * A test is reported as failed only when the student attended and a failing
+     * result was recorded. A recorded absence is treated as a test not taken: it
+     * may fall due and become overdue, but it is never failed (or passed),
+     * whatever else is stored against it. A registered or attended test with no
+     * recorded pass/fail decision is awaiting a grade — never failed, never
+     * overdue, even past its due date. A recorded score alone is not a
+     * pass/fail decision.
+     */
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
         if (registration == null) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        if (result == null) {
+            // Registered, nothing recorded yet: awaiting a grade, never overdue.
+            return TestStatus.REGISTERED;
         }
+        if (!result.isAttended()) {
+            // Recorded absent: the test was not taken. Attendance is
+            // authoritative — a stray pass/fail value does not make it a result.
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Attended but no pass/fail recorded: awaiting a grade.
         return TestStatus.REGISTERED;
     }
 
@@ -307,9 +331,11 @@ public class ProgressService {
 
     /**
      * Aggregates a participant's registrations for one test number into a single
-     * status: passed if any result passed, failed if none passed but some failed,
-     * registered if a registration exists without a result, otherwise derived from
-     * the due date.
+     * status: passed if any attended result passed, failed if none passed but
+     * some attended result failed, awaiting a grade if any registration is
+     * registered or attended without a pass/fail decision, otherwise derived from
+     * the due date (never registered, or every registration a recorded absence).
+     * A recorded absence never contributes a pass, fail or awaiting-grade state.
      */
     public AggregatedTest aggregateTest(List<TestRegistration> registrations, LocalDateTime dueDate, LocalDateTime now) {
         if (registrations == null || registrations.isEmpty()) {
@@ -317,6 +343,7 @@ public class ProgressService {
         }
         boolean anyPassed = false;
         boolean anyFailed = false;
+        boolean anyAwaitingGrade = false;
         TestResult passedResult = null;
         TestResult failedResult = null;
         TestResult anyResult = null;
@@ -324,15 +351,27 @@ public class ProgressService {
         for (TestRegistration tr : registrations) {
             if (representativeReg == null) representativeReg = tr;
             Optional<TestResult> opt = testResultRepository.findByTestRegistration(tr);
-            if (opt.isEmpty()) continue;
+            if (opt.isEmpty()) {
+                // Registered, no result yet: awaiting a grade.
+                anyAwaitingGrade = true;
+                continue;
+            }
             TestResult r = opt.get();
             if (anyResult == null) anyResult = r;
+            if (!r.isAttended()) {
+                // Recorded absence: the test was not taken in this run. It never
+                // contributes a pass, fail or awaiting-grade state.
+                continue;
+            }
             if (Boolean.TRUE.equals(r.getPassed())) {
                 anyPassed = true;
                 if (passedResult == null) passedResult = r;
             } else if (Boolean.FALSE.equals(r.getPassed())) {
                 anyFailed = true;
                 if (failedResult == null) failedResult = r;
+            } else {
+                // Attended but no pass/fail recorded: awaiting a grade.
+                anyAwaitingGrade = true;
             }
         }
         TestStatus status;
@@ -340,8 +379,12 @@ public class ProgressService {
             status = TestStatus.PASSED;
         } else if (anyFailed) {
             status = TestStatus.FAILED;
-        } else {
+        } else if (anyAwaitingGrade) {
             status = TestStatus.REGISTERED;
+        } else {
+            // Every registration for this test number was a recorded absence:
+            // treated exactly as if the test was never taken.
+            status = calculateTestStatus(null, null, dueDate, now);
         }
         TestResult representativeResult = passedResult != null ? passedResult
                 : failedResult != null ? failedResult : anyResult;
