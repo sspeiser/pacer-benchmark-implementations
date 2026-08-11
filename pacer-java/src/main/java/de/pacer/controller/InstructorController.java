@@ -1013,11 +1013,35 @@ public class InstructorController {
             testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
         }
 
+        // All course tests ordered by running number
+        List<de.pacer.domain.Test> tests = progressService.findAllTests(course);
+
+        // Course participants (non-staff) — include everyone; duplicates checked at submit time
+        List<de.pacer.domain.CourseUser> allParticipants = courseUserRepository.findNonStaffParticipantsByCourse(course);
+
+        // Compute next not-yet-passed test per participant (both registered and available)
+        Map<Long, de.pacer.domain.Test> nextNotYetPassedByUserId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            de.pacer.domain.Test nnp = progressService.findNextNotYetPassedTest(reg.getUser(), course);
+            if (nnp != null) {
+                nextNotYetPassedByUserId.put(reg.getUser().getId(), nnp);
+            }
+        }
+        for (de.pacer.domain.CourseUser cu : allParticipants) {
+            nextNotYetPassedByUserId.computeIfAbsent(cu.getUser().getId(), uid -> {
+                User u = userRepository.findById(uid).orElse(null);
+                return u != null ? progressService.findNextNotYetPassedTest(u, course) : null;
+            });
+        }
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("testDate", testDate);
         model.addAttribute("registrations", registrations);
         model.addAttribute("results", resultByRegistrationId);
+        model.addAttribute("tests", tests);
+        model.addAttribute("availableParticipants", allParticipants);
+        model.addAttribute("nextNotYetPassedByUserId", nextNotYetPassedByUserId);
         model.addAttribute("currentUser", user);
         return "courses/record_test_results";
     }
@@ -1044,14 +1068,16 @@ public class InstructorController {
             String attendedStr = params.get(prefix + "attended");
             String percentageStr = params.get(prefix + "percentage");
             boolean hasScore = percentageStr != null && !percentageStr.isBlank();
-            if (attendedStr == null && !hasScore) continue;
 
-            Double percentage = null;
+            // Validate score before creating any result
             if (hasScore) {
                 try {
-                    percentage = Double.parseDouble(percentageStr.trim().replace(',', '.'));
-                } catch (NumberFormatException ignored) {}
-                if (percentage == null || percentage < 0 || percentage > 100) {
+                    double pct = Double.parseDouble(percentageStr.trim().replace(',', '.'));
+                    if (pct < 0 || pct > 100) {
+                        rejected.add(reg.getUser().getDisplayName() + " (\"" + percentageStr.trim() + "\")");
+                        continue;
+                    }
+                } catch (NumberFormatException ignored) {
                     rejected.add(reg.getUser().getDisplayName() + " (\"" + percentageStr.trim() + "\")");
                     continue;
                 }
@@ -1060,21 +1086,28 @@ public class InstructorController {
             TestResult result = testResultRepository.findByTestRegistration(reg)
                     .orElse(new TestResult());
             result.setTestRegistration(reg);
-            result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            if (percentage != null) {
-                result.setPercentage(percentage);
+            // Attendance: only update if checkbox was submitted (checked = "on")
+            if (attendedStr != null) {
+                result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
             }
 
+            // Score: only set if a valid value was entered
+            if (hasScore) {
+                result.setPercentage(Double.parseDouble(percentageStr.trim().replace(',', '.')));
+            }
+
+            // Pass/fail: only update when explicitly chosen (empty = keep existing)
             String passedStr = params.get(prefix + "passed");
             if (passedStr != null && !passedStr.isBlank()) {
-                result.setPassed("true".equals(passedStr) || "on".equals(passedStr));
+                result.setPassed("true".equals(passedStr));
             }
 
+            // Notes: always saved from form; blank input becomes null
             String notes = params.get(prefix + "notes");
-            result.setNotes(notes);
+            result.setNotes(notes != null && !notes.isBlank() ? notes : null);
 
             testResultRepository.save(result);
         }
@@ -1086,6 +1119,123 @@ public class InstructorController {
         } else {
             redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
         }
+        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }
+
+    // =========================================================================
+    // Add walk-in participant
+    // =========================================================================
+
+    @PostMapping("/test-dates/{id}/results/add-participant")
+    @Transactional
+    public String addParticipant(@PathVariable String slug,
+                                 @PathVariable Long id,
+                                 @RequestParam("participant_id") Long participantId,
+                                 @RequestParam(value = "test_id", required = false) Long testId,
+                                 @AuthenticationPrincipal UserDetails principal,
+                                 RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        TestDate testDate = testDateRepository.findWithCourseRunById(id)
+                .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        User participant = userRepository.findById(participantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Resolve test: explicit choice, or next not-yet-passed
+        de.pacer.domain.Test targetTest;
+        if (testId != null) {
+            targetTest = progressService.findAllTests(course).stream()
+                    .filter(t -> t.getId().equals(testId))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test not found"));
+        } else {
+            targetTest = progressService.findNextNotYetPassedTest(participant, course);
+            if (targetTest == null) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "No default test available — please choose a test for " + participant.getUsername() + ".");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+        }
+
+        // Duplicate check: is this user already registered for this test on this date?
+        if (testRegistrationRepository.findByUserAndTestAndTestDate(participant, targetTest, testDate).isPresent()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    participant.getUsername() + " is already registered for " + targetTest.getTitle() + " on this date.");
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
+        // Create registration
+        TestRegistration reg = new TestRegistration();
+        reg.setUser(participant);
+        reg.setTest(targetTest);
+        reg.setTestDate(testDate);
+        testRegistrationRepository.save(reg);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                participant.getUsername() + " registered for " + targetTest.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }
+
+    // =========================================================================
+    // Change registration test
+    // =========================================================================
+
+    @PostMapping("/test-dates/{id}/results/change-test")
+    @Transactional
+    public String changeTest(@PathVariable String slug,
+                             @PathVariable Long id,
+                             @RequestParam("registration_id") Long registrationId,
+                             @RequestParam(value = "test_id", required = false) Long testId,
+                             @AuthenticationPrincipal UserDetails principal,
+                             RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        TestDate testDate = testDateRepository.findWithCourseRunById(id)
+                .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        TestRegistration reg = testRegistrationRepository.findById(registrationId)
+                .filter(r -> r.getTestDate().getId().equals(testDate.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Resolve test: explicit choice, or next not-yet-passed
+        de.pacer.domain.Test targetTest;
+        if (testId != null) {
+            targetTest = progressService.findAllTests(course).stream()
+                    .filter(t -> t.getId().equals(testId))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Test not found"));
+        } else {
+            targetTest = progressService.findNextNotYetPassedTest(reg.getUser(), course);
+            if (targetTest == null) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "No default test available — please choose a test for " + reg.getUser().getUsername() + ".");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+        }
+
+        // Duplicate check: is this user already registered for this test on this date?
+        if (testRegistrationRepository.findByUserAndTestAndTestDate(reg.getUser(), targetTest, testDate)
+                .filter(r -> !r.getId().equals(reg.getId())).isPresent()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    reg.getUser().getUsername() + " is already registered for " + targetTest.getTitle() + " on this date.");
+            return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+        }
+
+        // Change the test
+        reg.setTest(targetTest);
+        testRegistrationRepository.save(reg);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                reg.getUser().getUsername() + "'s registration moved to " + targetTest.getTitle() + ".");
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }

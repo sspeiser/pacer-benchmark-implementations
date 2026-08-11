@@ -278,6 +278,40 @@ public class ProgressService {
     }
 
     // =========================================================================
+    // Test helpers
+    // =========================================================================
+
+    /**
+     * Returns the course's tests ordered by running number.
+     */
+    public List<Test> findAllTests(Course course) {
+        return testRepository.findByCourseOrderByRunningNumber(course);
+    }
+
+    /**
+     * Returns the participant's next not-yet-passed test — the lowest-numbered
+     * test in the course for which they have no recorded passing result. A passing
+     * result is one where attended = true and passed = true.
+     * Returns null if every test has been passed.
+     */
+    public Test findNextNotYetPassedTest(User user, Course course) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        for (Test test : tests) {
+            boolean passed = false;
+            List<TestRegistration> regs = testRegistrationRepository.findByUserIdAndTestId(user.getId(), test.getId());
+            for (TestRegistration reg : regs) {
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                if (result.filter(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).isPresent()) {
+                    passed = true;
+                    break;
+                }
+            }
+            if (!passed) return test;
+        }
+        return null;
+    }
+
+    // =========================================================================
     // Instructor overview
     // =========================================================================
 

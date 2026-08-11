@@ -14,12 +14,47 @@
                 <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
                    class="btn">Export CSV</a>
                 <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${testDate.courseRun.id})}"
-                   class="btn">← Back</a>
+                   class="btn">&larr; Back</a>
             </div>
         </div>
 
-        <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
+        <!-- Add participant section -->
+        <div th:if="${not #lists.isEmpty(availableParticipants)}" class="card mb">
+            <h3>Add walk-in</h3>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" id="add-participant-form">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="flex flex-gap">
+                    <label>
+                        Participant
+                        <select name="participant_id" id="add-participant-select">
+                            <option value="">— Choose participant —</option>
+                            <option th:each="cu : ${availableParticipants}"
+                                    th:value="${cu.user.id}"
+                                    th:text="${cu.user.username}"
+                                    th:attr="data-next-test-id=${nextNotYetPassedByUserId.get(cu.user.id) != null ? nextNotYetPassedByUserId.get(cu.user.id).id : ''}">
+                            </option>
+                        </select>
+                    </label>
+                    <label>
+                        Test
+                        <select name="test_id" id="add-test-select">
+                            <option value="">— Choose test —</option>
+                            <option th:each="t : ${tests}"
+                                    th:value="${t.id}"
+                                    th:text="${t.title}">
+                            </option>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary" aria-label="Add participant">Add</button>
+                </div>
+            </form>
+        </div>
 
+        <!-- No registrations message (only when no available participants either) -->
+        <div th:if="${registrations.isEmpty() and (#lists.isEmpty(availableParticipants))}" class="card muted">No registrations for this test date.</div>
+
+        <!-- Grade grid form -->
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
               method="post">
@@ -31,6 +66,7 @@
                         <th>Name</th>
                         <th>Email</th>
                         <th>Test</th>
+                        <th>Change test</th>
                         <th>Attended</th>
                         <th>Percentage</th>
                         <th>Passed</th>
@@ -39,9 +75,27 @@
                 </thead>
                 <tbody>
                     <tr th:each="reg : ${registrations}">
-                        <td th:text="${reg.user.displayName}">–</td>
-                        <td th:text="${reg.user.email}">–</td>
-                        <td th:text="${reg.test.title}">–</td>
+                        <td th:text="${reg.user.username}">&#8212;</td>
+                        <td th:text="${reg.user.email}">&#8212;</td>
+                        <td th:text="${reg.test.title}">&#8212;</td>
+                        <td>
+                            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/change-test/(slug=${course.slug},id=${testDate.id})}"
+                                  method="post" class="inline">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <input type="hidden" name="registration_id" th:value="${reg.id}"/>
+                                <select name="test_id"
+                                        th:attr="data-user-id=${reg.user.id},
+                                                  data-next-test-id=${nextNotYetPassedByUserId.get(reg.user.id) != null ? nextNotYetPassedByUserId.get(reg.user.id).id : ''}">
+                                    <option value="">— Choose test —</option>
+                                    <option th:each="t : ${tests}"
+                                            th:value="${t.id}"
+                                            th:text="${t.title}"
+                                            th:selected="${nextNotYetPassedByUserId.get(reg.user.id) != null and nextNotYetPassedByUserId.get(reg.user.id).id == t.id}">
+                                    </option>
+                                </select>
+                                <button type="submit" class="btn" aria-label="Change test">Change</button>
+                            </form>
+                        </td>
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
@@ -56,7 +110,7 @@
                         </td>
                         <td>
                             <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
-                                <option value="">–</option>
+                                <option value="">Unset</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
                                 <option value="false"
@@ -82,5 +136,31 @@
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+<script>
+// When a participant is selected in the add form, update the test select
+// default to that participant's next not-yet-passed test.
+document.addEventListener('DOMContentLoaded', function() {
+    var participantSelect = document.getElementById('add-participant-select');
+    var testSelect = document.getElementById('add-test-select');
+    if (!participantSelect || !testSelect) return;
+
+    function updateDefaultTest() {
+        var opt = participantSelect.options[participantSelect.selectedIndex];
+        if (!opt) return;
+        var nextTestId = opt.getAttribute('data-next-test-id');
+        if (nextTestId && nextTestId !== '') {
+            testSelect.value = nextTestId;
+        } else {
+            testSelect.value = '';
+        }
+    }
+
+    participantSelect.addEventListener('change', updateDefaultTest);
+    // Set initial default when a participant is pre-selected
+    if (participantSelect.selectedIndex > 0) {
+        updateDefaultTest();
+    }
+});
+</script>
 </body>
 </html>
