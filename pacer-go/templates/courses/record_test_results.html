@@ -6,6 +6,11 @@
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
 {{$runID := index .Data "RunID"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
+{{$nextByUser := index .Data "NextTestByUser"}}
+{{$defaultTestID := 0}}
+{{if $participants}}{{$defaultTestID = index $nextByUser (printf "%d" (index $participants 0).ID)}}{{end}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -27,22 +32,21 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$nextTest := .NextTest}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
+                <strong>{{if .User.Username}}{{.User.Username}}{{else}}{{.User.FirstName}} {{.User.LastName}}{{end}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <input type="checkbox" name="attended_{{$regID}}" value="1" {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
             </td>
             <td>
                 <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
@@ -59,6 +63,15 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <select name="test_id" form="change-test-{{$regID}}">
+                    <option value="">—</option>
+                    {{range $tests}}
+                    <option value="{{.ID}}" {{if $nextTest}}{{if eq .ID $nextTest.ID}}selected{{end}}{{end}}>{{.Title}}</option>
+                    {{end}}
+                </select>
+                <button type="button" onclick="document.getElementById('change-test-{{$regID}}').requestSubmit()" style="display:block;margin-top:0.35rem;">Change test</button>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -67,9 +80,67 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
+{{range $registrations}}
+{{$regID := printf "%d" .Reg.ID}}
+<form id="change-test-{{$regID}}" method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/">
+    <input type="hidden" name="registration_id" value="{{.Reg.ID}}">
+</form>
 {{end}}
+{{end}}
+
+<div class="card mt">
+    <h3>Add participant</h3>
+    <p class="muted small">
+        Register a participant for a test on this date. Leave the test at its default
+        to register them for their next not-yet-passed test.
+    </p>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-walkin/">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="add-user">Participant</label>
+                <select name="user_id" id="add-user">
+                    {{range $participants}}
+                    <option value="{{.ID}}" data-next-test="{{index $nextByUser (printf "%d" .ID)}}">{{.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="add-test">Test</label>
+                <select name="test_id" id="add-test">
+                    <option value="">— Select test —</option>
+                    {{range $tests}}
+                    <option value="{{.ID}}" {{if eq (printf "%d" .ID) (printf "%d" $defaultTestID)}}selected{{end}}>{{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/testdates/" class="btn">← Test dates</a>
 </div>
+
+<script>
+(function() {
+    var userSelect = document.getElementById('add-user');
+    var testSelect = document.getElementById('add-test');
+    if (!userSelect || !testSelect) {
+        return;
+    }
+    function syncDefaultTest() {
+        var opt = userSelect.selectedOptions && userSelect.selectedOptions[0];
+        var next = opt ? opt.getAttribute('data-next-test') : '';
+        if (next && next !== '0') {
+            testSelect.value = next;
+        } else {
+            testSelect.value = '';
+        }
+    }
+    userSelect.addEventListener('change', syncDefaultTest);
+    syncDefaultTest();
+})();
+</script>
 {{end}}
