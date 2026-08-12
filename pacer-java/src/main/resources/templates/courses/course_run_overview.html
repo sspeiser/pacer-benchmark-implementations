@@ -28,17 +28,28 @@
         </div>
         <div th:if="${rows.isEmpty()}" class="card muted">No participants yet.</div>
         <table th:unless="${rows.isEmpty()}">
-            <thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units completed</th><th>Tests completed</th><th>Failed</th><th>Next unit</th><th>Next test</th><th>Status</th></tr></thead>
+            <thead><tr><th>Name</th><th>Course runs</th><th>Email</th><th>Units completed</th><th>Tests completed</th><th>Test failures</th><th>Open failures</th><th>Days since last attended</th><th>Registered ahead</th><th>Status</th></tr></thead>
             <tbody><tr th:each="row : ${rows}">
                 <td th:text="${row.user().displayName}">Name</td>
                 <td th:text="${row.courseRuns()}">1</td>
                 <td th:text="${row.user().email}">Email</td>
                 <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0 / 0</td>
                 <td th:text="${row.testsPassed()} + ' / ' + ${row.totalTests()}">0 / 0</td>
-                <td th:text="${row.testsFailed()}">0</td>
-                <td th:text="${row.nextUnit()}">—</td>
-                <td th:text="${row.nextTest()}">—</td>
+                <td th:text="${row.testFailures()}">0</td>
+                <td th:text="${row.openFailures() != null ? row.openFailures() : '—'}">0</td>
+                <td th:text="${row.daysSinceLastAttended() != null ? row.daysSinceLastAttended() : '—'}">—</td>
+                <td th:text="${row.registeredAhead() ? '✓' : ''}"></td>
                 <td><span class="status" th:classappend="'status-' + ${row.status().cssClass()}" th:text="${row.status().label()}">On track</span></td>
+            </tr></tbody>
+        </table>
+
+        <h2 class="mt">Next tests for this run</h2>
+        <table>
+            <thead><tr><th>Test</th><th>Up next</th><th>2nd+ try</th></tr></thead>
+            <tbody><tr th:each="summary : ${nextTestSummary}">
+                <td><span th:text="${summary.test().runningNumber}">1</span> – <span th:text="${summary.test().title}">Test</span></td>
+                <td th:text="${summary.upNext()}">0</td>
+                <td th:text="${summary.secondOrLaterTry()}">0</td>
             </tr></tbody>
         </table>
     </main>
