@@ -693,6 +693,76 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+@router.get("/{slug}/instructor/participants/{user_id}/", response_class=HTMLResponse)
+def participant_detail(
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.user_id == user_id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if course_user is None:
+        raise HTTPException(status_code=404)
+
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence, CourseRun.start_date)
+        .all()
+    )
+
+    calculator = ProgressCalculator(db, ctx.course)
+    participant = calculator.get_participant_info(course_user.user, course_user.pace)
+    unit_progress = [
+        item
+        for item in calculator.get_unit_progress_for_user(user_id)
+        if item.progress
+        and (item.progress.started_at is not None or item.progress.finished_at is not None)
+    ]
+    registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .join(TestRegistration.test_date)
+        .order_by(TestDate.scheduled_at, TestRegistration.id)
+        .all()
+    )
+    next_test = next(
+        (test for test in ctx.course.tests if test.id == participant.next_test_id),
+        None,
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": course_user.user,
+            "participant": participant,
+            "enrollments": enrollments,
+            "unit_progress": unit_progress,
+            "registrations": registrations,
+            "next_test": next_test,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
+
+
 # ---- Course-run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)

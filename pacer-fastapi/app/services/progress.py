@@ -573,7 +573,7 @@ class ProgressCalculator:
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
-            full_name=user.full_name,
+            full_name=user.username or user.email,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
@@ -592,6 +592,10 @@ class ProgressCalculator:
             registered_ahead=history["registered_ahead"],
             next_test_id=history["next_test_id"],
         )
+
+    def get_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+        """Return the course-wide overview figures for one participant."""
+        return self._build_participant_info(user, pace)
 
     def next_test_summary(
         self, participants: list[ParticipantInfo]
