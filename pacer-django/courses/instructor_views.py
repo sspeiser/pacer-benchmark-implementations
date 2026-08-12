@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -493,6 +494,65 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest,
+    slug: str,
+    user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """Show an instructor a participant's course-wide history."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    participants, _ = ProgressCalculator(course).get_course_run_overview({user_id})
+    overview = participants[0] if participants else None
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user_id=user_id, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = (
+        UnitProgress.objects.filter(user_id=user_id, unit__course=course)
+        .filter(Q(started_at__isnull=False) | Q(finished_at__isnull=False))
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user_id=user_id,
+            test__course=course,
+            test_date__course_run__course=course,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "course_user": course_user,
+            "student": course_user.user,
+            "overview": overview,
+            "enrollments": enrollments,
+            "unit_progress": unit_progress,
+            "test_registrations": test_registrations,
         },
     )
 
