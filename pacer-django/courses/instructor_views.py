@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -493,6 +494,79 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest,
+    slug: str,
+    user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """Show one participant's complete, read-only history in the course."""
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    participant_rows, _ = ProgressCalculator(course).get_course_run_overview(
+        {course_user.user_id}
+    )
+    participant = participant_rows[0] if participant_rows else None
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            course_run__course=course,
+            user=course_user.user,
+        )
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = (
+        UnitProgress.objects.filter(
+            unit__course=course,
+            user=course_user.user,
+            started_at__isnull=False,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    registrations = (
+        TestRegistration.objects.filter(
+            test__course=course,
+            user=course_user.user,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+    next_test = (
+        course.tests.filter(id=participant.next_test_id).first()
+        if participant and participant.next_test_id
+        else None
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "course_run_overview",
+            "course_user": course_user,
+            "student": course_user.user,
+            "participant": participant,
+            "next_test": next_test,
+            "enrollments": enrollments,
+            "unit_progress": unit_progress,
+            "registrations": registrations,
         },
     )
 
