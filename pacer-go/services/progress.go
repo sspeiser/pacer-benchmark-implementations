@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -439,6 +439,100 @@ func (p *ProgressCalculator) PassedTestIDs(userID int64) (map[int64]bool, error)
 		passed[testID] = true
 	}
 	return passed, rows.Err()
+}
+
+// StudentTestMetrics bundles the per-student test metrics shown on the run
+// overview, all derived at display time from the student's registrations and
+// results across their whole history in the course.
+type StudentTestMetrics struct {
+	// TotalFailedSittings is the number of failed sittings across all of the
+	// course's tests and all of the student's runs: every test they attended
+	// and were graded as failing. Failing the same test twice counts twice.
+	TotalFailedSittings int
+	// FailedSittingsByTest is the same count, broken down per test.
+	FailedSittingsByTest map[int64]int
+	// NextTestID is the lowest-numbered test with no recorded passing
+	// result; 0 when the student has passed every test of the course.
+	NextTestID int64
+	// LastAttended is the scheduled date of the most recent test the student
+	// attended; nil when they have never attended a test.
+	LastAttended *time.Time
+	// RegisteredAhead is true when the student has any registration for a
+	// test date still in the future.
+	RegisteredAhead bool
+}
+
+// ComputeStudentTestMetrics derives the per-student test metrics for the run
+// overview from existing registrations and results. Nothing is stored; every
+// figure is computed over the student's entire history in the course. A
+// failed sitting is a test the student attended and was graded as failing; a
+// no-show is never a failure, and a test without a recorded pass/fail is
+// neither a failure nor a pass.
+func (p *ProgressCalculator) ComputeStudentTestMetrics(userID int64) (*StudentTestMetrics, error) {
+	metrics := &StudentTestMetrics{FailedSittingsByTest: make(map[int64]int)}
+	passed := make(map[int64]bool)
+
+	rows, err := p.db.Query(`
+		SELECT tr.test_id, res.attended, res.passed, td.scheduled_at
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		LEFT JOIN test_dates td ON td.id = tr.test_date_id
+		WHERE tr.user_id = ? AND t.course_id = ?`, userID, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	now := time.Now()
+	for rows.Next() {
+		var testID int64
+		var attended sql.NullInt64
+		var passedVal sql.NullInt64
+		var scheduledAt sql.NullTime
+		if err := rows.Scan(&testID, &attended, &passedVal, &scheduledAt); err != nil {
+			return nil, err
+		}
+
+		isAttended := attended.Valid && attended.Int64 == 1
+		if isAttended && passedVal.Valid && passedVal.Int64 == 0 {
+			metrics.TotalFailedSittings++
+			metrics.FailedSittingsByTest[testID]++
+		}
+		if isAttended && passedVal.Valid && passedVal.Int64 == 1 {
+			passed[testID] = true
+		}
+		if isAttended && scheduledAt.Valid {
+			if metrics.LastAttended == nil || scheduledAt.Time.After(*metrics.LastAttended) {
+				t := scheduledAt.Time
+				metrics.LastAttended = &t
+			}
+		}
+		if scheduledAt.Valid && scheduledAt.Time.After(now) {
+			metrics.RegisteredAhead = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// Next test: the lowest-numbered test with no recorded passing result.
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tests {
+		if !passed[t.ID] {
+			metrics.NextTestID = t.ID
+			break
+		}
+	}
+	return metrics, nil
+}
+
+// CourseTests returns the course's tests ordered by running number.
+func (p *ProgressCalculator) CourseTests() ([]models.Test, error) {
+	return p.loadTests()
 }
 
 // NextNotYetPassedTestID returns the ID of the user's next not-yet-passed

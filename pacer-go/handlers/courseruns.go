@@ -44,17 +44,32 @@ func ParticipantStatusLabel(status string) string {
 
 // runParticipantRow is one row of a course-run overview's participant table.
 type runParticipantRow struct {
-	User        models.User
-	Pace        string
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	FailedCount int
-	CourseRuns  int
-	NextUnit    string
-	NextTest    string
-	Status      string
+	User              models.User
+	Pace              string
+	UnitsDone         int
+	TotalUnits        int
+	TestsDone         int
+	TotalTests        int
+	FailedCount       int
+	OpenFailures      int
+	HasNextTest       bool
+	DaysSinceAttended int
+	HasAttended       bool
+	RegisteredAhead   bool
+	CourseRuns        int
+	Status            string
+	// Derived for the next-test summary; not rendered directly.
+	nextTestID   int64
+	failedByTest map[int64]int
+}
+
+// nextTestSummaryRow is one row of the run overview's next-test summary: a
+// course test with the number of this run's participants whose next test it
+// is, and how many of those have at least one failed sitting of it.
+type nextTestSummaryRow struct {
+	Test      models.Test
+	UpNext    int
+	SecondTry int
 }
 
 // CourseRunOverview shows exactly the participants enrolled in one course
@@ -86,11 +101,33 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		// presents no progression roster at all: every enrollment made in a
 		// Demo run is excluded from progression figures.
 		var participants []runParticipantRow
+		var nextTestSummary []nextTestSummaryRow
 		if run.Status != "demo" {
 			participants, err = overviewParticipants(db, course.ID, runID)
 			if err != nil {
 				http.Error(w, "db error", http.StatusInternalServerError)
 				return
+			}
+			// Next-test summary: for each test of the course, how many of this
+			// run's participants have it up next, and how many of those are on
+			// a second-or-later try. Every test is listed, even with zero.
+			pc := services.NewProgressCalculator(db, *course)
+			tests, err := pc.CourseTests()
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
+			for _, t := range tests {
+				row := nextTestSummaryRow{Test: t}
+				for _, p := range participants {
+					if p.nextTestID == t.ID {
+						row.UpNext++
+						if p.failedByTest[t.ID] > 0 {
+							row.SecondTry++
+						}
+					}
+				}
+				nextTestSummary = append(nextTestSummary, row)
 			}
 		}
 
@@ -98,15 +135,27 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Name", "Email", "Pace", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Course Runs", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Name", "Email", "Pace", "Units Done", "Total Units", "Tests Done", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Course Runs", "Status"})
 			for _, p := range participants {
+				openFailures := "—"
+				if p.HasNextTest {
+					openFailures = strconv.Itoa(p.OpenFailures)
+				}
+				daysSince := "—"
+				if p.HasAttended {
+					daysSince = strconv.Itoa(p.DaysSinceAttended)
+				}
+				registeredAhead := ""
+				if p.RegisteredAhead {
+					registeredAhead = "✓"
+				}
 				cw.Write([]string{
 					strings.TrimSpace(p.User.FirstName + " " + p.User.LastName),
 					p.User.Email, p.Pace,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.FailedCount), strconv.Itoa(p.CourseRuns),
-					p.NextUnit, p.NextTest,
+					strconv.Itoa(p.FailedCount), openFailures, daysSince, registeredAhead,
+					strconv.Itoa(p.CourseRuns),
 					ParticipantStatusLabel(p.Status),
 				})
 			}
@@ -121,8 +170,9 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":          run,
-				"Participants": participants,
+				"Run":             run,
+				"Participants":    participants,
+				"NextTestSummary": nextTestSummary,
 			},
 		})
 	}
@@ -173,27 +223,32 @@ func overviewParticipants(db *sql.DB, courseID, runID int64) ([]runParticipantRo
 		for _, u := range units {
 			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 				p.UnitsDone++
-			} else if p.NextUnit == "" {
-				p.NextUnit = fmt.Sprintf("%d: %s", u.Unit.RunningNumber, u.Unit.Title)
 			}
 		}
 		for _, t := range tests {
-			switch t.Status {
-			case services.StatusPassedOnTime, services.StatusPassedLate:
+			if t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate {
 				p.TestsDone++
-			case services.StatusFailed:
-				p.FailedCount++
-			}
-			if p.NextTest == "" && t.Status != services.StatusPassedOnTime && t.Status != services.StatusPassedLate {
-				p.NextTest = fmt.Sprintf("%d: %s", t.Test.RunningNumber, t.Test.Title)
 			}
 		}
-		if p.NextUnit == "" {
-			p.NextUnit = "—"
+
+		// Richer per-student test metrics, all derived from the student's
+		// whole history in the course. The next-unit and next-test columns
+		// are gone; the next test is still computed here because the open
+		// failures figure and the next-test summary depend on it.
+		metrics, err := pc.ComputeStudentTestMetrics(p.User.ID)
+		if err != nil {
+			continue
 		}
-		if p.NextTest == "" {
-			p.NextTest = "—"
+		p.FailedCount = metrics.TotalFailedSittings
+		p.OpenFailures = metrics.FailedSittingsByTest[metrics.NextTestID]
+		p.HasNextTest = metrics.NextTestID != 0
+		if metrics.LastAttended != nil {
+			p.HasAttended = true
+			p.DaysSinceAttended = int(time.Since(*metrics.LastAttended).Hours() / 24)
 		}
+		p.RegisteredAhead = metrics.RegisteredAhead
+		p.nextTestID = metrics.NextTestID
+		p.failedByTest = metrics.FailedSittingsByTest
 		p.Status, _ = pc.ParticipantStatus(p.User.ID, p.Pace)
 
 		// Course runs: the number of (non-Demo) runs of this course the
