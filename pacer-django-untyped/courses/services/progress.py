@@ -152,6 +152,58 @@ class ParticipantStatus(Enum):
         }[self]
 
 
+def get_next_not_passed_test(course, user):
+    """
+    Return the lowest-numbered test of the course for which the user has no
+    recorded passing result, or None if every test has been passed.
+
+    A passing result requires attendance and a recorded pass; failed, missed,
+    ungraded and merely registered-for tests do not count as passed.
+    """
+    from courses.models import Test, TestRegistration
+
+    passed_test_ids = set(
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=course,
+            result__attended=True,
+            result__passed=True,
+        ).values_list("test_id", flat=True)
+    )
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
+def get_next_not_passed_tests_by_user(course, user_ids):
+    """
+    Return a mapping of user_id to their next not-yet-passed test (or None).
+
+    Computed for many users at once; see get_next_not_passed_test for the
+    definition of "next not-yet-passed test".
+    """
+    from courses.models import Test, TestRegistration
+
+    passed_test_ids_by_user = {}
+    for user_id, test_id in TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id"):
+        passed_test_ids_by_user.setdefault(user_id, set()).add(test_id)
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_by_user = {}
+    for user_id in user_ids:
+        passed = passed_test_ids_by_user.get(user_id, set())
+        next_test_by_user[user_id] = next(
+            (test for test in tests if test.id not in passed), None
+        )
+    return next_test_by_user
+
+
 class ParticipantOverviewRow:
     """A row in the instructor overview table."""
 
