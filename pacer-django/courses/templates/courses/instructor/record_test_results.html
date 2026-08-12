@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -15,9 +16,39 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+{% if participants %}
+<form method="post" id="add-form" class="card mb">
     {% csrf_token %}
+    <input type="hidden" name="add_participant" value="1">
+    <h2>Add participant</h2>
+    <div class="flex">
+        <div>
+            <label for="add-participant-select">Participant</label>
+            <select id="add-participant-select" name="participant_id">
+                {% for cu in participants %}
+                <option value="{{ cu.id }}" data-next-test="{% with next=next_test_by_user|get_item:cu.user.id %}{% if next %}{{ next.id }}{% endif %}{% endwith %}">{{ cu.user.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="add-test-select">Test</label>
+            <select id="add-test-select" name="test_id">
+                <option value="">—</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}" {% if initial_test_id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="mt">
+            <button type="button" id="add-participant-button" class="btn-secondary">Add participant</button>
+        </div>
+    </div>
+</form>
+{% endif %}
+
+<form method="post" id="results-form">
+    {% csrf_token %}
+    <input type="hidden" name="change_registration" value="">
     <table>
         <thead>
             <tr>
@@ -27,6 +58,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -63,6 +95,19 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {% with next_test=next_test_by_user|get_item:reg.user.id %}
+                    <label class="muted small" for="reg_{{ reg.id }}_test">Move to</label>
+                    <select id="reg_{{ reg.id }}_test" name="reg_{{ reg.id }}_test">
+                        <option value="">—</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}" {% if next_test and next_test.id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <br>
+                    <button type="button" data-change-registration="{{ reg.id }}" class="btn-secondary">Change test</button>
+                    {% endwith %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -71,10 +116,59 @@
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
+
+    {% if not registrations %}
+    <p class="muted">No registrations for this test date.</p>
+    {% endif %}
 </form>
-{% else %}
-<p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-{% endif %}
+
+<script>
+    (function () {
+        // Add participant: submit the add form with its two selects.
+        const addForm = document.getElementById('add-form');
+        const addButton = document.getElementById('add-participant-button');
+        if (addForm && addButton) {
+            addButton.addEventListener('click', function () {
+                addForm.submit();
+            });
+        }
+
+        // Change a registration's test: mark which registration and submit
+        // the results form. The grade inputs are ignored by that action, so
+        // unsaved grid edits are neither saved nor required.
+        const form = document.getElementById('results-form');
+        const changeInput = form && form.querySelector('input[name="change_registration"]');
+        if (form && changeInput) {
+            const changeButtons = document.querySelectorAll('[data-change-registration]');
+            for (const button of changeButtons) {
+                button.addEventListener('click', function () {
+                    changeInput.value = button.getAttribute('data-change-registration');
+                    form.submit();
+                });
+            }
+        }
+
+        // The add form's test select defaults to the selected participant's
+        // next not-yet-passed test. Once the instructor picks a test
+        // explicitly, that choice wins and the default stops following the
+        // participant.
+        const participantSelect = document.getElementById('add-participant-select');
+        const testSelect = document.getElementById('add-test-select');
+        if (participantSelect && testSelect) {
+            let testChosenByUser = false;
+            testSelect.addEventListener('change', function () {
+                testChosenByUser = true;
+            });
+            participantSelect.addEventListener('change', function () {
+                if (testChosenByUser) {
+                    return;
+                }
+                const option = participantSelect.selectedOptions[0];
+                const nextTestId = option ? option.getAttribute('data-next-test') : '';
+                testSelect.value = nextTestId || '';
+            });
+        }
+    })();
+</script>
 
 {% endblock %}

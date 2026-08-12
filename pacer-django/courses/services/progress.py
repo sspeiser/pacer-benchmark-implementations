@@ -1183,3 +1183,64 @@ class ProgressCalculator:
 
         # Attended and graded as failing
         return TestStatus.FAILED
+
+
+def get_next_not_passed_test(course: Course, user: User) -> Test | None:
+    """
+    Return a participant's next not-yet-passed test.
+
+    The next not-yet-passed test is the lowest-numbered test of the course
+    for which the participant has no recorded passing result. A passing
+    result is one where the participant attended and was graded as having
+    passed; a test that was failed, missed, merely registered for, or left
+    ungraded still counts as not-yet-passed. Returns None when every test
+    has been passed.
+    """
+    from courses.models import Test, TestRegistration
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    if not tests:
+        return None
+    passed_test_ids = set(
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=course,
+            result__attended=True,
+            result__passed=True,
+        ).values_list("test_id", flat=True)
+    )
+    for test in tests:
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
+def get_next_not_passed_tests_by_user(
+    course: Course, user_ids: list[int]
+) -> dict[int, Test | None]:
+    """
+    Batch form of get_next_not_passed_test for several users at once.
+
+    Resolves every user's passing-result set in a single query and returns
+    a mapping from user id to that user's next not-yet-passed test (or None
+    when every test has been passed).
+    """
+    from courses.models import Test, TestRegistration
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_ids_by_user: dict[int, set[int]] = {}
+    for user_id, test_id in TestRegistration.objects.filter(
+        user_id__in=user_ids,
+        test__course=course,
+        result__attended=True,
+        result__passed=True,
+    ).values_list("user_id", "test_id"):
+        passed_ids_by_user.setdefault(user_id, set()).add(test_id)
+
+    next_test_by_user: dict[int, Test | None] = {}
+    for user_id in user_ids:
+        passed_ids = passed_ids_by_user.get(user_id, set())
+        next_test_by_user[user_id] = next(
+            (test for test in tests if test.id not in passed_ids), None
+        )
+    return next_test_by_user
