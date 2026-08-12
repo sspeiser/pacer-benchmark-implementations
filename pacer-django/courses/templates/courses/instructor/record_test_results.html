@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -15,9 +16,39 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+<form id="record-results-form" method="post">
     {% csrf_token %}
+    <input type="hidden" name="action" id="correction-action" value="">
+    <input type="hidden" name="change_test" id="correction-change-test" value="">
+
+    <section class="card">
+        <h2>Add participant</h2>
+        <p class="muted">Register a participant who is not yet registered for a test on this date.</p>
+        <div class="flex" style="gap: 0.5rem; flex-wrap: wrap; align-items: flex-end;">
+            <div>
+                <label for="add-participant-select">Participant</label>
+                <select id="add-participant-select" name="participant_id">
+                    {% for participant in participants %}
+                    <option value="{{ participant.user_id }}"
+                            data-next-test="{{ next_test_ids|get_item:participant.user_id|default:'' }}"
+                            {% if forloop.first %}selected{% endif %}>{{ participant.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="add-test-select">Test</label>
+                <select id="add-test-select" name="test_id">
+                    <option value="">&mdash;</option>
+                    {% for test in tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="button" id="add-participant-button" class="btn-secondary">Add participant</button>
+        </div>
+    </section>
+
+    {% if registrations %}
     <table>
         <thead>
             <tr>
@@ -27,6 +58,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -53,9 +85,9 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="" {% if not reg.result or reg.result.passed is None %}selected{% endif %}>Unset</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>Failed</option>
                     </select>
                 </td>
                 <td>
@@ -63,18 +95,80 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select name="test_id_{{ reg.id }}">
+                        <option value="">&mdash;</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}"
+                                {% if next_test_ids|get_item:reg.user_id == test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-secondary change-test-button" data-change-test="{{ reg.id }}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" id="save-results-button" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
+    {% else %}
+    <p class="muted">No registrations for this test date.</p>
+    {% endif %}
 </form>
-{% else %}
-<p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-{% endif %}
+
+<script>
+(function () {
+    var form = document.getElementById('record-results-form');
+    var actionField = document.getElementById('correction-action');
+    var changeTestField = document.getElementById('correction-change-test');
+    var participantSelect = document.getElementById('add-participant-select');
+    var testSelect = document.getElementById('add-test-select');
+    var addButton = document.getElementById('add-participant-button');
+    var saveButton = document.getElementById('save-results-button');
+
+    function submitCorrection(actionValue, changeTestValue) {
+        actionField.value = actionValue;
+        changeTestField.value = changeTestValue;
+        form.submit();
+    }
+
+    // The test select defaults to the chosen participant's next not-yet-passed
+    // test, but only until the instructor picks a test themselves.
+    var testTouched = false;
+    if (testSelect) {
+        testSelect.addEventListener('change', function () { testTouched = true; });
+    }
+    function syncTestSelect() {
+        if (!participantSelect || !testSelect || testTouched) { return; }
+        var option = participantSelect.selectedOptions[0];
+        testSelect.value = (option && option.getAttribute('data-next-test')) || '';
+    }
+    if (participantSelect) {
+        participantSelect.addEventListener('change', syncTestSelect);
+    }
+    syncTestSelect();
+
+    if (addButton) {
+        addButton.addEventListener('click', function () {
+            submitCorrection('add_participant', '');
+        });
+    }
+    if (saveButton) {
+        saveButton.addEventListener('click', function () {
+            submitCorrection('', '');
+        });
+    }
+    Array.prototype.forEach.call(
+        document.querySelectorAll('button.change-test-button'),
+        function (button) {
+            button.addEventListener('click', function () {
+                submitCorrection('', button.getAttribute('data-change-test'));
+            });
+        }
+    );
+})();
+</script>
 
 {% endblock %}
