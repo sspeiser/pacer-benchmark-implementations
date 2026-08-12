@@ -184,6 +184,11 @@ class ParticipantOverviewRow:
     tests_completed: int
     tests_due: int
     tests_failed: int
+    total_test_failures: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+    open_next_test_number: int | None
     next_unit_number: int | None
     next_unit_title: str | None
     next_test_number: int | None
@@ -662,10 +667,17 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # All registrations per user, for whole-history figures: failed
+        # sittings, last attended test, and upcoming registrations.
+        all_regs_by_user: dict[int, list[TestRegistration]] = {}
+        for reg in all_registrations:
+            all_regs_by_user.setdefault(reg.user_id, []).append(reg)
+
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         now = timezone.now()
+        today = timezone.localdate()
 
         results: list[ParticipantOverviewRow] = []
 
@@ -720,6 +732,58 @@ class ProgressCalculator:
             next_test_title: str | None = None
 
             user_registrations = registration_lookup.get(user.id, {})
+            user_all_regs = all_regs_by_user.get(user.id, [])
+
+            # Whole-history figures over every registration of this participant
+            # in the course (all runs, Demo runs excluded): total failed
+            # sittings, most recent attended test, upcoming registrations, and
+            # the failed sittings of their next test.
+            total_test_failures = 0
+            last_attended_date: date | None = None
+            registered_ahead = False
+            failed_sittings_by_test: dict[int, int] = {}
+            passed_test_ids: set[int] = set()
+
+            for reg in user_all_regs:
+                result = (
+                    reg.result if (reg and hasattr(reg, "result") and reg.result) else None
+                )
+                if result is not None and result.attended:
+                    if result.passed is True:
+                        passed_test_ids.add(reg.test_id)
+                    elif result.passed is False:
+                        total_test_failures += 1
+                        failed_sittings_by_test[reg.test_id] = (
+                            failed_sittings_by_test.get(reg.test_id, 0) + 1
+                        )
+                    attended_date = (
+                        reg.test_date.scheduled_at.date() if reg.test_date else None
+                    )
+                    if attended_date is not None and (
+                        last_attended_date is None or attended_date > last_attended_date
+                    ):
+                        last_attended_date = attended_date
+                if reg.test_date is not None and reg.test_date.scheduled_at > now:
+                    registered_ahead = True
+
+            days_since_last_attended = (
+                (today - last_attended_date).days
+                if last_attended_date is not None
+                else None
+            )
+
+            # Next test over the whole history: the lowest-numbered test with
+            # no recorded passing result. A participant who has passed every
+            # test has no next test.
+            open_next_test_number: int | None = None
+            open_failures: int | None = 0
+            for test in tests:
+                if test.id not in passed_test_ids:
+                    open_next_test_number = test.running_number
+                    open_failures = failed_sittings_by_test.get(test.id, 0)
+                    break
+            if open_next_test_number is None:
+                open_failures = None
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
@@ -779,6 +843,11 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    open_next_test_number=open_next_test_number,
                     next_unit_number=next_unit_number,
                     next_unit_title=next_unit_title,
                     next_test_number=next_test_number,
