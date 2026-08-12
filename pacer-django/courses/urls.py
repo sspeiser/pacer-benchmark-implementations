@@ -54,4 +54,7 @@ urlpatterns = [
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/add-walk-in/', instructor_views.add_walk_in, name='add_walk_in'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/change-test/', instructor_views.change_registration_test, name='change_registration_test'),
 
+    # Student detail
+    path('<slug:slug>/instructor/participants/<int:user_id>/', instructor_views.student_detail, name='student_detail'),
+
 ]
