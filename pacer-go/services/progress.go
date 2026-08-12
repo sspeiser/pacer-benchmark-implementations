@@ -413,6 +413,54 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	return result, nil
 }
 
+// NextNotYetPassedTest returns the lowest-numbered test of the course for
+// which the user has no recorded passing result. A passing result is one
+// where the participant attended and was graded as having passed; a test that
+// was failed, missed, or is merely registered-for or ungraded never counts as
+// passed. It returns nil when the user has a passing result for every test of
+// the course (or the course has no tests).
+func (p *ProgressCalculator) NextNotYetPassedTest(userID int64) (*models.Test, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+	if len(tests) == 0 {
+		return nil, nil
+	}
+
+	// Collect the tests the user has a recorded passing result for.
+	passed := make(map[int64]bool)
+	rows, err := p.db.Query(`
+		SELECT DISTINCT tr.test_id
+		FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 1`,
+		userID, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var testID int64
+		if err := rows.Scan(&testID); err != nil {
+			return nil, err
+		}
+		passed[testID] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	for _, t := range tests {
+		if !passed[t.ID] {
+			copy := t
+			return &copy, nil
+		}
+	}
+	return nil, nil
+}
+
 // ParticipantStatus computes the overall RAG status for a participant.
 func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
 	units, err := p.ComputeUnitsWithStatus(userID, pace)

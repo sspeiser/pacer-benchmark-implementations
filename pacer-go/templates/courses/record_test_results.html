@@ -6,6 +6,9 @@
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
 {{$runID := index .Data "RunID"}}
+{{$tests := index .Data "Tests"}}
+{{$participants := index .Data "Participants"}}
+{{$nextTestsJSON := index .Data "NextTestsJSON"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -13,6 +16,40 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+{{if not $tests}}
+<div class="alert alert-info">No tests defined for this course.</div>
+{{else}}
+
+<div class="card mb">
+    <h3>Add participant</h3>
+    <p class="muted small">
+        Register a participant of the course for a test on this date. Leaving the test at its
+        default registers them for their next not-yet-passed test. This does not record any grades.
+    </p>
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add/">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="add-participant">Participant</label>
+                <select name="participant_id" id="add-participant">
+                    {{range $participants}}
+                    <option value="{{.User.ID}}">{{.User.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="add-test">Test</label>
+                <select name="test_id" id="add-test">
+                    <option value="" selected>Next not-yet-passed test</option>
+                    {{range $tests}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -27,22 +64,22 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$nextTest := .NextTest}}
         <tr>
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
+                <span class="muted small">{{.User.Username}} · {{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <input type="checkbox" name="attended_{{$regID}}" value="1" style="width:auto;"
+                    {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
             </td>
             <td>
                 <input type="number" name="score_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
@@ -50,14 +87,26 @@
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
+                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>Unset</option>
+                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Passed</option>
+                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Failed</option>
                 </select>
             </td>
             <td>
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
+            </td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change/">
+                    <input type="hidden" name="registration_id" value="{{.Reg.ID}}">
+                    <select name="test_id" style="width:auto;">
+                        {{if not $nextTest}}<option value="" selected>Choose a test…</option>{{end}}
+                        {{range $tests}}
+                        <option value="{{.ID}}" {{if $nextTest}}{{if eq $nextTest.ID .ID}}selected{{end}}{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn">Change test</button>
+                </form>
             </td>
         </tr>
         {{end}}
@@ -69,7 +118,30 @@
 </form>
 {{end}}
 
+{{end}}
+
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/testdates/" class="btn">← Test dates</a>
 </div>
+
+{{if $tests}}
+<script>
+(function() {
+    var participantSelect = document.getElementById('add-participant');
+    var testSelect = document.getElementById('add-test');
+    if (!participantSelect || !testSelect) return;
+    var defaults = {{$nextTestsJSON}};
+    participantSelect.addEventListener('change', function() {
+        var target = String(defaults[participantSelect.value] || '');
+        for (var i = 0; i < testSelect.options.length; i++) {
+            if (String(testSelect.options[i].value) === target) {
+                testSelect.selectedIndex = i;
+                return;
+            }
+        }
+        testSelect.selectedIndex = 0;
+    });
+})();
+</script>
+{{end}}
 {{end}}
