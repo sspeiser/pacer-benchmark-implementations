@@ -138,7 +138,15 @@ class ParticipantInfo:
 
 @dataclass
 class RunParticipantInfo:
-    """Per-participant figures shown on a single course run's overview."""
+    """Per-participant figures shown on a single course run's overview.
+
+    Unlike the course-wide overview, ``test_failures`` here counts every
+    failed sitting over the participant's whole history in the course (a
+    test attended and graded as failing), not the number of distinct tests
+    whose latest attempt is a fail. ``next_test`` is still computed even
+    though it is no longer shown as its own column: ``open_failures`` and
+    the run's next-test summary both depend on it.
+    """
 
     user_id: int
     email: str
@@ -149,10 +157,21 @@ class RunParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
-    failed_tests: int
+    test_failures: int
     course_run_count: int
-    next_unit: Unit | None
     next_test: Test | None
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+
+
+@dataclass
+class RunTestSummary:
+    """Up-next distribution of one course test across a run's roster."""
+
+    test: Test
+    up_next: int
+    second_or_later: int
 
 
 class ProgressCalculator:
@@ -561,7 +580,6 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
-            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -570,21 +588,8 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
-            next_unit = next(
-                (
-                    ui
-                    for ui in unit_infos
-                    if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-                ),
-                None,
-            )
-            next_test = next(
-                (
-                    ti
-                    for ti in test_infos
-                    if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-                ),
-                None,
+            test_failures, next_test, open_failures, days_since, registered_ahead = (
+                self._failure_metrics(user.id)
             )
 
             cu = (
@@ -619,11 +624,140 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
-                    failed_tests=failed_tests,
+                    test_failures=test_failures,
                     course_run_count=course_run_count,
-                    next_unit=next_unit.unit if next_unit else None,
-                    next_test=next_test.test if next_test else None,
+                    next_test=next_test,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since,
+                    registered_ahead=registered_ahead,
                 )
             )
 
         return participants
+
+    def _test_history(self, user_id: int) -> list[tuple[int, bool | None, bool | None, datetime | None]]:
+        """Every test registration of the user in this course, excluding Demo runs.
+
+        Each tuple is (test_id, attended, passed, scheduled_at). attended and
+        passed are None when the registration has no recorded result yet;
+        scheduled_at is the test date's scheduled datetime, normalised to
+        Berlin time so it can be compared against ``datetime.now``.
+        Demo-run registrations are excluded so these figures read the same
+        on every run's overview, like every other count shown there.
+        """
+        rows = (
+            self.db.query(
+                TestRegistration.test_id,
+                TestResult.attended,
+                TestResult.passed,
+                TestDate.scheduled_at,
+            )
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                CourseRun.status != "demo",
+            )
+            .outerjoin(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .all()
+        )
+        history = []
+        for test_id, attended, passed, scheduled_at in rows:
+            if scheduled_at is not None and scheduled_at.tzinfo is None:
+                scheduled_at = scheduled_at.replace(tzinfo=BERLIN_TZ)
+            history.append((test_id, attended, passed, scheduled_at))
+        return history
+
+    def _failure_metrics(
+        self, user_id: int
+    ) -> tuple[int, Test | None, int | None, int | None, bool]:
+        """Derive the failure-oriented per-participant figures for a run overview.
+
+        Returns (test_failures, next_test, open_failures, days_since_last_attended,
+        registered_ahead). Everything is computed over the participant's whole
+        history in the course (every non-Demo run they are or were enrolled
+        in), consistent with the "number of course runs" figure.
+
+        - test_failures: every failed sitting (attended and graded failing).
+        - next_test: lowest-numbered test with no recorded passing result
+          (None when every test has been passed).
+        - open_failures: failed sittings of next_test, or None when the
+          participant has no next test.
+        - days_since_last_attended: whole days since the most recent attended
+          test, or None when they have never attended one.
+        - registered_ahead: whether any registration is for a future date.
+        """
+        history = self._test_history(user_id)
+
+        now = datetime.now(tz=BERLIN_TZ)
+
+        test_failures = sum(
+            1
+            for _test_id, attended, passed, _scheduled in history
+            if attended is True and passed is False
+        )
+
+        passed_test_ids = {
+            test_id
+            for test_id, attended, passed, _scheduled in history
+            if attended is True and passed is True
+        }
+        next_test: Test | None = None
+        for test in self.course.tests:  # ordered by running_number
+            if test.id not in passed_test_ids:
+                next_test = test
+                break
+
+        if next_test is None:
+            open_failures: int | None = None
+        else:
+            open_failures = sum(
+                1
+                for test_id, attended, passed, _scheduled in history
+                if test_id == next_test.id and attended is True and passed is False
+            )
+
+        attended_dates = [
+            scheduled
+            for _test_id, attended, _passed, scheduled in history
+            if attended is True and scheduled is not None
+        ]
+        if attended_dates:
+            last_attended = max(attended_dates)
+            days_since = (now.date() - last_attended.date()).days
+        else:
+            days_since = None
+
+        registered_ahead = any(
+            scheduled is not None and scheduled > now
+            for _test_id, _attended, _passed, scheduled in history
+        )
+
+        return test_failures, next_test, open_failures, days_since, registered_ahead
+
+    def get_run_next_test_summary(
+        self, participants: list[RunParticipantInfo]
+    ) -> list[RunTestSummary]:
+        """Next-test distribution across a run's roster.
+
+        For each test of the course (in running-number order) two counts over
+        the given participants: how many have that test as their next test
+        ("up next") and, of those, how many have at least one failed sitting
+        of it ("second-or-later try"). A participant who has passed every
+        test contributes to no test. Every test of the course is listed,
+        including those with an up-next count of zero.
+        """
+        summary = []
+        for test in self.course.tests:
+            up_next = 0
+            second_or_later = 0
+            for p in participants:
+                if p.next_test is None or p.next_test.id != test.id:
+                    continue
+                up_next += 1
+                if p.open_failures is not None and p.open_failures > 0:
+                    second_or_later += 1
+            summary.append(RunTestSummary(test=test, up_next=up_next, second_or_later=second_or_later))
+        return summary
