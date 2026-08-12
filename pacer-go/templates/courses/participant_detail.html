@@ -1,0 +1,92 @@
+{{define "courses/participant_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{(index .Data "Participant").Username}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$participant := index .Data "Participant"}}
+{{$stats := index .Data "Stats"}}
+{{$runs := index .Data "Runs"}}
+{{$units := index .Data "Units"}}
+{{$sittings := index .Data "Sittings"}}
+
+<h1>{{$participant.Username}}</h1>
+<p><strong>Email:</strong> {{$participant.Email}} &nbsp;·&nbsp; <strong>Pace:</strong> {{index .Data "Pace"}}</p>
+
+<section aria-labelledby="statistics-heading">
+<h2 id="statistics-heading">Statistics</h2>
+<dl class="detail-stats">
+    <div><dt>Course runs</dt><dd>{{$stats.RunCount}}</dd></div>
+    <div><dt>Units</dt><dd>{{$stats.UnitsDone}} / {{$stats.TotalUnits}}</dd></div>
+    <div><dt>Tests</dt><dd>{{$stats.TestsDone}} / {{$stats.TotalTests}}</dd></div>
+    <div><dt>Test failures</dt><dd>{{$stats.TestFailures}}</dd></div>
+    <div><dt>Open failures</dt><dd>{{if $stats.HasNextTest}}{{$stats.OpenFailures}}{{else}}—{{end}}</dd></div>
+    <div><dt>Days since last attended</dt><dd>{{if $stats.HasAttended}}{{$stats.DaysSinceAttended}}{{else}}—{{end}}</dd></div>
+    <div><dt>Registered ahead</dt><dd>{{if $stats.RegisteredAhead}}Yes{{else}}No{{end}}</dd></div>
+    <div><dt>Next test</dt><dd>{{if $stats.HasNextTest}}{{$stats.NextTest}}{{else}}None{{end}}</dd></div>
+    <div><dt>Pace</dt><dd>{{index .Data "Pace"}}</dd></div>
+    <div><dt>Overall status</dt><dd><span class="status {{$stats.StatusClass}}">{{$stats.StatusLabel}}</span></dd></div>
+</dl>
+</section>
+
+<section aria-labelledby="runs-heading">
+<h2 id="runs-heading">Course runs</h2>
+{{if $runs}}
+<ul class="card-list">
+{{range $runs}}
+    <li class="card">
+        <strong>{{.Run.Title}}</strong><br>
+        {{.Run.StartDate}} – {{.Run.EndDate}}<br>
+        <span class="status status-{{.Run.Status}}">{{.Run.StatusLabel}}</span>
+        &nbsp; Sequence: {{.Sequence}}
+    </li>
+{{end}}
+</ul>
+{{else}}<p class="muted">No course runs.</p>{{end}}
+</section>
+
+<section aria-labelledby="units-heading">
+<h2 id="units-heading">Unit progress</h2>
+<table>
+    <thead><tr><th>Unit</th><th>Status</th></tr></thead>
+    <tbody>
+    {{range $units}}
+    <tr>
+        <td>{{.Unit.RunningNumber}}. {{.Unit.Title}}</td>
+        <td>{{if .FinishedAt}}Finished — {{formatDatePtr .FinishedAt}}{{else}}In progress{{end}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="2" class="muted">No units started.</td></tr>
+    {{end}}
+    </tbody>
+</table>
+</section>
+
+<section aria-labelledby="history-heading">
+<h2 id="history-heading">Test history</h2>
+<table>
+    <thead>
+        <tr><th>Test</th><th>Date</th><th>Attended</th><th>Score (%)</th><th>Result</th><th>Note</th></tr>
+    </thead>
+    <tbody>
+    {{range $sittings}}
+    <tr>
+        <td>{{.Test.RunningNumber}}. {{.Test.Title}}</td>
+        <td>{{formatDateTime .TestDate}}</td>
+        {{if not .HasResult}}
+        <td colspan="4">Awaiting a result</td>
+        {{else}}
+        <td>{{if .Attended}}Yes{{else}}No{{end}}</td>
+        <td>{{if and .Attended .Percentage}}{{formatPercent .Percentage}}%{{else}}—{{end}}</td>
+        <td>{{if not .Attended}}—{{else if .Passed}}{{if derefBoolPtr .Passed}}Passed{{else}}Failed{{end}}{{else}}—{{end}}</td>
+        <td>{{if .Note}}{{.Note}}{{else}}—{{end}}</td>
+        {{end}}
+    </tr>
+    {{else}}
+    <tr><td colspan="6" class="muted">No test registrations.</td></tr>
+    {{end}}
+    </tbody>
+</table>
+</section>
+
+<p class="mt"><a class="btn" href="/courses/{{.Course.Slug}}/instructor/courseruns">← Course runs</a></p>
+{{end}}
