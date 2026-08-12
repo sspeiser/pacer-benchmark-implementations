@@ -14,18 +14,41 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+<div class="card mb">
+  <h2>Add participant</h2>
+  <form id="add-walkin-form" method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/add-registration">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="add-participant">Participant</label>
+    <select id="add-participant" name="participant" style="min-width:180px">
+      {% for p in participants %}
+        <option value="{{ p.id }}" data-next-test="{{ next_test_by_user.get(p.id).id if next_test_by_user.get(p.id) else '' }}">{{ p.username }}</option>
+      {% endfor %}
+    </select>
+    <label for="add-test">Test</label>
+    <select id="add-test" name="test" style="min-width:220px">
+      <option value="">—</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +56,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else "—" }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,6 +77,19 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <select name="test" form="change-test-form-{{ reg.id }}"
+                data-next-test="{{ next_test_by_user.get(reg.user_id).id if next_test_by_user.get(reg.user_id) else '' }}"
+                style="min-width:180px">
+                <option value="">—</option>
+                {% for t in tests %}
+                  <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="button" form="change-test-form-{{ reg.id }}"
+                onclick="document.getElementById('change-test-form-{{ reg.id }}').submit()"
+                class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Change test</button>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
@@ -60,11 +97,46 @@
 
     <div class="flex mt">
       <button type="submit" class="btn btn-primary">Save Results</button>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a></p>
+      <p><a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a></p>
     </div>
   </form>
+
+  {% for reg in registrations %}
+    <form id="change-test-form-{{ reg.id }}" method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/registrations/{{ reg.id }}/change-test">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
+  {% endfor %}
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Keep each "test" select defaulting to the chosen participant's next
+  // not-yet-passed test: the add control follows the selected participant,
+  // and every per-row change control follows its registration's participant.
+  (function () {
+    function syncSelect(select, nextTestId) {
+      select.value = nextTestId ? String(nextTestId) : "";
+    }
+
+    var addParticipant = document.getElementById('add-participant');
+    var addTest = document.getElementById('add-test');
+    if (addParticipant && addTest) {
+      function syncAddTest() {
+        var opt = addParticipant.options[addParticipant.selectedIndex];
+        var next = opt ? opt.getAttribute('data-next-test') : '';
+        syncSelect(addTest, next);
+      }
+      addParticipant.addEventListener('change', syncAddTest);
+      syncAddTest();
+    }
+
+    document.querySelectorAll('select[data-next-test]').forEach(function (select) {
+      syncSelect(select, select.getAttribute('data-next-test'));
+    });
+  })();
+</script>
 {% endblock %}
