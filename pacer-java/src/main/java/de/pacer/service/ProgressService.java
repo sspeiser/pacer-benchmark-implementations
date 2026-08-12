@@ -438,16 +438,29 @@ public class ProgressService {
      */
     public record RunOverviewRow(
             User user,
+            String pace,
             int courseRunCount,
             int unitsCompleted,
             int totalUnits,
             int testsPassed,
             int testsRegistered,
+            String nextTest,
             ParticipantStatus status,
             int testFailures,               // total failed sittings across the whole history
             Integer openFailures,           // failed sittings of the next test; null if none
             Integer daysSinceLastAttended,  // whole days since last attended test; null if never
             boolean registeredAhead         // has a registration for a still-future date
+    ) {}
+
+    public record TestSitting(TestRegistration registration, TestResult result) {}
+
+    public record StudentDetail(
+            User user,
+            String pace,
+            RunOverviewRow statistics,
+            List<CourseRunEnrollment> enrollments,
+            List<UnitProgress> unitProgress,
+            List<TestSitting> testSittings
     ) {}
 
     /** One row of the next-test distribution summary — one per course test, in order. */
@@ -523,8 +536,8 @@ public class ProgressService {
                     ? null
                     : (int) ChronoUnit.DAYS.between(lastAttended.toLocalDate(), now.toLocalDate());
 
-            rows.add(new RunOverviewRow(user, b.courseRunCount(), b.unitsCompleted(), b.totalUnits(),
-                    b.testsPassed(), b.testsRegistered(), b.status(),
+            rows.add(new RunOverviewRow(user, b.pace(), b.courseRunCount(), b.unitsCompleted(), b.totalUnits(),
+                    b.testsPassed(), b.testsRegistered(), b.nextTest(), b.status(),
                     totalFailures, openFailures, daysSinceLastAttended, registeredAhead));
         }
 
@@ -534,5 +547,36 @@ public class ProgressService {
             summary.add(new RunTestSummaryRow(t.getRunningNumber(), t.getTitle(), upNext[i], secondTry[i]));
         }
         return new RunOverviewData(rows, summary);
+    }
+
+    /** Builds the instructor's read-only, whole-course history for one student. */
+    public StudentDetail getStudentDetail(Course course, CourseUser courseUser) {
+        User student = courseUser.getUser();
+        RunOverviewRow statistics = getRunOverview(course, List.of(courseUser)).rows().stream()
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Student is not available in this course"));
+
+        List<CourseRunEnrollment> enrollments = new ArrayList<>(
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()));
+        enrollments.sort(Comparator
+                .comparing((CourseRunEnrollment e) -> e.getCourseRun().getStartDate(),
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(CourseRunEnrollment::getSequence));
+
+        List<UnitProgress> unitProgress = unitProgressRepository
+                .findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .filter(up -> up.getStartedAt() != null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .toList();
+
+        List<TestSitting> sittings = new ArrayList<>();
+        for (TestRegistration registration :
+                testRegistrationRepository.findHistoryByUserAndCourseId(student, course.getId())) {
+            sittings.add(new TestSitting(registration,
+                    testResultRepository.findByTestRegistration(registration).orElse(null)));
+        }
+
+        return new StudentDetail(student, courseUser.getPace(), statistics,
+                enrollments, unitProgress, sittings);
     }
 }

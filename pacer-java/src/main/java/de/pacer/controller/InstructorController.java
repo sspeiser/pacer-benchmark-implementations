@@ -701,6 +701,35 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail (whole history in this course)
+    // =========================================================================
+
+    @GetMapping("/students/{studentId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long studentId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        CourseUser courseUser = courseUserRepository.findByUserAndCourse(student, course)
+                .filter(CourseUser::isParticipant)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        // The association is lazy and open-in-view is disabled; retain the already-loaded user.
+        courseUser.setUser(student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", progressService.getStudentDetail(course, courseUser));
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================
 
