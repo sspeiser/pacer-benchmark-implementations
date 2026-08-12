@@ -700,6 +700,40 @@ public class InstructorController {
         return "courses/course_run_overview";
     }
 
+    @GetMapping("/participants/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        CourseUser participant = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        boolean hasRunHistory = !courseRunEnrollmentRepository
+                .findByUserAndCourseId(student, course.getId()).isEmpty();
+        if ((participant == null || !participant.isParticipant()) && !hasRunHistory) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if (participant == null) {
+            participant = new CourseUser();
+            participant.setCourse(course);
+            participant.setPace("normal");
+        }
+        // Keep the fully-loaded target on the detached CourseUser passed to the service.
+        participant.setUser(student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("detail", progressService.getStudentDetail(course, participant));
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
     // =========================================================================
     // Course-run enrollments (enroll / remove participants of one run)
     // =========================================================================

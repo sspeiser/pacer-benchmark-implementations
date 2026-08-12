@@ -463,6 +463,61 @@ public class ProgressService {
             List<RunTestSummaryRow> testSummary
     ) {}
 
+    /** Read-only, whole-course-history data used by the instructor's student page. */
+    public record StudentUnitRow(Unit unit, LocalDateTime finishedAt) {}
+
+    public record StudentTestSitting(TestRegistration registration, TestResult result) {}
+
+    public record StudentDetailData(
+            RunOverviewRow statistics,
+            String pace,
+            String nextTest,
+            List<CourseRunEnrollment> enrollments,
+            List<StudentUnitRow> units,
+            List<StudentTestSitting> sittings
+    ) {}
+
+    public StudentDetailData getStudentDetail(Course course, de.pacer.domain.CourseUser participant) {
+        User student = participant.getUser();
+        RunOverviewRow statistics = getRunOverview(course, List.of(participant)).rows().stream()
+                .findFirst()
+                .orElseThrow();
+
+        List<CourseRunEnrollment> enrollments = new ArrayList<>(
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()));
+        enrollments.sort(Comparator
+                .comparing((CourseRunEnrollment e) -> e.getCourseRun().getStartDate())
+                .thenComparingInt(CourseRunEnrollment::getSequence));
+
+        List<StudentUnitRow> unitRows = unitProgressRepository
+                .findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .filter(up -> up.getStartedAt() != null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .map(up -> new StudentUnitRow(up.getUnit(), up.getFinishedAt()))
+                .toList();
+
+        List<TestRegistration> registrations = testRegistrationRepository
+                .findByUserAndCourseIdWithDetails(student, course.getId());
+        List<StudentTestSitting> sittings = registrations.stream()
+                .map(registration -> new StudentTestSitting(registration,
+                        testResultRepository.findByTestRegistration(registration).orElse(null)))
+                .toList();
+
+        Set<Long> passedTestIds = sittings.stream()
+                .filter(s -> s.result() != null && s.result().isAttended()
+                        && Boolean.TRUE.equals(s.result().getPassed()))
+                .map(s -> s.registration().getTest().getId())
+                .collect(Collectors.toSet());
+        String nextTest = testRepository.findByCourseOrderByRunningNumber(course).stream()
+                .filter(test -> !passedTestIds.contains(test.getId()))
+                .map(test -> test.getRunningNumber() + ". " + test.getTitle())
+                .findFirst()
+                .orElse("None");
+
+        return new StudentDetailData(statistics, participant.getPace(), nextTest,
+                enrollments, unitRows, sittings);
+    }
+
     public RunOverviewData getRunOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<ParticipantOverviewRow> base = getInstructorOverview(course, participants);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
