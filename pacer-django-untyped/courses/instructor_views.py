@@ -20,7 +20,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, IntegerField, Q, When
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
@@ -35,6 +35,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -527,6 +528,72 @@ def course_run_overview(request, slug, course_run_id, ctx=None):
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, user_id, ctx=None):
+    """Show one participant's complete, read-only course history."""
+    assert ctx is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=ctx.course,
+        user_id=user_id,
+        is_participant=True,
+    )
+    participant = next(
+        (
+            row
+            for row in ProgressCalculator(ctx.course).get_instructor_overview()
+            if row.user_id == user_id
+        ),
+        None,
+    )
+    if participant is None:
+        raise Http404
+    participant.tests_failed = TestResult.objects.filter(
+        test_registration__user_id=user_id,
+        test_registration__test__course=ctx.course,
+        test_registration__test_date__course_run__status__in=("active", "completed"),
+        attended=True,
+        passed=False,
+    ).count()
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user_id=user_id,
+            course_run__course=ctx.course,
+        )
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+    unit_progress = (
+        UnitProgress.objects.filter(user_id=user_id, unit__course=ctx.course)
+        .filter(Q(started_at__isnull=False) | Q(finished_at__isnull=False))
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    registrations = (
+        TestRegistration.objects.filter(user_id=user_id, test__course=ctx.course)
+        .select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "course_user": course_user,
+            "participant": participant,
+            "enrollments": enrollments,
+            "unit_progress": unit_progress,
+            "registrations": registrations,
         },
     )
 
