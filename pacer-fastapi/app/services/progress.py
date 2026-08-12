@@ -125,6 +125,7 @@ class TestInfo:
 class ParticipantInfo:
     user_id: int
     email: str
+    username: str
     full_name: str
     pace: str
     overdue_units: int
@@ -508,7 +509,7 @@ class ProgressCalculator:
             "registered_ahead": registered_ahead,
         }
 
-    def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+    def get_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
         history = self._history_metrics(user.id)
@@ -573,6 +574,7 @@ class ProgressCalculator:
         return ParticipantInfo(
             user_id=user.id,
             email=user.email,
+            username=user.username,
             full_name=user.full_name,
             pace=pace,
             overdue_units=overdue_units,
@@ -620,7 +622,7 @@ class ProgressCalculator:
             .all()
         )
 
-        return [self._build_participant_info(cu.user, cu.pace) for cu in course_users]
+        return [self.get_participant_info(cu.user, cu.pace) for cu in course_users]
 
     def get_run_participant_overview(self, course_run: CourseRun) -> list[ParticipantInfo]:
         """Return an overview scoped to the participants enrolled in one run."""
@@ -648,6 +650,6 @@ class ProgressCalculator:
                 .first()
             )
             pace = cu.pace if cu else "normal"
-            participants.append(self._build_participant_info(user, pace))
+            participants.append(self.get_participant_info(user, pace))
 
         return participants
