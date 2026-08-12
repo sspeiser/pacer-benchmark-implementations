@@ -10,6 +10,10 @@ This module exports the main service functions and classes:
 - TestStatusResult: Dataclass with test status information
 - ParticipantStatus: Enum of overall participant status
 - ParticipantOverviewRow: Dataclass for instructor overview table
+- next_not_passed_test: Participant's next not-yet-passed test
+- next_not_passed_tests_by_user: Batched next not-yet-passed test lookup
+- register_walk_in: Register a walk-in participant for a test date
+- move_registration: Re-point a registration to a different test
 """
 
 
@@ -23,6 +27,12 @@ from .progress import (
     UnitStatus,
     UnitStatusResult,
 )
+from .registrations import (
+    move_registration,
+    next_not_passed_test,
+    next_not_passed_tests_by_user,
+    register_walk_in,
+)
 
 __all__ = [
     "ParticipantOverviewRow",
@@ -33,4 +43,8 @@ __all__ = [
     "UnitStatus",
     "UnitStatusResult",
     "log_activity",
+    "move_registration",
+    "next_not_passed_test",
+    "next_not_passed_tests_by_user",
+    "register_walk_in",
 ]
