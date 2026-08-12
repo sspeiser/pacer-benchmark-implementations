@@ -387,7 +387,8 @@ public class CourseController {
     public String materialClick(@PathVariable String slug,
                                 @PathVariable int n,
                                 @PathVariable Long materialId,
-                                @AuthenticationPrincipal UserDetails principal) {
+                                @AuthenticationPrincipal UserDetails principal,
+                                jakarta.servlet.http.HttpServletResponse response) throws Exception {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
@@ -403,7 +404,8 @@ public class CourseController {
         activityService.log(user, course, ActivityService.MATERIAL_CLICK, "material", material.getId());
 
         if (material.getLink() != null && !material.getLink().isBlank()) {
-            return "redirect:" + material.getLink();
+            response.sendRedirect(material.getLink());
+            return null;
         }
         return "redirect:/courses/" + slug + "/units/" + n;
     }

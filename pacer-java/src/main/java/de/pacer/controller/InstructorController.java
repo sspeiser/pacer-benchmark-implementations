@@ -295,6 +295,38 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    @GetMapping("/participants/{userId}/detail")
+    @Transactional(readOnly = true)
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Resolve the student by ID
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Look up student's course enrollment
+        de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        String pace = cu != null ? cu.getPace() : "normal";
+
+        de.pacer.web.dto.StudentDetailData detail = progressService.getStudentDetail(course, student, cu, pace);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course runs
     // =========================================================================
 
