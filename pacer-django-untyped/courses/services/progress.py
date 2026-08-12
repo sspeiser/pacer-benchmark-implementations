@@ -801,8 +801,7 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
-            if course_run is not None:
-                tests_failed = len(failed_sittings)
+            tests_failed = len(failed_sittings)
             open_failures = None
             if next_test_id is not None:
                 open_failures = sum(
