@@ -25,6 +25,7 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    UnitProgress,
     User,
 )
 
@@ -689,6 +690,115 @@ def course_run_overview(
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update({"course_run": course_run, "participants": participants, "next_test_summary": next_test_summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/students/{user_id}/")
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student belongs to this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Student not found in this course")
+
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    # Build participant info (headline statistics)
+    calc = ProgressCalculator(db, ctx.course)
+    course_runs_count = calc._count_course_runs(user_id)
+    participant_info = calc._build_participant_info(student, course_user.pace, course_runs_count=course_runs_count)
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress: finished and in-progress units
+    all_unit_progress = (
+        db.query(UnitProgress)
+        .join(UnitProgress.unit)
+        .filter(
+            UnitProgress.user_id == user_id,
+            UnitProgress.unit_id.in_([u.id for u in ctx.course.units]),
+        )
+        .all()
+    )
+
+    finished_units = []
+    in_progress_units = []
+    for up in all_unit_progress:
+        if up.finished_at:
+            finished_units.append(up)
+        elif up.started_at:
+            in_progress_units.append(up)
+
+    # Sort by unit running_number
+    finished_units.sort(key=lambda up: up.unit.running_number)
+    in_progress_units.sort(key=lambda up: up.unit.running_number)
+
+    # Test history: all registrations across all runs of the course
+    all_course_test_ids = [t.id for t in ctx.course.tests]
+
+    # Get test date IDs across ALL course runs (not just enrolled ones)
+    all_test_date_ids = (
+        db.query(TestDate.id)
+        .join(TestDate.test)
+        .filter(
+            TestDate.course_run_id.in_(
+                db.query(CourseRun.id).filter(CourseRun.course_id == ctx.course.id)
+            ),
+            TestDate.test_id.in_(all_course_test_ids),
+        )
+        .with_entities(TestDate.id)
+        .all()
+    )
+    all_test_date_ids = [td[0] for td in all_test_date_ids]
+
+    registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .filter(
+            TestRegistration.user_id == user_id,
+            TestRegistration.test_id.in_(all_course_test_ids),
+        )
+        .order_by(TestDate.scheduled_at, TestRegistration.registered_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "course_user": course_user,
+            "participant_info": participant_info,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course-run enrollments ----

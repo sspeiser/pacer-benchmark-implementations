@@ -429,7 +429,7 @@ async def mark_goal(
 
 # ---- Material click ----
 
-@router.post("/{slug}/units/{n}/materials/{material_id}/click")
+@router.post("/{slug}/units/{n}/materials/{material_id}/click/")
 async def material_click(
     slug: str,
     n: int,
