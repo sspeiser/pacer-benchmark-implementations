@@ -258,6 +258,39 @@ public class InstructorController {
         return "courses/manage_participants";
     }
 
+    @GetMapping("/participants/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        CourseUser courseUser = courseUserRepository.findByUserAndCourse(student, course).orElseGet(() -> {
+            CourseUser fallback = new CourseUser();
+            fallback.setUser(student);
+            fallback.setCourse(course);
+            fallback.setPace("normal");
+            return fallback;
+        });
+        // findByUserAndCourse returns a detached CourseUser whose user relation is lazy;
+        // use the already resolved target so the detail service has the real student loaded.
+        courseUser.setUser(student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", progressService.getStudentDetail(course, courseUser));
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
     @PostMapping("/participants/{id}/remove")
     public String removeParticipant(@PathVariable String slug,
                                     @PathVariable Long id,

@@ -535,4 +535,75 @@ public class ProgressService {
         }
         return new RunOverviewData(rows, summary);
     }
+
+    // =========================================================================
+    // Instructor student detail
+    // =========================================================================
+
+    public record StudentRunRow(
+            String title, LocalDate startDate, LocalDate endDate, String status, int sequence
+    ) {}
+
+    public record StudentUnitRow(
+            int number, String title, boolean finished, LocalDateTime finishedAt
+    ) {}
+
+    /** Raw recorded facts for one registration; null result fields mean no result exists yet. */
+    public record StudentTestSittingRow(
+            int number, String title, LocalDateTime scheduledAt, Boolean attended,
+            String percentage, Boolean passed, String notes
+    ) {}
+
+    public record StudentDetailData(
+            User student,
+            String pace,
+            RunOverviewRow statistics,
+            String nextTest,
+            List<StudentRunRow> runs,
+            List<StudentUnitRow> units,
+            List<StudentTestSittingRow> sittings
+    ) {}
+
+    /** Builds the read-only, whole-course history shown to an instructor. */
+    public StudentDetailData getStudentDetail(Course course, CourseUser courseUser) {
+        User student = courseUser.getUser();
+        RunOverviewRow statistics = getRunOverview(course, List.of(courseUser)).rows().stream()
+                .findFirst().orElseThrow();
+        ParticipantOverviewRow base = getInstructorOverview(course, List.of(courseUser)).stream()
+                .findFirst().orElseThrow();
+
+        List<StudentRunRow> runs = courseRunEnrollmentRepository
+                .findByUserAndCourseId(student, course.getId()).stream()
+                .sorted(Comparator.comparing((CourseRunEnrollment e) -> e.getCourseRun().getStartDate())
+                        .thenComparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentRunRow(e.getCourseRun().getTitle(),
+                        e.getCourseRun().getStartDate(), e.getCourseRun().getEndDate(),
+                        e.getCourseRun().getStatusLabel(), e.getSequence()))
+                .toList();
+
+        List<StudentUnitRow> units = unitProgressRepository
+                .findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .filter(up -> up.getStartedAt() != null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .map(up -> new StudentUnitRow(up.getUnit().getRunningNumber(), up.getUnit().getTitle(),
+                        up.getFinishedAt() != null, up.getFinishedAt()))
+                .toList();
+
+        List<StudentTestSittingRow> sittings = new ArrayList<>();
+        for (TestRegistration registration : testRegistrationRepository
+                .findHistoryByUserAndCourseId(student, course.getId())) {
+            TestResult result = testResultRepository.findByTestRegistration(registration).orElse(null);
+            sittings.add(new StudentTestSittingRow(
+                    registration.getTest().getRunningNumber(), registration.getTest().getTitle(),
+                    registration.getTestDate().getScheduledAt(),
+                    result == null ? null : result.isAttended(),
+                    result == null || result.getPercentage() == null ? null
+                            : java.math.BigDecimal.valueOf(result.getPercentage()).stripTrailingZeros().toPlainString(),
+                    result == null ? null : result.getPassed(),
+                    result == null ? null : result.getNotes()));
+        }
+
+        return new StudentDetailData(student, courseUser.getPace(), statistics, base.nextTest(),
+                runs, units, sittings);
+    }
 }
