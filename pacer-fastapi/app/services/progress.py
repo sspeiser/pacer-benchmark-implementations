@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     Course,
@@ -448,6 +448,42 @@ class ProgressCalculator:
             )
 
         return result
+
+    def get_next_not_passed_test(self, user_id: int) -> Test | None:
+        """Return the participant's next not-yet-passed test, or None.
+
+        The next not-yet-passed test is the lowest-numbered test of the course
+        for which the participant has no recorded passing result. A passing
+        result is one where the participant attended and was graded as having
+        passed; tests that were failed, missed, or merely registered-for or
+        ungraded do not count as passed. None is returned when the participant
+        has a passing result for every test.
+        """
+        tests = self.course.tests  # ordered by running_number
+        if not tests:
+            return None
+
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .options(selectinload(TestRegistration.result))
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .all()
+        )
+        passed_test_ids: set[int] = set()
+        for reg in registrations:
+            result = reg.result
+            if result and result.attended and result.passed:
+                passed_test_ids.add(reg.test_id)
+
+        for test in tests:
+            if test.id not in passed_test_ids:
+                return test
+        return None
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
