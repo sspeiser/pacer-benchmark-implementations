@@ -381,6 +381,38 @@ public class ProgressService {
     }
 
     /**
+     * The participant's next not-yet-passed test: the lowest-numbered test in the
+     * course for which they have no recorded passing result (attended and graded
+     * as passed). A test that was failed, missed, or is merely registered-for or
+     * ungraded does not count as passed, so it can still be the next test.
+     * Returns {@code null} when the participant has a passing result for every
+     * test of the course.
+     */
+    public Test nextNotYetPassedTest(Course course, User user) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        if (tests.isEmpty()) return null;
+
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            registrationsByTestId.computeIfAbsent(reg.getTest().getId(), k -> new ArrayList<>()).add(reg);
+        }
+
+        for (Test test : tests) {
+            boolean passed = false;
+            for (TestRegistration reg : registrationsByTestId.getOrDefault(test.getId(), List.of())) {
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) {
+                    passed = true;
+                    break;
+                }
+            }
+            if (!passed) return test;
+        }
+        return null;
+    }
+
+    /**
      * Number of course runs the user is enrolled in that are not Demo runs.
      * Demo-run enrollments never contribute to progression figures (see the
      * multi-run spec), so they are not counted on any overview.
