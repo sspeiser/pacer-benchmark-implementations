@@ -19,6 +19,10 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
     List<TestRegistration> findByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
 
+    // Also eager-loads the test so callers can read tr.getTest() without open-in-view.
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
+    List<TestRegistration> findByUserAndCourseIdWithTest(@Param("user") User user, @Param("courseId") Long courseId);
+
     // Also eager-loads the test date's course run so callers can read the run's
     // status (e.g. to exclude Demo-run results from progression figures) without
     // open-in-view; testDate.courseRun is otherwise LAZY.
