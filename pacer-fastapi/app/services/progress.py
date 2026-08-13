@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -153,6 +154,7 @@ class RunParticipantInfo:
 
     user_id: int
     email: str
+    username: str
     full_name: str
     pace: str
     status: ParticipantStatus
@@ -614,6 +616,97 @@ class ProgressCalculator:
             summary.append({"test": test, "up_next": up_next, "second_plus": second_plus})
         return summary
 
+    def get_participant_figures(self, user_id: int) -> RunParticipantInfo | None:
+        """Per-participant headline figures over the user's whole history.
+
+        Exactly the figures a run's overview shows for one participant, so a
+        student detail page reads the same numbers as the overview. Returns
+        None for staff users and for users with no participant record in the
+        course (both are kept out of every overview).
+        """
+        user = self.db.get(User, user_id)
+        if user is None or user.is_staff:
+            return None
+
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if cu is None:
+            return None
+
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        test_infos = self.get_test_progress_for_user(user_id)
+
+        overdue_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+        )
+        completed_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        )
+        passed_tests = sum(
+            1
+            for ti in test_infos
+            if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        )
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        # Test figures over the participant's whole history in the course:
+        # total failed sittings, open failures on their next test, days
+        # since their last attended test and whether any registration is
+        # still ahead of them.
+        metrics = self._user_test_metrics(user_id)
+        pace = cu.pace if cu else "normal"
+
+        # Number of (non-Demo) course runs this participant is enrolled in.
+        # Demo enrollments are excluded so this reads the same on every run's
+        # overview and is unaffected by Demo-run enrollments.
+        course_run_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
+        return RunParticipantInfo(
+            user_id=user.id,
+            email=user.email,
+            username=user.username,
+            full_name=user.full_name,
+            pace=pace,
+            status=status,
+            completed_units=completed_units,
+            total_units=len(unit_infos),
+            passed_tests=passed_tests,
+            total_tests=len(test_infos),
+            course_run_count=course_run_count,
+            total_failed_sittings=metrics["total_failed_sittings"],
+            open_failures=metrics["open_failures"],
+            days_since_last_attended=metrics["days_since_last_attended"],
+            registered_ahead=metrics["registered_ahead"],
+            next_test=metrics["next_test"],
+        )
+
     def get_run_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
         """Return per-participant overview figures scoped to one run's roster.
 
@@ -621,8 +714,6 @@ class ProgressCalculator:
         (they are a function of the participant's own enrollments, pace and
         records); only the roster is scoped to the given run's enrollments.
         """
-        from app.models import CourseUser
-
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run.id)
@@ -638,84 +729,8 @@ class ProgressCalculator:
 
         participants = []
         for enrollment in enrollments:
-            user = enrollment.user
-            if user.is_staff:
-                continue
-            unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
-
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
-            completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            )
-            passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-            )
-
-            if overdue_units >= 4 or overdue_tests >= 2:
-                status = ParticipantStatus.RED
-            elif overdue_units >= 2 or overdue_tests >= 1:
-                status = ParticipantStatus.YELLOW
-            else:
-                status = ParticipantStatus.GREEN
-
-            # Test figures over the participant's whole history in the course:
-            # total failed sittings, open failures on their next test, days
-            # since their last attended test and whether any registration is
-            # still ahead of them. The next test itself is still needed for
-            # the open-failures figure and the next-test summary below.
-            metrics = self._user_test_metrics(user.id)
-
-            cu = (
-                self.db.query(CourseUser)
-                .filter(CourseUser.user_id == user.id, CourseUser.course_id == self.course.id)
-                .first()
-            )
-            pace = cu.pace if cu else "normal"
-
-            # Number of (non-Demo) course runs this participant is enrolled
-            # in. Demo enrollments are excluded so this reads the same on
-            # every run's overview and is unaffected by Demo-run enrollments.
-            course_run_count = (
-                self.db.query(CourseRunEnrollment)
-                .join(CourseRunEnrollment.course_run)
-                .filter(
-                    CourseRunEnrollment.user_id == user.id,
-                    CourseRun.course_id == self.course.id,
-                    CourseRun.status != "demo",
-                )
-                .count()
-            )
-
-            participants.append(
-                RunParticipantInfo(
-                    user_id=user.id,
-                    email=user.email,
-                    full_name=user.full_name,
-                    pace=pace,
-                    status=status,
-                    completed_units=completed_units,
-                    total_units=len(unit_infos),
-                    passed_tests=passed_tests,
-                    total_tests=len(test_infos),
-                    course_run_count=course_run_count,
-                    total_failed_sittings=metrics["total_failed_sittings"],
-                    open_failures=metrics["open_failures"],
-                    days_since_last_attended=metrics["days_since_last_attended"],
-                    registered_ahead=metrics["registered_ahead"],
-                    next_test=metrics["next_test"],
-                )
-            )
+            info = self.get_participant_figures(enrollment.user_id)
+            if info is not None:
+                participants.append(info)
 
         return participants
