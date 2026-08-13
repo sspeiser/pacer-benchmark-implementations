@@ -92,6 +92,57 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail
+    // =========================================================================
+
+    /**
+     * Read-only detail page for one student of the course: headline statistics
+     * (as on the run overview), the course runs they are enrolled in, their unit
+     * progress, and their complete test history. Only instructors may view it;
+     * the student must belong to the course (a participant or enrolled in a run).
+     */
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        boolean participant = courseUserRepository.findByUserAndCourse(student, course)
+                .map(CourseUser::isParticipant)
+                .orElse(false);
+        boolean enrolled = !courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).isEmpty();
+        if (!participant && !enrolled) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found in course");
+        }
+
+        // Enrolled users without a course_user row get a synthetic (non-persisted)
+        // record so the page can still render progress figures for them, exactly
+        // as the run overview does.
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        if (cu == null) {
+            cu = new CourseUser();
+            cu.setCourse(course);
+            cu.setPace("normal");
+        }
+        // Attach the fully-initialized user to the CourseUser instead of leaving
+        // the lazy proxy behind (the page reads name/email off it while rendering).
+        cu.setUser(student);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", progressService.getStudentDetail(course, cu));
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Dashboard
     // =========================================================================
 

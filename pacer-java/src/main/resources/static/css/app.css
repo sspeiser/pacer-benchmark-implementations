@@ -39,6 +39,10 @@ button:hover, .btn:hover { background: var(--bg); }
 .muted { color: var(--muted); } .small { font-size: 0.85rem; } .inline { display: inline; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
 .grid { display: grid; gap: 1rem; } .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem 1.5rem; margin: 0; }
+.stat { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
+.stat dt { color: var(--muted); font-size: 0.85rem; }
+.stat dd { margin: 0; font-weight: 600; text-align: right; }
 .flex { display: flex; gap: 0.5rem; align-items: center; } .flex-between { justify-content: space-between; }
 .mb { margin-bottom: 1rem; } .mb-2 { margin-bottom: 2rem; } .mt { margin-top: 1rem; }
 .container-sm { max-width: 400px; margin: 2rem auto; } .container-md { max-width: 600px; margin: 0 auto; }

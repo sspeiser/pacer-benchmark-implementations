@@ -570,6 +570,74 @@ public class ProgressService {
         return rows;
     }
 
+    // =========================================================================
+    // Student detail (instructor-facing)
+    // =========================================================================
+
+    /** One course run the student is (or was) enrolled in, with their sequence in it. */
+    public record StudentCourseRunRow(CourseRun run, int sequence) {}
+
+    /** One unit the student has progress on: started, and finished when finishedAt is set. */
+    public record StudentUnitRow(Unit unit, LocalDateTime startedAt, LocalDateTime finishedAt) {}
+
+    /** One test sitting: a registration, its test, its date, and its recorded result if any. */
+    public record StudentTestSittingRow(Test test, LocalDateTime testDate, TestResult result, boolean awaitingResult) {}
+
+    /**
+     * Everything the student detail page shows: the headline statistics (the same
+     * row the run overview renders), the course runs the student is enrolled in,
+     * their finished and in-progress units, and their complete test history.
+     */
+    public record StudentDetail(
+            User user,
+            String pace,
+            ParticipantOverviewRow overview,
+            List<StudentCourseRunRow> courseRuns,
+            List<StudentUnitRow> finishedUnits,
+            List<StudentUnitRow> inProgressUnits,
+            List<StudentTestSittingRow> testSittings
+    ) {}
+
+    /**
+     * Gathers the full picture for one student of a course: headline statistics
+     * (computed exactly as the run overview computes them, so the figures match),
+     * the course runs they are enrolled in (in enrollment order), their finished
+     * and in-progress units, and every test registration with its recorded result.
+     */
+    public StudentDetail getStudentDetail(Course course, CourseUser cu) {
+        User user = cu.getUser();
+        String pace = cu.getPace();
+        ParticipantOverviewRow overview = getInstructorOverview(course, List.of(cu)).get(0);
+
+        List<StudentCourseRunRow> courseRuns = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())
+                .stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentCourseRunRow(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        List<StudentUnitRow> finishedUnits = new ArrayList<>();
+        List<StudentUnitRow> inProgressUnits = new ArrayList<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId())) {
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnitRow(up.getUnit(), up.getStartedAt(), up.getFinishedAt()));
+            } else if (up.getStartedAt() != null) {
+                inProgressUnits.add(new StudentUnitRow(up.getUnit(), up.getStartedAt(), null));
+            }
+        }
+        finishedUnits.sort(Comparator.comparingInt(r -> r.unit().getRunningNumber()));
+        inProgressUnits.sort(Comparator.comparingInt(r -> r.unit().getRunningNumber()));
+
+        List<StudentTestSittingRow> testSittings = new ArrayList<>();
+        for (TestRegistration tr : testRegistrationRepository.findByUserAndCourseIdWithTest(user, course.getId())) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            testSittings.add(new StudentTestSittingRow(tr.getTest(), tr.getTestDate().getScheduledAt(), result, result == null));
+        }
+        testSittings.sort(Comparator.comparing(StudentTestSittingRow::testDate)
+                .thenComparingInt(r -> r.test().getRunningNumber()));
+
+        return new StudentDetail(user, pace, overview, courseRuns, finishedUnits, inProgressUnits, testSittings);
+    }
+
     /**
      * The run overview's next-test summary: for each test of the course, how many
      * of this run's participants have that test up next (as their next not-yet-
