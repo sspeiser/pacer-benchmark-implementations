@@ -3,18 +3,16 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
-    LearningGoal,
-    LearningGoalProgress,
     Test,
     TestDate,
     TestRegistration,
@@ -148,10 +146,42 @@ class ParticipantInfo:
 
 
 @dataclass
+class ParticipantDetail:
+    """Everything the instructor's per-participant (read-only) detail page shows.
+
+    Figures are computed exactly as on a course run's overview so the page
+    always matches what the overview shows for the same participant: unit and
+    test progress across the participant's whole history in the course, with
+    Demo-run enrollments excluded, as everywhere in Pacer.
+    """
+
+    user_id: int
+    username: str
+    email: str
+    pace: str
+    status: ParticipantStatus
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    course_run_count: int
+    total_failed_sittings: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+    next_test: Test | None
+    runs: list[CourseRunEnrollment]
+    finished_units: list[UnitInfo]
+    in_progress_units: list[UnitInfo]
+    sittings: list[TestRegistration]
+
+
+@dataclass
 class RunParticipantInfo:
     """Per-participant figures shown on a single course run's overview."""
 
     user_id: int
+    username: str
     email: str
     full_name: str
     pace: str
@@ -701,6 +731,7 @@ class ProgressCalculator:
             participants.append(
                 RunParticipantInfo(
                     user_id=user.id,
+                    username=user.username,
                     email=user.email,
                     full_name=user.full_name,
                     pace=pace,
@@ -719,3 +750,128 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_participant_detail(self, user_id: int) -> ParticipantDetail | None:
+        """Everything the instructor's per-participant detail page shows.
+
+        Figures are computed exactly as for one row of a run's overview, so the
+        page matches what the overview shows for the same participant.
+        Returns None when the user is not a participant of this course.
+        """
+        from app.models import CourseUser
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        if not cu or not cu.is_participant or cu.user.is_staff:
+            return None
+
+        user = cu.user
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        test_infos = self.get_test_progress_for_user(user_id)
+
+        overdue_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+        )
+        completed_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        )
+        passed_tests = sum(
+            1
+            for ti in test_infos
+            if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        )
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        metrics = self._user_test_metrics(user_id)
+
+        course_run_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
+        runs = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .options(selectinload(CourseRunEnrollment.course_run))
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+
+        finished_units = [
+            ui for ui in unit_infos if ui.progress and ui.progress.finished_at
+        ]
+        in_progress_units = [
+            ui
+            for ui in unit_infos
+            if ui.progress and ui.progress.started_at and not ui.progress.finished_at
+        ]
+
+        # Every registration over the participant's whole history in the course,
+        # one row per registration, with its recorded result if one exists.
+        # Demo-run registrations never contribute, consistent with every other
+        # figure on this page and on a run's overview.
+        sittings = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .options(
+                selectinload(TestRegistration.test),
+                selectinload(TestRegistration.test_date),
+                selectinload(TestRegistration.result),
+            )
+            .order_by(Test.running_number, TestDate.scheduled_at)
+            .all()
+        )
+
+        return ParticipantDetail(
+            user_id=user.id,
+            username=user.username,
+            email=user.email,
+            pace=cu.pace,
+            status=status,
+            completed_units=completed_units,
+            total_units=len(unit_infos),
+            passed_tests=passed_tests,
+            total_tests=len(test_infos),
+            course_run_count=course_run_count,
+            total_failed_sittings=metrics["total_failed_sittings"],
+            open_failures=metrics["open_failures"],
+            days_since_last_attended=metrics["days_since_last_attended"],
+            registered_ahead=metrics["registered_ahead"],
+            next_test=metrics["next_test"],
+            runs=runs,
+            finished_units=finished_units,
+            in_progress_units=in_progress_units,
+            sittings=sittings,
+        )

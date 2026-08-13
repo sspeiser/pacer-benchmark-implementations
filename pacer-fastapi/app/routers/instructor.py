@@ -263,6 +263,28 @@ async def reject_request(
     return redirect
 
 
+# ---- Participant detail (read-only) ----
+
+@router.get("/{slug}/instructor/participants/{user_id}/", response_class=HTMLResponse)
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only per-participant page: the student's whole history in the course."""
+    calc = ProgressCalculator(db, ctx.course)
+    detail = calc.get_participant_detail(user_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Participant not found")
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["detail"] = detail
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
+
+
 # ---- Participants management ----
 
 @router.get("/{slug}/instructor/participants", response_class=HTMLResponse)
