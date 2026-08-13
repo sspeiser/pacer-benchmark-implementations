@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -305,7 +306,27 @@ public class ProgressService {
             int testsFailed,
             int courseRuns,
             Unit nextUnit,
-            Test nextTest
+            Test nextTest,
+            // Number of failed sittings of the participant's next test, or null
+            // when they have no next test (they have passed every test).
+            Integer openFailures,
+            // Whole days since the most recent test they attended, or null when
+            // they have never attended one.
+            Long daysSinceLastAttended,
+            // True when at least one of their registrations is for a test date
+            // still in the future.
+            boolean registeredAhead
+    ) {}
+
+    /**
+     * One row of the run-overview next-test summary: how many of the run's
+     * participants have this test up next, and how many of those are on a
+     * second-or-later try (have failed it before).
+     */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,
+            int secondOrLaterTry
     ) {}
 
     /**
@@ -449,16 +470,36 @@ public class ProgressService {
 
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdWithRun(user, course.getId());
             Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
+            // Whole-history figures derived from the same registrations: total
+            // failed sittings, failed sittings per test, the most recent attended
+            // test, and whether any registration is for a future test date.
+            Map<Long, Integer> failedSittingsByTestId = new HashMap<>();
+            int totalFailedSittings = 0;
+            LocalDateTime lastAttendedAt = null;
+            boolean registeredAhead = false;
             for (TestRegistration tr : registrations) {
                 // Results recorded in a Demo run never count toward progression
                 // figures on any run's overview.
                 if ("demo".equals(tr.getTestDate().getCourseRun().getStatus())) continue;
                 registrationsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (result != null && result.isAttended()) {
+                    LocalDateTime scheduledAt = tr.getTestDate().getScheduledAt();
+                    if (lastAttendedAt == null || scheduledAt.isAfter(lastAttendedAt)) {
+                        lastAttendedAt = scheduledAt;
+                    }
+                    if (Boolean.FALSE.equals(result.getPassed())) {
+                        totalFailedSittings++;
+                        failedSittingsByTestId.merge(tr.getTest().getId(), 1, Integer::sum);
+                    }
+                }
+                if (tr.getTestDate().getScheduledAt().isAfter(now)) {
+                    registeredAhead = true;
+                }
             }
 
             int registered = 0;
             int passed = 0;
-            int failed = 0;
 
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
@@ -469,14 +510,18 @@ public class ProgressService {
                 AggregatedTest agg = aggregateTest(regs, testSchedule.get(test.getId()), now);
                 switch (agg.status()) {
                     case PASSED -> passed++;
-                    case FAILED -> { failed++; testsOverdue++; }
-                    case OVERDUE -> testsOverdue++;
+                    case FAILED, OVERDUE -> testsOverdue++;
                     default -> {}
                 }
                 if (nextTest == null && agg.status() != TestStatus.PASSED) {
                     nextTest = test;
                 }
             }
+
+            Integer openFailures = nextTest == null ? null
+                    : failedSittingsByTestId.getOrDefault(nextTest.getId(), 0);
+            Long daysSinceLastAttended = lastAttendedAt == null ? null
+                    : ChronoUnit.DAYS.between(lastAttendedAt.toLocalDate(), now.toLocalDate());
 
             int courseRuns = countCourseRuns(user, course);
 
@@ -506,8 +551,36 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall, failed, courseRuns, nextUnit, nextTest));
+                    goalsAchieved, totalGoals, registered, passed, overall, totalFailedSittings, courseRuns,
+                    nextUnit, nextTest, openFailures, daysSinceLastAttended, registeredAhead));
         }
         return rows;
+    }
+
+    /**
+     * The run-overview next-test summary: for each test of the course (in
+     * order), how many of the given participants have it as their next
+     * not-yet-passed test, and how many of those have at least one failed
+     * sitting of it. Every test is listed, even with an up-next count of zero.
+     */
+    public List<NextTestSummaryRow> buildNextTestSummary(Course course, List<ParticipantOverviewRow> rows) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, Integer> upNextByTestId = new HashMap<>();
+        Map<Long, Integer> secondTryByTestId = new HashMap<>();
+        for (ParticipantOverviewRow row : rows) {
+            Test next = row.nextTest();
+            if (next == null) continue;
+            upNextByTestId.merge(next.getId(), 1, Integer::sum);
+            if (row.openFailures() != null && row.openFailures() > 0) {
+                secondTryByTestId.merge(next.getId(), 1, Integer::sum);
+            }
+        }
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+        for (Test test : tests) {
+            summary.add(new NextTestSummaryRow(test,
+                    upNextByTestId.getOrDefault(test.getId(), 0),
+                    secondTryByTestId.getOrDefault(test.getId(), 0)));
+        }
+        return summary;
     }
 }
