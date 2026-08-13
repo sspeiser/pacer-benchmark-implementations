@@ -37,6 +37,7 @@ public class InstructorController {
     private final TestRepository testRepository;
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final UserRepository userRepository;
     private final ProgressService progressService;
 
@@ -50,6 +51,7 @@ public class InstructorController {
                                 TestRepository testRepository,
                                 TestRegistrationRepository testRegistrationRepository,
                                 TestResultRepository testResultRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 UserRepository userRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
@@ -62,6 +64,7 @@ public class InstructorController {
         this.testRepository = testRepository;
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.userRepository = userRepository;
         this.progressService = progressService;
     }
@@ -158,6 +161,112 @@ public class InstructorController {
         model.addAttribute("rows", rows);
         model.addAttribute("currentUser", user);
         return "courses/participant_overview";
+    }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    /** One test sitting of a student: a registration plus its recorded result, if any. */
+    public record TestSitting(
+            Test test,
+            LocalDateTime date,
+            boolean hasResult,
+            boolean attended,
+            String score,
+            Boolean passed,
+            String notes
+    ) {}
+
+    /**
+     * Read-only per-student detail page: the student's whole history in the
+     * course — headline statistics, enrolled course runs, unit progress and
+     * complete test history. Reached from the run overview by clicking a
+     * participant's name; instructor-only.
+     */
+    @GetMapping("/participants/{id}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        boolean enrolled = !courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).isEmpty();
+        if (cu == null && !enrolled) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not in course");
+        }
+        if (cu == null) {
+            // Enrolled in a run but no course_user row: render with the default
+            // pace, exactly as the run overview does for such participants.
+            cu = new CourseUser();
+            cu.setCourse(course);
+            cu.setPace("normal");
+        }
+        // Attach the already-loaded entity so the overview never touches a lazy
+        // proxy (open-in-view is off); same trick as the run overview's
+        // enrolledParticipants.
+        cu.setUser(student);
+
+        // Headline statistics, computed exactly as on the run overviews.
+        ProgressService.ParticipantOverviewRow overview =
+                progressService.getInstructorOverview(course, List.of(cu)).get(0);
+
+        // The course runs the student is enrolled in, in enrolment order.
+        List<CourseRunEnrollment> runs = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId())
+                .stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .toList();
+
+        // Finished / in-progress units, in unit order.
+        List<UnitProgress> unitRows = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId())
+                .stream()
+                .filter(up -> up.getStartedAt() != null)
+                .sorted(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()))
+                .toList();
+
+        // Every test sitting of the course, one entry per registration, oldest first.
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdWithTest(student, course.getId());
+        List<TestSitting> sittings = registrations.stream()
+                .sorted(Comparator.comparing((TestRegistration tr) -> tr.getTestDate().getScheduledAt())
+                        .thenComparing(TestRegistration::getId))
+                .map(tr -> {
+                    TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    return new TestSitting(tr.getTest(),
+                            tr.getTestDate().getScheduledAt(),
+                            r != null,
+                            r != null && r.isAttended(),
+                            formatPercentage(r != null ? r.getPoints() : null),
+                            r != null ? r.getPassed() : null,
+                            r != null ? r.getNotes() : null);
+                })
+                .toList();
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("overview", overview);
+        model.addAttribute("runs", runs);
+        model.addAttribute("unitRows", unitRows);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // Scores are percentages in the range 0-100, possibly fractional; whole
+    // values are shown without a trailing ".0" so 45.0 renders as "45".
+    private static String formatPercentage(Double points) {
+        if (points == null) return null;
+        if (points == Math.floor(points) && !Double.isInfinite(points)) {
+            return String.valueOf(points.longValue());
+        }
+        return String.valueOf(points);
     }
 
     // =========================================================================
