@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -305,7 +306,22 @@ public class ProgressService {
             int testsFailed,
             int courseRuns,
             Unit nextUnit,
-            Test nextTest
+            Test nextTest,
+            int testFailures,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead
+    ) {}
+
+    /**
+     * One row of the run overview's next-test summary: for a single course test,
+     * how many of the run's participants have that test up next, and how many of
+     * those are on a second-or-later try (have at least one failed sitting of it).
+     */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,
+            int secondOrLater
     ) {}
 
     /**
@@ -459,6 +475,9 @@ public class ProgressService {
             int registered = 0;
             int passed = 0;
             int failed = 0;
+            int testFailures = 0;
+            LocalDate lastAttendedDate = null;
+            boolean registeredAhead = false;
 
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
@@ -466,6 +485,26 @@ public class ProgressService {
             for (Test test : tests) {
                 List<TestRegistration> regs = registrationsByTestId.getOrDefault(test.getId(), List.of());
                 if (!regs.isEmpty()) registered++;
+                for (TestRegistration tr : regs) {
+                    // A registration for an upcoming test date means the participant
+                    // has a test registered ahead of them.
+                    if (tr.getTestDate().getScheduledAt().isAfter(now)) {
+                        registeredAhead = true;
+                    }
+                    TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (r != null && r.isAttended()) {
+                        // The most recent test the participant actually sat, by its date.
+                        LocalDate attended = tr.getTestDate().getScheduledAt().toLocalDate();
+                        if (lastAttendedDate == null || attended.isAfter(lastAttendedDate)) {
+                            lastAttendedDate = attended;
+                        }
+                        // Every attended-and-failed sitting counts, even for a test
+                        // that was later passed (a no-show never counts as a failure).
+                        if (Boolean.FALSE.equals(r.getPassed())) {
+                            testFailures++;
+                        }
+                    }
+                }
                 AggregatedTest agg = aggregateTest(regs, testSchedule.get(test.getId()), now);
                 switch (agg.status()) {
                     case PASSED -> passed++;
@@ -477,6 +516,25 @@ public class ProgressService {
                     nextTest = test;
                 }
             }
+
+            // Failed sittings of the participant's next test: 0 when they have
+            // never failed it, null when they have no next test at all.
+            Integer openFailures = null;
+            if (nextTest != null) {
+                int open = 0;
+                for (TestRegistration tr : registrationsByTestId.getOrDefault(nextTest.getId(), List.of())) {
+                    TestResult r = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (r != null && r.isAttended() && Boolean.FALSE.equals(r.getPassed())) {
+                        open++;
+                    }
+                }
+                openFailures = open;
+            }
+
+            // Whole days since the most recent attended test; null when never attended.
+            Long daysSinceLastAttended = lastAttendedDate == null
+                    ? null
+                    : ChronoUnit.DAYS.between(lastAttendedDate, now.toLocalDate());
 
             int courseRuns = countCourseRuns(user, course);
 
@@ -506,8 +564,41 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall, failed, courseRuns, nextUnit, nextTest));
+                    goalsAchieved, totalGoals, registered, passed, overall, failed, courseRuns, nextUnit, nextTest,
+                    testFailures, openFailures, daysSinceLastAttended, registeredAhead));
         }
         return rows;
+    }
+
+    /**
+     * The run overview's next-test summary: for each test of the course, how many
+     * of this run's participants have that test up next (as their next not-yet-
+     * passed test), and how many of those are on a second-or-later try (have at
+     * least one failed sitting of it). Every course test is listed, including
+     * those with an up-next count of zero. Participants who have passed every
+     * test have no next test and contribute to no row.
+     */
+    public List<NextTestSummaryRow> buildNextTestSummary(Course course, List<ParticipantOverviewRow> rows) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, Integer> upNext = new HashMap<>();
+        Map<Long, Integer> secondOrLater = new HashMap<>();
+        for (ParticipantOverviewRow row : rows) {
+            Test next = row.nextTest();
+            if (next == null) continue;
+            Long testId = next.getId();
+            upNext.merge(testId, 1, Integer::sum);
+            // A participant's open-failures figure is exactly the number of failed
+            // sittings of their next test, so a positive value means a repeat try.
+            if (row.openFailures() != null && row.openFailures() > 0) {
+                secondOrLater.merge(testId, 1, Integer::sum);
+            }
+        }
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+        for (Test test : tests) {
+            summary.add(new NextTestSummaryRow(test,
+                    upNext.getOrDefault(test.getId(), 0),
+                    secondOrLater.getOrDefault(test.getId(), 0)));
+        }
+        return summary;
     }
 }

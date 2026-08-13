@@ -415,21 +415,24 @@ public class CourseRunManagementController {
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = enrolledParticipants(run, course);
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.NextTestSummaryRow> nextTestSummary = progressService.buildNextTestSummary(course, rows);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"course_run_" + id + "_overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Course Runs,Next Unit,Next Test,Status");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Course Runs,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s,%d,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
+                        row.testsRegistered(), row.testsPassed(),
+                        row.testFailures(),
+                        row.openFailures() == null ? "" : row.openFailures(),
+                        row.daysSinceLastAttended() == null ? "" : row.daysSinceLastAttended(),
+                        row.registeredAhead() ? "yes" : "no",
                         row.courseRuns(),
-                        row.nextUnit() == null ? "" : row.nextUnit().getTitle(),
-                        row.nextTest() == null ? "" : row.nextTest().getTitle(),
                         row.status().label());
             }
             return null;
@@ -439,6 +442,7 @@ public class CourseRunManagementController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("nextTestSummary", nextTestSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
