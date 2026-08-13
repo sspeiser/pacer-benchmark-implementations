@@ -8,6 +8,7 @@ import de.pacer.repository.*;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -305,7 +306,11 @@ public class ProgressService {
             int testsFailed,
             int courseRuns,
             Unit nextUnit,
-            Test nextTest
+            Test nextTest,
+            int totalFailures,
+            int openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead
     ) {}
 
     /**
@@ -459,6 +464,10 @@ public class ProgressService {
             int registered = 0;
             int passed = 0;
             int failed = 0;
+            int totalFailures = 0;
+            Map<Long, Integer> failuresByTest = new HashMap<>();
+            LocalDateTime lastAttended = null;
+            boolean registeredAhead = false;
 
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
@@ -476,7 +485,32 @@ public class ProgressService {
                 if (nextTest == null && agg.status() != TestStatus.PASSED) {
                     nextTest = test;
                 }
+                int failedSittings = 0;
+                for (TestRegistration tr : regs) {
+                    // A registration for an upcoming test date counts as "registered ahead"
+                    // even before any result is recorded.
+                    if (tr.getTestDate().getScheduledAt().isAfter(now)) {
+                        registeredAhead = true;
+                    }
+                    TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                    if (result == null || !result.isAttended()) continue;
+                    LocalDateTime scheduled = tr.getTestDate().getScheduledAt();
+                    if (lastAttended == null || scheduled.isAfter(lastAttended)) {
+                        lastAttended = scheduled;
+                    }
+                    if (Boolean.FALSE.equals(result.getPassed())) {
+                        failedSittings++;
+                        totalFailures++;
+                    }
+                }
+                if (failedSittings > 0) {
+                    failuresByTest.put(test.getId(), failedSittings);
+                }
             }
+
+            int openFailures = nextTest == null ? 0 : failuresByTest.getOrDefault(nextTest.getId(), 0);
+            Long daysSinceLastAttended = lastAttended == null ? null
+                    : ChronoUnit.DAYS.between(lastAttended.toLocalDate(), LocalDate.now());
 
             int courseRuns = countCourseRuns(user, course);
 
@@ -506,8 +540,45 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall, failed, courseRuns, nextUnit, nextTest));
+                    goalsAchieved, totalGoals, registered, passed, overall, failed, courseRuns, nextUnit, nextTest,
+                    totalFailures, openFailures, daysSinceLastAttended, registeredAhead));
         }
         return rows;
+    }
+
+    /**
+     * The run's next-test distribution: one row per course test with the number
+     * of the run's participants for whom that test is the next not-yet-passed
+     * test ("up next"), and how many of those have at least one failed sitting
+     * of it ("second-or-later try"). Participants who have passed every test
+     * contribute to no row.
+     */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,
+            int secondOrLaterTry
+    ) {}
+
+    public List<NextTestSummaryRow> getNextTestSummary(Course course, List<ParticipantOverviewRow> rows) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, Integer> upNext = new LinkedHashMap<>();
+        Map<Long, Integer> secondOrLater = new LinkedHashMap<>();
+        for (Test test : tests) {
+            upNext.put(test.getId(), 0);
+            secondOrLater.put(test.getId(), 0);
+        }
+        for (ParticipantOverviewRow row : rows) {
+            Test next = row.nextTest();
+            if (next == null) continue;
+            upNext.merge(next.getId(), 1, Integer::sum);
+            if (row.openFailures() > 0) {
+                secondOrLater.merge(next.getId(), 1, Integer::sum);
+            }
+        }
+        List<NextTestSummaryRow> summary = new ArrayList<>();
+        for (Test test : tests) {
+            summary.add(new NextTestSummaryRow(test, upNext.get(test.getId()), secondOrLater.get(test.getId())));
+        }
+        return summary;
     }
 }

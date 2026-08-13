@@ -415,6 +415,7 @@ public class CourseRunManagementController {
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = enrolledParticipants(run, course);
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.NextTestSummaryRow> nextTestSummary = progressService.getNextTestSummary(course, rows);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
@@ -439,6 +440,7 @@ public class CourseRunManagementController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("nextTestSummary", nextTestSummary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }

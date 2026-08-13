@@ -77,9 +77,10 @@
                     <th>Goals</th>
                     <th>Tests Registered</th>
                     <th>Tests Passed</th>
-                    <th>Failed</th>
-                    <th>Next Unit</th>
-                    <th>Next Test</th>
+                    <th>Test failures</th>
+                    <th>Open failures</th>
+                    <th>Days since last attended</th>
+                    <th>Registered ahead</th>
                     <th>Status</th>
                 </tr>
             </thead>
@@ -94,21 +95,41 @@
                     <td th:text="${row.goalsAchieved()} + ' / ' + ${row.totalGoals()}">0/0</td>
                     <td th:text="${row.testsRegistered()}">0</td>
                     <td th:text="${row.testsPassed()}">0</td>
-                    <td th:text="${row.testsFailed()}">0</td>
+                    <td th:text="${row.totalFailures()}">0</td>
                     <td>
-                        <span th:if="${row.nextUnit() != null}"
-                              th:text="'Unit ' + ${row.nextUnit().runningNumber} + ' – ' + ${row.nextUnit().title}">–</span>
-                        <span th:unless="${row.nextUnit() != null}" class="muted">—</span>
+                        <span th:if="${row.nextTest() != null}" th:text="${row.openFailures()}">0</span>
+                        <span th:unless="${row.nextTest() != null}" class="muted">—</span>
                     </td>
                     <td>
-                        <span th:if="${row.nextTest() != null}"
-                              th:text="'Test ' + ${row.nextTest().runningNumber} + ' – ' + ${row.nextTest().title}">–</span>
-                        <span th:unless="${row.nextTest() != null}" class="muted">—</span>
+                        <span th:if="${row.daysSinceLastAttended() != null}" th:text="${row.daysSinceLastAttended()}">–</span>
+                        <span th:unless="${row.daysSinceLastAttended() != null}" class="muted">—</span>
+                    </td>
+                    <td>
+                        <span th:if="${row.registeredAhead()}" th:text="'✓'">✓</span>
                     </td>
                     <td>
                         <span class="status" th:text="${row.status().label()}"
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
                     </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Next-test summary</h2>
+        <p class="muted" th:unless="${rows.isEmpty()}">How this run's participants are distributed across the upcoming tests.</p>
+        <table th:unless="${nextTestSummary.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Up next</th>
+                    <th>2nd+ try</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="row : ${nextTestSummary}">
+                    <td th:text="'Test ' + ${row.test().runningNumber} + ' – ' + ${row.test().title}">–</td>
+                    <td th:text="${row.upNext()}">0</td>
+                    <td th:text="${row.secondOrLaterTry()}">0</td>
                 </tr>
             </tbody>
         </table>
