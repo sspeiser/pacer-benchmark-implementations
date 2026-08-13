@@ -462,6 +462,83 @@ func (p *ProgressCalculator) NextNotYetPassedTestID(userID int64) (int64, error)
 	return 0, nil
 }
 
+// TestHistory is the per-participant set of test metrics shown on a course
+// run's overview, all derived from the participant's whole history in the
+// course — every run they are or were enrolled in.
+type TestHistory struct {
+	// TotalFailedSittings counts every test the participant attended and was
+	// graded as failing, across all tests and all runs. Failing the same test
+	// twice counts twice; a test failed and later passed still counts.
+	TotalFailedSittings int
+	// NextTestID is the participant's next not-yet-passed test: the
+	// lowest-numbered test of the course with no recorded passing result. It
+	// is 0 when the participant has a passing result for every test.
+	NextTestID int64
+	// NextTestFailures counts failed sittings of NextTestID.
+	NextTestFailures int
+	// LastAttended is the scheduled date of the most recent test the
+	// participant attended, or nil when they have never attended one. A
+	// no-show does not count as attended.
+	LastAttended *time.Time
+	// HasUpcomingRegistration reports whether any of the participant's
+	// registrations is for a test date still in the future.
+	HasUpcomingRegistration bool
+}
+
+// ComputeTestHistory derives the run-overview test metrics for one
+// participant from their registrations and results across the whole course.
+// Nothing is stored; every figure is computed at display time.
+func (p *ProgressCalculator) ComputeTestHistory(userID int64) (TestHistory, error) {
+	var h TestHistory
+
+	next, err := p.NextNotYetPassedTestID(userID)
+	if err != nil {
+		return h, err
+	}
+	h.NextTestID = next
+
+	rows, err := p.db.Query(`
+		SELECT tr.test_id, td.scheduled_at, res.attended, res.passed
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		ORDER BY td.scheduled_at ASC`, userID, p.course.ID)
+	if err != nil {
+		return h, err
+	}
+	defer rows.Close()
+
+	now := time.Now()
+	for rows.Next() {
+		var testID int64
+		var scheduledAt time.Time
+		var attended, passed sql.NullInt64
+		if err := rows.Scan(&testID, &scheduledAt, &attended, &passed); err != nil {
+			return h, err
+		}
+		if scheduledAt.After(now) {
+			h.HasUpcomingRegistration = true
+		}
+		if attended.Valid && attended.Int64 == 1 {
+			if h.LastAttended == nil || scheduledAt.After(*h.LastAttended) {
+				t := scheduledAt
+				h.LastAttended = &t
+			}
+			// A failed sitting: the test was attended and graded as a fail.
+			// A no-show, or an attended test awaiting a grade, never counts.
+			if passed.Valid && passed.Int64 == 0 {
+				h.TotalFailedSittings++
+				if testID == next {
+					h.NextTestFailures++
+				}
+			}
+		}
+	}
+	return h, rows.Err()
+}
+
 // ParticipantStatus computes the overall RAG status for a participant.
 func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
 	units, err := p.ComputeUnitsWithStatus(userID, pace)

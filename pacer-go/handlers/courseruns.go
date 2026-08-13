@@ -52,9 +52,14 @@ type runParticipantRow struct {
 	TotalTests  int
 	FailedCount int
 	CourseRuns  int
-	NextUnit    string
-	NextTest    string
-	Status      string
+	// Whole-history test metrics (see services.TestHistory).
+	OpenFailures          int  // failed sittings of the participant's next test
+	NoNextTest            bool // passed every test: OpenFailures shows a placeholder
+	DaysSinceLastAttended int
+	NeverAttended         bool // never attended a test: Days shows a placeholder
+	RegisteredAhead       bool // holds a registration for a future test date
+	NextTestID            int64
+	Status                string
 }
 
 // CourseRunOverview shows exactly the participants enrolled in one course
@@ -98,15 +103,27 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Name", "Email", "Pace", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Course Runs", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Name", "Email", "Pace", "Units Done", "Total Units", "Tests Done", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Course Runs", "Status"})
 			for _, p := range participants {
+				openFailures := strconv.Itoa(p.OpenFailures)
+				if p.NoNextTest {
+					openFailures = "—"
+				}
+				days := strconv.Itoa(p.DaysSinceLastAttended)
+				if p.NeverAttended {
+					days = "—"
+				}
+				ahead := ""
+				if p.RegisteredAhead {
+					ahead = "Yes"
+				}
 				cw.Write([]string{
 					strings.TrimSpace(p.User.FirstName + " " + p.User.LastName),
 					p.User.Email, p.Pace,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.FailedCount), strconv.Itoa(p.CourseRuns),
-					p.NextUnit, p.NextTest,
+					strconv.Itoa(p.FailedCount), openFailures, days, ahead,
+					strconv.Itoa(p.CourseRuns),
 					ParticipantStatusLabel(p.Status),
 				})
 			}
@@ -121,8 +138,9 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":          run,
-				"Participants": participants,
+				"Run":             run,
+				"Participants":    participants,
+				"NextTestSummary": computeNextTestSummary(db, course.ID, participants),
 			},
 		})
 	}
@@ -173,28 +191,32 @@ func overviewParticipants(db *sql.DB, courseID, runID int64) ([]runParticipantRo
 		for _, u := range units {
 			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 				p.UnitsDone++
-			} else if p.NextUnit == "" {
-				p.NextUnit = fmt.Sprintf("%d: %s", u.Unit.RunningNumber, u.Unit.Title)
 			}
 		}
 		for _, t := range tests {
-			switch t.Status {
-			case services.StatusPassedOnTime, services.StatusPassedLate:
+			if t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate {
 				p.TestsDone++
-			case services.StatusFailed:
-				p.FailedCount++
 			}
-			if p.NextTest == "" && t.Status != services.StatusPassedOnTime && t.Status != services.StatusPassedLate {
-				p.NextTest = fmt.Sprintf("%d: %s", t.Test.RunningNumber, t.Test.Title)
-			}
-		}
-		if p.NextUnit == "" {
-			p.NextUnit = "—"
-		}
-		if p.NextTest == "" {
-			p.NextTest = "—"
 		}
 		p.Status, _ = pc.ParticipantStatus(p.User.ID, p.Pace)
+
+		// Whole-history test metrics: total failed sittings, failed sittings
+		// of the participant's next test, days since their last attended test
+		// and whether they hold a registration for a future test date. All
+		// figures are derived from existing registrations and results.
+		th, err := pc.ComputeTestHistory(p.User.ID)
+		if err == nil {
+			p.FailedCount = th.TotalFailedSittings
+			p.NextTestID = th.NextTestID
+			p.OpenFailures = th.NextTestFailures
+			p.NoNextTest = th.NextTestID == 0
+			if th.LastAttended != nil {
+				p.DaysSinceLastAttended = int(time.Since(*th.LastAttended).Hours() / 24)
+			} else {
+				p.NeverAttended = true
+			}
+			p.RegisteredAhead = th.HasUpcomingRegistration
+		}
 
 		// Course runs: the number of (non-Demo) runs of this course the
 		// participant is enrolled in. Demo-run enrollments are excluded so
@@ -209,6 +231,53 @@ func overviewParticipants(db *sql.DB, courseID, runID int64) ([]runParticipantRo
 		participants = append(participants, p)
 	}
 	return participants, rows.Err()
+}
+
+// nextTestSummaryRow is one row of the run overview's next-test summary.
+type nextTestSummaryRow struct {
+	Test          models.Test
+	UpNext        int // how many of the run's participants have this test next
+	SecondOrLater int // of those, how many failed it before (2nd+ try)
+}
+
+// computeNextTestSummary aggregates this run's participants by the test each
+// has up next: every test of the course is listed in order, including tests
+// with an up-next count of zero. A participant who has passed every test
+// contributes to no test's count.
+func computeNextTestSummary(db *sql.DB, courseID int64, participants []runParticipantRow) []nextTestSummaryRow {
+	rows, err := db.Query(`
+		SELECT id, course_id, running_number, title, description, after_unit_id
+		FROM tests WHERE course_id = ? ORDER BY running_number ASC`, courseID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var summary []nextTestSummaryRow
+	index := make(map[int64]int)
+	for rows.Next() {
+		var row nextTestSummaryRow
+		if err := rows.Scan(&row.Test.ID, &row.Test.CourseID, &row.Test.RunningNumber, &row.Test.Title,
+			&row.Test.Description, &row.Test.AfterUnitID); err != nil {
+			continue
+		}
+		index[row.Test.ID] = len(summary)
+		summary = append(summary, row)
+	}
+	for _, p := range participants {
+		if p.NextTestID == 0 {
+			continue
+		}
+		i, ok := index[p.NextTestID]
+		if !ok {
+			continue
+		}
+		summary[i].UpNext++
+		if p.OpenFailures > 0 {
+			summary[i].SecondOrLater++
+		}
+	}
+	return summary
 }
 
 // loadCourseByID loads a course by id.
