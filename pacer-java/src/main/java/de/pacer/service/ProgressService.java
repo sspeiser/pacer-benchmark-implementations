@@ -601,4 +601,126 @@ public class ProgressService {
         }
         return summary;
     }
+
+    // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    /**
+     * One row of the student detail page's unit progress: a unit the student has
+     * finished (finishedAt set) or started but not finished (in progress).
+     */
+    public record StudentUnitRow(Unit unit, LocalDateTime finishedAt) {
+        public boolean isFinished() { return finishedAt != null; }
+    }
+
+    /**
+     * One test sitting on the student detail page: a registration together with
+     * its recorded result, if any. A registration without a result is still
+     * awaiting a result. Attendance, score, pass/fail and note are the raw
+     * recorded facts, not a derived status.
+     */
+    public record StudentSitting(TestRegistration registration, TestResult result) {
+        public Test getTest() { return registration.getTest(); }
+
+        public LocalDateTime getTestDate() { return registration.getTestDate().getScheduledAt(); }
+
+        /** Recorded attendance: "yes" when attended, "no" when a recorded no-show, blank when no result yet. */
+        public String getAttendanceLabel() {
+            if (result == null) return "";
+            return result.isAttended() ? "yes" : "no";
+        }
+
+        /** Score as a percentage, formatted (e.g. "51%"); blank when no score recorded. */
+        public String getScoreLabel() {
+            if (result == null || result.getPoints() == null) return "";
+            double p = result.getPoints();
+            if (p == Math.floor(p) && !Double.isInfinite(p)) {
+                return String.valueOf((long) p) + "%";
+            }
+            return String.format(java.util.Locale.ROOT, "%.1f%%", p);
+        }
+
+        /**
+         * The recorded pass/fail as text: "passed" / "failed" for attended,
+         * graded sittings; "awaiting" when no result or no pass/fail decision
+         * has been recorded; blank for a recorded no-show (never a pass/fail).
+         */
+        public String getResultLabel() {
+            if (result == null) return "awaiting";
+            if (!result.isAttended()) return "";
+            if (Boolean.TRUE.equals(result.getPassed())) return "passed";
+            if (Boolean.FALSE.equals(result.getPassed())) return "failed";
+            return "awaiting";
+        }
+
+        /** Whether the sitting has a recorded result at all. */
+        public boolean isAwaiting() { return result == null; }
+    }
+
+    /**
+     * Everything the instructor's read-only student detail page shows for one
+     * student across their whole history in a course: the same headline
+     * statistics the run overview computes, their enrolled course runs, their
+     * finished and in-progress units, and their full test sitting history.
+     */
+    public record StudentDetail(
+            User student,
+            String pace,
+            ParticipantOverviewRow stats,
+            int totalTests,
+            List<CourseRunEnrollment> courseRuns,
+            List<StudentUnitRow> finishedUnits,
+            List<StudentUnitRow> inProgressUnits,
+            List<StudentSitting> sittings
+    ) {}
+
+    /**
+     * Builds the student detail page data for one student over their whole
+     * history in the course. The headline statistics are computed by the same
+     * code that powers the run overview, so the figures always match. {@code cu}
+     * may be null for an enrolled user without a course_user row; a synthetic
+     * record with the default pace is used then, exactly as on the overviews.
+     */
+    public StudentDetail getStudentDetail(Course course, User student, CourseUser cu) {
+        String pace = (cu != null && cu.getPace() != null) ? cu.getPace() : "normal";
+        if (cu == null) {
+            cu = new CourseUser();
+            cu.setCourse(course);
+            cu.setPace("normal");
+        }
+        cu.setUser(student);
+        ParticipantOverviewRow stats = getInstructorOverview(course, List.of(cu)).get(0);
+
+        List<CourseRunEnrollment> courseRuns = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId())
+                .stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .toList();
+
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId())) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+        List<StudentUnitRow> finishedUnits = new ArrayList<>();
+        List<StudentUnitRow> inProgressUnits = new ArrayList<>();
+        for (Unit unit : unitRepository.findByCourseOrderByRunningNumber(course)) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up == null || up.getStartedAt() == null) continue;
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnitRow(unit, up.getFinishedAt()));
+            } else {
+                inProgressUnits.add(new StudentUnitRow(unit, null));
+            }
+        }
+
+        List<StudentSitting> sittings = testRegistrationRepository.findByUserAndCourseIdWithTest(student, course.getId())
+                .stream()
+                .sorted(Comparator.comparingInt((TestRegistration tr) -> tr.getTest().getRunningNumber())
+                        .thenComparing(tr -> tr.getTestDate().getScheduledAt()))
+                .map(tr -> new StudentSitting(tr, testResultRepository.findByTestRegistration(tr).orElse(null)))
+                .toList();
+
+        int totalTests = testRepository.findByCourseOrderByRunningNumber(course).size();
+        return new StudentDetail(student, pace, stats, totalTests, courseRuns, finishedUnits, inProgressUnits, sittings);
+    }
 }

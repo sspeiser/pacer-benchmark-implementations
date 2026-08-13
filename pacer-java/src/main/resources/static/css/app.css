@@ -38,6 +38,10 @@ button:hover, .btn:hover { background: var(--bg); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }
 .muted { color: var(--muted); } .small { font-size: 0.85rem; } .inline { display: inline; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
+.stat { display: flex; flex-direction: column; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.stat-label { font-size: 0.8rem; color: var(--muted); }
+.stat-value { font-weight: 600; font-size: 1.05rem; }
+.run-list li { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .grid { display: grid; gap: 1rem; } .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .flex { display: flex; gap: 0.5rem; align-items: center; } .flex-between { justify-content: space-between; }
 .mb { margin-bottom: 1rem; } .mb-2 { margin-bottom: 2rem; } .mt { margin-top: 1rem; }

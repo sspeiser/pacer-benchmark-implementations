@@ -297,6 +297,47 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    /**
+     * The read-only student detail page: one participant's whole history in the
+     * course — headline statistics, enrolled course runs, unit progress and full
+     * test sitting history. Reached by clicking a participant's name on a run
+     * overview. Requires instructor access and changes nothing.
+     */
+    @GetMapping("/participants/{userId}/detail")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Only participants of this course (or users enrolled in one of its runs)
+        // have a detail page here; staff users never appear on any overview.
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        boolean enrolled = !courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).isEmpty();
+        if (cu == null && !enrolled) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not in course");
+        }
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, student, cu);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("student", student);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Course runs
     // =========================================================================
 
