@@ -199,3 +199,25 @@ body.sidebar-collapsed .app-sidebar { display: none; }
     body.sidebar-open .app-sidebar { transform: translateX(0); }
     .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Statistics definition list (student detail page) */
+.stats-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+}
+.stats-list .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+}
+.stats-list dt {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.stats-list dd {
+    margin: 0.25rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
