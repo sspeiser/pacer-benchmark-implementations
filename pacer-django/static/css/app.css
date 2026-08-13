@@ -171,6 +171,28 @@ button:hover, .btn:hover { background: var(--bg); }
 }
 .grid { display: grid; gap: 1rem; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    margin: 0 0 1rem;
+}
+.stats-grid .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+}
+.stats-grid dt {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+}
+.stats-grid dd {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
 .flex { display: flex; gap: 0.5rem; align-items: center; }
 .flex-between { justify-content: space-between; }
 .mb { margin-bottom: 1rem; }
