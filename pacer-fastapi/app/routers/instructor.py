@@ -31,6 +31,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -345,6 +347,104 @@ async def change_pace(
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/participants", status_code=302)
     add_flash(redirect, request, "Pace updated.", "success")
     return redirect
+
+
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/participants/{user_id}/", response_class=HTMLResponse)
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for one student, across their whole history in
+    the course: headline statistics, their course runs, unit progress and
+    full test history. It changes nothing.
+    """
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.user_id == user_id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user or course_user.user.is_staff:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    user = course_user.user
+    calc = ProgressCalculator(db, ctx.course)
+    info = calc.get_participant_figures(user)
+
+    # Course runs the student is enrolled in (Demo runs never contribute to
+    # a participant's figures anywhere in Pacer), with the student's
+    # sequence in each.
+    run_enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user.id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress: finished units (with their finish date) and units the
+    # student started but has not finished. Units never started are not
+    # listed.
+    unit_progress = (
+        db.query(UnitProgress)
+        .join(UnitProgress.unit)
+        .filter(
+            UnitProgress.user_id == user.id,
+            Unit.course_id == ctx.course.id,
+            UnitProgress.started_at.isnot(None),
+        )
+        .order_by(Unit.running_number)
+        .all()
+    )
+    finished_units = [up for up in unit_progress if up.finished_at is not None]
+    in_progress_units = [up for up in unit_progress if up.finished_at is None]
+
+    # Full test history: one entry per registration, with its recorded
+    # result when one exists. Demo-run registrations are excluded, matching
+    # the figures above.
+    registrations = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.user_id == user.id)
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .join(TestRegistration.test_date)
+        .join(TestDate.course_run)
+        .filter(CourseRun.status != "demo")
+        .options(
+            selectinload(TestRegistration.test),
+            selectinload(TestRegistration.test_date),
+            selectinload(TestRegistration.result),
+        )
+        .order_by(Test.running_number, TestDate.scheduled_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": user,
+            "info": info,
+            "run_enrollments": run_enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
 
 
 # ---- Course runs ----
