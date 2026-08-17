@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +790,29 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        saved_any = False
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
+            score = None
+            if score_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    score = float(score_str)
+
+            # Score is a percentage; reject values outside 0-100 and keep
+            # the previously stored result for this registration unchanged.
+            if score is not None and not 0 <= score <= 100:
+                student = reg.user.get_full_name() or reg.user.username
+                messages.error(
+                    request,
+                    f"Score for {student} was not saved: it must be a "
+                    f"percentage between 0 and 100 (got {score}).",
+                )
+                continue
 
             passed = None
             if passed_str == "true":
@@ -812,14 +824,16 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
+            saved_any = True
 
-        messages.success(request, "Test results saved successfully.")
+        if saved_any:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
