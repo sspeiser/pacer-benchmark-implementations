@@ -12,13 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -43,6 +42,9 @@ from .services import ProgressCalculator
 
 if TYPE_CHECKING:
     from .context import CourseContext
+
+with open("/tmp/suite_import.log", "a") as _log:
+    _log.write(f"imported pid={__import__('os').getpid()} at view module load\n")
 
 
 @login_required
@@ -468,7 +470,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +803,32 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        with open("/tmp/suite_post.log", "a") as _log:
+            _log.write(f"POST test_date={test_date_id} data={dict(request.POST)}\n")
+        score_errors: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage: float | None = None
+            score_valid = True
+            if score_str:
+                try:
+                    parsed = float(score_str)
+                except ValueError:
+                    parsed = None
+                    score_valid = False
+                if parsed is not None and not 0.0 <= parsed <= 100.0:
+                    score_valid = False
+                    score_errors.append(
+                        f"{reg.user.username}: score '{score_str}' was not saved "
+                        "— it must be a percentage between 0 and 100."
+                    )
+                else:
+                    percentage = parsed
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,18 +836,25 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            defaults: dict[str, Any] = {
+                "attended": attended,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
+            if score_valid:
+                defaults["percentage"] = percentage
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=defaults,
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if score_errors:
+            for score_error in score_errors:
+                messages.error(request, score_error)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
