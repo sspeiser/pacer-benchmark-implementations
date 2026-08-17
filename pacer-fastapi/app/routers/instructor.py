@@ -577,23 +577,41 @@ async def test_results_post(
         .all()
     )
 
+    # Parse and validate all scores before touching anything, so that a
+    # rejected value is never silently saved or clamped.
+    parsed_scores: dict[int, float | None] = {}
+    errors: list[str] = []
+    for reg in registrations:
+        score_str = str(form.get(f"score_{reg.id}", "") or "").strip()
+        if not score_str:
+            parsed_scores[reg.id] = None
+            continue
+        try:
+            value = float(score_str)
+        except ValueError:
+            errors.append(f"{reg.user.full_name}: '{score_str}' is not a valid number")
+            continue
+        if value < 0 or value > 100:
+            errors.append(f"{reg.user.full_name}: {score_str} is outside the 0-100 range")
+            continue
+        parsed_scores[reg.id] = value
+
+    if errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(redirect, request, "Not saved: " + "; ".join(errors), "error")
+        return redirect
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
-
-        points: int | None = None
-        if points_str:
-            try:
-                points = int(points_str)
-            except ValueError:
-                pass
+        score = parsed_scores[reg.id]
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +621,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +630,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
