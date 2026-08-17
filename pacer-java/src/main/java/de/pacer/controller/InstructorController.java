@@ -463,15 +463,26 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Score (%)");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            Double score = testResultRepository.findByTestRegistration(reg)
+                    .map(TestResult::getPercentage)
+                    .orElse(null);
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    score == null ? "" : formatScore(score));
         }
+    }
+
+    private static String formatScore(double score) {
+        java.math.BigDecimal formatted = java.math.BigDecimal.valueOf(score)
+                .setScale(2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        return formatted.toPlainString();
     }
 
     // =========================================================================
@@ -523,6 +534,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> rejected = new ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +547,22 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreError = null;
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                double percentage;
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    percentage = Double.parseDouble(percentageStr.trim());
+                } catch (NumberFormatException e) {
+                    percentage = Double.NaN;
+                }
+                if (Double.isNaN(percentage)) {
+                    scoreError = "Not a number";
+                } else if (percentage < 0 || percentage > 100) {
+                    scoreError = "Score must be between 0 and 100";
+                } else {
+                    result.setPercentage(percentage);
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -551,9 +574,19 @@ public class InstructorController {
             result.setNotes(notes);
 
             testResultRepository.save(result);
+
+            if (scoreError != null) {
+                rejected.add(reg.getUser().getDisplayName() + ": " + scoreError);
+            }
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (rejected.isEmpty()) {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        } else {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Some scores were not saved (scores must be a percentage between 0 and 100): "
+                    + String.join("; ", rejected));
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
