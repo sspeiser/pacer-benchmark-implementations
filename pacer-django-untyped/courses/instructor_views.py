@@ -11,11 +11,11 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +790,28 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        invalid = []
+        entries = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage = None
+            if percentage_str:
+                try:
+                    value = Decimal(percentage_str)
+                except (InvalidOperation, ValueError):
+                    value = None
+                if value is None or not value.is_finite():
+                    invalid.append((reg, "not a valid number"))
+                    continue
+                if value < 0 or value > 100:
+                    invalid.append((reg, "outside the 0-100 range"))
+                    continue
+                percentage = value
 
             passed = None
             if passed_str == "true":
@@ -808,14 +819,38 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            entries.append((reg, attended, percentage, passed, notes))
+
+        for reg, problem in invalid:
+            display_name = reg.user.get_full_name() or reg.user.username
+            messages.error(
+                request,
+                f"Score for {display_name} on {reg.test.title} was not saved: "
+                f"{problem}. Enter a percentage between 0 and 100.",
+            )
+
+        for reg, attended, percentage, passed, notes in entries:
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
+                },
+            )
+
+        if invalid:
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
                 },
             )
 
