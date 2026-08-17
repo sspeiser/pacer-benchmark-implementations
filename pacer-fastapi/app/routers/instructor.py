@@ -504,14 +504,16 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
     for reg in registrations:
+        score = reg.result.score if reg.result else None
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score if score is not None else "",
             ]
         )
 
@@ -577,23 +579,34 @@ async def test_results_post(
         .all()
     )
 
+    rejected_scores: list[str] = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        score_str = form.get(score_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Score is a 0-100 percentage. An empty or invalid field never changes
+        # the stored score (rejecting out-of-range values surfaces the reason);
+        # only a valid entered percentage replaces it.
+        score: float | None = reg.result.score if reg.result else None
+        if score_str:
             try:
-                points = int(points_str)
+                candidate = float(str(score_str))
             except ValueError:
-                pass
+                candidate = None
+            if candidate is None or not (0 <= candidate <= 100):
+                rejected_scores.append(
+                    f"{reg.user.full_name}: {score_str!r} is not a percentage between 0 and 100"
+                )
+            else:
+                score = candidate
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +616,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.score = score
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +625,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                score=score,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -625,5 +638,13 @@ async def test_results_post(
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+    if rejected_scores:
+        add_flash(
+            redirect,
+            request,
+            "Some scores were not saved: " + "; ".join(rejected_scores) + ".",
+            "error",
+        )
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect
