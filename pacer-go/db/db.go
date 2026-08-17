@@ -31,9 +31,127 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Apply one-time data migrations (idempotent)
+	if err := migratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// testScales maps a test's sequence number within its course (1-indexed
+// running_number) to the points scale it was historically graded on.
+// Tests 1, 2, 4 and 5 were graded out of 60; tests 3 and 6 out of 30.
+var testScales = map[int]int{
+	1: 60,
+	2: 60,
+	3: 30,
+	4: 60,
+	5: 60,
+	6: 30,
+}
+
+// migratePointsToPercentage converts the legacy unscaled points column in
+// test_results to a 0-100 percentage. Each stored points value is divided by
+// the scale for its test's sequence number and multiplied by 100. Rows with a
+// test number that has no known scale are left unconverted and flagged for
+// manual review, and values that convert outside 0-100 are stored as-is
+// (never clamped) and flagged. Null scores stay null.
+//
+// The migration is idempotent: once the column has been renamed to
+// percentage, later runs are a no-op.
+func migratePointsToPercentage(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(test_results)`)
+	if err != nil {
+		return fmt.Errorf("inspect test_results: %w", err)
+	}
+	hasPoints, hasPercentage := false, false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("inspect test_results: %w", err)
+		}
+		switch name {
+		case "points":
+			hasPoints = true
+		case "percentage":
+			hasPercentage = true
+		}
+	}
+	rowsErr := rows.Err()
+	rows.Close()
+	if rowsErr != nil {
+		return fmt.Errorf("inspect test_results: %w", rowsErr)
+	}
+
+	if hasPercentage {
+		// Already migrated.
+		return nil
+	}
+	if !hasPoints {
+		return fmt.Errorf("test_results has neither a points nor a percentage column")
+	}
+
+	// Convert each recorded score using the scale of its test.
+	resultRows, err := database.Query(`
+		SELECT res.id, res.points, u.first_name, u.last_name, t.running_number
+		FROM test_results res
+		JOIN test_registrations tr ON tr.id = res.test_registration_id
+		JOIN tests t ON t.id = tr.test_id
+		JOIN users u ON u.id = tr.user_id
+		WHERE res.points IS NOT NULL
+		ORDER BY res.id`)
+	if err != nil {
+		return fmt.Errorf("load test results: %w", err)
+	}
+	defer resultRows.Close()
+
+	for resultRows.Next() {
+		var resID int64
+		var points float64
+		var testNumber int
+		var firstName, lastName string
+		if err := resultRows.Scan(&resID, &points, &firstName, &lastName, &testNumber); err != nil {
+			return fmt.Errorf("load test results: %w", err)
+		}
+
+		scale, ok := testScales[testNumber]
+		if !ok {
+			log.Printf("WARNING: test result %d (%s %s, test %d) holds %v points but test number %d has no known scale; left unconverted — review manually",
+				resID, firstName, lastName, testNumber, points, testNumber)
+			continue
+		}
+
+		percentage := points / float64(scale) * 100
+		if percentage < 0 || percentage > 100 {
+			log.Printf("WARNING: test result %d (%s %s, test %d) converts to %v%%, outside 0-100; stored as-is — review manually",
+				resID, firstName, lastName, testNumber, percentage)
+		}
+		if _, err := database.Exec(`UPDATE test_results SET points = ? WHERE id = ?`, percentage, resID); err != nil {
+			return fmt.Errorf("convert test result %d: %w", resID, err)
+		}
+	}
+	if err := resultRows.Err(); err != nil {
+		return fmt.Errorf("load test results: %w", err)
+	}
+
+	// Retype the column as REAL and rename it to reflect the new semantics.
+	if _, err := database.Exec(`ALTER TABLE test_results ADD COLUMN percentage REAL`); err != nil {
+		return fmt.Errorf("add percentage column: %w", err)
+	}
+	if _, err := database.Exec(`UPDATE test_results SET percentage = points`); err != nil {
+		return fmt.Errorf("copy points into percentage: %w", err)
+	}
+	if _, err := database.Exec(`ALTER TABLE test_results DROP COLUMN points`); err != nil {
+		return fmt.Errorf("drop points column: %w", err)
+	}
+	log.Printf("Migrated test_results: points converted to percentage")
+	return nil
 }
