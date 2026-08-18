@@ -1,0 +1,65 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{(index .Data "Run").Title}} — {{.Course.Title}} — Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$base := printf "/courses/%s/instructor/courseruns/%d" .Course.Slug $run.ID}}
+
+<div class="flex flex-between mb">
+    <h1>{{$run.Title}}</h1>
+    <a href="{{$base}}/overview?format=csv" class="btn">Export CSV</a>
+</div>
+
+<p class="muted">
+    <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span>
+    · {{if $run.Instructor}}Instructor {{$run.Instructor.Username}}{{else}}Instructor Needs review{{end}}
+    · {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}}
+    · {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}}
+    · {{if $run.CourseLevel}}{{$run.CourseLevel}}{{else}}Needs review{{end}}
+</p>
+
+<div class="mb" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+    <a href="{{$base}}/schedule" class="btn">View schedule</a>
+    <a href="{{$base}}/testdates" class="btn">Test dates</a>
+    <a href="{{$base}}/enrollments" class="btn">Enrollments</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Email</th>
+            <th>Units</th>
+            <th>Tests</th>
+            <th>Failed</th>
+            <th>Next unit</th>
+            <th>Next test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.Name}}</td>
+        <td>{{.User.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsPassed}} / {{.TotalTests}}</td>
+        <td>{{.FailedTests}}</td>
+        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
+        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td><span class="status {{statusClass .Status}}">{{ragLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}

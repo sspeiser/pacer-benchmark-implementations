@@ -31,7 +31,7 @@ func main() {
 	defer database.Close()
 
 	// Templates
-	tmpl, err := parseTemplates()
+	tmpl, err := parseTemplates(database)
 	if err != nil {
 		log.Fatalf("templates: %v", err)
 	}
@@ -93,8 +93,12 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/", handlers.EnrollInCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/remove/", handlers.RemoveFromCourseRun(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
@@ -191,6 +195,7 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/(enroll|remove)/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
@@ -223,7 +228,7 @@ func stripTrailingSlash(next http.Handler) http.Handler {
 // parseTemplates parses the base template for use by DefaultRenderer.
 // Page templates are cloned from the base and parsed individually per request
 // to prevent {{define "content"}} blocks from colliding across pages.
-func parseTemplates() (*template.Template, error) {
+func parseTemplates(database *sql.DB) (*template.Template, error) {
 	funcMap := template.FuncMap{
 		"formatDate": func(t time.Time) string {
 			return t.Format("02.01.2006")
@@ -322,6 +327,10 @@ func parseTemplates() (*template.Template, error) {
 			return template.URL(s)
 		},
 		"modelUser": func(u *models.User) *models.User { return u },
+		"ragLabel": handlers.RagLabel,
+		"myActiveRuns": func(courseID, userID int64) []models.CourseRun {
+			return handlers.ActiveRunsForInstructor(database, courseID, userID)
+		},
 		"deref": func(t *time.Time) time.Time {
 			if t == nil {
 				return time.Time{}

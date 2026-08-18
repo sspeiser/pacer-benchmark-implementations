@@ -1,0 +1,62 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments — {{(index .Data "Run").Title}} — {{.Course.Title}} — Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$candidates := index .Data "Candidates"}}
+{{$base := printf "/courses/%s/instructor/courseruns/%d" .Course.Slug $run.ID}}
+
+<div class="mb"><a href="{{$base}}/overview" class="btn">Back to course run</a></div>
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    {{if $candidates}}
+    <form method="post" action="{{$base}}/enrollments/enroll/" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <select name="course_user_id" id="course_user_id">
+            {{range $candidates}}
+            <option value="{{.CourseUser.ID}}">{{.User.Username}} ({{.User.Email}})</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary">Enroll participant</button>
+    </form>
+    {{else}}
+    <p class="muted">All course participants are already in this run.</p>
+    {{end}}
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Username</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.Username}}</td>
+        <td>{{.User.Email}}</td>
+        <td class="row-actions">
+            <form method="post" action="{{$base}}/enrollments/remove/" style="display:inline;">
+                <input type="hidden" name="user_id" value="{{.User.ID}}">
+                <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+{{end}}
