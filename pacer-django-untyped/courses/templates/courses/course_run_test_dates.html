@@ -9,8 +9,8 @@
 {% endif %}
 
 <div class="flex-between mb">
-    <h2>Test dates</h2>
-    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+    <h1>Test dates &mdash; {{ course_run.title }}</h1>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
 </div>
 
 <p class="muted mb">

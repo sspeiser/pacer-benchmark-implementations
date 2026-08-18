@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 
 from .context import CourseContext
+from .models import CourseRun
 
 
 def with_course_context(
@@ -68,6 +69,19 @@ def with_course_context(
             request, slug, *args, **kwargs
         ):
             ctx = CourseContext.from_request(request, course_slug=slug)
+
+            # Active runs the signed-in user is the assigned instructor of,
+            # for the course menu's direct run entries.
+            if ctx.course is not None and request.user.is_authenticated:
+                request.my_active_runs = list(
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        status=CourseRun.Status.ACTIVE,
+                        instructor_id=request.user.id,
+                    ).order_by("-start_date")
+                )
+            else:
+                request.my_active_runs = []
 
             if require_instructor and not ctx.is_instructor:
                 raise PermissionDenied("Only instructors can access this.")
