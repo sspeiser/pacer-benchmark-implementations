@@ -680,14 +680,15 @@ class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
+    Links to the registration and tracks attendance, score, pass/fail.
+    The score is a 0-100 percentage, independent of the test it belongs to.
     """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    percentage = models.FloatField(null=True, blank=True)
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
