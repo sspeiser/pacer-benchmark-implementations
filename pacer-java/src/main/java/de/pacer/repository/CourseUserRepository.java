@@ -13,6 +13,10 @@ import java.util.Optional;
 public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
     Optional<CourseUser> findByUserAndCourse(User user, Course course);
 
+    // Eagerly loads the user so the username can be read with open-in-view off.
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user WHERE cu.id = :id")
+    Optional<CourseUser> findWithUserById(@Param("id") Long id);
+
     List<CourseUser> findByCourse(Course course);
 
     List<CourseUser> findByCourseAndIsParticipantTrue(Course course);

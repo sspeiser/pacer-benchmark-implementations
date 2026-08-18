@@ -76,6 +76,8 @@
                     <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
                     <td>
                         <div class="flex" style="gap:0.5rem;">
+                            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
+                               class="btn" style="font-size:0.8rem;">View</a>
                             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
                                class="btn" style="font-size:0.8rem;">Create test dates</a>
                             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}"

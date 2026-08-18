@@ -286,6 +286,10 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int totalTests,
+            int testsFailed,
+            Unit nextUnit,
+            Test nextTest,
             ParticipantStatus status
     ) {}
 
@@ -293,6 +297,7 @@ public class ProgressService {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
+        int totalTests = tests.size();
         LocalDateTime now = LocalDateTime.now();
 
         // Precompute goal counts per unit
@@ -324,10 +329,32 @@ public class ProgressService {
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
+            int failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                else if (result.isPresent() && Boolean.FALSE.equals(result.get().getPassed())) failed++;
+            }
+
+            // Next unit: first unit (in running order) not yet completed.
+            // Next test: first test (in running order) with no passing result yet.
+            Unit nextUnit = null;
+            for (Unit unit : units) {
+                UnitProgress up = progressByUnitId.get(unit.getId());
+                if (up == null || up.getFinishedAt() == null) {
+                    nextUnit = unit;
+                    break;
+                }
+            }
+            Test nextTest = null;
+            for (Test test : tests) {
+                TestRegistration reg = registrationByTestId.get(test.getId());
+                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                if (result == null || !Boolean.TRUE.equals(result.getPassed())) {
+                    nextTest = test;
+                    break;
+                }
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -356,7 +383,8 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, totalTests, failed,
+                    nextUnit, nextTest, overall));
         }
         return rows;
     }
