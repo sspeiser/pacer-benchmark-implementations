@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Apply pending data migrations (idempotent; no-op once recorded).
+	if err := MigratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
