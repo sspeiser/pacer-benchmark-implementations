@@ -1,0 +1,56 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<div class="flex-between mb">
+    <h1>Enrollments — {{ course_run.title }}</h1>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</div>
+
+<h3 class="mt">Enroll participant</h3>
+<form method="post" class="flex mb">
+    {% csrf_token %}
+    <select name="course_user_id">
+        {% for course_user in candidates %}
+        <option value="{{ course_user.id }}">{{ course_user.user.username }} ({{ course_user.user.email }})</option>
+        {% endfor %}
+    </select>
+    <button type="submit" name="enroll" value="1" class="btn-primary">Enroll</button>
+</form>
+
+{% if enrolled %}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for enrollment in enrolled %}
+        <tr>
+            <td>{{ enrollment.user.get_full_name|default:enrollment.user.username }}</td>
+            <td>{{ enrollment.user.email }}</td>
+            <td>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
+                    <button type="submit" class="btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+{% endblock %}
