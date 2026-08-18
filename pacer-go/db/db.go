@@ -31,6 +31,10 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Run one-time data migrations against the existing database.
+	// These are idempotent, so running them on every start is safe.
+	migratePointsToPercentage(database)
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

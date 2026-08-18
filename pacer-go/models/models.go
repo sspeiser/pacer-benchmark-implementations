@@ -208,7 +208,7 @@ type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Percentage         *float64 // score out of 100 (null = not yet graded)
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
