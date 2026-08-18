@@ -23,4 +23,9 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     // Eagerly loads the enrolled user so templates can read it with open-in-view off.
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("courseRun") CourseRun courseRun);
+
+    // Eagerly loads the enrolled user so callers can read it without open-in-view;
+    // user is otherwise LAZY and its session closes with findById.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.id = :id")
+    Optional<CourseRunEnrollment> findWithUserById(@Param("id") Long id);
 }
