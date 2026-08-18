@@ -35,6 +35,9 @@ func Open(path string) (*sql.DB, error) {
 	if err := migratePointsToPercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 
 	database.SetMaxOpenConns(10)
 
@@ -153,5 +156,75 @@ func migratePointsToPercentage(database *sql.DB) error {
 		return fmt.Errorf("drop points column: %w", err)
 	}
 	log.Printf("Migrated test_results: points converted to percentage")
+	return nil
+}
+
+// migrateCourseRunIdentity adds the run identity columns (semester, study
+// program, course level, assigned instructor) and a status column to
+// course_runs, then assigns every pre-existing run a status based purely on
+// its dates: completed if its offering period has already ended, active
+// otherwise. The four identity attributes are deliberately left unset — the
+// migration fabricates no value; a person completes them through the edit
+// form.
+//
+// Idempotent: the columns are added only if missing, and the status update
+// only touches rows whose status is still NULL, so a second run changes
+// nothing observable. It never touches results, registrations or
+// enrollments.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return fmt.Errorf("inspect course_runs: %w", err)
+	}
+	present := map[string]bool{}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("inspect course_runs: %w", err)
+		}
+		present[name] = true
+	}
+	rowsErr := rows.Err()
+	rows.Close()
+	if rowsErr != nil {
+		return fmt.Errorf("inspect course_runs: %w", rowsErr)
+	}
+
+	addColumn := func(name, definition string) error {
+		if present[name] {
+			return nil
+		}
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN ` + name + ` ` + definition); err != nil {
+			return fmt.Errorf("add column %s: %w", name, err)
+		}
+		return nil
+	}
+	if err := addColumn("semester", "TEXT"); err != nil {
+		return err
+	}
+	if err := addColumn("study_program", "TEXT"); err != nil {
+		return err
+	}
+	if err := addColumn("course_level", "TEXT"); err != nil {
+		return err
+	}
+	if err := addColumn("instructor_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"); err != nil {
+		return err
+	}
+	if err := addColumn("status", "TEXT"); err != nil {
+		return err
+	}
+
+	// Assign a status to runs that do not have one yet. Runs whose offering
+	// period has already ended are completed; the rest stay active.
+	if _, err := database.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL`); err != nil {
+		return fmt.Errorf("assign course run statuses: %w", err)
+	}
 	return nil
 }

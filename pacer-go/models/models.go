@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -151,6 +152,15 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes (all optional — unset until a person completes
+	// them through the edit form).
+	Semester      sql.NullString // e.g. "2026-WS"
+	StudyProgram  sql.NullString // e.g. "BIF"
+	CourseLevel   sql.NullString // e.g. "PRO-1"
+	InstructorID  sql.NullInt64
+	// Status is "active", "completed" or "demo" (lowercase, as stored).
+	Status string
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

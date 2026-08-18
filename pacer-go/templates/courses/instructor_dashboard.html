@@ -28,7 +28,7 @@
     <div class="card">
         <h3>Course Runs</h3>
         <p style="font-size:2rem;font-weight:700;">{{$runCount}}</p>
-        <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Manage Runs</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn">Manage Runs</a>
     </div>
     <div class="card">
         <h3>Overview</h3>
@@ -44,7 +44,7 @@
         <a href="/courses/{{.Course.Slug}}/instructor/overview?format=csv">→ Export Participants as CSV</a>
         <a href="/courses/{{.Course.Slug}}/instructor/requests">→ Manage Access Requests</a>
         <a href="/courses/{{.Course.Slug}}/instructor/participants">→ Manage Participants</a>
-        <a href="/courses/{{.Course.Slug}}/instructor/courseruns">→ Manage Course Runs</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/">→ Manage Course Runs</a>
     </nav>
 </div>
 {{end}}
