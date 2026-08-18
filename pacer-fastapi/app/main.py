@@ -18,10 +18,12 @@ Base.metadata.create_all(bind=engine)
 
 # One-time conversion of legacy test result points to 0-100 percentage score.
 # Idempotent — safe to run on every startup (migrations apply it the same way).
+from app.services.course_run import apply_course_run_identity_migration  # noqa: E402
 from app.services.score import apply_points_to_score_migration  # noqa: E402
 
 with engine.begin() as conn:
     apply_points_to_score_migration(conn)
+    apply_course_run_identity_migration(conn)
 
 BASE_DIR = Path(__file__).parent
 

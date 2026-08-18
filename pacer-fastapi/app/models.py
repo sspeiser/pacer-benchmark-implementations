@@ -189,7 +189,17 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity attributes (added in the identity-bearing runs change). Left
+    # unset until completed through the edit form — a run may legitimately
+    # be missing any of them (shown as "Needs review" in the list).
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)  # e.g. 2026-WS
+    study_program: Mapped[str | None] = mapped_column(String(50), nullable=True)  # BIF, BWI
+    course_level: Mapped[str | None] = mapped_column(String(50), nullable=True)  # PRO-1, PRO-2
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")  # active, completed, demo
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+    instructor: Mapped[User | None] = relationship("User", foreign_keys=[instructor_id])
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
