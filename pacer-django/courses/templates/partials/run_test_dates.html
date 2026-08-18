@@ -1,0 +1,34 @@
+{% if test_dates %}
+<h3>Test dates</h3>
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for test_date in test_dates %}
+        <tr>
+            <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                {% if test_date.registration_deadline %}
+                    {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>{{ test_date.registrations.all|length }}</td>
+            <td>
+                <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
+                <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No test dates yet.</p>
+{% endif %}
