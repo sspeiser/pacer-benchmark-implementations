@@ -44,17 +44,49 @@ type TemplateRenderer interface {
 	Render(w http.ResponseWriter, name string, data PageData)
 }
 
+// MenuRun is one entry of the instructor menu's per-run navigation.
+type MenuRun struct {
+	ID    int64
+	Title string
+}
+
 // DefaultRenderer wraps html/template.Template.
 // It holds a base template (base.html + funcMap) and clones it per render,
 // then parses the specific page template into the clone. This prevents
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
+}
+
+// loadMyActiveRuns returns the Active course runs where userID is the
+// assigned instructor, for use in the instructor menu.
+func (r *DefaultRenderer) loadMyActiveRuns(courseID, userID int64) []MenuRun {
+	var runs []MenuRun
+	if r.db == nil {
+		return runs
+	}
+	rows, err := r.db.Query(`
+		SELECT id, title FROM course_runs
+		WHERE course_id = ? AND instructor_id = ? AND UPPER(status) = 'ACTIVE'
+		ORDER BY id ASC`, courseID, userID)
+	if err != nil {
+		return runs
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var m MenuRun
+		if err := rows.Scan(&m.ID, &m.Title); err == nil {
+			runs = append(runs, m)
+		}
+	}
+	return runs
 }
 
 // Render writes the template to the response.
@@ -70,6 +102,16 @@ func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageDa
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	// Make the signed-in user's Active runs available to the instructor menu.
+	if r.db != nil && data.Course != nil && data.User != nil {
+		if data.Data == nil {
+			data.Data = map[string]any{}
+		}
+		if _, ok := data.Data["MyActiveRuns"]; !ok {
+			data.Data["MyActiveRuns"] = r.loadMyActiveRuns(data.Course.ID, data.User.ID)
+		}
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := cloned.ExecuteTemplate(w, name, data); err != nil {
 		log.Printf("template error (%s): %v", name, err)

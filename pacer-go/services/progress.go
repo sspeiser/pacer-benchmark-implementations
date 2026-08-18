@@ -393,17 +393,119 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	return result, nil
 }
 
-// ParticipantStatus computes the overall RAG status for a participant.
-func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
-	units, err := p.ComputeUnitsWithStatus(userID, pace)
+// runWeekToDate maps overall week numbers (1-indexed) to due dates for a single run.
+func (p *ProgressCalculator) runWeekToDate(run models.CourseRun) map[int]time.Time {
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	weekToDate := make(map[int]time.Time)
+
+	startDate, err := time.ParseInLocation("2006-01-02", run.StartDate, berlin)
 	if err != nil {
-		return ParticipantGreen, err
+		return weekToDate
 	}
-	tests, err := p.ComputeTestsWithStatus(userID, pace)
+	weekday := int(startDate.Weekday())
+	daysUntilSunday := (7 - weekday) % 7
+	firstSunday := startDate.AddDate(0, 0, daysUntilSunday)
+
+	overallWeek := 0
+	for weekNum := 1; weekNum <= run.Weeks; weekNum++ {
+		if run.ExcludedWeeks.Contains(weekNum) {
+			continue
+		}
+		overallWeek++
+		sunday := firstSunday.AddDate(0, 0, (weekNum-1)*7)
+		due := time.Date(sunday.Year(), sunday.Month(), sunday.Day(), 23, 59, 59, 0, berlin)
+		weekToDate[overallWeek] = due
+	}
+	return weekToDate
+}
+
+// UnitStatusesForRun computes unit statuses for a participant scheduled
+// against a single course run.
+func (p *ProgressCalculator) UnitStatusesForRun(userID int64, run models.CourseRun, pace string) ([]UnitWithStatus, error) {
+	units, err := p.loadUnits()
 	if err != nil {
-		return ParticipantGreen, err
+		return nil, err
 	}
 
+	weekToDate := p.runWeekToDate(run)
+	totalWeeks := len(weekToDate)
+	dueDates := computeUnitDueDates(units, weekToDate, totalWeeks, pace)
+
+	progressMap, err := p.loadUnitProgressMap(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	result := make([]UnitWithStatus, len(units))
+	for i, unit := range units {
+		prog := progressMap[unit.ID]
+		due := dueDates[unit.ID]
+		status := unitStatus(prog, due, now)
+		result[i] = UnitWithStatus{
+			Unit:     unit,
+			DueDate:  due,
+			Progress: prog,
+			Status:   status,
+		}
+	}
+	return result, nil
+}
+
+// TestStatusesForRun computes test statuses for a participant scheduled
+// against a single course run.
+func (p *ProgressCalculator) TestStatusesForRun(userID int64, run models.CourseRun, pace string) ([]TestWithStatus, error) {
+	units, err := p.loadUnits()
+	if err != nil {
+		return nil, err
+	}
+
+	weekToDate := p.runWeekToDate(run)
+	totalWeeks := len(weekToDate)
+	dueDates := computeUnitDueDates(units, weekToDate, totalWeeks, pace)
+
+	unitDueDateByID := make(map[int64]*time.Time)
+	for _, u := range units {
+		unitDueDateByID[u.ID] = dueDates[u.ID]
+	}
+
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	regMap, resultMap, testDateMap, err := p.loadTestRegistrationData(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	result := make([]TestWithStatus, len(tests))
+	for i, test := range tests {
+		dueDate := unitDueDateByID[test.AfterUnitID]
+		reg := regMap[test.ID]
+		var res *models.TestResult
+		var td *models.TestDate
+		if reg != nil {
+			res = resultMap[reg.ID]
+			td = testDateMap[reg.TestDateID]
+		}
+		status := testStatus(reg, res, td, dueDate, now)
+		result[i] = TestWithStatus{
+			Test:         test,
+			DueDate:      dueDate,
+			Registration: reg,
+			Result:       res,
+			TestDate:     td,
+			Status:       status,
+		}
+	}
+	return result, nil
+}
+
+// ragStatus applies the overall participant RAG thresholds to computed
+// unit and test statuses.
+func ragStatus(units []UnitWithStatus, tests []TestWithStatus) string {
 	now := time.Now()
 	overdueUnits := 0
 	for _, u := range units {
@@ -423,7 +525,6 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		if now.Before(*due) {
 			continue
 		}
-		// Overdue if not registered with a passing result
 		if t.Registration == nil {
 			overdueTests++
 			continue
@@ -434,12 +535,39 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 	}
 
 	if overdueUnits >= 4 || overdueTests >= 2 {
-		return ParticipantRed, nil
+		return ParticipantRed
 	}
 	if overdueUnits >= 2 || overdueTests >= 1 {
-		return ParticipantYellow, nil
+		return ParticipantYellow
 	}
-	return ParticipantGreen, nil
+	return ParticipantGreen
+}
+
+// ParticipantStatus computes the overall RAG status for a participant.
+func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (string, error) {
+	units, err := p.ComputeUnitsWithStatus(userID, pace)
+	if err != nil {
+		return ParticipantGreen, err
+	}
+	tests, err := p.ComputeTestsWithStatus(userID, pace)
+	if err != nil {
+		return ParticipantGreen, err
+	}
+	return ragStatus(units, tests), nil
+}
+
+// ParticipantStatusForRun computes the overall RAG status for a participant
+// scheduled against a single course run.
+func (p *ProgressCalculator) ParticipantStatusForRun(userID int64, run models.CourseRun, pace string) (string, error) {
+	units, err := p.UnitStatusesForRun(userID, run, pace)
+	if err != nil {
+		return ParticipantGreen, err
+	}
+	tests, err := p.TestStatusesForRun(userID, run, pace)
+	if err != nil {
+		return ParticipantGreen, err
+	}
+	return ragStatus(units, tests), nil
 }
 
 // loadUnits loads all units for the course ordered by running_number.
