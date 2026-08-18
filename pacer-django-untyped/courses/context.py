@@ -91,5 +91,8 @@ class CourseContext:
                 user=user,
                 course=ctx.course,
             ).first()
+            # Expose the current course on the request so template
+            # context processors (e.g. the sidebar's run menu) can use it.
+            request.current_course = ctx.course
 
         return ctx
