@@ -12,12 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -468,7 +468,11 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = (
+                    float(past_reg.result.percentage)
+                    if past_reg.result.percentage is not None
+                    else None
+                )
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +805,36 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        rejected: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            display_name = reg.user.get_full_name() or reg.user.username
+            percentage: Decimal | None
+            if score_str:
+                try:
+                    value: Decimal | None = Decimal(score_str)
+                except (InvalidOperation, ValueError):
+                    value = None
+                if value is None:
+                    rejected.append(
+                        f"Score for {display_name}: '{score_str}' is not a valid "
+                        "number and was not saved."
+                    )
+                    continue
+                if not (Decimal(0) <= value <= Decimal(100)):
+                    rejected.append(
+                        f"Score for {display_name}: {value} is outside the "
+                        "allowed 0-100 range and was not saved."
+                    )
+                    continue
+                percentage = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            else:
+                percentage = None
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,14 +846,17 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        for message in rejected:
+            messages.error(request, message)
+        if not rejected:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
