@@ -173,7 +173,7 @@
 
 {% elif ctx.is_instructor %}
 <div class="alert alert-info">
-    As an instructor, manage course runs in the <a href="{% url 'admin:courses_courserun_changelist' %}">Admin</a>.
+    As an instructor, manage course runs in the <a href="{% url 'courses:course_runs' course.slug %}">course run list</a>.
     Create a course run, set the first test date and interval, then use "Generate test dates" action.
 </div>
 {% else %}

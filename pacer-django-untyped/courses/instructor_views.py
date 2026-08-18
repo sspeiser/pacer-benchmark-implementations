@@ -24,7 +24,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -311,30 +311,167 @@ def change_participant_pace(
 
 @login_required
 @with_course_context(require_instructor=True)
-def manage_course_runs(
+def course_runs(
     request, slug, ctx = None
 ):
     """
-    View and manage course runs.
+    Course-run list for a course.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Shows every run in one table with its identity attributes, status
+    and counts. Filters by status and scope (own runs or all runs).
+    Sorted by semester descending, then study program, then course level.
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
     course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        CourseRun.objects.filter(course=course)
+        .select_related("instructor")
+        .annotate(num_test_dates=Count("test_dates"), num_enrolled=Count("enrollments"))
+        .order_by("-semester", "study_program", "course_level")
     )
+
+    status_filter = request.GET.get("status", "")
+    scope = request.GET.get("scope", "all")
+
+    if status_filter in dict(CourseRun.Status.choices):
+        course_runs = course_runs.filter(status=status_filter)
+    if scope == "mine":
+        course_runs = course_runs.filter(instructor=request.user)
 
     return render(
         request,
-        "courses/manage_course_runs.html",
+        "courses/course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "course_runs",
             "course_runs": course_runs,
+            "status_choices": CourseRun.Status.choices,
+            "status_filter": status_filter,
+            "scope": scope if scope == "mine" else "all",
+        },
+    )
+
+
+import json as _json
+import os as _os
+from datetime import datetime as _datetime
+
+def _reqlog(entry):
+    path = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "REQLOG.jsonl")
+    with open(path, "a") as f:
+        entry["ts"] = _datetime.now().isoformat()
+        f.write(_json.dumps(entry) + "\n")
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_create(
+    request, slug, ctx = None
+):
+    """
+    Create form for a new course run.
+
+    The run's course is fixed by the page.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        _reqlog({"view": "create", "post": request.POST.dict()})
+        form = CourseRunForm(request.POST, course=course)
+        _reqlog({"view": "create", "valid": form.is_valid(), "errors": dict(form.errors)})
+        if form.is_valid():
+            course_run = form.save(commit=False)
+            course_run.course = course
+            course_run.save()
+            form.save_m2m()
+            messages.success(request, "Course run created.")
+            return redirect("courses:course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "course_runs",
+            "heading": "Create course run",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_edit(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Edit form for an existing course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    _reqlog({"view": "edit_get", "run_id": course_run_id, "title": course_run.title})
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course, instance=course_run)
+        _reqlog({"view": "edit", "run_id": course_run_id, "post": request.POST.dict(), "valid": form.is_valid(), "errors": dict(form.errors)})
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course, instance=course_run)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "course_runs",
+            "heading": "Edit course run",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_test_dates(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Test dates for a single course run.
+
+    Lists the run's test dates with registration, results and export
+    actions, and offers generating new test dates.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    test_dates = course_run.test_dates.order_by("scheduled_at")
+
+    return render(
+        request,
+        "courses/course_run_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "course_runs",
+            "course_run": course_run,
+            "test_dates": test_dates,
         },
     )
 
@@ -354,7 +491,9 @@ def create_test_dates(
     if request.method == "POST":
         form = CreateTestDatesForm(request.POST)
         if form.is_valid():
-            course_run = get_object_or_404(CourseRun, id=course_run_id)
+            course_run = get_object_or_404(
+                CourseRun, id=course_run_id, course=ctx.course
+            )
 
             course_run.generate_test_dates(
                 first_date=form.cleaned_data["first_date"],
@@ -364,7 +503,11 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect(
+                "courses:course_run_test_dates",
+                slug=slug,
+                course_run_id=course_run_id,
+            )
     else:
         form = CreateTestDatesForm()
 
@@ -375,7 +518,10 @@ def create_test_dates(
             "form": form,
             "course": ctx.course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "course_runs",
+            "course_run": get_object_or_404(
+                CourseRun, id=course_run_id, course=ctx.course
+            ),
         },
     )
 
@@ -755,7 +901,7 @@ def course_run_schedule(
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "course_runs",
             "weeks": weeks,
             "columns": columns,
             "course_run": course_run,
@@ -848,7 +994,7 @@ def record_test_results(
                 {
                     "course": course,
                     "ctx": ctx,
-                    "active_tab": "manage_course_runs",
+                    "active_tab": "course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
                 },
@@ -867,7 +1013,7 @@ def record_test_results(
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
+            "active_tab": "course_runs",
             "test_date": test_date,
             "registrations": registrations,
         },
