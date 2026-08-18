@@ -30,6 +30,9 @@ func main() {
 	}
 	defer database.Close()
 
+	// One-time migrations (idempotent; safe on every startup)
+	db.MigratePointsToPercentage(database)
+
 	// Templates
 	tmpl, err := parseTemplates()
 	if err != nil {
@@ -292,6 +295,12 @@ func parseTemplates() (*template.Template, error) {
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
 		"isNil":      func(v interface{}) bool { return v == nil },
+		"pctf": func(p *float64) string {
+			if p == nil {
+				return ""
+			}
+			return handlers.ScoreToString(*p)
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false

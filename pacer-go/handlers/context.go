@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -37,6 +38,13 @@ type PageData struct {
 type FlashMessage struct {
 	Type    string // success, error, warning, info
 	Message string
+}
+
+// ScoreToString formats a 0-100 percentage score for display,
+// rounded to at most two decimals with trailing zeros trimmed (75 -> "75", 71.666... -> "71.67").
+func ScoreToString(f float64) string {
+	rounded := math.Round(f*100) / 100
+	return strconv.FormatFloat(rounded, 'f', -1, 64)
 }
 
 // TemplateRenderer is the interface for rendering templates.
