@@ -1,0 +1,61 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <div>
+    <h1 style="margin:0">{{ course_run.title }}</h1>
+    {% include "courses/_run_identity.html" %}
+  </div>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+</div>
+
+<div class="flex mt mb" style="gap:1rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn">View schedule</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="btn">Enrollments</a>
+</div>
+
+<h2>Participants in this run</h2>
+{% if participants %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Completed units</th>
+        <th>Completed tests</th>
+        <th>Failed</th>
+        <th>Next unit</th>
+        <th>Next test</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+        <tr>
+          <td>{{ p.full_name }}</td>
+          <td>{{ p.email }}</td>
+          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+          <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          <td>
+            {% if p.failed_tests > 0 %}
+              <span class="status status-red">{{ p.failed_tests }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>{% if p.next_unit %}{{ p.next_unit.running_number }}. {{ p.next_unit.title }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% if p.next_test %}{{ p.next_test.running_number }}. {{ p.next_test.title }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>
+            <span class="status status-{{ p.status.value }}">{{ status_labels.get(p.status.value, "On track") }}</span>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}

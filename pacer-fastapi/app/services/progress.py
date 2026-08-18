@@ -13,6 +13,7 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
+    CourseUser,
     LearningGoal,
     LearningGoalProgress,
     Test,
@@ -21,6 +22,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -125,6 +127,10 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    username: str = ""
+    failed_tests: int = 0
+    next_unit: Unit | None = None
+    next_test: Test | None = None
 
 
 class ProgressCalculator:
@@ -400,60 +406,97 @@ class ProgressCalculator:
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
-        from app.models import CourseUser
-
         course_users = (
             self.db.query(CourseUser)
             .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
             .all()
         )
 
-        participants = []
-        for cu in course_users:
-            user = cu.user
-            unit_infos = self.get_unit_progress_for_user(user.id)
-            test_infos = self.get_test_progress_for_user(user.id)
+        return [self._participant_info(cu.user, cu) for cu in course_users]
 
-            overdue_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
-            )
-            overdue_tests = sum(
-                1 for ti in test_infos if ti.status == TestStatus.OVERDUE
-            )
-            completed_units = sum(
-                1
-                for ui in unit_infos
-                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            )
-            passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-            )
+    def get_run_participants(self, course_run: CourseRun) -> list[ParticipantInfo]:
+        """Return overview figures for exactly the participants enrolled in a course run."""
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .order_by(CourseRunEnrollment.enrolled_at, CourseRunEnrollment.id)
+            .all()
+        )
 
-            if overdue_units >= 4 or overdue_tests >= 2:
-                status = ParticipantStatus.RED
-            elif overdue_units >= 2 or overdue_tests >= 1:
-                status = ParticipantStatus.YELLOW
-            else:
-                status = ParticipantStatus.GREEN
-
-            participants.append(
-                ParticipantInfo(
-                    user_id=user.id,
-                    email=user.email,
-                    full_name=user.full_name,
-                    pace=cu.pace,
-                    overdue_units=overdue_units,
-                    overdue_tests=overdue_tests,
-                    status=status,
-                    completed_units=completed_units,
-                    total_units=len(unit_infos),
-                    passed_tests=passed_tests,
-                    total_tests=len(test_infos),
-                )
+        participants: list[ParticipantInfo] = []
+        seen: set[int] = set()
+        for enrollment in enrollments:
+            user = enrollment.user
+            if user.id in seen:
+                continue
+            seen.add(user.id)
+            cu = (
+                self.db.query(CourseUser)
+                .filter(CourseUser.user_id == user.id, CourseUser.course_id == self.course.id)
+                .first()
             )
+            participants.append(self._participant_info(user, cu))
 
         return participants
+
+    def _participant_info(self, user: User, cu: CourseUser | None) -> ParticipantInfo:
+        unit_infos = self.get_unit_progress_for_user(user.id)
+        test_infos = self.get_test_progress_for_user(user.id)
+
+        overdue_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.OVERDUE
+        )
+        completed_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        )
+        passed_tests = sum(
+            1
+            for ti in test_infos
+            if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        )
+        failed_tests = sum(
+            1 for ti in test_infos if ti.status == TestStatus.FAILED
+        )
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        next_unit = next(
+            (ui.unit for ui in unit_infos
+             if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)),
+            None,
+        )
+        next_test = next(
+            (ti.test for ti in test_infos
+             if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)),
+            None,
+        )
+
+        return ParticipantInfo(
+            user_id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            pace=cu.pace if cu else "normal",
+            overdue_units=overdue_units,
+            overdue_tests=overdue_tests,
+            status=status,
+            completed_units=completed_units,
+            total_units=len(unit_infos),
+            passed_tests=passed_tests,
+            total_tests=len(test_infos),
+            username=user.username,
+            failed_tests=failed_tests,
+            next_unit=next_unit,
+            next_test=next_test,
+        )
