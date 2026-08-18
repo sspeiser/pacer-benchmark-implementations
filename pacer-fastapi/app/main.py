@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-import os
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
+from app.auth import get_session_user_id
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
 
@@ -18,10 +18,12 @@ Base.metadata.create_all(bind=engine)
 
 # One-time conversion of legacy test result points to 0-100 percentage score.
 # Idempotent — safe to run on every startup (migrations apply it the same way).
+from app.services.course_runs import apply_course_run_identity_migration  # noqa: E402
 from app.services.score import apply_points_to_score_migration  # noqa: E402
 
 with engine.begin() as conn:
     apply_points_to_score_migration(conn)
+    apply_course_run_identity_migration(conn)
 
 BASE_DIR = Path(__file__).parent
 
@@ -35,8 +37,6 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
 # --- Jinja2 custom filters ---
-
-from datetime import datetime
 
 
 def format_date(dt: datetime | None) -> str:

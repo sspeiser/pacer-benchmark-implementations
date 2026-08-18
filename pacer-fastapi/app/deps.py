@@ -66,3 +66,13 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def require_run_manager(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    """Course-run management is open to any instructor of the course or a staff user."""
+    if not (ctx.is_instructor or current_user.is_staff):
+        raise HTTPException(status_code=403, detail="Instructor access required")
+    return ctx
