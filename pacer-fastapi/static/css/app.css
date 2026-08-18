@@ -43,3 +43,7 @@ button:hover, .btn:hover { background: var(--bg); }
 .container-sm { max-width: 400px; margin: 2rem auto; } .container-md { max-width: 600px; margin: 0 auto; }
 body.sidebar-collapsed .app-layout { grid-template-columns: 1fr; } body.sidebar-collapsed .app-sidebar { display: none; }
 @media (max-width: 768px) { .app-layout { grid-template-columns: 1fr; } .app-sidebar { position: fixed; inset: var(--header-height) auto 0 0; width: var(--sidebar-width); transform: translateX(-100%); transition: transform 0.15s; z-index: 10; } body.sidebar-open .app-sidebar { transform: translateX(0); } .grid-2 { grid-template-columns: 1fr; } }
+
+.status.status-active { background: #dbeafe; color: #1d4ed8; }
+.status.status-demo { background: #f3e8ff; color: #7e22ce; }
+.needs-review { color: var(--warning); font-weight: 600; font-size: 0.8rem; }

@@ -1,0 +1,99 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ heading }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ heading }}</h1>
+
+{% for err in form_errors %}
+  <div class="alert alert-error">{{ err }}</div>
+{% endfor %}
+
+<form method="post" id="course-run-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="crf-title">Title</label>
+    <input type="text" id="crf-title" name="title" value="{{ form_values.title }}" style="min-width:280px">
+    <p class="muted small">Shown exactly as entered, e.g. <code>2026-WS_BIF_PRO-1</code>.</p>
+  </div>
+
+  <div class="field">
+    <label for="crf-semester">Semester</label>
+    <input type="text" id="crf-semester" name="semester" value="{{ form_values.semester }}" style="min-width:200px">
+    <p class="muted small">Format: <code>2026-WS</code> or <code>2026-SS</code> (not required for Demo runs).</p>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="crf-study-program">Study program</label>
+      <select id="crf-study-program" name="study_program">
+        {% for sp in study_programs %}
+          <option value="{{ sp }}" {% if form_values.study_program == sp %}selected{% endif %}>{{ sp }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="crf-course-level">Course level</label>
+      <select id="crf-course-level" name="course_level">
+        {% for cl in course_levels %}
+          <option value="{{ cl }}" {% if form_values.course_level == cl %}selected{% endif %}>{{ cl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="crf-instructor">Instructor</label>
+    <select id="crf-instructor" name="instructor">
+      {% for u in instructors %}
+        <option value="{{ u.id }}" {% if form_values.instructor == u.id|string %}selected{% endif %}>{{ u.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="crf-status">Status</label>
+    <select id="crf-status" name="status">
+      {% for value, label in run_status_labels.items() %}
+        <option value="{{ value }}" {% if form_values.status == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="crf-start-date">Start date</label>
+      <input type="date" id="crf-start-date" name="start_date" value="{{ form_values.start_date }}">
+    </div>
+    <div class="field">
+      <label for="crf-end-date">End date</label>
+      <input type="date" id="crf-end-date" name="end_date" value="{{ form_values.end_date }}">
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+    <div class="field">
+      <label for="crf-weeks">Weeks</label>
+      <input type="number" id="crf-weeks" name="weeks" value="{{ form_values.weeks }}" min="1">
+    </div>
+    <div class="field">
+      <label for="crf-excluded-weeks">Excluded weeks</label>
+      <input type="text" id="crf-excluded-weeks" name="excluded_weeks" value="{{ form_values.excluded_weeks }}" placeholder="e.g. 2,5">
+    </div>
+    <div class="field">
+      <label for="crf-test-date-count">Test date count</label>
+      <input type="number" id="crf-test-date-count" name="test_date_count" value="{{ form_values.test_date_count }}" min="0">
+    </div>
+  </div>
+
+  <div class="flex" style="gap:0.5rem">
+    <button type="submit" class="btn btn-primary">
+      {% if heading == 'Create course run' %}Create course run{% else %}Save changes{% endif %}
+    </button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Cancel</a>
+  </div>
+</form>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}
