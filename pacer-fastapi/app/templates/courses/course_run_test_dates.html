@@ -4,12 +4,11 @@
 
 {% block content %}
 <div class="flex flex-between mb">
-  <div>
-    <h1>Test dates</h1>
-    <p class="muted">{{ course_run.title }}</p>
-  </div>
+  <h1>Test dates — {{ course_run.title }}</h1>
   <span class="status status-{{ course_run.status }}">{{ status_labels.get(course_run.status, "Active") }}</span>
 </div>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
 {% if existing_dates %}
   <table>

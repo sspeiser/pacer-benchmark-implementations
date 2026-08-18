@@ -6,8 +6,8 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
-from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.database import SessionLocal, get_db
+from app.models import Course, CourseRun, CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -40,6 +40,26 @@ class CourseContext:
     @property
     def pace(self) -> str:
         return self.course_user.pace if self.course_user else "normal"
+
+    @property
+    def my_active_runs(self) -> list[CourseRun]:
+        """Active runs of this course the context user is the assigned instructor of."""
+        if not self.course_user:
+            return []
+        db = SessionLocal()
+        try:
+            return (
+                db.query(CourseRun)
+                .filter(
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.instructor_id == self.course_user.user_id,
+                    CourseRun.status == "active",
+                )
+                .order_by(CourseRun.start_date)
+                .all()
+            )
+        finally:
+            db.close()
 
 
 def get_course_context(

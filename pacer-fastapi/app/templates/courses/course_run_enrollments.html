@@ -1,0 +1,59 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
+
+{% if enrolled %}
+  <table class="mt">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Enrolled</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in enrolled %}
+        <tr>
+          <td>{{ e.user.full_name }}</td>
+          <td>{{ e.user.email }}</td>
+          <td class="muted small">{{ e.enrolled_at | format_date }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.user_id }}/remove/">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="mt muted">No participants enrolled in this course run yet.</p>
+{% endif %}
+
+<div class="card mt" style="max-width:520px" id="enroll-participant">
+  <h2>Enroll participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label for="course_user_id">Participant</label>
+      <select id="course_user_id" name="course_user_id">
+        {% for cu in candidates %}
+          <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+        {% else %}
+          <option value="" disabled selected>All participants are enrolled</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Enroll participant</button>
+  </form>
+</div>
+{% endblock %}
