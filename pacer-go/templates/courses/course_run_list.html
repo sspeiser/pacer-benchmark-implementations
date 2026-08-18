@@ -1,0 +1,89 @@
+{{define "courses/course_run_list.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course runs – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$runs := index .Data "Runs"}}
+{{$statusFilter := index .Data "StatusFilter"}}
+{{$scopeFilter := index .Data "ScopeFilter"}}
+
+<div class="flex flex-between mb">
+    <h1 style="margin:0;">Course runs</h1>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+</div>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns" class="run-filter mb">
+    <div class="flex">
+        <div class="field">
+            <label for="status_filter">Status</label>
+            <select id="status_filter" name="status" style="width:auto;">
+                <option value="active" {{if eq $statusFilter "active"}}selected{{end}}>Active</option>
+                <option value="completed" {{if eq $statusFilter "completed"}}selected{{end}}>Completed</option>
+                <option value="demo" {{if eq $statusFilter "demo"}}selected{{end}}>Demo</option>
+                <option value="" {{if eq $statusFilter "all"}}selected{{end}}>All</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="scope_filter">Scope</label>
+            <select id="scope_filter" name="scope" style="width:auto;">
+                <option value="all" {{if eq $scopeFilter "all"}}selected{{end}}>All runs</option>
+                <option value="my" {{if eq $scopeFilter "my"}}selected{{end}}>My runs</option>
+            </select>
+        </div>
+        <div class="field" style="align-self:flex-end;">
+            <button type="submit" class="btn">Apply</button>
+        </div>
+    </div>
+</form>
+
+{{if not $runs}}
+<div class="alert alert-info">No course runs match.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $runs}}
+    <tr>
+        <td>{{if .Run.Semester}}{{.Run.Semester}}{{else}}<span class="needs-review">Needs review</span>{{end}}</td>
+        <td>{{if .Run.StudyProgram}}{{.Run.StudyProgram}}{{else}}<span class="needs-review">Needs review</span>{{end}}</td>
+        <td>{{if .Run.CourseLevel}}{{.Run.CourseLevel}}{{else}}<span class="needs-review">Needs review</span>{{end}}</td>
+        <td>{{.Run.Title}}</td>
+        <td>{{if .InstructorName}}{{.InstructorName}}{{else}}<span class="needs-review">Needs review</span>{{end}}</td>
+        <td><span class="status {{runBadgeClass .Run.Status}}">{{runStatusLabel .Run.Status}}</span></td>
+        <td>{{.TestDateCount}}</td>
+        <td>{{.Enrolled}}</td>
+        <td>
+            <div class="flex">
+                <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn" style="font-size:0.8rem;">Create test dates</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit/" class="btn" style="font-size:0.8rem;">Edit</a>
+            </div>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
+</div>
+
+<script>
+document.querySelectorAll('.run-filter select').forEach(function (select) {
+    select.addEventListener('change', function () { select.form.submit(); });
+});
+</script>
+{{end}}

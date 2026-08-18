@@ -151,6 +151,12 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity attributes (added by the course-run identity migration).
+	Semester     *string // e.g. "2026-WS"; may be empty (Needs review)
+	StudyProgram *string // e.g. "BIF"; may be empty (Needs review)
+	CourseLevel  *string // e.g. "PRO-1"; may be empty (Needs review)
+	InstructorID *int64  // assigned instructor; may be nil (Needs review)
+	Status       string  // ACTIVE, COMPLETED or DEMO
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

@@ -32,9 +32,12 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
-	// Apply one-time migrations (e.g. points -> percentage). Safe to run on
-	// every startup; each runs at most once.
+	// Apply one-time migrations (e.g. points -> percentage, course-run
+	// identity columns). Safe to run on every startup; each runs at most once.
 	if err := MigratePointsToPercentage(context.Background(), database); err != nil {
+		return nil, fmt.Errorf("run migrations: %w", err)
+	}
+	if err := MigrateCourseRunIdentity(context.Background(), database); err != nil {
 		return nil, fmt.Errorf("run migrations: %w", err)
 	}
 

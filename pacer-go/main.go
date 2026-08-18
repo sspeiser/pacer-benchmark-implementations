@@ -89,10 +89,15 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.CourseRunList(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreateForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunUpdateForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunUpdatePost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates", handlers.CreateTestDatesForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates", handlers.CreateTestDatesPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -178,39 +183,70 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 // mux.Handler: "/courses/" is registered as a subtree pattern that matches
 // (and thus shadows) every nested path ending in "/", so it always reports
 // a match even for paths that have no specific slash-terminated route.
-var slashTerminatedRoutes = []*regexp.Regexp{
-	regexp.MustCompile(`^GET /courses/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
-}
+	// slashHandledRoutes lists the routes that are intentionally registered
+	// with a literal trailing slash (matching Django's URLs). These must be
+	// left untouched (a redirect would still work, but in-place matching is
+	// cleaner), keyed as "/method /path?/".
+	var slashHandledRoutes = []*regexp.Regexp{
+		regexp.MustCompile(`^GET /courses/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
+		regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
+		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	}
 
-// stripTrailingSlash redirects URLs with a trailing slash to the canonical
-// no-slash form, except for the routes above, which are registered with a
-// trailing slash on purpose (redirecting a POST would drop its method/body).
+	// slashRewrittenRoutes lists routes registered without a trailing slash
+	// that must additionally be reachable with one (Django-style URLs, where
+	// trailing slashes are the convention for views, e.g.
+	// /courses/<slug>/instructor/courseruns/new/). Requests to these
+	// slash-terminated paths are rewritten in place — not redirected — so
+	// POST bodies are preserved.
+	var slashRewrittenRoutes = []*regexp.Regexp{
+		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
+		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+	}
+
+// stripTrailingSlash rewrites slash-terminated URLs to their canonical form.
+// Routes registered with a trailing slash (slashHandledRoutes) are matched
+// directly; routes in slashRewrittenRoutes are rewritten in place so that a
+// POST is not turned into a redirect; everything else gets a 301.
 func stripTrailingSlash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		if p != "/" && strings.HasSuffix(p, "/") {
 			key := r.Method + " " + p
-			exempt := false
-			for _, re := range slashTerminatedRoutes {
+			handled := false
+			for _, re := range slashHandledRoutes {
 				if re.MatchString(key) {
-					exempt = true
+					handled = true
 					break
 				}
 			}
-			if !exempt {
+			if handled {
+				next.ServeHTTP(w, r)
+				return
+			}
+			rewritable := false
+			for _, re := range slashRewrittenRoutes {
+				if re.MatchString(key) {
+					rewritable = true
+					break
+				}
+			}
+			if !rewritable {
 				r.URL.Path = strings.TrimRight(p, "/")
 				http.Redirect(w, r, r.URL.String(), http.StatusMovedPermanently)
 				return
 			}
+			r.URL.Path = strings.TrimRight(p, "/")
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -239,7 +275,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return t.Format("02.01.2006 15:04")
 		},
-		"statusClass": func(status string) string {
+			"statusClass": func(status string) string {
 			switch status {
 			case "COMPLETED", "COMPLETED_LATE", "GREEN":
 				return "status-green"
@@ -280,6 +316,42 @@ func parseTemplates() (*template.Template, error) {
 				return l
 			}
 			return status
+		},
+		"runStatusLabel": func(status string) string {
+			switch strings.ToUpper(strings.TrimSpace(status)) {
+			case "ACTIVE":
+				return "Active"
+			case "COMPLETED":
+				return "Completed"
+			case "DEMO":
+				return "Demo"
+			default:
+				return status
+			}
+		},
+		"runBadgeClass": func(status string) string {
+			switch strings.ToUpper(strings.TrimSpace(status)) {
+			case "ACTIVE":
+				return "status-progress"
+			case "COMPLETED":
+				return "status-completed"
+			case "DEMO":
+				return "status-grey"
+			default:
+				return ""
+			}
+		},
+		"derefString": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
+		},
+		"derefInt64Ptr": func(i *int64) int64 {
+			if i == nil {
+				return 0
+			}
+			return *i
 		},
 		"add": func(a, b int) int { return a + b },
 		"sub": func(a, b int) int { return a - b },
