@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,9 +553,14 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
+
+        If course_run is given, only participants enrolled in that run are
+        included; otherwise all participants of the course are listed.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -576,10 +582,16 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        # Get all participants (scoped to the given run's roster, if any)
+        participant_filter: dict[str, object] = {
+            "course": self.course, "is_participant": True
+        }
+        if course_run is not None:
+            run_user_ids = CourseRunEnrollment.objects.filter(
+                course_run=course_run
+            ).values_list("user_id", flat=True)
+            participant_filter["user_id__in"] = list(run_user_ids)
+        participants = CourseUser.objects.filter(**participant_filter).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
             return []
