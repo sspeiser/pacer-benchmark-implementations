@@ -6,8 +6,106 @@ in course management views.
 """
 
 
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+
+from .models import CourseRun, CourseUser
+
+User = get_user_model()
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_MESSAGE = "Semester must look like 2026-WS or 2026-SS."
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing a course run.
+
+    The run's course is fixed by the page and is not a form field.
+    The semester must look like 2026-WS or 2026-SS, except for runs with
+    status *Demo*, which may carry any semester (or none).
+    """
+
+    excluded_weeks = forms.CharField(
+        label="Excluded weeks (comma-separated week numbers)",
+        required=False,
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, course, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["semester"].required = False
+        self.fields["semester"].help_text = (
+            "Four-digit year, hyphen, then SS (summer) or WS (winter), "
+            "e.g. 2026-WS"
+        )
+
+        field = self.fields["instructor"]
+        user_ids = set(
+            User.objects.filter(is_staff=True).values_list("id", flat=True)
+        )
+        if course is not None:
+            user_ids.update(
+                CourseUser.objects.filter(
+                    course=course, is_instructor=True
+                ).values_list("user_id", flat=True)
+            )
+        if self.instance.instructor_id:
+            user_ids.add(self.instance.instructor_id)
+        field.queryset = User.objects.filter(id__in=user_ids).order_by("username")
+
+        if self.instance.pk:
+            weeks = self.instance.excluded_weeks or []
+            self.fields["excluded_weeks"].initial = ", ".join(
+                str(week) for week in weeks
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = (cleaned.get("semester") or "").strip()
+        status = cleaned.get("status") or "active"
+        if status != "demo" and semester and not SEMESTER_RE.match(semester):
+            self.add_error("semester", SEMESTER_MESSAGE)
+        cleaned["semester"] = semester
+        return cleaned
+
+    def clean_excluded_weeks(self):
+        value = (self.cleaned_data.get("excluded_weeks") or "").strip()
+        if not value:
+            return []
+        weeks = []
+        for part in value.replace(";", ",").split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                weeks.append(int(part))
+            except ValueError:
+                raise forms.ValidationError("Excluded weeks must be week numbers.") from None
+        return weeks
+
 
 
 class CreateTestDatesForm(forms.Form):

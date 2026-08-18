@@ -1,15 +1,48 @@
 {% extends 'courses/course_base.html' %}
 
+{% block breadcrumb_extra %} / Course runs / Create test dates{% endblock %}
+
 {% block course_content %}
 
 <section>
-    <h2>Test dates</h2>
+    <h2>Create test dates</h2>
+
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        <ul>
+        {% for error in form.non_field_errors %}
+            <li>{{ error }}</li>
+        {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
     <form method="post">
         {% csrf_token %}
         <table>
-            {{ form.as_table }}
+            {% for field in form %}
+            <tr>
+                <th>{{ field.label }}</th>
+                <td>
+                    {{ field }}
+                    {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+                    {% for error in field.errors %}
+                    <div class="alert alert-error">{{ error }}</div>
+                    {% endfor %}
+                </td>
+            </tr>
+            {% endfor %}
         </table>
-        <button type="submit" class="btn btn-primary">Save Test Dates</button>
+        <p>
+            <button type="submit" class="btn-primary">Create test dates</button>
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to course runs</a>
+        </p>
     </form>
 </section>
 
