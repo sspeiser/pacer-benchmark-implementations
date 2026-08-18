@@ -1,0 +1,70 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<h2>Test dates — {{ course_run.title }}</h2>
+
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for test_date in test_dates %}
+        <tr>
+            <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                {% if test_date.registration_deadline %}
+                    {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>{{ test_date.registrations.all|length }}</td>
+            <td>
+                <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
+                <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn">Export CSV</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="muted">No test dates yet.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h3>Create test dates</h3>
+
+<form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        <ul>
+            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+    {% for field in form %}
+    <div class="field">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+        {% for error in field.errors %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endfor %}
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn-primary">Create test dates</button>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Back to course runs</a>
+</form>
+
+{% endblock %}

@@ -391,12 +391,55 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Identity attributes: semester, study program, course level and the
+    assigned instructor, plus a status (Active / Completed / Demo).
+    Identity attributes may be unset (shown as "Needs review" in the UI)
+    until a person completes them through the edit form.
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    # Identity attributes (may be unset; shown as "Needs review" in the UI)
+    semester = models.CharField(
+        max_length=8,
+        blank=True,
+        default="",
+        help_text="Four-digit year, hyphen, then SS or WS (e.g., 2026-WS). Free-form for Demo runs.",
+    )
+    study_program = models.CharField(
+        max_length=20, blank=True, default="", choices=StudyProgram.choices
+    )
+    course_level = models.CharField(
+        max_length=20, blank=True, default="", choices=CourseLevel.choices
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="supervised_course_runs",
+        help_text="Instructor assigned to this course run",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.ACTIVE
+    )
     start_date = models.DateField()
     end_date = models.DateField()
 
