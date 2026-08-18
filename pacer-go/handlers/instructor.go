@@ -14,7 +14,8 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
+// requireInstructor checks that the current user may access instructor pages
+// for the course: any instructor of the course, or a staff user.
 // Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
@@ -23,7 +24,8 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	allowed := (cu != nil && cu.IsInstructor) || user.IsStaff || user.IsSuperuser
+	if !allowed {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
@@ -395,7 +397,10 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// ManageCourseRuns shows the course runs list.
+// ManageCourseRuns shows the course-run list: one table of every run of the
+// course, sorted semester descending (unset last), then study program
+// ascending, then course level ascending. A status filter and a scope
+// (My runs / All runs) narrow the table.
 func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -407,50 +412,67 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		statusParam := strings.TrimSpace(r.URL.Query().Get("status"))
+		scopeParam := strings.TrimSpace(r.URL.Query().Get("scope"))
+		statusFilter := strings.ToLower(statusParam)
+		switch statusFilter {
+		case "", "all":
+			statusFilter = ""
+		case "active", "completed", "demo":
+		default:
+			statusFilter = ""
+		}
+
+		where := "cr.course_id = ?"
+		args := []any{course.ID}
+		if statusFilter != "" {
+			where += " AND lower(cr.status) = ?"
+			args = append(args, statusFilter)
+		}
+		if scope := strings.ToLower(scopeParam); scope == "my" || scope == "my runs" {
+			where += " AND cr.instructor_id = ?"
+			args = append(args, user.ID)
+		}
+
 		rows, err := db.Query(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks,
-			       test_date_count, enrollment_open
-			FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
+			SELECT cr.id, cr.title,
+			       IFNULL(cr.semester, ''), IFNULL(cr.study_program, ''), IFNULL(cr.course_level, ''),
+			       cr.instructor_id, IFNULL(u.username, ''), IFNULL(cr.status, 'active'),
+			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
+			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id)
+			FROM course_runs cr
+			LEFT JOIN users u ON u.id = cr.instructor_id
+			WHERE `+where+`
+			ORDER BY (IFNULL(cr.semester, '') = '') ASC, cr.semester DESC,
+			         IFNULL(cr.study_program, '') ASC, IFNULL(cr.course_level, '') ASC`, args...)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
 
-		type TestDateItem struct {
-			TestDate          models.TestDate
-			RegistrationCount int
-		}
-		type RunItem struct {
-			Run             models.CourseRun
-			EnrollmentCount int
-			TestDates       []TestDateItem
-		}
-		var runItems []RunItem
+		var runItems []courseRunListItem
 		for rows.Next() {
-			var item RunItem
-			var excludedJSON string
-			if err := rows.Scan(
-				&item.Run.ID, &item.Run.CourseID, &item.Run.Title, &item.Run.StartDate, &item.Run.EndDate,
-				&item.Run.Weeks, &excludedJSON, &item.Run.TestDateCount, &item.Run.EnrollmentOpen,
-			); err != nil {
+			var item courseRunListItem
+			var instructorID sql.NullInt64
+			if err := rows.Scan(&item.ID, &item.Title, &item.Semester, &item.StudyProgram,
+				&item.CourseLevel, &instructorID, &item.Instructor, &item.Status,
+				&item.TestDateCount, &item.Enrolled); err != nil {
 				continue
 			}
-			json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
-			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, item.Run.ID).Scan(&item.EnrollmentCount)
-
-			tdRows, _ := db.Query(`SELECT id, course_run_id, scheduled_at, registration_deadline FROM test_dates WHERE course_run_id = ? ORDER BY scheduled_at ASC`, item.Run.ID)
-			if tdRows != nil {
-				for tdRows.Next() {
-					var td TestDateItem
-					tdRows.Scan(&td.TestDate.ID, &td.TestDate.CourseRunID, &td.TestDate.ScheduledAt, &td.TestDate.RegistrationDeadline)
-					db.QueryRow(`SELECT COUNT(*) FROM test_registrations WHERE test_date_id = ?`, td.TestDate.ID).Scan(&td.RegistrationCount)
-					item.TestDates = append(item.TestDates, td)
-				}
-				tdRows.Close()
+			if instructorID.Valid {
+				item.InstructorSet = true
 			}
-
 			runItems = append(runItems, item)
+		}
+
+		statusSelected := strings.TrimSpace(statusParam)
+		if statusSelected == "" {
+			statusSelected = "All"
+		}
+		scopeSelected := strings.TrimSpace(scopeParam)
+		if scopeSelected == "" {
+			scopeSelected = "All runs"
 		}
 
 		tmpl.Render(w, "courses/manage_course_runs.html", PageData{
@@ -460,7 +482,11 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"CourseRuns": runItems,
+				"Runs":          runItems,
+				"StatusFilter":  statusSelected,
+				"Scope":         scopeSelected,
+				"StudyPrograms": studyProgramOptions,
+				"CourseLevels":  courseLevelOptions,
 			},
 		})
 	}

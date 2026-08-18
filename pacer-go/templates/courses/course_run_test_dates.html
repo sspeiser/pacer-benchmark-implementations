@@ -1,0 +1,53 @@
+{{define "courses/course_run_test_dates.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$testDates := index .Data "TestDates"}}
+
+<div class="flex flex-between" style="align-items:center;">
+    <h1 style="margin:0;">Test dates</h1>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn-primary">Create test dates</a>
+</div>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+{{if not $testDates}}
+<div class="alert alert-info">No test dates in this run yet.</div>
+{{end}}
+
+{{if $testDates}}
+<div class="card mb">
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $testDates}}
+        <tr>
+            <td>{{formatDateTime .ScheduledAt}}</td>
+            <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td>{{.RegistrationCount}}</td>
+            <td>
+                <div class="flex" style="gap:0.4rem;">
+                    <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/results/" class="btn">Record results</a>
+                    <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/export/" class="btn">Export CSV</a>
+                </div>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+
+<div class="mt" style="display:flex;gap:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn">View schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}

@@ -38,6 +38,10 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("run migrations: %w", err)
 	}
 
+	if err := MigrateCourseRunIdentity(context.Background(), database); err != nil {
+		return nil, fmt.Errorf("run courserun migrations: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

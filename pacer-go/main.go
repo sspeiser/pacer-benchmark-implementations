@@ -90,6 +90,11 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunPost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunPost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.RunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -178,6 +183,20 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 // mux.Handler: "/courses/" is registered as a subtree pattern that matches
 // (and thus shadows) every nested path ending in "/", so it always reports
 // a match even for paths that have no specific slash-terminated route.
+// slashCanonicalRoutes lists slash-terminated paths that are served by their
+// no-slash variant without a redirect. A trailing-slash pattern can't be
+// registered for these (ServeMux would panic on the overlap with the
+// wildcard routes like "/courseruns/{id}/edit"), so the trailing slash is
+// simply rewritten away and the request is served in place — crucially
+// without a 301, which would turn a POST into a GET.
+var slashCanonicalRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
+}
+
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
@@ -192,13 +211,21 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
-// no-slash form, except for the routes above, which are registered with a
-// trailing slash on purpose (redirecting a POST would drop its method/body).
+// no-slash form, except for slashCanonicalRoutes (served in place without a
+// redirect) and slashTerminatedRoutes (registered with a trailing slash on
+// purpose, redirecting a POST would drop its method/body).
 func stripTrailingSlash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		if p != "/" && strings.HasSuffix(p, "/") {
 			key := r.Method + " " + p
+			for _, re := range slashCanonicalRoutes {
+				if re.MatchString(key) {
+					r.URL.Path = strings.TrimRight(p, "/")
+					next.ServeHTTP(w, r)
+					return
+			}
+		}
 			exempt := false
 			for _, re := range slashTerminatedRoutes {
 				if re.MatchString(key) {

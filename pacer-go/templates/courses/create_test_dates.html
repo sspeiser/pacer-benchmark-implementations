@@ -17,6 +17,7 @@
             <tr>
                 <th>Date</th>
                 <th>Registration Deadline</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -24,6 +25,12 @@
         <tr>
             <td>{{formatDateTime .ScheduledAt}}</td>
             <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td>
+                <div class="flex" style="gap:0.4rem;">
+                    <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/results/" class="btn">Record results</a>
+                    <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.ID}}/export/" class="btn">Export CSV</a>
+                </div>
+            </td>
         </tr>
         {{end}}
         </tbody>
