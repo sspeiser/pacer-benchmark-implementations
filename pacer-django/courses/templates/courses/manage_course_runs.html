@@ -62,6 +62,7 @@
                 <td>{{ course_run.num_test_dates }}</td>
                 <td>{{ course_run.num_enrolled }}</td>
                 <td>
+                    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-primary">View</a>
                     <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-primary">Create test dates</a>
                     <a href="{% url 'courses:course_run_edit' course.slug course_run.id %}" class="btn-secondary">Edit</a>
                 </td>

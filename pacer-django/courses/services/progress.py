@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
+        CourseUser,
         Test,
         TestDate,
         TestRegistration,
@@ -567,19 +569,18 @@ class ProgressCalculator:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
             CourseUser,
-            Test,
-            TestRegistration,
-            Unit,
-            UnitProgress,
         )
 
         # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        participants = list(
+            CourseUser.objects.filter(
+                course=self.course, is_participant=True
+            ).select_related("user").order_by(
+                "user__last_name", "user__first_name", "user__username"
+            )
+        )
 
         if not participants:
             return []
@@ -598,7 +599,56 @@ class ProgressCalculator:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
+        return self._overview_rows(participants, user_runs_map)
+
+    def get_run_overview(self, course_run: CourseRun) -> list[ParticipantOverviewRow]:
+        """
+        Get overview rows for the participants enrolled in a single course run.
+
+        Same figures as get_instructor_overview, but scoped to one run's
+        roster and calculated against that run.
+        """
+        from courses.models import CourseRunEnrollment, CourseUser
+
+        enrollments = CourseRunEnrollment.objects.filter(
+            course_run=course_run
+        ).select_related("user")
+        user_ids = [e.user_id for e in enrollments]
+
+        if not user_ids:
+            return []
+
+        participants = list(
+            CourseUser.objects.filter(
+                course=self.course, is_participant=True, user_id__in=user_ids
+            ).select_related("user").order_by(
+                "user__last_name", "user__first_name", "user__username"
+            )
+        )
+
+        if not participants:
+            return []
+
+        runs_map: dict[int, list[CourseRun]] = {
+            p.user_id: [course_run] for p in participants
+        }
+        return self._overview_rows(participants, runs_map)
+
+    def _overview_rows(
+        self,
+        participants: list[CourseUser],
+        user_runs_map: dict[int, list[CourseRun]],
+    ) -> list[ParticipantOverviewRow]:
+        """Build overview rows for the given participants against their runs."""
+        from courses.models import (
+            Test,
+            TestRegistration,
+            Unit,
+            UnitProgress,
+        )
+
         # Load all units and tests
+        participant_ids = [p.user_id for p in participants]
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
         tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
 
