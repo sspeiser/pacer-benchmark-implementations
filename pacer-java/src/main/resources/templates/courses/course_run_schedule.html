@@ -10,6 +10,7 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course Run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}" class="btn">Back to course run</a>
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 

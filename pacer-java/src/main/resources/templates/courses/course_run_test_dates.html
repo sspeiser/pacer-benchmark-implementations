@@ -13,6 +13,8 @@
             <div class="flex" style="gap:0.5rem;">
                 <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule/(slug=${course.slug},id=${run.id})}"
                    class="btn">View schedule</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
+                   class="btn">Back to course run</a>
                 <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}"
                    class="btn">← Course runs</a>
             </div>

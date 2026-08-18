@@ -24,4 +24,8 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
 
     @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.id = :id")
     Optional<CourseRun> findWithInstructorById(@Param("id") Long id);
+
+    // Eagerly loads course and instructor so templates can read both with open-in-view off.
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
+    Optional<CourseRun> findWithCourseAndInstructorById(@Param("id") Long id);
 }
