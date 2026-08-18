@@ -199,3 +199,8 @@ body.sidebar-collapsed .app-sidebar { display: none; }
     body.sidebar-open .app-sidebar { transform: translateX(0); }
     .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Course run status badges */
+.status.status-run-active { background: #dbeafe; color: var(--accent); }
+.status.status-run-completed { background: #dcfce7; color: var(--success); }
+.status.status-run-demo { background: var(--bg); color: var(--muted); }

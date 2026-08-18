@@ -68,12 +68,12 @@
     </table>
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
     </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+<a href="{% url 'courses:course_run_test_dates' course.slug test_date.course_run.id %}" class="btn-secondary">Back</a>
 {% endif %}
 
 {% endblock %}

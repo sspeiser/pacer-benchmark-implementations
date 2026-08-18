@@ -6,8 +6,85 @@ in course management views.
 """
 
 
+import re
 
 from django import forms
+from django.core.exceptions import ValidationError
+
+from .models import CourseRun
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing a course run.
+    """
+
+    excluded_weeks = forms.CharField(
+        label="Excluded weeks",
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "e.g. 3, 7"}),
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, instructor_candidates=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["title"].widget.attrs["placeholder"] = "e.g. 2026-WS_BIF_PRO-1"
+        self.fields["semester"].widget.attrs["placeholder"] = "e.g. 2026-WS"
+        for name in ("semester", "study_program", "course_level", "instructor"):
+            self.fields[name].required = False
+            if name in ("study_program", "course_level", "instructor"):
+                self.fields[name].blank = True
+        self.fields["instructor"].label_from_instance = lambda user: user.username
+        self.fields["instructor"].empty_label = "—"
+        self.fields["study_program"].empty_label = "—"
+        self.fields["course_level"].empty_label = "—"
+        if instructor_candidates is not None:
+            self.fields["instructor"].queryset = instructor_candidates
+
+    def clean_excluded_weeks(self):
+        raw = self.cleaned_data.get("excluded_weeks") or ""
+        parts = [p.strip() for p in re.split(r"[,\s]+", raw) if p.strip()]
+        weeks = []
+        for part in parts:
+            try:
+                weeks.append(int(part))
+            except ValueError:
+                raise ValidationError(
+                    "Excluded weeks must be week numbers (e.g. 3, 7)."
+                ) from None
+        return weeks
+
+    def clean(self):
+        cleaned = super().clean()
+        semester = (cleaned.get("semester") or "").strip()
+        status = cleaned.get("status") or CourseRun.Status.ACTIVE
+        if semester and status != CourseRun.Status.DEMO and not SEMESTER_RE.match(semester):
+            self.add_error(
+                "semester", "Semester must look like 2026-WS or 2026-SS."
+            )
+        cleaned["semester"] = semester
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):
