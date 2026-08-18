@@ -504,7 +504,7 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Percentage"])
     for reg in registrations:
         writer.writerow(
             [
@@ -512,6 +512,7 @@ def export_test_date(
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                reg.result.percentage if reg.result and reg.result.percentage is not None else "",
             ]
         )
 
@@ -577,23 +578,46 @@ async def test_results_post(
         .all()
     )
 
+    # Validate FIRST: a score outside 0-100 is rejected with a visible reason
+    # and nothing is saved, so the stored scores are left unchanged.
+    parsed: dict[int, tuple[bool, float | None]] = {}  # reg.id -> (attended, percentage)  # noqa: E501
+    errors: list[str] = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
+        attended = attended_key in form
+        percentage_str = str(form.get(percentage_key, ""))
+
+        percentage: float | None = None
+        if percentage_str.strip():
+            try:
+                percentage = float(percentage_str.strip())
+            except ValueError:
+                errors.append(f"{reg.user.full_name}: \u201c{percentage_str}\u201d is not a number.")
+                continue
+            if not (0.0 <= percentage <= 100.0):
+                errors.append(
+                    f"{reg.user.full_name}: score {percentage} is outside 0-100.")
+                continue
+
+        parsed[reg.id] = (attended, percentage)
+
+    if errors:
+        db.rollback()
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        add_flash(redirect, request, "Score must be between 0 and 100. " + " ".join(errors), "error")
+        return redirect
+
+    for reg in registrations:
+        attended, percentage = parsed[reg.id]
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
-        attended = attended_key in form
-        points_str = form.get(points_key, "")
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
-
-        points: int | None = None
-        if points_str:
-            try:
-                points = int(points_str)
-            except ValueError:
-                pass
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +627,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +636,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),

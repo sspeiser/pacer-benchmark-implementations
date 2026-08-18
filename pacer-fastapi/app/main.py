@@ -12,9 +12,34 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
+from app.services.points_migration import convert_points_to_percentage
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
+
+
+def _ensure_percentage_column() -> None:
+    """Safety net for databases that predate the points->percentage migration.
+
+    Only acts when the table still has the old `points` column and no
+    `percentage` column yet. It is a no-op (and therefore idempotent) on any
+    schema the Alembic migration has already produced.
+    """
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "test_results" not in inspector.get_table_names():
+        return
+    columns = {c["name"] for c in inspector.get_columns("test_results")}
+    if "percentage" in columns or "points" not in columns:
+        return
+
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE test_results ADD COLUMN percentage FLOAT"))
+        convert_points_to_percentage(conn)
+
+# Tables exist now; make sure historical test results are in their new shape.
+_ensure_percentage_column()
 
 BASE_DIR = Path(__file__).parent
 
