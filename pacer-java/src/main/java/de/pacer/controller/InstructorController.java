@@ -535,11 +535,21 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                Double percentage;
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    percentage = Double.parseDouble(percentageStr.trim());
+                } catch (NumberFormatException e) {
+                    percentage = null;
+                }
+                if (percentage == null || percentage < 0 || percentage > 100) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Score for " + reg.getUser().getDisplayName() +
+                            " was not saved: it must be a number between 0 and 100.");
+                    continue;
+                }
+                result.setPercentage(percentage);
             }
 
             String passedStr = params.get(prefix + "passed");
