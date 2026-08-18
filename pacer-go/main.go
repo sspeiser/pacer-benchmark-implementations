@@ -30,6 +30,11 @@ func main() {
 	}
 	defer database.Close()
 
+	// Migrations (idempotent; a no-op on databases already in the new shape)
+	if err := db.MigratePointsToPercentage(database); err != nil {
+		log.Fatalf("migration: %v", err)
+	}
+
 	// Templates
 	tmpl, err := parseTemplates()
 	if err != nil {
@@ -303,6 +308,18 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"derefFloatPtr": func(f *float64) float64 {
+			if f == nil {
+				return 0
+			}
+			return *f
+		},
+		"formatScore": func(f *float64) string {
+			if f == nil {
+				return ""
+			}
+			return handlers.FormatScore(*f)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)

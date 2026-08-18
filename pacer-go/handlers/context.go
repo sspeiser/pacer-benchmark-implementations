@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -20,6 +21,16 @@ import (
 
 // ContextKey is a typed key for context values.
 type contextKey string
+
+// FormatScore renders a 0-100 score for display: at most two decimals, and an
+// integer score keeps one decimal so 75 reads as "75.0" (71.666… reads as "71.67").
+func FormatScore(f float64) string {
+	rounded := math.Round(f*100) / 100
+	if rounded == math.Trunc(rounded) {
+		return strconv.FormatFloat(rounded, 'f', 1, 64)
+	}
+	return strconv.FormatFloat(rounded, 'f', -1, 64)
+}
 
 const userContextKey contextKey = "user"
 
