@@ -38,6 +38,12 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("run migrations: %w", err)
 	}
 
+	// Give course runs their identity attributes (semester, study program,
+	// course level, instructor) and a status. Safe to run on every startup.
+	if err := MigrateCourseRunIdentity(context.Background(), database); err != nil {
+		return nil, fmt.Errorf("run migrations: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

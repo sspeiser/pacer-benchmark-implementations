@@ -17,6 +17,67 @@ var oldScaleByTestNumber = map[int]int{
 	6: 30,
 }
 
+// MigrateCourseRunIdentity brings pre-existing course runs into the new shape
+// with identity attributes (semester, study program, course level, instructor)
+// and a status. It is detected by the absence of the new columns, so it runs
+// exactly once per database and is a no-op on already-migrated or freshly
+// created databases (which have the columns from the start).
+//
+// It assigns every pre-existing run a status of "completed" if its scheduled
+// offering period has already ended, otherwise "active" — a pure function of
+// the run's existing start and end dates. The four identity attributes are
+// left unset; they are entered later through the UI. No recorded result,
+// registration, enrollment or participant is touched.
+func MigrateCourseRunIdentity(ctx context.Context, database *sql.DB) error {
+	var hasStatus, hasSemester bool
+	if err := database.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'status'`).Scan(&hasStatus); err != nil {
+		return err
+	}
+	if err := database.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&hasSemester); err != nil {
+		return err
+	}
+	if hasStatus && hasSemester {
+		return nil // already migrated (or new database)
+	}
+
+	adds := []struct{ name, def string }{
+		{"semester", `TEXT NOT NULL DEFAULT ''`},
+		{"study_program", `TEXT NOT NULL DEFAULT ''`},
+		{"course_level", `TEXT NOT NULL DEFAULT ''`},
+		{"instructor_id", `INTEGER`},
+		{"status", `TEXT NOT NULL DEFAULT 'active'`},
+	}
+	for _, col := range adds {
+		var have int
+		if err := database.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = ?`, col.name).Scan(&have); err != nil {
+			return err
+		}
+		if have == 0 {
+			if _, err := database.ExecContext(ctx,
+				`ALTER TABLE course_runs ADD COLUMN `+col.name+" "+col.def); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Backfill the status exactly once — only for databases that had no
+	// status column at all, so later edits are never overwritten on
+	// re-run. Purely derived from the run's existing dates.
+	if !hasStatus {
+		if _, err := database.ExecContext(ctx, `
+			UPDATE course_runs
+			SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END`); err != nil {
+			return err
+		}
+	}
+
+	log.Printf("Migrated course runs to identity-bearing shape")
+	return nil
+}
+
 // MigratePointsToPercentage is a one-time, idempotent migration that converts
 // the unscaled integer "points" values in test_results into percentages.
 //

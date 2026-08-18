@@ -145,6 +145,11 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string // e.g. "2026-WS"; empty when unset
+	StudyProgram   string // e.g. "BIF"; empty when unset
+	CourseLevel    string // e.g. "PRO-1"; empty when unset
+	InstructorID   *int64 // nil when unset
+	Status         string // "active", "completed" or "demo"
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int

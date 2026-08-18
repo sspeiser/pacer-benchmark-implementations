@@ -1,0 +1,90 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{index .Data "Heading"}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$heading := index .Data "Heading"}}
+{{$values := index .Data "Values"}}
+{{$instructors := index .Data "Instructors"}}
+{{$error := index .Data "Error"}}
+{{$action := index .Data "ActionURL"}}
+
+<h1>{{$heading}}</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{if $error}}
+<div class="alert alert-error">{{$error}}</div>
+{{end}}
+
+<div class="card">
+    <form method="post" action="{{$action}}">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="title-input">Title</label>
+                <input type="text" id="title-input" name="title" value="{{$values.title}}" placeholder="2026-WS_BIF_PRO-1">
+            </div>
+            <div class="field">
+                <label for="semester-input">Semester</label>
+                <input type="text" id="semester-input" name="semester" value="{{$values.semester}}" placeholder="2026-WS">
+            </div>
+            <div class="field">
+                <label for="study_program-input">Study program</label>
+                <select id="study_program-input" name="study_program">
+                    <option value="">Not set</option>
+                    <option value="BIF" {{if eq $values.study_program "BIF"}}selected{{end}}>BIF</option>
+                    <option value="BWI" {{if eq $values.study_program "BWI"}}selected{{end}}>BWI</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="course_level-input">Course level</label>
+                <select id="course_level-input" name="course_level">
+                    <option value="">Not set</option>
+                    <option value="PRO-1" {{if eq $values.course_level "PRO-1"}}selected{{end}}>PRO-1</option>
+                    <option value="PRO-2" {{if eq $values.course_level "PRO-2"}}selected{{end}}>PRO-2</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="instructor-input">Instructor</label>
+                <select id="instructor-input" name="instructor">
+                    <option value="">Not set</option>
+                    {{range $instructors}}
+                    <option value="{{.ID}}" {{if eq (printf "%d" .ID) $values.instructor}}selected{{end}}>{{if .Username}}{{.Username}}{{else}}{{.Email}}{{end}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="status-input">Status</label>
+                <select id="status-input" name="status">
+                    <option value="active" {{if eq $values.status "active"}}selected{{end}}>Active</option>
+                    <option value="completed" {{if eq $values.status "completed"}}selected{{end}}>Completed</option>
+                    <option value="demo" {{if eq $values.status "demo"}}selected{{end}}>Demo</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="start_date-input">Start date</label>
+                <input type="date" id="start_date-input" name="start_date" value="{{$values.start_date}}">
+            </div>
+            <div class="field">
+                <label for="end_date-input">End date</label>
+                <input type="date" id="end_date-input" name="end_date" value="{{$values.end_date}}">
+            </div>
+            <div class="field">
+                <label for="weeks-input">Weeks</label>
+                <input type="number" id="weeks-input" name="weeks" min="1" value="{{$values.weeks}}">
+            </div>
+            <div class="field">
+                <label for="excluded_weeks-input">Excluded weeks (comma-separated week numbers)</label>
+                <input type="text" id="excluded_weeks-input" name="excluded_weeks" value="{{$values.excluded_weeks}}" placeholder="e.g. 5,9">
+            </div>
+            <div class="field">
+                <label for="test_date_count-input">Test date count</label>
+                <input type="number" id="test_date_count-input" name="test_date_count" min="1" value="{{$values.test_date_count}}">
+            </div>
+        </div>
+        <div class="mt">
+            <button type="submit" class="btn-primary">{{if eq (index .Data "Mode") "new"}}Create{{else}}Save{{end}}</button>
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+        </div>
+    </form>
+</div>
+{{end}}
