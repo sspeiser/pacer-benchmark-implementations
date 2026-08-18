@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +789,24 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        rejected = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage = None
+            percentage_ok = True
+            if percentage_str:
+                try:
+                    percentage = float(percentage_str)
+                except ValueError:
+                    percentage_ok = False
+                else:
+                    if not 0 <= percentage <= 100:
+                        percentage_ok = False
 
             passed = None
             if passed_str == "true":
@@ -808,18 +814,31 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            defaults = {
+                "attended": attended,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
+            if percentage_ok:
+                defaults["percentage"] = percentage
+            elif percentage_str:
+                student = reg.user.get_full_name() or reg.user.username
+                rejected.append(
+                    f"{student} ({reg.test.title}): '{percentage_str}' was not saved — "
+                    "the score must be a percentage between 0 and 100."
+                )
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
+                defaults=defaults,
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if rejected:
+            for message in rejected:
+                messages.error(request, message)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
