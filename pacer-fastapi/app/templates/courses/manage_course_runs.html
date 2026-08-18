@@ -1,51 +1,63 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Course runs – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Course Runs</h1>
+<h1>Course runs</h1>
 
-{% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+<div class="flex" style="align-items:center;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
 
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
-      </div>
+  <form method="get" action="/courses/{{ course.slug }}/instructor/courseruns/" class="flex" style="align-items:center;gap:0.5rem;flex-wrap:wrap;">
+    <label class="small muted" for="status_filter">Status</label>
+    <select id="status_filter" name="status">
+      <option value="all" {% if status_filter == "all" %}selected{% endif %}>All</option>
+      <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+      <option value="completed" {% if status_filter == "completed" %}selected{% endif %}>Completed</option>
+      <option value="demo" {% if status_filter == "demo" %}selected{% endif %}>Demo</option>
+    </select>
+    <label class="small muted" for="scope_filter">Scope</label>
+    <select id="scope_filter" name="scope">
+      <option value="all" {% if scope_filter == "all" %}selected{% endif %}>All runs</option>
+      <option value="my" {% if scope_filter == "my" %}selected{% endif %}>My runs</option>
+    </select>
+    <button type="submit" class="btn">Apply</button>
+  </form>
+</div>
 
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </div>
-  {% endfor %}
-{% else %}
-  <p class="muted">No course runs yet.</p>
-{% endif %}
+<table>
+  <thead>
+    <tr>
+      <th>Semester</th>
+      <th>Study program</th>
+      <th>Course level</th>
+      <th>Title</th>
+      <th>Instructor</th>
+      <th>Status</th>
+      <th>Test dates</th>
+      <th>Enrolled</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
+      <tr>
+        <td>{{ run.semester or "—" }}</td>
+        <td>{{ run.study_program or "Needs review" }}</td>
+        <td>{{ run.course_level or "Needs review" }}</td>
+        <td>{{ run.title }}</td>
+        <td>{{ run.instructor.username if run.instructor else "Needs review" }}</td>
+        <td><span class="status status-{{ run.status }}">{{ status_options[run.status] }}</span></td>
+        <td>{{ run.test_dates | length }}</td>
+        <td>{{ run.enrollments | length }}</td>
+        <td>
+          <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/" class="btn" style="font-size:0.8rem;">Create test dates</a>
+          <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem;">Edit</a>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">No course runs yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
 {% endblock %}

@@ -80,9 +80,10 @@
       </label>
     </div>
 
-    <button type="submit" class="btn btn-primary">Generate Test Dates</button>
+    <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
 </div>
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">&larr; Test dates</a>
+&middot; <a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}
