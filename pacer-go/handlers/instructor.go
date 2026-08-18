@@ -55,11 +55,11 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"ParticipantCount": participantCount,
 				"RequestCount":     requestCount,
 				"RunCount":         runCount,
-			},
+			}),
 		})
 	}
 }
@@ -91,11 +91,11 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			User       models.User
+			Pace       string
+			GrantedAt  time.Time
+			Status     string
+			UnitsDone  int
 			TotalUnits int
 		}
 
@@ -152,9 +152,9 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Participants": participants,
-			},
+			}),
 		})
 	}
 }
@@ -203,9 +203,9 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Requests": requests,
-			},
+			}),
 		})
 	}
 }
@@ -328,9 +328,9 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Participants": participants,
-			},
+			}),
 		})
 	}
 }
@@ -448,10 +448,10 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Run":   run,
 				"Weeks": weeks,
-			},
+			}),
 		})
 	}
 }
@@ -496,10 +496,10 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Run":           run,
 				"ExistingDates": existing,
-			},
+			}),
 		})
 	}
 }
@@ -790,10 +790,10 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
-			},
+			}),
 		})
 	}
 }
@@ -851,9 +851,9 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 				who = "Result " + key
 			}
 			attended := r.FormValue("attended_"+key) == "1"
-			pctStr := r.FormValue("percentage_"+key)
-			passedStr := r.FormValue("passed_"+key)
-			notes := r.FormValue("notes_"+key)
+			pctStr := r.FormValue("percentage_" + key)
+			passedStr := r.FormValue("passed_" + key)
+			notes := r.FormValue("notes_" + key)
 
 			var percentage *float64
 			if pctStr != "" {

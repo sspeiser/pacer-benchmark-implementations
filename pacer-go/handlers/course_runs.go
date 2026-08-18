@@ -70,7 +70,7 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id)
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id
-			WHERE ` + strings.Join(where, " AND ") + `
+			WHERE `+strings.Join(where, " AND ")+`
 			ORDER BY
 				(cr.semester IS NOT NULL AND cr.semester <> '') DESC, cr.semester DESC,
 				(cr.study_program IS NOT NULL AND cr.study_program <> '') DESC, cr.study_program ASC,
@@ -106,11 +106,11 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Runs":         items,
 				"StatusFilter": statusFilter,
 				"ScopeFilter":  scopeFilter,
-			},
+			}),
 		})
 	}
 }
@@ -130,6 +130,20 @@ func mergeMaps(a, b map[string]any) map[string]any {
 	for k, v := range b {
 		out[k] = v
 	}
+	return out
+}
+
+// mergeMapsWithRuns is like mergeMaps but also adds the signed-in user's
+// Active runs (the ones they are the assigned instructor of) so the
+// instructor sidebar section can list links to them.
+func mergeMapsWithRuns(db *sql.DB, user *models.User, course *models.Course, maps ...map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, m := range maps {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	out["MyRuns"] = myActiveRuns(db, course.ID, user.ID)
 	return out
 }
 
@@ -233,7 +247,7 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: mergeMaps(map[string]any{"Heading": "Create course run", "FormAction": "/courses/" + slug + "/instructor/courseruns/new/"},
+			Data: mergeMapsWithRuns(db, user, course, map[string]any{"Heading": "Create course run", "FormAction": "/courses/" + slug + "/instructor/courseruns/new/"},
 				runFormModel(run, instructorCandidates(db, course.ID))),
 		})
 	}
@@ -280,7 +294,7 @@ func CourseRunUpdateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: mergeMaps(map[string]any{"Heading": "Edit course run", "FormAction": "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/edit/"},
+			Data: mergeMapsWithRuns(db, user, course, map[string]any{"Heading": "Edit course run", "FormAction": "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/edit/"},
 				runFormModel(run, candidates)),
 		})
 	}
@@ -400,7 +414,7 @@ func rerenderRunForm(db *sql.DB, tmpl TemplateRenderer, w http.ResponseWriter, r
 		Course:     course,
 		CourseUser: cu,
 		ActiveTab:  "instructor",
-		Data: mergeMaps(map[string]any{"Heading": heading, "FormAction": formAction, "Errors": errs},
+		Data: mergeMapsWithRuns(db, user, course, map[string]any{"Heading": heading, "FormAction": formAction, "Errors": errs},
 			runFormModel(run, candidates)),
 	})
 }
@@ -543,10 +557,10 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: map[string]any{
+			Data: withMyRuns(db, user, course, map[string]any{
 				"Run":   run,
 				"Dates": dates,
-			},
+			}),
 		})
 	}
 }
