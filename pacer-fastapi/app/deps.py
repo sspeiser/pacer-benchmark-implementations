@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.auth import get_session_user_id
 from app.database import get_db
-from app.models import Course, CourseUser, User
+from app.models import Course, CourseRun, CourseUser, User
 
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
@@ -24,6 +24,9 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    # Active course runs whose assigned instructor is the signed-in user —
+    # shown as direct menu entries to their overviews.
+    my_runs: list[CourseRun] = field(default_factory=list)
 
     @property
     def is_participant(self) -> bool:
@@ -57,7 +60,21 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+
+    my_runs: list[CourseRun] = []
+    if course_user is not None and course_user.is_instructor:
+        my_runs = (
+            db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == course.id,
+                CourseRun.instructor_id == current_user.id,
+                CourseRun.status == "active",
+            )
+            .order_by(CourseRun.start_date)
+            .all()
+        )
+
+    return CourseContext(course=course, course_user=course_user, my_runs=my_runs)
 
 
 def require_instructor(

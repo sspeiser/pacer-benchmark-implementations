@@ -91,6 +91,14 @@ class ParticipantStatus(Enum):
     YELLOW = "yellow"
     RED = "red"
 
+    @property
+    def label(self) -> str:
+        return {
+            "green": "On track",
+            "yellow": "Behind",
+            "red": "At risk",
+        }[self.value]
+
 
 @dataclass
 class UnitInfo:
@@ -108,6 +116,22 @@ class TestInfo:
     registration: TestRegistration | None
     result: TestResult | None
     available_dates: list[TestDate] = field(default_factory=list)
+
+
+@dataclass
+class RunParticipantInfo:
+    user_id: int
+    email: str
+    full_name: str
+    pace: str
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    failed_tests: int
+    next_unit: str | None
+    next_test: str | None
+    status: ParticipantStatus
 
 
 @dataclass
@@ -395,6 +419,90 @@ class ProgressCalculator:
             )
 
         return result
+
+    @staticmethod
+    def _participant_status(overdue_units: int, overdue_tests: int) -> ParticipantStatus:
+        if overdue_units >= 4 or overdue_tests >= 2:
+            return ParticipantStatus.RED
+        if overdue_units >= 2 or overdue_tests >= 1:
+            return ParticipantStatus.YELLOW
+        return ParticipantStatus.GREEN
+
+    def get_run_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
+        """Return overview figures for the participants enrolled in one run."""
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .order_by(CourseRunEnrollment.enrolled_at)
+            .all()
+        )
+
+        from app.models import CourseUser
+
+        pace_by_user: dict[int, str] = {
+            cu.user_id: cu.pace
+            for cu in self.db.query(CourseUser).filter(CourseUser.course_id == self.course.id)
+        }
+
+        participants = []
+        for enrollment in enrollments:
+            user = enrollment.user
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            passed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+
+            next_unit = next(
+                (
+                    ui.unit.title
+                    for ui in unit_infos
+                    if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+                ),
+                None,
+            )
+            next_test = next(
+                (
+                    ti.test.title
+                    for ti in test_infos
+                    if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                ),
+                None,
+            )
+
+            participants.append(
+                RunParticipantInfo(
+                    user_id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    pace=pace_by_user.get(user.id, "normal"),
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit,
+                    next_test=next_test,
+                    status=self._participant_status(overdue_units, overdue_tests),
+                )
+            )
+
+        return participants
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""

@@ -1,0 +1,62 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+<p class="mt" style="margin-bottom:1rem"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">Back to course run</a></p>
+
+<div class="flex flex-between mb" style="flex-wrap:wrap; gap:1rem">
+  <h2 class="mb-none" style="margin:0">Enrolled</h2>
+</div>
+
+{% if enrolled %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in enrolled %}
+        <tr>
+          <td>{{ row.full_name }}</td>
+          <td>{{ row.email }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/remove/" class="inline">
+              <input type="hidden" name="user_id" value="{{ row.id }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<div class="card mt" style="max-width:500px">
+  <h2>Enroll participant</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    {% if candidates %}
+      <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id">
+          {% for cu in candidates %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll participant</button>
+    {% else %}
+      <p class="muted">Every course participant is already enrolled in this run.</p>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}
