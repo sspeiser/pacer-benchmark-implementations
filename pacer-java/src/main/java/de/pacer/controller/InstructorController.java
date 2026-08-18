@@ -523,6 +523,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> rejected = new java.util.ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +536,18 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double percentage = Double.parseDouble(percentageStr.trim());
+                    if (percentage < 0.0 || percentage > 100.0) {
+                        throw new NumberFormatException();
+                    }
+                    result.setPercentage(percentage);
+                } catch (NumberFormatException e) {
+                    rejected.add("Score of " + percentageStr.trim() + " for " + reg.getUser().getDisplayName()
+                            + " was not saved: enter a percentage between 0 and 100.");
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,7 +561,12 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (rejected.isEmpty()) {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        } else {
+            redirectAttributes.addFlashAttribute("successMessage", "Valid results were saved.");
+            redirectAttributes.addFlashAttribute("errorMessage", String.join(" ", rejected));
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
