@@ -70,7 +70,7 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id)
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id
-			WHERE ` + strings.Join(where, " AND ") + `
+			WHERE `+strings.Join(where, " AND ")+`
 			ORDER BY
 				(cr.semester IS NOT NULL AND cr.semester <> '') DESC, cr.semester DESC,
 				(cr.study_program IS NOT NULL AND cr.study_program <> '') DESC, cr.study_program ASC,
@@ -101,11 +101,12 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_run_list.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Runs":         items,
 				"StatusFilter": statusFilter,
@@ -228,11 +229,12 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_run_form.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: mergeMaps(map[string]any{"Heading": "Create course run", "FormAction": "/courses/" + slug + "/instructor/courseruns/new/"},
 				runFormModel(run, instructorCandidates(db, course.ID))),
 		})
@@ -275,11 +277,12 @@ func CourseRunUpdateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_run_form.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: mergeMaps(map[string]any{"Heading": "Edit course run", "FormAction": "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/edit/"},
 				runFormModel(run, candidates)),
 		})
@@ -396,10 +399,11 @@ func rerenderRunForm(db *sql.DB, tmpl TemplateRenderer, w http.ResponseWriter, r
 	}
 
 	tmpl.Render(w, "courses/course_run_form.html", PageData{
-		User:       user,
-		Course:     course,
-		CourseUser: cu,
-		ActiveTab:  "instructor",
+		User:           user,
+		Course:         course,
+		CourseUser:     cu,
+		ActiveTab:      "instructor",
+		InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 		Data: mergeMaps(map[string]any{"Heading": heading, "FormAction": formAction, "Errors": errs},
 			runFormModel(run, candidates)),
 	})
@@ -538,11 +542,12 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_run_testdates.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Run":   run,
 				"Dates": dates,

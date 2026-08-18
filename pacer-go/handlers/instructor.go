@@ -50,11 +50,12 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		db.QueryRow(`SELECT COUNT(*) FROM course_runs WHERE course_id = ?`, course.ID).Scan(&runCount)
 
 		tmpl.Render(w, "courses/instructor_dashboard.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"ParticipantCount": participantCount,
 				"RequestCount":     requestCount,
@@ -91,11 +92,11 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			User       models.User
+			Pace       string
+			GrantedAt  time.Time
+			Status     string
+			UnitsDone  int
 			TotalUnits int
 		}
 
@@ -147,11 +148,12 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/participant_overview.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Participants": participants,
 			},
@@ -198,11 +200,12 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/manage_access_requests.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Requests": requests,
 			},
@@ -323,11 +326,12 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/manage_participants.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Participants": participants,
 			},
@@ -443,11 +447,12 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_run_schedule.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Run":   run,
 				"Weeks": weeks,
@@ -491,11 +496,12 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/create_test_dates.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"Run":           run,
 				"ExistingDates": existing,
@@ -785,11 +791,12 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
-			User:       user,
-			Course:     course,
-			CourseUser: cu,
-			Flash:      flash,
-			ActiveTab:  "instructor",
+			User:           user,
+			Course:         course,
+			CourseUser:     cu,
+			Flash:          flash,
+			ActiveTab:      "instructor",
+			InstructorRuns: activeMenuRuns(db, course.ID, user.ID),
 			Data: map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
@@ -851,9 +858,9 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 				who = "Result " + key
 			}
 			attended := r.FormValue("attended_"+key) == "1"
-			pctStr := r.FormValue("percentage_"+key)
-			passedStr := r.FormValue("passed_"+key)
-			notes := r.FormValue("notes_"+key)
+			pctStr := r.FormValue("percentage_" + key)
+			passedStr := r.FormValue("passed_" + key)
+			notes := r.FormValue("notes_" + key)
 
 			var percentage *float64
 			if pctStr != "" {
