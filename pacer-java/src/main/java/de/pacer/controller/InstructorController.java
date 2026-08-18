@@ -342,7 +342,7 @@ public class InstructorController {
 
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
-        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
@@ -463,14 +463,19 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Percentage");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String percentage = (result != null && result.getPercentage() != null)
+                    ? result.getPercentage().toString()
+                    : "";
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    percentage);
         }
     }
 
@@ -523,6 +528,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> errors = new ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +541,20 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                Double percentage;
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    percentage = Double.parseDouble(percentageStr.trim());
+                } catch (NumberFormatException e) {
+                    percentage = null;
+                }
+                if (percentage == null || percentage.isNaN() || percentage < 0.0 || percentage > 100.0) {
+                    errors.add("Score for " + reg.getUser().getDisplayName() + " (" + percentageStr.trim()
+                            + ") was not saved: it must be a percentage between 0 and 100.");
+                } else {
+                    result.setPercentage(percentage);
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,7 +568,11 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (errors.isEmpty()) {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        } else {
+            redirectAttributes.addFlashAttribute("errorMessage", String.join(" ", errors));
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
