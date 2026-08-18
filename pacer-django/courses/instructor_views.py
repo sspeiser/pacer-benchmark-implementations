@@ -12,12 +12,12 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +801,30 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        saved = 0
+        rejected: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score: Decimal | None = None
+            if score_str:
+                try:
+                    candidate = Decimal(score_str)
+                except InvalidOperation:
+                    candidate = None
+                if (
+                    candidate is None
+                    or not candidate.is_finite()
+                    or not (Decimal(0) <= candidate <= Decimal(100))
+                ):
+                    name = reg.user.get_full_name() or reg.user.username
+                    rejected.append(name)
+                    continue
+                score = candidate.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,14 +836,22 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
+            saved += 1
 
-        messages.success(request, "Test results saved successfully.")
+        if rejected:
+            messages.warning(
+                request,
+                "Score must be a number between 0 and 100 — the result was not "
+                f"saved for: {', '.join(rejected)}",
+            )
+        if saved:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
