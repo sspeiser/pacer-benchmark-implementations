@@ -1,0 +1,80 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+{% for message in messages %}
+<div class="alert alert-{{ message.tags }}">{{ message }}</div>
+{% endfor %}
+{% endif %}
+
+<section>
+    <h2>{{ course_run.title }} — Test dates</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for test_date in test_dates %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if test_date.registration_deadline %}
+                    {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                    <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ test_date.registrations.all|length }}</td>
+                <td class="actions">
+                    <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
+                    <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" class="muted">No test dates yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h3>Create test dates</h3>
+    <form method="post" action="{% url 'courses:create_test_dates' course.slug course_run.id %}" novalidate>
+        {% csrf_token %}
+
+        {% if create_test_dates_form.non_field_errors %}
+        <div class="alert alert-error">
+            <ul>{% for error in create_test_dates_form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+
+        <div class="grid grid-2">
+            {% for field in create_test_dates_form %}
+            <div class="field">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}
+                <div class="alert alert-error">{{ error }}</div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <button type="submit" class="btn-primary">Create test dates</button>
+    </form>
+
+    <p class="mt">
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to course runs</a>
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+        <a href="{% url 'courses:course_run_edit' course.slug course_run.id %}" class="btn-secondary">Edit</a>
+    </p>
+</section>
+
+{% endblock %}

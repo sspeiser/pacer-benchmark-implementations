@@ -79,7 +79,13 @@
 <div class="card">
     <div class="flex flex-between mb">
         <strong>{{ run.title }}</strong>
-        <span class="muted small">{{ run.start_date|date }} - {{ run.end_date|date }}</span>
+        <span class="muted small">
+            {% if run.status == 'active' %}<span class="status status-active">Active</span>
+            {% elif run.status == 'completed' %}<span class="status status-completed">Completed</span>
+            {% elif run.status == 'demo' %}<span class="status status-demo">Demo</span>
+            {% endif %}
+            {{ run.start_date|date }} - {{ run.end_date|date }}
+        </span>
     </div>
 
     {% if run.all_test_dates %}
@@ -156,7 +162,13 @@
 <div class="card flex flex-between">
     <div>
         <strong>{{ run.title }}</strong>
-        <div class="muted small">{{ run.start_date|date }} - {{ run.end_date|date }}</div>
+        <div class="muted small">
+            {% if run.status == 'active' %}<span class="status status-active">Active</span>
+            {% elif run.status == 'completed' %}<span class="status status-completed">Completed</span>
+            {% elif run.status == 'demo' %}<span class="status status-demo">Demo</span>
+            {% endif %}
+            {{ run.start_date|date }} - {{ run.end_date|date }}
+        </div>
     </div>
     <form method="post" action="{% url 'courses:enroll_in_course_run' course.slug %}">
         {% csrf_token %}
@@ -173,8 +185,8 @@
 
 {% elif ctx.is_instructor %}
 <div class="alert alert-info">
-    As an instructor, manage course runs in the <a href="{% url 'admin:courses_courserun_changelist' %}">Admin</a>.
-    Create a course run, set the first test date and interval, then use "Generate test dates" action.
+    As an instructor, manage course runs on the <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> page.
+    Create a course run, then use the "Create test dates" action for it.
 </div>
 {% else %}
 <div class="alert alert-info">You need to be enrolled as a participant to register for tests.</div>
