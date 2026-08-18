@@ -523,6 +523,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        List<String> rejectedScores = new ArrayList<>();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +536,19 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "points");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                String value = scoreStr.trim();
+                Double score = null;
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    score = Double.parseDouble(value);
                 } catch (NumberFormatException ignored) {}
+                if (score == null || !Double.isFinite(score) || score < 0 || score > 100) {
+                    rejectedScores.add(reg.getUser().getDisplayName() + ": score '" + value +
+                            "' was not saved - scores must be a number between 0 and 100.");
+                } else {
+                    result.setScore(score);
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,7 +562,11 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        if (!rejectedScores.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage", String.join(" ", rejectedScores));
+        } else {
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
