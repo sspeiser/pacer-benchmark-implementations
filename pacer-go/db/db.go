@@ -31,6 +31,12 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	// Run the one-time points → percentage migration (idempotent; no-op
+	// against fresh or already-migrated databases).
+	if err := MigratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migrate database: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
