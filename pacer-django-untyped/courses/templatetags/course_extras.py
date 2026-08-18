@@ -11,3 +11,14 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def percent(value):
+    """Format a percentage value, trimming trailing zeros (75.00 -> "75")."""
+    if value is None:
+        return ""
+    text = str(value).rstrip("0").rstrip(".")
+    if not text:
+        return "0"
+    return text
