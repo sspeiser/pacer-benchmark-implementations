@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,7 +553,9 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
         Get comprehensive overview data for all participants.
 
@@ -563,11 +566,13 @@ class ProgressCalculator:
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        If course_run is given, the roster is scoped to the participants
+        enrolled in that run and figures are calculated against that run only.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -577,9 +582,20 @@ class ProgressCalculator:
         )
 
         # Get all participants
-        participants = CourseUser.objects.filter(
+        participants_ = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        )
+        if course_run is not None:
+            participant_ids_run = list(
+                CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
+                    "user_id", flat=True
+                )
+            )
+            participants_ = participants_.filter(user_id__in=participant_ids_run)
+        participants = (
+            participants_.select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
 
         if not participants:
             return []
@@ -639,8 +655,8 @@ class ProgressCalculator:
             user = participant.user
             pace = participant.pace or "normal"
 
-            # Get user specific runs
-            runs = user_runs_map.get(user.id, [])
+            # Get user specific runs (or just the scoped run, if scoping)
+            runs = [course_run] if course_run is not None else user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 

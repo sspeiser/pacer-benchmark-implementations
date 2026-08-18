@@ -3,7 +3,7 @@
 {% block course_content %}
 
 <section>
-    <h2>{{ course_run.title }} — Test dates</h2>
+    <h2>Test dates — {{ course_run.title }}</h2>
 
     <p class="muted mb">
         {% if course_run.semester %}{{ course_run.semester }}{% else %}Needs review{% endif %}
@@ -18,7 +18,7 @@
     </p>
 
     <div class="flex flex-between mb">
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
     </div>
 
