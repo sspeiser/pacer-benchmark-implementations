@@ -523,6 +523,7 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        StringBuilder rejectedScores = new StringBuilder();
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -535,11 +536,27 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
+                Double score;
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    score = Double.parseDouble(scoreStr.trim());
+                } catch (NumberFormatException e) {
+                    score = null;
+                }
+                if (score == null || score < 0 || score > 100) {
+                    // Rejected: leave the stored score unchanged and explain why.
+                    if (rejectedScores.length() > 0) {
+                        rejectedScores.append("; ");
+                    }
+                    rejectedScores.append("Score for ")
+                            .append(reg.getUser().getDisplayName())
+                            .append(" (Test #").append(reg.getTest().getRunningNumber())
+                            .append(": ").append(reg.getTest().getTitle()).append(")")
+                            .append(" was not saved: score must be a number between 0 and 100 (%)");
+                } else {
+                    result.setScore(score);
+                }
             }
 
             String passedStr = params.get(prefix + "passed");
@@ -553,6 +570,9 @@ public class InstructorController {
             testResultRepository.save(result);
         }
 
+        if (rejectedScores.length() > 0) {
+            redirectAttributes.addFlashAttribute("errorMessage", rejectedScores.toString());
+        }
         redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
