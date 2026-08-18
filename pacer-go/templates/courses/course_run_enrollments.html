@@ -1,0 +1,66 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$candidates := index .Data "Candidates"}}
+{{$runID := printf "%d" $run.ID}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+<p>
+    <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span>
+    {{if $run.Instructor}} · Instructor {{$run.Instructor.Username}}{{else}} · Needs review{{end}}
+</p>
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    {{if $candidates}}
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments/enroll">
+        <div class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <select name="course_user_id" style="width:auto;min-width:14rem;">
+                {{range $candidates}}
+                <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+            <button type="submit" class="btn-primary">Enroll participant</button>
+        </div>
+    </form>
+    {{else}}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+    {{end}}
+</div>
+
+{{if not $participants}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.DisplayName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments/{{.EnrollmentID}}/remove" style="display:inline;">
+                <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt" style="display:flex;gap:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/overview" class="btn">Back to course run</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}

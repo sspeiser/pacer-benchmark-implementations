@@ -31,7 +31,7 @@ func main() {
 	defer database.Close()
 
 	// Templates
-	tmpl, err := parseTemplates()
+	tmpl, err := parseTemplates(database)
 	if err != nil {
 		log.Fatalf("templates: %v", err)
 	}
@@ -93,7 +93,11 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll", handlers.CourseRunEnrollPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentID}/remove", handlers.CourseRunRemovePost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -223,7 +227,7 @@ func stripTrailingSlash(next http.Handler) http.Handler {
 // parseTemplates parses the base template for use by DefaultRenderer.
 // Page templates are cloned from the base and parsed individually per request
 // to prevent {{define "content"}} blocks from colliding across pages.
-func parseTemplates() (*template.Template, error) {
+func parseTemplates(database *sql.DB) (*template.Template, error) {
 	funcMap := template.FuncMap{
 		"formatDate": func(t time.Time) string {
 			return t.Format("02.01.2006")
@@ -328,6 +332,26 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *t
 		},
+		"myActiveRuns": func(courseID, userID int64) []models.CourseRun {
+			rows, err := database.Query(`
+				SELECT id, title FROM course_runs
+				WHERE course_id = ? AND status = 'ACTIVE' AND instructor_id = ?
+				ORDER BY id`, courseID, userID)
+			if err != nil {
+				return nil
+			}
+			defer rows.Close()
+			var runs []models.CourseRun
+			for rows.Next() {
+				var cr models.CourseRun
+				if err := rows.Scan(&cr.ID, &cr.Title); err != nil {
+					continue
+				}
+				runs = append(runs, cr)
+			}
+			return runs
+		},
+		"participantStatusLabel": handlers.ParticipantStatusLabel,
 		"dict": func(values ...any) map[string]any {
 			m := make(map[string]any)
 			for i := 0; i+1 < len(values); i += 2 {

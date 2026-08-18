@@ -1,0 +1,62 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$runID := printf "%d" $run.ID}}
+
+<h1>{{$run.Title}}</h1>
+<p>
+    <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span>
+    {{if $run.Instructor}} · Instructor {{$run.Instructor.Username}}{{else}} · Needs review{{end}}
+    {{if $run.Semester}} · Semester {{$run.Semester}}{{else}} · Needs review{{end}}
+    {{if $run.StudyProgram}} · {{$run.StudyProgram}}{{else}} · Needs review{{end}}
+    {{if $run.CourseLevel}} · {{$run.CourseLevel}}{{else}} · Needs review{{end}}
+</p>
+
+<div class="mt mb" style="margin-bottom:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn-primary">View schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/testdates" class="btn">Test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments" class="btn">Enrollments</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/overview?format=csv" class="btn">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units done</th>
+            <th>Tests done</th>
+            <th>Failed</th>
+            <th>Next unit</th>
+            <th>Next test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.DisplayName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsPassed}} / {{.TotalTests}}</td>
+        <td>{{.Failed}}</td>
+        <td>{{if .NextUnit}}{{.NextUnit.RunningNumber}}: {{.NextUnit.Title}}{{else}}—{{end}}</td>
+        <td>{{if .NextTest}}{{.NextTest.RunningNumber}}: {{.NextTest.Title}}{{else}}—{{end}}</td>
+        <td><span class="status {{statusClass .Status}}">{{participantStatusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}

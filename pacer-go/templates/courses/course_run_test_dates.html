@@ -1,19 +1,19 @@
 {{define "courses/course_run_test_dates.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Test dates – {{(index .Data "Run").Title}} – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$dates := index .Data "TestDates"}}
 {{$runID := printf "%d" $run.ID}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}} <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span></h2>
-<p class="muted">
-    {{if $run.Semester}}Semester {{$run.Semester}}{{else}}Needs review{{end}}
+<h1>Test dates — {{$run.Title}}</h1>
+<p>
+    <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span>
+    {{if $run.Instructor}} · Instructor {{$run.Instructor.Username}}{{else}} · Needs review{{end}}
+    {{if $run.Semester}} · Semester {{$run.Semester}}{{else}} · Needs review{{end}}
     {{if $run.StudyProgram}} · {{$run.StudyProgram}}{{else}} · Needs review{{end}}
     {{if $run.CourseLevel}} · {{$run.CourseLevel}}{{else}} · Needs review{{end}}
-    {{if $run.Instructor}} · Instructor {{$run.Instructor.Username}}{{else}} · Needs review{{end}}
 </p>
 
 {{if $dates}}
@@ -76,6 +76,7 @@
 </div>
 
 <div class="mt" style="display:flex;gap:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/overview" class="btn">Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn">Schedule</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/edit" class="btn">Edit</a>
