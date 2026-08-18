@@ -11,7 +11,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
-from app.models import Base, PrivacyConsent
+from app.models import Base, CourseRun, PrivacyConsent
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
@@ -49,6 +49,29 @@ templates.env.filters["format_datetime"] = format_datetime
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
+
+
+def my_active_runs(course, current_user) -> list:
+    """Active course runs of this course the given user is the instructor of."""
+    if course is None or current_user is None:
+        return []
+    db = SessionLocal()
+    try:
+        return (
+            db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == course.id,
+                CourseRun.status == "active",
+                CourseRun.instructor_id == current_user.id,
+            )
+            .order_by(CourseRun.start_date)
+            .all()
+        )
+    finally:
+        db.close()
+
+
+templates.env.globals["my_active_runs"] = my_active_runs
 
 
 # --- Middleware ---
