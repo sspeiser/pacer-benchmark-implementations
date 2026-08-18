@@ -569,14 +569,7 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
-        from courses.models import (
-            CourseRunEnrollment,
-            CourseUser,
-            Test,
-            TestRegistration,
-            Unit,
-            UnitProgress,
-        )
+        from courses.models import CourseRunEnrollment, CourseUser
 
         # Get all participants
         participants = CourseUser.objects.filter(
@@ -600,13 +593,77 @@ class ProgressCalculator:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
+        participant_list = [p.user for p in participants]
+        pace_by_user = {p.user_id: (p.pace or "normal") for p in participants}
+
+        return self._build_overview_rows(participant_list, pace_by_user, user_runs_map)
+
+    def get_run_overview(self, course_run):
+        """
+        Run-scoped overview: exactly the participants enrolled in
+        course_run, with figures computed against that run.
+
+        Returns:
+            List of ParticipantOverviewRow
+        """
+        from courses.models import CourseRunEnrollment, CourseUser
+
+        enrollments = (
+            CourseRunEnrollment.objects.filter(course_run=course_run)
+            .select_related("user")
+            .order_by("user__username")
+        )
+
+        participant_list = []
+        seen_ids = set()
+        for enrollment in enrollments:
+            if enrollment.user_id in seen_ids:
+                continue
+            seen_ids.add(enrollment.user_id)
+            participant_list.append(enrollment.user)
+
+        if not participant_list:
+            return []
+
+        course_users = CourseUser.objects.filter(
+            course=self.course, user_id__in=[user.id for user in participant_list]
+        )
+        pace_by_user = {cu.user_id: (cu.pace or "normal") for cu in course_users}
+        for user in participant_list:
+            pace_by_user.setdefault(user.id, "normal")
+
+        user_runs_map = {user.id: [course_run] for user in participant_list}
+
+        return self._build_overview_rows(participant_list, pace_by_user, user_runs_map)
+
+    def _build_overview_rows(
+        self,
+        participant_list,
+        pace_by_user,
+        user_runs_map,
+    ):
+        """
+        Build ParticipantOverviewRow objects for the given users using
+        their pace levels and enrolled runs to compute schedules.
+
+        participant_list: list of User objects
+        """
+        from courses.models import (
+            Test,
+            TestRegistration,
+            Unit,
+            UnitProgress,
+        )
+
+        user_ids = [user.id for user in participant_list]
+
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
         tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
 
         # Batch load all unit progress records
         all_progress = UnitProgress.objects.filter(
-            unit__course=self.course, user_id__in=participant_ids
+            unit__course=self.course, user_id__in=user_ids
         )
         progress_lookup = {
             (p.user_id, p.unit_id): p for p in all_progress
@@ -615,7 +672,7 @@ class ProgressCalculator:
         # Batch load all test registrations with results
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
-            user_id__in=participant_ids,
+            user_id__in=user_ids,
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -637,9 +694,8 @@ class ProgressCalculator:
 
         results = []
 
-        for participant in participants:
-            user = participant.user
-            pace = participant.pace or "normal"
+        for user in participant_list:
+            pace = pace_by_user.get(user.id, "normal")
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])

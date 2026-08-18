@@ -8,7 +8,7 @@ user permissions and course information for views.
 
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 
 class CourseContext:
@@ -40,6 +40,8 @@ class CourseContext:
         # Course-specific (populated when course_slug is provided)
         self.course = course
         self.course_user = course_user
+        # Active runs this user instructs (for the instructor navigation menu)
+        self.menu_runs = None
 
     @property
     def is_instructor(self):
@@ -91,5 +93,11 @@ class CourseContext:
                 user=user,
                 course=ctx.course,
             ).first()
+            if ctx.is_instructor:
+                ctx.menu_runs = CourseRun.objects.filter(
+                    course=ctx.course,
+                    instructor=user,
+                    status=CourseRun.Status.ACTIVE,
+                ).order_by("start_date")
 
         return ctx
