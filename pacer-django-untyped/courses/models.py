@@ -391,12 +391,60 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    A run carries identity attributes (semester, study program, course level,
+    assigned instructor) and a status that distinguish it from other runs.
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    # Identity attributes (all optional: unset attributes surface as "Needs review")
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        help_text="Semester, e.g. 2026-WS or 2026-SS (free for Demo runs)",
+    )
+    study_program = models.CharField(
+        max_length=20,
+        choices=StudyProgram.choices,
+        blank=True,
+        default="",
+    )
+    course_level = models.CharField(
+        max_length=20,
+        choices=CourseLevel.choices,
+        blank=True,
+        default="",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_course_runs",
+        help_text="Instructor assigned to this course run",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.ACTIVE
+    )
+
     start_date = models.DateField()
     end_date = models.DateField()
 

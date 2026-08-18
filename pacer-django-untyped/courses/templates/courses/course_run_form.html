@@ -1,0 +1,44 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<div class="flex-between mb">
+    <h2>{{ heading }}</h2>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+</div>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+    <table>
+        {% for field in form %}
+        <tr>
+            <th scope="row">{{ field.label }}</th>
+            <td>
+                {{ field }}
+                {% if field.help_text %}
+                <div class="muted small">{{ field.help_text }}</div>
+                {% endif %}
+                {% if field.errors %}
+                <div class="alert alert-error">{{ field.errors.0 }}</div>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+    <div class="mt">
+        <button type="submit" class="btn-primary">{% if form.instance.pk %}Save changes{% else %}Create course run{% endif %}</button>
+    </div>
+</form>
+
+{% endblock %}
