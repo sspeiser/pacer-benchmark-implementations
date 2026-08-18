@@ -12,7 +12,6 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
@@ -468,7 +467,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +800,35 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        rejected_rows = 0
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            name = reg.user.get_full_name() or reg.user.username
+            score: float | None = None
+            if score_str:
+                try:
+                    score = float(score_str)
+                except ValueError:
+                    messages.error(
+                        request,
+                        f"{name}: \u201c{score_str}\u201d is not a valid number. "
+                        "This row was not saved.",
+                    )
+                    rejected_rows += 1
+                    continue
+                if not (0 <= score <= 100):
+                    messages.error(
+                        request,
+                        f"{name}: score {score_str} was rejected because scores "
+                        "must be between 0 and 100. This row was not saved.",
+                    )
+                    rejected_rows += 1
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,14 +840,21 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if rejected_rows == 0:
+            messages.success(request, "Test results saved successfully.")
+        else:
+            messages.error(
+                request,
+                f"{rejected_rows} row(s) rejected and left unchanged; the other rows "
+                "were saved.",
+            )
         return redirect(
             "courses:record_test_results",
             slug=slug,
