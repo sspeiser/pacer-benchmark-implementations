@@ -68,7 +68,8 @@
 </form>
 {{end}}
 
+{{$backURL := index .Data "BackURL"}}
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="{{$backURL}}" class="btn">← Test dates</a>
 </div>
 {{end}}

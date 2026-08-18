@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,9 @@ func Open(path string) (*sql.DB, error) {
 
 	// Apply one-time data migrations (idempotent)
 	if err := migratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	if err := migrateCourseRunIdentity(database); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 
@@ -153,5 +157,87 @@ func migratePointsToPercentage(database *sql.DB) error {
 		return fmt.Errorf("drop points column: %w", err)
 	}
 	log.Printf("Migrated test_results: points converted to percentage")
+	return nil
+}
+
+// courseRunColumns lists the current columns of the course_runs table.
+func courseRunColumns(database *sql.DB) (map[string]bool, error) {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return nil, fmt.Errorf("inspect course_runs: %w", err)
+	}
+	defer rows.Close()
+	columns := make(map[string]bool)
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return nil, fmt.Errorf("inspect course_runs: %w", err)
+		}
+		columns[name] = true
+	}
+	return columns, rows.Err()
+}
+
+// migrateCourseRunIdentity brings course_runs into the identity-bearing
+// shape: semester, study program, course level, assigned instructor and a
+// status. Every pre-existing run gets a status that is a pure function of
+// its existing dates — completed if the scheduled offering period has already
+// ended, active otherwise — and keeps the four identity attributes unset,
+// to be completed later through the edit form. No recorded result,
+// registration, enrollment or participant is touched.
+//
+// The migration is idempotent: once the new columns exist, later runs are a
+// no-op, so user-edited values survive a re-run.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	columns, err := courseRunColumns(database)
+	if err != nil {
+		return err
+	}
+	if columns["status"] && columns["semester"] && columns["study_program"] &&
+		columns["course_level"] && columns["instructor_id"] {
+		return nil // Already migrated.
+	}
+
+	if !columns["semester"] {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`); err != nil {
+			return fmt.Errorf("add semester: %w", err)
+		}
+	}
+	if !columns["study_program"] {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`); err != nil {
+			return fmt.Errorf("add study_program: %w", err)
+		}
+	}
+	if !columns["course_level"] {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`); err != nil {
+			return fmt.Errorf("add course_level: %w", err)
+		}
+	}
+	if !columns["instructor_id"] {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL`); err != nil {
+			return fmt.Errorf("add instructor_id: %w", err)
+		}
+	}
+	if !columns["status"] {
+		if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+			return fmt.Errorf("add status: %w", err)
+		}
+
+		// Derive the initial status from the run's existing end date:
+		// an offering period that has already ended is completed.
+		berlin, err := time.LoadLocation("Europe/Berlin")
+		if err != nil {
+			berlin = time.FixedZone("CET", 2*3600)
+		}
+		today := time.Now().In(berlin).Format("2006-01-02")
+		if _, err := database.Exec(`
+			UPDATE course_runs
+			SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END`, today); err != nil {
+			return fmt.Errorf("set initial status: %w", err)
+		}
+	}
+	log.Printf("Migrated course_runs: identity attributes and status added")
 	return nil
 }

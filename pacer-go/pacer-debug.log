@@ -1,0 +1,1450 @@
+10:07:13.525 GET /accounts/login/
+10:07:15.594 GET /accounts/login/
+10:07:17.641 GET /accounts/login/
+10:07:26.988 GET /accounts/login
+10:07:26.993 GET /static/css/app.css
+10:07:27.095 POST /accounts/login
+10:07:27.305 GET /courses/
+10:07:27.903 GET /accounts/login
+10:07:27.905 GET /static/css/app.css
+10:07:27.978 POST /accounts/login
+10:07:28.187 GET /accounts/login
+10:07:28.258 GET /courses/
+10:07:28.259 GET /accounts/login?next=/courses
+10:07:28.261 GET /static/css/app.css
+10:07:28.344 GET /accounts/login
+10:07:28.347 GET /static/css/app.css
+10:07:28.412 POST /accounts/login
+10:07:28.621 GET /courses/
+10:07:29.164 GET /logout
+10:07:29.164 GET /accounts/login
+10:07:29.237 GET /accounts/login
+10:07:29.239 GET /static/css/app.css
+10:07:29.311 POST /accounts/login
+10:07:29.521 GET /courses/
+10:07:30.063 GET /logout
+10:07:30.064 GET /accounts/login
+10:07:30.077 GET /courses/
+10:07:30.077 GET /accounts/login?next=/courses
+10:07:30.157 GET /accounts/login
+10:07:30.159 GET /static/css/app.css
+10:07:30.228 POST /accounts/login
+10:07:30.437 GET /courses/
+10:07:30.944 GET /courses/java-programmierung/instructor/overview/
+10:07:31.036 GET /accounts/login
+10:07:31.038 GET /static/css/app.css
+10:07:31.112 POST /accounts/login
+10:07:31.320 GET /courses/
+10:07:31.828 GET /courses/java-programmierung/instructor/overview/
+10:07:31.919 GET /accounts/login
+10:07:31.921 GET /static/css/app.css
+10:07:31.995 POST /accounts/login
+10:07:32.204 GET /courses/
+10:07:32.713 GET /courses/java-programmierung/instructor/overview/
+10:07:32.821 GET /accounts/login
+10:07:32.823 GET /static/css/app.css
+10:07:32.895 POST /accounts/login
+10:07:33.104 GET /courses/
+10:07:33.612 GET /courses/java-programmierung/units/
+10:07:33.629 GET /accounts/login
+10:07:33.629 GET /courses/
+10:07:33.680 GET /logout
+10:07:33.680 GET /accounts/login
+10:07:33.693 GET /accounts/login
+10:07:33.762 POST /accounts/login
+10:07:33.970 GET /courses/
+10:07:34.478 GET /courses/java-programmierung/instructor/overview/
+10:07:34.570 GET /accounts/login
+10:07:34.573 GET /static/css/app.css
+10:07:34.645 POST /accounts/login
+10:07:34.854 GET /courses/
+10:07:34.855 GET /legal/privacy?next=/courses
+10:07:35.434 GET /accounts/login
+10:07:35.436 GET /static/css/app.css
+10:07:35.511 POST /accounts/login
+10:07:35.720 GET /courses/
+10:07:35.721 GET /legal/privacy?next=/courses
+10:07:36.303 GET /accounts/login
+10:07:36.305 GET /static/css/app.css
+10:07:36.378 POST /accounts/login
+10:07:36.587 GET /courses/
+10:07:36.587 GET /legal/privacy?next=/courses
+10:07:37.145 POST /legal/consent
+10:07:37.146 GET /courses/
+10:07:37.711 GET /accounts/login
+10:07:37.714 GET /static/css/app.css
+10:07:37.778 POST /accounts/login
+10:07:37.987 GET /courses/
+10:07:38.560 GET /accounts/login
+10:07:38.563 GET /static/css/app.css
+10:07:38.628 POST /accounts/login
+10:07:38.837 GET /courses/
+10:07:39.345 GET /legal/privacy
+10:07:39.436 GET /accounts/login
+10:07:39.438 GET /static/css/app.css
+10:07:39.511 POST /accounts/login
+10:07:39.720 GET /courses/
+10:07:40.227 GET /courses/java-programmierung/tests/
+10:07:40.315 GET /accounts/login
+10:07:40.317 GET /static/css/app.css
+10:07:40.394 POST /accounts/login
+10:07:40.603 GET /courses/
+10:07:41.111 GET /courses/java-programmierung/tests/
+10:07:41.178 POST /courses/java-programmierung/tests/enroll/
+10:07:41.179 GET /courses/java-programmierung/tests
+10:07:41.266 GET /accounts/login
+10:07:41.268 GET /static/css/app.css
+10:07:41.328 POST /accounts/login
+10:07:41.536 GET /courses/
+10:07:42.044 GET /courses/java-programmierung/tests/
+10:07:42.152 GET /accounts/login
+10:07:42.154 GET /static/css/app.css
+10:07:42.228 POST /accounts/login
+10:07:42.437 GET /courses/
+10:07:42.945 GET /courses/java-programmierung/units/1/
+10:07:43.032 GET /accounts/login
+10:07:43.034 GET /static/css/app.css
+10:07:43.094 POST /accounts/login
+10:07:43.303 GET /courses/
+10:07:43.810 GET /courses/java-programmierung/units/
+10:07:43.895 GET /accounts/login
+10:07:43.898 GET /static/css/app.css
+10:07:43.961 POST /accounts/login
+10:07:44.170 GET /courses/
+10:07:44.677 GET /courses/java-programmierung/units/1/
+10:07:44.744 POST /courses/java-programmierung/units/1/goals/1/mark/
+10:07:44.745 GET /courses/java-programmierung/units/1
+10:07:44.831 GET /accounts/login
+10:07:44.833 GET /static/css/app.css
+10:07:44.894 POST /accounts/login
+10:07:45.103 GET /courses/
+10:07:45.610 GET /courses/java-programmierung/units/1/
+10:07:45.677 POST /courses/java-programmierung/units/1/complete
+10:07:45.678 GET /courses/java-programmierung/units/1
+10:07:45.767 GET /accounts/login
+10:07:45.769 GET /static/css/app.css
+10:07:45.844 POST /accounts/login
+10:07:46.053 GET /courses/
+10:07:46.561 GET /courses/java-programmierung/units/
+10:07:46.647 GET /accounts/login
+10:07:46.649 GET /static/css/app.css
+10:07:46.711 POST /accounts/login
+10:07:46.920 GET /courses/
+10:07:47.429 GET /courses/java-programmierung/units/1/
+10:07:47.513 GET /accounts/login
+10:07:47.515 GET /static/css/app.css
+10:07:47.577 POST /accounts/login
+10:07:47.786 GET /courses/
+10:07:48.294 GET /courses/java-programmierung/units/2/
+10:07:48.381 GET /accounts/login
+10:07:48.383 GET /static/css/app.css
+10:07:48.444 POST /accounts/login
+10:07:48.653 GET /courses/
+10:07:49.160 GET /courses/java-programmierung/units/2/
+10:07:49.227 POST /courses/java-programmierung/units/2/goals/9/mark/
+10:07:49.228 GET /courses/java-programmierung/units/2
+10:07:49.313 GET /accounts/login
+10:07:49.315 GET /static/css/app.css
+10:07:49.377 POST /accounts/login
+10:07:49.586 GET /courses/
+10:07:50.093 GET /courses/java-programmierung/units/2/
+10:07:50.180 GET /accounts/login
+10:07:50.181 GET /static/css/app.css
+10:07:50.244 POST /accounts/login
+10:07:50.453 GET /courses/
+10:07:50.959 GET /courses/java-programmierung/units/2/
+10:07:51.027 POST /courses/java-programmierung/units/2/goals/10/mark/
+10:07:51.028 GET /courses/java-programmierung/units/2
+10:07:51.094 POST /courses/java-programmierung/units/2/goals/11/mark/
+10:07:51.095 GET /courses/java-programmierung/units/2
+10:07:51.161 POST /courses/java-programmierung/units/2/goals/12/mark/
+10:07:51.162 GET /courses/java-programmierung/units/2
+10:07:51.247 GET /accounts/login
+10:07:51.249 GET /static/css/app.css
+10:07:51.310 POST /accounts/login
+10:07:51.519 GET /courses/
+10:07:52.091 GET /accounts/login
+10:07:52.093 GET /static/css/app.css
+10:07:52.161 POST /accounts/login
+10:07:52.370 GET /courses/
+10:07:52.912 GET /courses/java-programmierung
+10:07:52.999 GET /accounts/login
+10:07:53.001 GET /static/css/app.css
+10:07:53.077 POST /accounts/login
+10:07:53.286 GET /courses/
+10:07:53.793 GET /courses/java-programmierung/
+10:07:53.875 GET /accounts/login
+10:07:53.877 GET /static/css/app.css
+10:07:53.944 POST /accounts/login
+10:07:54.153 GET /courses/
+10:07:54.662 GET /courses/java-programmierung/request-access/
+10:07:54.727 POST /courses/java-programmierung/request-access
+10:07:54.728 GET /courses/java-programmierung
+10:07:54.808 GET /accounts/login
+10:07:54.811 GET /static/css/app.css
+10:07:54.877 POST /accounts/login
+10:07:55.086 GET /courses/
+10:07:55.594 GET /courses/java-programmierung/units/
+10:07:55.682 GET /accounts/login
+10:07:55.685 GET /static/css/app.css
+10:07:55.744 POST /accounts/login
+10:07:55.953 GET /courses/
+10:07:56.461 GET /courses/java-programmierung/tests/
+10:07:56.546 GET /accounts/login
+10:07:56.549 GET /static/css/app.css
+10:07:56.610 POST /accounts/login
+10:07:56.819 GET /courses/
+10:07:57.326 GET /courses/java-programmierung/units/
+10:07:57.327 GET /courses/java-programmierung
+10:07:57.410 GET /accounts/login
+10:07:57.412 GET /static/css/app.css
+10:07:57.477 POST /accounts/login
+10:07:57.686 GET /courses/
+10:07:58.193 GET /courses/java-programmierung/instructor/participants/
+10:07:58.284 GET /accounts/login
+10:07:58.286 GET /static/css/app.css
+10:07:58.360 POST /accounts/login
+10:07:58.569 GET /courses/
+10:07:59.077 GET /courses/java-programmierung/instructor/participants/
+10:07:59.104 POST /courses/java-programmierung/instructor/participants/3/change-pace
+10:07:59.105 GET /courses/java-programmierung/instructor/participants
+10:07:59.117 GET /courses/java-programmierung/instructor/participants/
+10:07:59.204 GET /accounts/login
+10:07:59.210 GET /static/css/app.css
+10:07:59.277 POST /accounts/login
+10:07:59.486 GET /courses/
+10:07:59.995 GET /courses/java-programmierung/instructor/participants/
+10:08:00.060 POST /courses/java-programmierung/instructor/participants/7/remove/
+10:08:00.061 GET /courses/java-programmierung/instructor/participants
+10:08:00.150 GET /accounts/login
+10:08:00.153 GET /static/css/app.css
+10:08:00.210 POST /accounts/login
+10:08:00.419 GET /courses/
+10:08:00.926 GET /courses/java-programmierung/instructor/participants/
+10:08:01.019 GET /accounts/login
+10:08:01.021 GET /static/css/app.css
+10:08:01.094 POST /accounts/login
+10:08:01.302 GET /courses/
+10:08:01.810 GET /courses/java-programmierung/units/
+10:08:01.810 GET /courses/java-programmierung
+10:08:01.895 GET /accounts/login
+10:08:01.897 GET /static/css/app.css
+10:08:01.960 POST /accounts/login
+10:08:02.169 GET /courses/
+10:08:02.676 GET /courses/java-programmierung/instructor/requests/
+10:08:02.758 GET /accounts/login
+10:08:02.760 GET /static/css/app.css
+10:08:02.827 POST /accounts/login
+10:08:03.035 GET /courses/
+10:08:03.544 GET /courses/java-programmierung/instructor/requests/
+10:08:03.610 POST /courses/java-programmierung/instructor/requests/1/approve
+10:08:03.611 GET /courses/java-programmierung/instructor/requests
+10:08:03.691 GET /accounts/login
+10:08:03.693 GET /static/css/app.css
+10:08:03.760 POST /accounts/login
+10:08:03.969 GET /courses/
+10:08:04.475 GET /courses/java-programmierung/units/
+10:08:04.562 GET /accounts/login
+10:08:04.563 GET /static/css/app.css
+10:08:04.627 POST /accounts/login
+10:08:04.835 GET /courses/
+10:08:05.343 GET /courses/java-programmierung/instructor/requests/
+10:08:05.393 POST /courses/java-programmierung/instructor/requests/2/reject
+10:08:05.394 GET /courses/java-programmierung/instructor/requests
+10:08:05.457 GET /accounts/login
+10:08:05.460 GET /static/css/app.css
+10:08:05.527 POST /accounts/login
+10:08:05.736 GET /courses/
+10:08:06.243 GET /courses/java-programmierung/units/
+10:08:06.244 GET /courses/java-programmierung
+10:08:06.329 GET /accounts/login
+10:08:06.331 GET /static/css/app.css
+10:08:06.410 POST /accounts/login
+10:08:06.619 GET /courses/
+10:08:07.128 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:07.128 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:07.128 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:07.128 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:07.215 GET /accounts/login
+10:08:07.217 GET /static/css/app.css
+10:08:07.276 POST /accounts/login
+10:08:07.485 GET /courses/
+10:08:07.993 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:07.993 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:07.993 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:07.993 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:08.045 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+10:08:08.127 POST /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+10:08:08.128 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+10:08:08.214 GET /accounts/login
+10:08:08.216 GET /static/css/app.css
+10:08:08.276 POST /accounts/login
+10:08:08.485 GET /courses/
+10:08:08.994 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:08.995 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:08.995 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:08.995 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:09.016 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+10:08:09.115 GET /accounts/login
+10:08:09.117 GET /static/css/app.css
+10:08:09.177 POST /accounts/login
+10:08:09.385 GET /courses/
+10:08:09.893 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:09.893 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:09.893 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:09.893 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:09.911 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:09.961 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:08:10.044 GET /accounts/login
+10:08:10.046 GET /static/css/app.css
+10:08:10.110 POST /accounts/login
+10:08:10.319 GET /courses/
+10:08:10.827 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:10.827 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:10.827 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:10.827 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:10.845 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:10.894 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:08:10.960 POST /courses/java-programmierung/instructor/test-dates/1/results/
+10:08:10.961 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:08:11.028 GET /accounts/login
+10:08:11.031 GET /static/css/app.css
+10:08:11.093 POST /accounts/login
+10:08:11.302 GET /courses/
+10:08:11.809 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:11.810 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:11.810 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:11.810 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:11.827 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:11.878 GET /courses/java-programmierung/instructor/test-dates/1/export/
+10:08:11.951 GET /accounts/login
+10:08:11.953 GET /static/css/app.css
+10:08:12.027 POST /accounts/login
+10:08:12.236 GET /courses/
+10:08:12.743 GET /courses/java-programmierung/units/1/
+10:08:12.827 GET /accounts/login
+10:08:12.829 GET /static/css/app.css
+10:08:12.893 POST /accounts/login
+10:08:13.102 GET /courses/
+10:08:13.609 GET /courses/java-programmierung/units/1/
+10:08:13.694 GET /accounts/login
+10:08:13.696 GET /static/css/app.css
+10:08:13.760 POST /accounts/login
+10:08:13.969 GET /courses/
+10:08:14.477 GET /courses/java-programmierung/units/1/
+10:08:14.546 POST /courses/java-programmierung/units/1/materials/1/click/
+10:08:14.759 GET /accounts/login
+10:08:14.761 GET /static/css/app.css
+10:08:14.826 POST /accounts/login
+10:08:15.035 GET /courses/
+10:08:15.543 GET /courses/java-programmierung/tests/
+10:08:15.636 GET /accounts/login
+10:08:15.638 GET /static/css/app.css
+10:08:15.710 POST /accounts/login
+10:08:15.919 GET /courses/
+10:08:16.427 GET /courses/java-programmierung/tests/
+10:08:16.518 GET /accounts/login
+10:08:16.520 GET /static/css/app.css
+10:08:16.593 POST /accounts/login
+10:08:16.802 GET /courses/
+10:08:17.310 GET /courses/java-programmierung/tests/
+10:08:17.377 POST /courses/java-programmierung/tests/enroll/
+10:08:17.378 GET /courses/java-programmierung/tests
+10:08:17.464 GET /accounts/login
+10:08:17.466 GET /static/css/app.css
+10:08:17.526 POST /accounts/login
+10:08:17.735 GET /courses/
+10:08:18.242 GET /courses/java-programmierung/tests/
+10:08:18.326 POST /courses/java-programmierung/tests/register
+10:08:18.328 GET /courses/java-programmierung/tests
+10:08:18.417 GET /accounts/login
+10:08:18.419 GET /static/css/app.css
+10:08:18.493 POST /accounts/login
+10:08:18.702 GET /courses/
+10:08:19.210 GET /courses/java-programmierung/tests/
+10:08:19.315 GET /accounts/login
+10:08:19.317 GET /static/css/app.css
+10:08:19.393 POST /accounts/login
+10:08:19.602 GET /courses/
+10:08:20.109 GET /courses/java-programmierung/tests/
+10:08:20.176 POST /courses/java-programmierung/tests/unregister/12/
+10:08:20.178 GET /courses/java-programmierung/tests
+10:08:20.264 GET /accounts/login
+10:08:20.265 GET /static/css/app.css
+10:08:20.326 POST /accounts/login
+10:08:20.535 GET /courses/
+10:08:21.042 GET /courses/java-programmierung/tests/
+10:08:21.132 GET /accounts/login
+10:08:21.134 GET /static/css/app.css
+10:08:21.210 POST /accounts/login
+10:08:21.419 GET /courses/
+10:08:21.928 GET /courses/java-programmierung/tests/
+10:08:22.020 GET /accounts/login
+10:08:22.022 GET /static/css/app.css
+10:08:22.093 POST /accounts/login
+10:08:22.302 GET /courses/
+10:08:22.811 GET /courses/java-programmierung/tests/
+10:08:22.915 GET /accounts/login
+10:08:22.918 GET /static/css/app.css
+10:08:22.976 POST /accounts/login
+10:08:23.185 GET /courses/
+10:08:23.694 GET /courses/java-programmierung/tests/
+10:08:23.799 GET /accounts/login
+10:08:23.802 GET /static/css/app.css
+10:08:23.876 POST /accounts/login
+10:08:24.085 GET /courses/
+10:08:24.593 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:24.593 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:24.594 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:24.594 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:24.611 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+10:08:24.661 GET /courses/java-programmierung/instructor/test-dates/8/results/
+10:08:24.741 GET /accounts/login
+10:08:24.743 GET /static/css/app.css
+10:08:24.809 POST /accounts/login
+10:08:25.018 GET /courses/
+10:08:25.526 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:25.527 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:25.527 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:25.527 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:25.546 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+10:08:25.611 GET /courses/java-programmierung/instructor/test-dates/7/results/
+10:08:25.691 GET /accounts/login
+10:08:25.693 GET /static/css/app.css
+10:08:25.759 POST /accounts/login
+10:08:25.968 GET /courses/
+10:08:26.475 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:26.476 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:26.476 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:26.476 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:26.495 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:26.521 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:26.521 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:26.521 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:26.521 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:26.538 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:26.577 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:08:26.659 GET /accounts/login
+10:08:26.661 GET /static/css/app.css
+10:08:26.726 POST /accounts/login
+10:08:26.935 GET /courses/
+10:08:27.443 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:27.443 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:27.443 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:27.443 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:27.462 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:27.510 GET /courses/java-programmierung/instructor/test-dates/1/export/
+10:08:27.583 GET /accounts/login
+10:08:27.585 GET /static/css/app.css
+10:08:27.659 POST /accounts/login
+10:08:27.868 GET /courses/
+10:08:28.375 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:28.376 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:28.376 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:28.376 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:28.394 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:28.445 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:28.510 POST /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:28.511 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:29.018 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:29.019 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:29.019 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:29.019 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:29.036 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:29.078 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:29.161 GET /accounts/login
+10:08:29.164 GET /static/css/app.css
+10:08:29.243 POST /accounts/login
+10:08:29.452 GET /courses/
+10:08:29.960 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:29.960 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:29.961 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:29.961 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:29.982 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:30.028 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:30.093 POST /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:30.094 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:30.602 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:30.602 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:30.602 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:30.602 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:30.620 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:30.661 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:30.726 POST /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:30.727 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:31.256 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:31.256 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:31.256 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:31.256 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:31.272 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:08:31.311 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:08:31.396 GET /accounts/login
+10:08:31.398 GET /static/css/app.css
+10:08:31.459 POST /accounts/login
+10:08:31.668 GET /courses/
+10:08:32.176 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:32.259 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:32.259 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2027-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R1 Alpha weeks:12] message=""
+10:08:32.260 GET /courses/java-programmierung/instructor/courseruns
+10:08:32.260 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:32.260 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:32.260 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:32.260 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:32.777 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:32.778 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:32.778 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:32.778 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:32.778 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:32.863 GET /accounts/login
+10:08:32.865 GET /static/css/app.css
+10:08:32.925 POST /accounts/login
+10:08:33.134 GET /courses/
+10:08:33.642 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:33.726 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:33.726 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2027-SS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R8 Editable weeks:12] message=""
+10:08:33.727 GET /courses/java-programmierung/instructor/courseruns
+10:08:33.727 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:33.727 LIST row id=5 title="R8 Editable" sem="2027-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:33.728 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:33.728 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:33.728 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.235 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:34.235 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:34.235 LIST row id=5 title="R8 Editable" sem="2027-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:34.235 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:34.235 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.235 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.254 GET /courses/java-programmierung/instructor/courseruns/5/edit/
+10:08:34.309 POST /courses/java-programmierung/instructor/courseruns/5/edit/
+10:08:34.309 UPDATE run=5 values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2028-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R8 Editable weeks:12] message=""
+10:08:34.310 GET /courses/java-programmierung/instructor/courseruns
+10:08:34.310 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:34.311 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:34.311 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:34.311 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.311 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.828 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:34.828 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:34.828 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:34.829 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:34.829 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.829 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:34.913 GET /accounts/login
+10:08:34.915 GET /static/css/app.css
+10:08:34.975 POST /accounts/login
+10:08:35.184 GET /courses/
+10:08:35.692 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:35.776 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:35.776 CREATE values=map[] message="Semester must look like 2026-WS or 2026-SS."
+10:08:35.777 GET /courses/java-programmierung/instructor/courseruns/new
+10:08:36.294 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:36.295 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:36.295 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:36.295 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:36.295 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:36.295 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:36.379 GET /accounts/login
+10:08:36.382 GET /static/css/app.css
+10:08:36.442 POST /accounts/login
+10:08:36.651 GET /courses/
+10:08:37.158 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:37.242 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:37.242 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2041-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R5 Some Active weeks:12] message=""
+10:08:37.243 GET /courses/java-programmierung/instructor/courseruns
+10:08:37.244 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:37.244 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:37.244 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:37.244 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:37.244 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:37.244 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:37.750 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:37.825 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:37.826 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2041-SS start_date:2027-09-01 status:demo study_program:BIF test_date_count:6 title:R5 Some Demo weeks:12] message=""
+10:08:37.827 GET /courses/java-programmierung/instructor/courseruns
+10:08:37.827 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:37.827 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:37.827 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:37.827 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:37.827 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:37.827 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:37.827 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:38.335 GET /courses/java-programmierung/instructor/courseruns/
+10:08:38.335 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:38.335 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:38.335 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:38.335 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:38.335 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:38.335 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:38.335 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:38.356 GET /courses/java-programmierung/instructor/courseruns/?status=active&scope=all
+10:08:38.356 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:38.357 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:38.357 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:38.357 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:38.357 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:38.444 GET /accounts/login
+10:08:38.447 GET /static/css/app.css
+10:08:38.509 POST /accounts/login
+10:08:38.718 GET /courses/
+10:08:39.226 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:39.309 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:39.309 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2043-SS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R5 Sort Earlier weeks:12] message=""
+10:08:39.310 GET /courses/java-programmierung/instructor/courseruns
+10:08:39.310 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.310 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.310 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:39.310 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.310 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.310 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:39.310 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:39.310 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:39.817 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:39.892 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:39.892 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2043-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R5 Sort Later weeks:12] message=""
+10:08:39.893 GET /courses/java-programmierung/instructor/courseruns
+10:08:39.893 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.893 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.893 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.893 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:39.893 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.894 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:39.894 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:39.894 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:39.894 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:40.400 GET /accounts/login
+10:08:40.401 GET /courses/
+10:08:40.443 GET /logout
+10:08:40.444 GET /accounts/login
+10:08:40.457 GET /accounts/login
+10:08:40.509 POST /accounts/login
+10:08:40.717 GET /courses/
+10:08:41.225 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:41.225 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:41.225 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:41.225 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:41.225 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:41.225 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:41.225 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:41.225 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:41.225 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:41.225 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:41.310 GET /accounts/login
+10:08:41.312 GET /static/css/app.css
+10:08:41.375 POST /accounts/login
+10:08:41.584 GET /courses/
+10:08:42.091 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:42.174 GET /accounts/login
+10:08:42.176 GET /static/css/app.css
+10:08:42.242 POST /accounts/login
+10:08:42.451 GET /courses/
+10:08:42.958 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:43.042 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:43.042 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2026 start_date:2027-09-01 status:demo study_program:BIF test_date_count:6 title:R14 Demo Semester weeks:12] message=""
+10:08:43.043 GET /courses/java-programmierung/instructor/courseruns
+10:08:43.044 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.044 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.044 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.044 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:43.044 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.044 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.044 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:43.044 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:43.044 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:43.044 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:43.561 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:43.562 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.562 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.562 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.562 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:43.562 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.562 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:43.562 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:43.562 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:43.562 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:43.562 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:43.579 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:43.659 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:43.659 CREATE values=map[] message="Semester must look like 2026-WS or 2026-SS."
+10:08:43.660 GET /courses/java-programmierung/instructor/courseruns/new
+10:08:44.176 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:44.176 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:44.176 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:44.176 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:44.176 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:44.176 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:44.176 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:44.176 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:44.176 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:44.177 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:44.177 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:44.263 GET /accounts/login
+10:08:44.265 GET /static/css/app.css
+10:08:44.325 POST /accounts/login
+10:08:44.534 GET /courses/
+10:08:45.040 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:45.041 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.041 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.041 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.041 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:45.041 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.041 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.041 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:45.041 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:45.041 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:45.041 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:45.127 GET /accounts/login
+10:08:45.129 GET /static/css/app.css
+10:08:45.192 POST /accounts/login
+10:08:45.400 GET /courses/
+10:08:45.908 GET /courses/java-programmierung/instructor/courseruns/new/
+10:08:45.992 POST /courses/java-programmierung/instructor/courseruns/new/
+10:08:45.992 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:1 semester:<nil> start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R-Partial weeks:12] message=""
+10:08:45.993 GET /courses/java-programmierung/instructor/courseruns
+10:08:45.993 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.993 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.993 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.993 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:45.993 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.993 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:45.993 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:45.993 LIST row id=11 title="R-Partial" sem="" prog="BIF" lvl="PRO-1" inst="instructor" status="active" needsReview=false
+10:08:45.993 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:45.993 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:45.994 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:46.500 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:08:46.500 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:46.500 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:46.500 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:46.500 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:46.500 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:46.500 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:08:46.500 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:08:46.500 LIST row id=11 title="R-Partial" sem="" prog="BIF" lvl="PRO-1" inst="instructor" status="active" needsReview=false
+10:08:46.500 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:08:46.500 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:46.500 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:08:55.421 GET /accounts/login/
+10:08:57.472 GET /accounts/login/
+10:08:59.522 GET /accounts/login/
+10:09:01.326 GET /accounts/login
+10:09:01.331 GET /static/css/app.css
+10:09:01.425 POST /accounts/login
+10:09:01.635 GET /courses/
+10:09:02.231 GET /accounts/login
+10:09:02.233 GET /static/css/app.css
+10:09:02.308 POST /accounts/login
+10:09:02.517 GET /accounts/login
+10:09:02.589 GET /courses/
+10:09:02.590 GET /accounts/login?next=/courses
+10:09:02.592 GET /static/css/app.css
+10:09:02.694 GET /accounts/login
+10:09:02.697 GET /static/css/app.css
+10:09:02.775 POST /accounts/login
+10:09:02.983 GET /courses/
+10:09:03.527 GET /logout
+10:09:03.527 GET /accounts/login
+10:09:03.605 GET /accounts/login
+10:09:03.607 GET /static/css/app.css
+10:09:03.674 POST /accounts/login
+10:09:03.883 GET /courses/
+10:09:04.426 GET /logout
+10:09:04.427 GET /accounts/login
+10:09:04.441 GET /courses/
+10:09:04.441 GET /accounts/login?next=/courses
+10:09:04.504 GET /accounts/login
+10:09:04.507 GET /static/css/app.css
+10:09:04.574 POST /accounts/login
+10:09:04.783 GET /courses/
+10:09:05.291 GET /courses/java-programmierung/instructor/overview/
+10:09:05.384 GET /accounts/login
+10:09:05.387 GET /static/css/app.css
+10:09:05.458 POST /accounts/login
+10:09:05.666 GET /courses/
+10:09:06.175 GET /courses/java-programmierung/instructor/overview/
+10:09:06.270 GET /accounts/login
+10:09:06.272 GET /static/css/app.css
+10:09:06.341 POST /accounts/login
+10:09:06.550 GET /courses/
+10:09:07.059 GET /courses/java-programmierung/instructor/overview/
+10:09:07.167 GET /accounts/login
+10:09:07.169 GET /static/css/app.css
+10:09:07.241 POST /accounts/login
+10:09:07.450 GET /courses/
+10:09:07.958 GET /courses/java-programmierung/units/
+10:09:07.980 GET /accounts/login
+10:09:07.980 GET /courses/
+10:09:08.026 GET /logout
+10:09:08.027 GET /accounts/login
+10:09:08.041 GET /accounts/login
+10:09:08.108 POST /accounts/login
+10:09:08.317 GET /courses/
+10:09:08.825 GET /courses/java-programmierung/instructor/overview/
+10:09:08.920 GET /accounts/login
+10:09:08.922 GET /static/css/app.css
+10:09:08.991 POST /accounts/login
+10:09:09.200 GET /courses/
+10:09:09.200 GET /legal/privacy?next=/courses
+10:09:09.783 GET /accounts/login
+10:09:09.785 GET /static/css/app.css
+10:09:09.858 POST /accounts/login
+10:09:10.067 GET /courses/
+10:09:10.067 GET /legal/privacy?next=/courses
+10:09:10.649 GET /accounts/login
+10:09:10.651 GET /static/css/app.css
+10:09:10.724 POST /accounts/login
+10:09:10.933 GET /courses/
+10:09:10.933 GET /legal/privacy?next=/courses
+10:09:11.491 POST /legal/consent
+10:09:11.492 GET /courses/
+10:09:12.058 GET /accounts/login
+10:09:12.060 GET /static/css/app.css
+10:09:12.124 POST /accounts/login
+10:09:12.333 GET /courses/
+10:09:12.906 GET /accounts/login
+10:09:12.912 GET /static/css/app.css
+10:09:12.974 POST /accounts/login
+10:09:13.183 GET /courses/
+10:09:13.690 GET /legal/privacy
+10:09:13.783 GET /accounts/login
+10:09:13.786 GET /static/css/app.css
+10:09:13.857 POST /accounts/login
+10:09:14.066 GET /courses/
+10:09:14.573 GET /courses/java-programmierung/tests/
+10:09:14.663 GET /accounts/login
+10:09:14.666 GET /static/css/app.css
+10:09:14.741 POST /accounts/login
+10:09:14.950 GET /courses/
+10:09:15.459 GET /courses/java-programmierung/tests/
+10:09:15.524 POST /courses/java-programmierung/tests/enroll/
+10:09:15.526 GET /courses/java-programmierung/tests
+10:09:15.615 GET /accounts/login
+10:09:15.618 GET /static/css/app.css
+10:09:15.691 POST /accounts/login
+10:09:15.900 GET /courses/
+10:09:16.408 GET /courses/java-programmierung/tests/
+10:09:16.500 GET /accounts/login
+10:09:16.502 GET /static/css/app.css
+10:09:16.574 POST /accounts/login
+10:09:16.783 GET /courses/
+10:09:17.290 GET /courses/java-programmierung/units/1/
+10:09:17.385 GET /accounts/login
+10:09:17.388 GET /static/css/app.css
+10:09:17.474 POST /accounts/login
+10:09:17.683 GET /courses/
+10:09:18.192 GET /courses/java-programmierung/units/
+10:09:18.279 GET /accounts/login
+10:09:18.281 GET /static/css/app.css
+10:09:18.357 POST /accounts/login
+10:09:18.566 GET /courses/
+10:09:19.073 GET /courses/java-programmierung/units/1/
+10:09:19.140 POST /courses/java-programmierung/units/1/goals/1/mark/
+10:09:19.142 GET /courses/java-programmierung/units/1
+10:09:19.229 GET /accounts/login
+10:09:19.231 GET /static/css/app.css
+10:09:19.307 POST /accounts/login
+10:09:19.516 GET /courses/
+10:09:20.023 GET /courses/java-programmierung/units/1/
+10:09:20.090 POST /courses/java-programmierung/units/1/complete
+10:09:20.091 GET /courses/java-programmierung/units/1
+10:09:20.180 GET /accounts/login
+10:09:20.182 GET /static/css/app.css
+10:09:20.257 POST /accounts/login
+10:09:20.466 GET /courses/
+10:09:20.975 GET /courses/java-programmierung/units/
+10:09:21.064 GET /accounts/login
+10:09:21.066 GET /static/css/app.css
+10:09:21.140 POST /accounts/login
+10:09:21.349 GET /courses/
+10:09:21.856 GET /courses/java-programmierung/units/1/
+10:09:21.945 GET /accounts/login
+10:09:21.947 GET /static/css/app.css
+10:09:22.024 POST /accounts/login
+10:09:22.232 GET /courses/
+10:09:22.741 GET /courses/java-programmierung/units/2/
+10:09:22.828 GET /accounts/login
+10:09:22.830 GET /static/css/app.css
+10:09:22.890 POST /accounts/login
+10:09:23.099 GET /courses/
+10:09:23.607 GET /courses/java-programmierung/units/2/
+10:09:23.674 POST /courses/java-programmierung/units/2/goals/9/mark/
+10:09:23.675 GET /courses/java-programmierung/units/2
+10:09:23.760 GET /accounts/login
+10:09:23.762 GET /static/css/app.css
+10:09:23.823 POST /accounts/login
+10:09:24.032 GET /courses/
+10:09:24.541 GET /courses/java-programmierung/units/2/
+10:09:24.626 GET /accounts/login
+10:09:24.628 GET /static/css/app.css
+10:09:24.690 POST /accounts/login
+10:09:24.899 GET /courses/
+10:09:25.406 GET /courses/java-programmierung/units/2/
+10:09:25.473 POST /courses/java-programmierung/units/2/goals/10/mark/
+10:09:25.475 GET /courses/java-programmierung/units/2
+10:09:25.540 POST /courses/java-programmierung/units/2/goals/11/mark/
+10:09:25.541 GET /courses/java-programmierung/units/2
+10:09:25.607 POST /courses/java-programmierung/units/2/goals/12/mark/
+10:09:25.608 GET /courses/java-programmierung/units/2
+10:09:25.695 GET /accounts/login
+10:09:25.697 GET /static/css/app.css
+10:09:25.757 POST /accounts/login
+10:09:25.966 GET /courses/
+10:09:26.543 GET /accounts/login
+10:09:26.546 GET /static/css/app.css
+10:09:26.624 POST /accounts/login
+10:09:26.833 GET /courses/
+10:09:27.375 GET /courses/java-programmierung
+10:09:27.465 GET /accounts/login
+10:09:27.467 GET /static/css/app.css
+10:09:27.540 POST /accounts/login
+10:09:27.749 GET /courses/
+10:09:28.256 GET /courses/java-programmierung/
+10:09:28.339 GET /accounts/login
+10:09:28.341 GET /static/css/app.css
+10:09:28.407 POST /accounts/login
+10:09:28.616 GET /courses/
+10:09:29.124 GET /courses/java-programmierung/request-access/
+10:09:29.173 POST /courses/java-programmierung/request-access
+10:09:29.174 GET /courses/java-programmierung
+10:09:29.240 GET /accounts/login
+10:09:29.243 GET /static/css/app.css
+10:09:29.307 POST /accounts/login
+10:09:29.515 GET /courses/
+10:09:30.023 GET /courses/java-programmierung/units/
+10:09:30.111 GET /accounts/login
+10:09:30.114 GET /static/css/app.css
+10:09:30.190 POST /accounts/login
+10:09:30.399 GET /courses/
+10:09:30.908 GET /courses/java-programmierung/tests/
+10:09:30.997 GET /accounts/login
+10:09:30.999 GET /static/css/app.css
+10:09:31.073 POST /accounts/login
+10:09:31.282 GET /courses/
+10:09:31.791 GET /courses/java-programmierung/units/
+10:09:31.791 GET /courses/java-programmierung
+10:09:31.877 GET /accounts/login
+10:09:31.881 GET /static/css/app.css
+10:09:31.957 POST /accounts/login
+10:09:32.166 GET /courses/
+10:09:32.674 GET /courses/java-programmierung/instructor/participants/
+10:09:32.766 GET /accounts/login
+10:09:32.768 GET /static/css/app.css
+10:09:32.840 POST /accounts/login
+10:09:33.049 GET /courses/
+10:09:33.557 GET /courses/java-programmierung/instructor/participants/
+10:09:33.586 POST /courses/java-programmierung/instructor/participants/3/change-pace
+10:09:33.587 GET /courses/java-programmierung/instructor/participants
+10:09:33.600 GET /courses/java-programmierung/instructor/participants/
+10:09:33.684 GET /accounts/login
+10:09:33.686 GET /static/css/app.css
+10:09:33.756 POST /accounts/login
+10:09:33.965 GET /courses/
+10:09:34.472 GET /courses/java-programmierung/instructor/participants/
+10:09:34.540 POST /courses/java-programmierung/instructor/participants/7/remove/
+10:09:34.541 GET /courses/java-programmierung/instructor/participants
+10:09:34.631 GET /accounts/login
+10:09:34.633 GET /static/css/app.css
+10:09:34.706 POST /accounts/login
+10:09:34.915 GET /courses/
+10:09:35.422 GET /courses/java-programmierung/instructor/participants/
+10:09:35.515 GET /accounts/login
+10:09:35.517 GET /static/css/app.css
+10:09:35.590 POST /accounts/login
+10:09:35.799 GET /courses/
+10:09:36.308 GET /courses/java-programmierung/units/
+10:09:36.309 GET /courses/java-programmierung
+10:09:36.392 GET /accounts/login
+10:09:36.394 GET /static/css/app.css
+10:09:36.456 POST /accounts/login
+10:09:36.665 GET /courses/
+10:09:37.172 GET /courses/java-programmierung/instructor/requests/
+10:09:37.257 GET /accounts/login
+10:09:37.259 GET /static/css/app.css
+10:09:37.323 POST /accounts/login
+10:09:37.532 GET /courses/
+10:09:38.039 GET /courses/java-programmierung/instructor/requests/
+10:09:38.106 POST /courses/java-programmierung/instructor/requests/1/approve
+10:09:38.108 GET /courses/java-programmierung/instructor/requests
+10:09:38.192 GET /accounts/login
+10:09:38.193 GET /static/css/app.css
+10:09:38.256 POST /accounts/login
+10:09:38.465 GET /courses/
+10:09:38.973 GET /courses/java-programmierung/units/
+10:09:39.060 GET /accounts/login
+10:09:39.062 GET /static/css/app.css
+10:09:39.123 POST /accounts/login
+10:09:39.332 GET /courses/
+10:09:39.840 GET /courses/java-programmierung/instructor/requests/
+10:09:39.906 POST /courses/java-programmierung/instructor/requests/2/reject
+10:09:39.907 GET /courses/java-programmierung/instructor/requests
+10:09:39.988 GET /accounts/login
+10:09:39.990 GET /static/css/app.css
+10:09:40.056 POST /accounts/login
+10:09:40.265 GET /courses/
+10:09:40.772 GET /courses/java-programmierung/units/
+10:09:40.773 GET /courses/java-programmierung
+10:09:40.860 GET /accounts/login
+10:09:40.862 GET /static/css/app.css
+10:09:40.923 POST /accounts/login
+10:09:41.132 GET /courses/
+10:09:41.640 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:41.641 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:41.641 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:41.641 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:41.726 GET /accounts/login
+10:09:41.729 GET /static/css/app.css
+10:09:41.789 POST /accounts/login
+10:09:41.998 GET /courses/
+10:09:42.507 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:42.507 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:42.507 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:42.507 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:42.558 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+10:09:42.640 POST /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+10:09:42.642 GET /courses/java-programmierung/instructor/courseruns/3/testdates
+10:09:42.729 GET /accounts/login
+10:09:42.731 GET /static/css/app.css
+10:09:42.806 POST /accounts/login
+10:09:43.015 GET /courses/
+10:09:43.522 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:43.523 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:43.523 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:43.523 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:43.542 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+10:09:43.633 GET /accounts/login
+10:09:43.636 GET /static/css/app.css
+10:09:43.707 POST /accounts/login
+10:09:43.915 GET /courses/
+10:09:44.428 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:44.429 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:44.429 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:44.429 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:44.450 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:09:44.508 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:09:44.592 GET /accounts/login
+10:09:44.595 GET /static/css/app.css
+10:09:44.656 POST /accounts/login
+10:09:44.865 GET /courses/
+10:09:45.373 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:45.373 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:45.373 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:45.374 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:45.392 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:09:45.441 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:09:45.506 POST /courses/java-programmierung/instructor/test-dates/1/results/
+10:09:45.508 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:09:45.591 GET /accounts/login
+10:09:45.593 GET /static/css/app.css
+10:09:45.656 POST /accounts/login
+10:09:45.865 GET /courses/
+10:09:46.373 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:46.373 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:46.373 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:46.374 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:46.391 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:09:46.441 GET /courses/java-programmierung/instructor/test-dates/1/export/
+10:09:46.518 GET /accounts/login
+10:09:46.521 GET /static/css/app.css
+10:09:46.590 POST /accounts/login
+10:09:46.798 GET /courses/
+10:09:47.307 GET /courses/java-programmierung/units/1/
+10:09:47.393 GET /accounts/login
+10:09:47.395 GET /static/css/app.css
+10:09:47.456 POST /accounts/login
+10:09:47.665 GET /courses/
+10:09:48.173 GET /courses/java-programmierung/units/1/
+10:09:48.259 GET /accounts/login
+10:09:48.261 GET /static/css/app.css
+10:09:48.323 POST /accounts/login
+10:09:48.532 GET /courses/
+10:09:49.040 GET /courses/java-programmierung/units/1/
+10:09:49.109 POST /courses/java-programmierung/units/1/materials/1/click/
+10:09:49.369 GET /accounts/login
+10:09:49.372 GET /static/css/app.css
+10:09:49.439 POST /accounts/login
+10:09:49.648 GET /courses/
+10:09:50.156 GET /courses/java-programmierung/tests/
+10:09:50.248 GET /accounts/login
+10:09:50.250 GET /static/css/app.css
+10:09:50.323 POST /accounts/login
+10:09:50.532 GET /courses/
+10:09:51.040 GET /courses/java-programmierung/tests/
+10:09:51.130 GET /accounts/login
+10:09:51.132 GET /static/css/app.css
+10:09:51.206 POST /accounts/login
+10:09:51.415 GET /courses/
+10:09:51.923 GET /courses/java-programmierung/tests/
+10:09:51.989 POST /courses/java-programmierung/tests/enroll/
+10:09:51.990 GET /courses/java-programmierung/tests
+10:09:52.084 GET /accounts/login
+10:09:52.086 GET /static/css/app.css
+10:09:52.156 POST /accounts/login
+10:09:52.365 GET /courses/
+10:09:52.874 GET /courses/java-programmierung/tests/
+10:09:52.956 POST /courses/java-programmierung/tests/register
+10:09:52.957 GET /courses/java-programmierung/tests
+10:09:53.049 GET /accounts/login
+10:09:53.051 GET /static/css/app.css
+10:09:53.123 POST /accounts/login
+10:09:53.331 GET /courses/
+10:09:53.838 GET /courses/java-programmierung/tests/
+10:09:53.928 GET /accounts/login
+10:09:53.930 GET /static/css/app.css
+10:09:53.989 POST /accounts/login
+10:09:54.198 GET /courses/
+10:09:54.705 GET /courses/java-programmierung/tests/
+10:09:54.772 POST /courses/java-programmierung/tests/unregister/12/
+10:09:54.774 GET /courses/java-programmierung/tests
+10:09:54.861 GET /accounts/login
+10:09:54.863 GET /static/css/app.css
+10:09:54.939 POST /accounts/login
+10:09:55.148 GET /courses/
+10:09:55.656 GET /courses/java-programmierung/tests/
+10:09:55.748 GET /accounts/login
+10:09:55.751 GET /static/css/app.css
+10:09:55.822 POST /accounts/login
+10:09:56.031 GET /courses/
+10:09:56.539 GET /courses/java-programmierung/tests/
+10:09:56.634 GET /accounts/login
+10:09:56.636 GET /static/css/app.css
+10:09:56.706 POST /accounts/login
+10:09:56.914 GET /courses/
+10:09:57.423 GET /courses/java-programmierung/tests/
+10:09:57.531 GET /accounts/login
+10:09:57.533 GET /static/css/app.css
+10:09:57.605 POST /accounts/login
+10:09:57.814 GET /courses/
+10:09:58.323 GET /courses/java-programmierung/tests/
+10:09:58.431 GET /accounts/login
+10:09:58.433 GET /static/css/app.css
+10:09:58.506 POST /accounts/login
+10:09:58.715 GET /courses/
+10:09:59.224 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:09:59.224 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:09:59.224 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:59.224 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:09:59.247 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+10:09:59.308 GET /courses/java-programmierung/instructor/test-dates/8/results/
+10:09:59.391 GET /accounts/login
+10:09:59.393 GET /static/css/app.css
+10:09:59.455 POST /accounts/login
+10:09:59.664 GET /courses/
+10:10:00.173 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:00.173 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:00.173 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:00.173 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:00.192 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+10:10:00.240 GET /courses/java-programmierung/instructor/test-dates/7/results/
+10:10:00.322 GET /accounts/login
+10:10:00.324 GET /static/css/app.css
+10:10:00.389 POST /accounts/login
+10:10:00.598 GET /courses/
+10:10:01.106 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:01.106 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:01.106 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:01.107 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:01.128 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:01.154 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:01.154 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:01.154 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:01.154 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:01.171 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:01.224 GET /courses/java-programmierung/instructor/test-dates/1/results/
+10:10:01.307 GET /accounts/login
+10:10:01.309 GET /static/css/app.css
+10:10:01.372 POST /accounts/login
+10:10:01.581 GET /courses/
+10:10:02.089 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:02.090 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:02.090 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:02.090 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:02.111 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:02.158 GET /courses/java-programmierung/instructor/test-dates/1/export/
+10:10:02.231 GET /accounts/login
+10:10:02.233 GET /static/css/app.css
+10:10:02.305 POST /accounts/login
+10:10:02.515 GET /courses/
+10:10:03.023 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:03.023 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:03.023 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:03.023 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:03.043 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:03.091 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:03.155 POST /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:03.157 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:03.665 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:03.665 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:03.665 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:03.665 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:03.683 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:03.723 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:03.807 GET /accounts/login
+10:10:03.809 GET /static/css/app.css
+10:10:03.889 POST /accounts/login
+10:10:04.098 GET /courses/
+10:10:04.606 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:04.606 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:04.606 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:04.606 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:04.625 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:04.673 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:04.739 POST /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:04.740 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:05.248 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:05.248 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:05.248 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:05.248 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:05.265 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:05.306 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:05.372 POST /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:05.373 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:05.900 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:05.901 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:05.901 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:05.901 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:05.916 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+10:10:05.957 GET /courses/java-programmierung/instructor/test-dates/2/results/
+10:10:06.043 GET /accounts/login
+10:10:06.046 GET /static/css/app.css
+10:10:06.122 POST /accounts/login
+10:10:06.331 GET /courses/
+10:10:06.840 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:06.922 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:06.923 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2027-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R1 Alpha weeks:12] message=""
+10:10:06.924 GET /courses/java-programmierung/instructor/courseruns
+10:10:06.924 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:06.924 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:06.924 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:06.924 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:07.442 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:07.442 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:07.442 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:07.442 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:07.442 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:07.531 GET /accounts/login
+10:10:07.534 GET /static/css/app.css
+10:10:07.605 POST /accounts/login
+10:10:07.814 GET /courses/
+10:10:08.323 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:08.422 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:08.422 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2027-SS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R8 Editable weeks:12] message=""
+10:10:08.423 GET /courses/java-programmierung/instructor/courseruns
+10:10:08.424 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:08.424 LIST row id=5 title="R8 Editable" sem="2027-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:08.424 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:08.424 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:08.424 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:08.931 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:08.931 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:08.931 LIST row id=5 title="R8 Editable" sem="2027-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:08.931 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:08.931 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:08.931 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:08.951 GET /courses/java-programmierung/instructor/courseruns/5/edit/
+10:10:09.005 POST /courses/java-programmierung/instructor/courseruns/5/edit/
+10:10:09.005 UPDATE run=5 values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2028-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R8 Editable weeks:12] message=""
+10:10:09.006 GET /courses/java-programmierung/instructor/courseruns
+10:10:09.007 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:09.007 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:09.007 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:09.007 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:09.007 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:09.524 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:09.525 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:09.525 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:09.525 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:09.525 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:09.525 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:09.609 GET /accounts/login
+10:10:09.611 GET /static/css/app.css
+10:10:09.672 POST /accounts/login
+10:10:09.880 GET /courses/
+10:10:10.388 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:10.472 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:10.472 CREATE values=map[] message="Semester must look like 2026-WS or 2026-SS."
+10:10:10.473 GET /courses/java-programmierung/instructor/courseruns/new
+10:10:10.989 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:10.989 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:10.989 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:10.989 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:10.989 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:10.989 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:11.077 GET /accounts/login
+10:10:11.079 GET /static/css/app.css
+10:10:11.155 POST /accounts/login
+10:10:11.364 GET /courses/
+10:10:11.871 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:11.955 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:11.955 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2041-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R5 Some Active weeks:12] message=""
+10:10:11.956 GET /courses/java-programmierung/instructor/courseruns
+10:10:11.956 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:11.956 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:11.956 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:11.956 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:11.956 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:11.956 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:12.463 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:12.538 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:12.539 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2041-SS start_date:2027-09-01 status:demo study_program:BIF test_date_count:6 title:R5 Some Demo weeks:12] message=""
+10:10:12.539 GET /courses/java-programmierung/instructor/courseruns
+10:10:12.540 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:12.540 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:12.540 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:12.540 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:12.540 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:12.540 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:12.540 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:13.046 GET /courses/java-programmierung/instructor/courseruns/
+10:10:13.047 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:13.047 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:13.047 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:13.047 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:13.047 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:13.047 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:13.047 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:13.068 GET /courses/java-programmierung/instructor/courseruns/?status=active&scope=all
+10:10:13.068 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:13.069 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:13.069 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:13.069 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:13.069 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:13.159 GET /accounts/login
+10:10:13.161 GET /static/css/app.css
+10:10:13.221 POST /accounts/login
+10:10:13.430 GET /courses/
+10:10:13.938 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:14.038 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:14.039 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2043-SS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R5 Sort Earlier weeks:12] message=""
+10:10:14.039 GET /courses/java-programmierung/instructor/courseruns
+10:10:14.040 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.040 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.040 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:14.040 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.040 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.040 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:14.040 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:14.040 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:14.546 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:14.621 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:14.622 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2043-WS start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R5 Sort Later weeks:12] message=""
+10:10:14.623 GET /courses/java-programmierung/instructor/courseruns
+10:10:14.623 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.623 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.623 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.623 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:14.623 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.623 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:14.623 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:14.623 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:14.623 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:15.131 GET /accounts/login
+10:10:15.132 GET /courses/
+10:10:15.174 GET /logout
+10:10:15.174 GET /accounts/login
+10:10:15.189 GET /accounts/login
+10:10:15.255 POST /accounts/login
+10:10:15.464 GET /courses/
+10:10:15.972 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:15.972 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:15.972 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:15.972 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:15.972 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:15.972 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:15.972 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:15.972 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:15.972 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:15.972 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:16.059 GET /accounts/login
+10:10:16.061 GET /static/css/app.css
+10:10:16.138 POST /accounts/login
+10:10:16.347 GET /courses/
+10:10:16.854 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:16.942 GET /accounts/login
+10:10:16.944 GET /static/css/app.css
+10:10:17.021 POST /accounts/login
+10:10:17.230 GET /courses/
+10:10:17.737 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:17.821 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:17.822 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:9 semester:2026 start_date:2027-09-01 status:demo study_program:BIF test_date_count:6 title:R14 Demo Semester weeks:12] message=""
+10:10:17.823 GET /courses/java-programmierung/instructor/courseruns
+10:10:17.823 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:17.823 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:17.823 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:17.823 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:17.823 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:17.823 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:17.823 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:17.823 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:17.823 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:17.823 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:18.340 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:18.340 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.340 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.340 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.340 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:18.340 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.340 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.340 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:18.340 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:18.340 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:18.340 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:18.357 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:18.438 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:18.439 CREATE values=map[] message="Semester must look like 2026-WS or 2026-SS."
+10:10:18.439 GET /courses/java-programmierung/instructor/courseruns/new
+10:10:18.954 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:18.955 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.955 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.955 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.955 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:18.955 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.955 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:18.955 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:18.955 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:18.955 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:18.955 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:19.042 GET /accounts/login
+10:10:19.044 GET /static/css/app.css
+10:10:19.105 POST /accounts/login
+10:10:19.313 GET /courses/
+10:10:19.821 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:19.821 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:19.821 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:19.821 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:19.821 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:19.821 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:19.821 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:19.821 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:19.821 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:19.822 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:19.822 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:19.909 GET /accounts/login
+10:10:19.911 GET /static/css/app.css
+10:10:19.971 POST /accounts/login
+10:10:20.180 GET /courses/
+10:10:20.688 GET /courses/java-programmierung/instructor/courseruns/new/
+10:10:20.772 POST /courses/java-programmierung/instructor/courseruns/new/
+10:10:20.772 CREATE values=map[course_level:PRO-1 end_date:2028-02-01 excluded_weeks:[] instructor_id:1 semester:<nil> start_date:2027-09-01 status:active study_program:BIF test_date_count:6 title:R-Partial weeks:12] message=""
+10:10:20.773 GET /courses/java-programmierung/instructor/courseruns
+10:10:20.773 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:20.773 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:20.773 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:20.773 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:20.773 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:20.773 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:20.773 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:20.773 LIST row id=11 title="R-Partial" sem="" prog="BIF" lvl="PRO-1" inst="instructor" status="active" needsReview=false
+10:10:20.773 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:20.773 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:20.774 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:21.281 GET /courses/java-programmierung/instructor/courseruns/?status=all&scope=all
+10:10:21.282 LIST row id=9 title="R5 Sort Later" sem="2043-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:21.282 LIST row id=8 title="R5 Sort Earlier" sem="2043-SS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:21.282 LIST row id=6 title="R5 Some Active" sem="2041-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:21.282 LIST row id=7 title="R5 Some Demo" sem="2041-SS" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:21.282 LIST row id=5 title="R8 Editable" sem="2028-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:21.282 LIST row id=4 title="R1 Alpha" sem="2027-WS" prog="BIF" lvl="PRO-1" inst="iris" status="active" needsReview=false
+10:10:21.282 LIST row id=10 title="R14 Demo Semester" sem="2026" prog="BIF" lvl="PRO-1" inst="iris" status="demo" needsReview=false
+10:10:21.282 LIST row id=11 title="R-Partial" sem="" prog="BIF" lvl="PRO-1" inst="instructor" status="active" needsReview=false
+10:10:21.282 LIST row id=1 title="Fall 2025" sem="" prog="" lvl="" inst="" status="completed" needsReview=true
+10:10:21.282 LIST row id=2 title="Spring 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true
+10:10:21.282 LIST row id=3 title="Fall 2026" sem="" prog="" lvl="" inst="" status="active" needsReview=true

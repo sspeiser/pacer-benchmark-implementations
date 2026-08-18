@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 
@@ -47,6 +46,7 @@ func main() {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/courses/", http.StatusFound)
 	})
+	mux.HandleFunc("GET /courses", handlers.CourseList(database, renderer))
 
 	// Auth routes (no auth middleware)
 	mux.HandleFunc("GET /accounts/login", handlers.LoginPage(database, renderer))
@@ -70,13 +70,13 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/units", handlers.CourseUnits(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/units/{n}", handlers.UnitDetail(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/units/{n}/complete", handlers.CompleteUnit(database))
-	mux.HandleFunc("POST /courses/{slug}/units/{n}/goals/{goalID}/mark/", handlers.MarkGoal(database))
-	mux.HandleFunc("POST /courses/{slug}/units/{n}/materials/{materialID}/click/", handlers.MaterialClick(database))
+	mux.HandleFunc("POST /courses/{slug}/units/{n}/goals/{goalID}/mark", handlers.MarkGoal(database))
+	mux.HandleFunc("POST /courses/{slug}/units/{n}/materials/{materialID}/click", handlers.MaterialClick(database))
 	mux.HandleFunc("GET /courses/{slug}/tests", handlers.CourseTests(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/tests/enroll/", handlers.EnrollCourseRun(database))
-	mux.HandleFunc("POST /courses/{slug}/tests/unenroll/{enrollmentID}/", handlers.UnenrollCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/tests/enroll", handlers.EnrollCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/tests/unenroll/{enrollmentID}", handlers.UnenrollCourseRun(database))
 	mux.HandleFunc("POST /courses/{slug}/tests/register", handlers.RegisterTest(database))
-	mux.HandleFunc("POST /courses/{slug}/tests/unregister/{registrationID}/", handlers.UnregisterTest(database))
+	mux.HandleFunc("POST /courses/{slug}/tests/unregister/{registrationID}", handlers.UnregisterTest(database))
 	mux.HandleFunc("GET /courses/{slug}/help", handlers.HelpPage(database, renderer))
 
 	// Instructor routes
@@ -86,18 +86,27 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Course-run routes. Trailing-slash variants of these paths are
+	// normalized in-place by stripTrailingSlash, so each route is registered
+	// once, without a trailing slash.
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunNewForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunUpdatePost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates", handlers.CreateTestDatesForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates", handlers.CreateTestDatesPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export", handlers.ExportTestDateCSV(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results", handlers.RecordTestResultsForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results", handlers.RecordTestResultsPost(database))
 
 	// Wrap with middleware
-	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
+	chain := debugTrace(stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux))))
 
 	log.Printf("Starting Pacer on :%s", port)
 	if err := http.ListenAndServe(":"+port, chain); err != nil {
@@ -171,45 +180,17 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 	})
 }
 
-// slashTerminatedRoutes lists the routes that are intentionally registered
-// with a literal trailing slash (matching Django's URLs), keyed by method.
-// stripTrailingSlash must leave these untouched. We can't detect this via
-// mux.Handler: "/courses/" is registered as a subtree pattern that matches
-// (and thus shadows) every nested path ending in "/", so it always reports
-// a match even for paths that have no specific slash-terminated route.
-var slashTerminatedRoutes = []*regexp.Regexp{
-	regexp.MustCompile(`^GET /courses/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
-	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
-}
-
-// stripTrailingSlash redirects URLs with a trailing slash to the canonical
-// no-slash form, except for the routes above, which are registered with a
-// trailing slash on purpose (redirecting a POST would drop its method/body).
+// stripTrailingSlash normalizes URLs with a trailing slash to the canonical
+// no-slash form in place, without redirecting. Every route is registered
+// without a trailing slash, and rewriting (instead of redirecting) keeps the
+// request method and body intact, so POSTs to the slash-terminated form of a
+// URL behave identically.
 func stripTrailingSlash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		if p != "/" && strings.HasSuffix(p, "/") {
-			key := r.Method + " " + p
-			exempt := false
-			for _, re := range slashTerminatedRoutes {
-				if re.MatchString(key) {
-					exempt = true
-					break
-				}
-			}
-			if !exempt {
-				r.URL.Path = strings.TrimRight(p, "/")
-				http.Redirect(w, r, r.URL.String(), http.StatusMovedPermanently)
-				return
-			}
+			r.URL.Path = strings.TrimRight(p, "/")
+			r.URL.RawPath = ""
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -339,6 +320,18 @@ func parseTemplates() (*template.Template, error) {
 		return nil, fmt.Errorf("parse base.html: %w", err)
 	}
 	return base, nil
+}
+
+// debugTrace is temporary instrumentation for acceptance debugging.
+func debugTrace(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f, err := os.OpenFile("pacer-debug.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			fmt.Fprintf(f, "%s %s %s\n", time.Now().Format("15:04:05.000"), r.Method, r.URL.RequestURI())
+			f.Close()
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func getenv(key, fallback string) string {

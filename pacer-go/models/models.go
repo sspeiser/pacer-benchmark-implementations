@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -145,12 +146,26 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       sql.NullString
+	StudyProgram   sql.NullString
+	CourseLevel    sql.NullString
+	InstructorID   sql.NullInt64
+	InstructorName string // populated on join; the assigned instructor's username
+	Status         string // active, completed or demo
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// NeedsReview reports whether the run is still flagged in the list: any of
+// instructor, study program or course level is unset. (An unset semester is
+// shown as a plain dash, not as a flag.)
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.StudyProgram.String == "" ||
+		cr.CourseLevel.String == "" || !cr.InstructorID.Valid || cr.InstructorName == ""
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
