@@ -40,6 +40,7 @@
                     <th>Title</th>
                     <th>Start</th>
                     <th>End</th>
+                    <th>Status</th>
                     <th>Enrollment</th>
                     <th></th>
                 </tr>
@@ -49,6 +50,9 @@
                     <td th:text="${run.title}">–</td>
                     <td th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</td>
                     <td th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</td>
+                    <td>
+                        <span th:class="${run.statusBadgeClass()}" th:text="${run.statusLabel()}">Status</span>
+                    </td>
                     <td>
                         <span th:if="${run.enrollmentOpen}" class="status status-green">Open</span>
                         <span th:unless="${run.enrollmentOpen}" class="status status-grey">Closed</span>

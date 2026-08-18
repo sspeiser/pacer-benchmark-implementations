@@ -52,12 +52,21 @@
         <div th:if="${runs.isEmpty()}" class="muted">No course runs available.</div>
         <div th:each="run : ${runs}" class="card mb">
             <div class="flex flex-between mb">
-                <strong th:text="${run.title}">Run</strong>
+                <div class="flex" style="gap:0.5rem;align-items:center;">
+                    <strong th:text="${run.title}">Run</strong>
+                    <span th:class="${run.statusBadgeClass()}" th:text="${run.statusLabel()}">Status</span>
+                </div>
                 <span class="muted small">
                     <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
                     <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
                 </span>
             </div>
+            <p class="small muted mb"
+               th:if="${run.semester != null or run.studyProgram != null or run.courseLevel != null}">
+                <span th:if="${run.semester != null}" th:text="${run.semester + ' · '}"></span>
+                <span th:if="${run.studyProgram != null}" th:text="${run.studyProgram + ' · '}"></span>
+                <span th:if="${run.courseLevel != null}" th:text="${run.courseLevel}"></span>
+            </p>
 
             <div th:if="${userEnrollments.containsKey(run.id)}" class="flex" style="gap:0.5rem;align-items:center;">
                 <span class="status status-green">Enrolled</span>
