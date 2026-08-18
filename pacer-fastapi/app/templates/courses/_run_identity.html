@@ -1,0 +1,15 @@
+{% if course_run %}
+<div class="flex mb" style="flex-wrap:wrap;gap:0.75rem;align-items:center">
+  <span><span class="muted small">Semester</span> <strong>{{ course_run.semester or "Needs review" }}</strong></span>
+  <span><span class="muted small">Study program</span> <strong>{{ course_run.study_program or "Needs review" }}</strong></span>
+  <span><span class="muted small">Course level</span> <strong>{{ course_run.course_level or "Needs review" }}</strong></span>
+  <span><span class="muted small">Instructor</span> <strong>{{ course_run.instructor.username if course_run.instructor else "Needs review" }}</strong></span>
+  {% if course_run.status == "active" %}
+    <span class="status status-green">Active</span>
+  {% elif course_run.status == "completed" %}
+    <span class="status status-grey">Completed</span>
+  {% else %}
+    <span class="status status-blue">Demo</span>
+  {% endif %}
+</div>
+{% endif %}
