@@ -12,9 +12,15 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
 from app.database import SessionLocal, engine
 from app.models import Base, PrivacyConsent
+from app.services.score_migration import migrate_points_to_percentage
 
 # Create tables on startup (for dev; migrations handle prod)
 Base.metadata.create_all(bind=engine)
+
+# One-time historical data migration (points → percentage); idempotent no-op
+# once applied, whether or not the Alembic revision has already run.
+with engine.begin() as conn:
+    migrate_points_to_percentage(conn)
 
 BASE_DIR = Path(__file__).parent
 
