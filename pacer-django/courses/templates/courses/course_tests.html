@@ -82,6 +82,13 @@
         <span class="muted small">{{ run.start_date|date }} - {{ run.end_date|date }}</span>
     </div>
 
+    <div class="mb">
+        <span class="status status-{{ run.status }}">{{ run.get_status_display }}</span>
+        <span class="muted small">
+            {% if run.semester %}{{ run.semester }}{% endif %}{% if run.study_program %} · {{ run.study_program }}{% endif %}{% if run.course_level %} · {{ run.course_level }}{% endif %}{% if run.instructor %} · {{ run.instructor.username }}{% endif %}
+        </span>
+    </div>
+
     {% if run.all_test_dates %}
     <table>
         <thead><tr><th>Date</th><th>Time</th><th>Registration Deadline</th><th>Registration</th></tr></thead>
@@ -157,6 +164,12 @@
     <div>
         <strong>{{ run.title }}</strong>
         <div class="muted small">{{ run.start_date|date }} - {{ run.end_date|date }}</div>
+        <div>
+            <span class="status status-{{ run.status }}">{{ run.get_status_display }}</span>
+            <span class="muted small">
+                {% if run.semester %}{{ run.semester }}{% endif %}{% if run.study_program %} · {{ run.study_program }}{% endif %}{% if run.course_level %} · {{ run.course_level }}{% endif %}
+            </span>
+        </div>
     </div>
     <form method="post" action="{% url 'courses:enroll_in_course_run' course.slug %}">
         {% csrf_token %}
@@ -173,8 +186,8 @@
 
 {% elif ctx.is_instructor %}
 <div class="alert alert-info">
-    As an instructor, manage course runs in the <a href="{% url 'admin:courses_courserun_changelist' %}">Admin</a>.
-    Create a course run, set the first test date and interval, then use "Generate test dates" action.
+    As an instructor, manage course runs in the <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> section:
+    create a run, set its schedule, then create its test dates.
 </div>
 {% else %}
 <div class="alert alert-info">You need to be enrolled as a participant to register for tests.</div>
