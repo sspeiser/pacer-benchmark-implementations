@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,6 +790,7 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        rejected = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -800,7 +801,17 @@ def record_test_results(
             points = None
             if points_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    points = float(points_str)
+
+            display_name = reg.user.get_full_name() or reg.user.username
+            if points is None and points_str:
+                rejected.append(f"{display_name}: \u201c{points_str}\u201d is not a number")
+                continue
+            if points is not None and (points < 0 or points > 100):
+                rejected.append(
+                    f"{display_name}: {points} is outside the 0-100 percentage range"
+                )
+                continue
 
             passed = None
             if passed_str == "true":
@@ -819,7 +830,14 @@ def record_test_results(
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if rejected:
+            messages.error(
+                request,
+                "Scores must be a percentage between 0 and 100. "
+                "Not saved: " + "; ".join(rejected),
+            )
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
