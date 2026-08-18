@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -140,17 +141,55 @@ func (e ExcludedWeeks) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]int(e))
 }
 
+// Run statuses, stored UPPERCASE in the database.
+const (
+	RunStatusActive    = "ACTIVE"
+	RunStatusCompleted = "COMPLETED"
+	RunStatusDemo      = "DEMO"
+)
+
 // CourseRun represents a course run (a scheduled occurrence of a course).
 type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string // e.g. "2026-WS"; empty when unset
+	StudyProgram   string // e.g. "BIF"; empty when unset
+	CourseLevel    string // e.g. "PRO-1"; empty when unset
+	InstructorID   sql.NullInt64
+	Status         string // ACTIVE, COMPLETED or DEMO
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Populated on join
+	Instructor *User
+}
+
+// StatusLabel returns the display text for the run's status.
+func (cr CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case RunStatusCompleted:
+		return "Completed"
+	case RunStatusDemo:
+		return "Demo"
+	default:
+		return "Active"
+	}
+}
+
+// StatusClass returns the CSS class for the run's status badge.
+func (cr CourseRun) StatusClass() string {
+	switch cr.Status {
+	case RunStatusCompleted:
+		return "status-completed"
+	case RunStatusDemo:
+		return "status-demo"
+	default:
+		return "status-active"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

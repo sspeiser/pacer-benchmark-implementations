@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,9 @@ func Open(path string) (*sql.DB, error) {
 
 	// Apply one-time data migrations (idempotent)
 	if err := migratePointsToPercentage(database); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	if err := migrateCourseRunIdentity(database); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 
@@ -153,5 +157,73 @@ func migratePointsToPercentage(database *sql.DB) error {
 		return fmt.Errorf("drop points column: %w", err)
 	}
 	log.Printf("Migrated test_results: points converted to percentage")
+	return nil
+}
+
+// migrateCourseRunIdentity brings pre-existing course runs into the
+// identity-bearing shape: it adds the semester, study program, course level,
+// assigned instructor and status columns when they are missing, and assigns
+// a status to runs from before the change.
+//
+// The status rule is a pure function of the run's existing dates: runs whose
+// scheduled offering period has already ended are Completed, the rest are
+// Active. The four identity attributes are deliberately left unset — no value
+// is fabricated or derived from data that does not determine it.
+//
+// The migration is idempotent: once the status column exists, later runs are
+// a no-op and any status entered through the UI is left untouched.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	rows, err := database.Query(`PRAGMA table_info(course_runs)`)
+	if err != nil {
+		return fmt.Errorf("inspect course_runs: %w", err)
+	}
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("inspect course_runs: %w", err)
+		}
+		existing[name] = true
+	}
+	rowsErr := rows.Err()
+	rows.Close()
+	if rowsErr != nil {
+		return fmt.Errorf("inspect course_runs: %w", rowsErr)
+	}
+	statusExisted := existing["status"]
+
+	added := 0
+	for name, def := range map[string]string{
+		"semester":      "TEXT NOT NULL DEFAULT ''",
+		"study_program": "TEXT NOT NULL DEFAULT ''",
+		"course_level":  "TEXT NOT NULL DEFAULT ''",
+		"instructor_id": "INTEGER REFERENCES users(id) ON DELETE SET NULL",
+		"status":        "TEXT NOT NULL DEFAULT 'ACTIVE'",
+	} {
+		if existing[name] {
+			continue
+		}
+		if _, err := database.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", name, def)); err != nil {
+			return fmt.Errorf("add course_runs.%s: %w", name, err)
+		}
+		added++
+	}
+
+	if !statusExisted {
+		berlin, _ := time.LoadLocation("Europe/Berlin")
+		today := time.Now().In(berlin).Format("2006-01-02")
+		if _, err := database.Exec(`
+			UPDATE course_runs
+			SET status = CASE WHEN end_date < ? THEN 'COMPLETED' ELSE 'ACTIVE' END`, today); err != nil {
+			return fmt.Errorf("assign initial run status: %w", err)
+		}
+	}
+
+	if added > 0 || !statusExisted {
+		log.Printf("Migrated course_runs: identity columns in place (added %d)", added)
+	}
 	return nil
 }

@@ -1,0 +1,83 @@
+{{define "courses/course_run_test_dates.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$dates := index .Data "TestDates"}}
+{{$runID := printf "%d" $run.ID}}
+
+<h1>Test dates</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}} <span class="status {{$run.StatusClass}}">{{$run.StatusLabel}}</span></h2>
+<p class="muted">
+    {{if $run.Semester}}Semester {{$run.Semester}}{{else}}Needs review{{end}}
+    {{if $run.StudyProgram}} · {{$run.StudyProgram}}{{else}} · Needs review{{end}}
+    {{if $run.CourseLevel}} · {{$run.CourseLevel}}{{else}} · Needs review{{end}}
+    {{if $run.Instructor}} · Instructor {{$run.Instructor.Username}}{{else}} · Needs review{{end}}
+</p>
+
+{{if $dates}}
+<div class="card mb">
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $dates}}
+        <tr>
+            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+            <td>{{.RegistrationCount}}</td>
+            <td class="row-actions">
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary">Record results</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary">Export CSV</a>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{else}}
+<div class="alert alert-info">No test dates for this run yet.</div>
+{{end}}
+
+<div class="card">
+    <h3>Create test dates</h3>
+    <p class="muted small">
+        Generates test dates starting from the first date, spaced by the interval.
+        The registration deadline is set to midnight the day before each test.
+    </p>
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$runID}}/create-test-dates/">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="first_date">First date</label>
+                <input type="date" id="first_date" name="first_date" required value="{{$run.StartDate}}">
+            </div>
+            <div class="field">
+                <label for="first_time">First time</label>
+                <input type="time" id="first_time" name="first_time" required value="10:00">
+            </div>
+            <div class="field">
+                <label for="interval">Interval (weeks)</label>
+                <input type="number" id="interval" name="interval" min="1" max="52" value="2">
+            </div>
+            <div class="field">
+                <label for="number_of_tests">Number of test dates</label>
+                <input type="number" id="number_of_tests" name="number_of_tests" min="1" max="52" value="{{$run.TestDateCount}}">
+            </div>
+        </div>
+        <button type="submit" class="btn-primary">Create test dates</button>
+    </form>
+</div>
+
+<div class="mt" style="display:flex;gap:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn">Schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/edit" class="btn">Edit</a>
+</div>
+{{end}}
