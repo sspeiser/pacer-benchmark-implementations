@@ -3,13 +3,14 @@ from __future__ import annotations
 import csv
 import io
 import json
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
@@ -31,6 +32,12 @@ from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
+RUN_STATUS_LABELS = {"active": "Active", "completed": "Completed", "demo": "Demo"}
+STUDY_PROGRAMS = ["BIF", "BWI"]
+COURSE_LEVELS = ["PRO-1", "PRO-2"]
 
 
 def _templates() -> Jinja2Templates:
@@ -320,8 +327,320 @@ async def change_pace(
 
 # ---- Course runs ----
 
-@router.get("/{slug}/instructor/courseruns", response_class=HTMLResponse)
-def manage_course_runs(
+def _run_status_label(status: str | None) -> str:
+    return RUN_STATUS_LABELS.get(status or "", status or "")
+
+
+def _instructor_candidates(db: Session, course: Course, assigned_instructor_id: int | None = None) -> list[User]:
+    """Every staff user of the application together with every instructor of
+    the course. The run's currently assigned instructor is always included."""
+    staff = db.query(User).filter(User.is_staff == True).order_by(User.username).all()  # noqa: E712
+    instructor_rows = (
+        db.query(CourseUser.user_id)
+        .filter(CourseUser.course_id == course.id, CourseUser.is_instructor == True)  # noqa: E712
+        .all()
+    )
+    candidates: list[User] = []
+    seen: set[int] = set()
+    for user in staff:
+        if user.id not in seen:
+            seen.add(user.id)
+            candidates.append(user)
+    for row in instructor_rows:
+        instructor_user = db.get(User, row.user_id)
+        if instructor_user and instructor_user.id not in seen:
+            seen.add(instructor_user.id)
+            candidates.append(instructor_user)
+    if assigned_instructor_id is not None and assigned_instructor_id not in seen:
+        assigned = db.get(User, assigned_instructor_id)
+        if assigned:
+            candidates.append(assigned)
+    return candidates
+
+
+def _parse_excluded_weeks(raw: str) -> list[int]:
+    weeks: list[int] = []
+    for part in re.split(r"[\s,;]+", (raw or "").strip()):
+        if not part:
+            continue
+        try:
+            value = int(part)
+        except ValueError:
+            continue
+        weeks.append(value)
+    return weeks
+
+
+def _form_fields(form) -> dict:
+    """Read the run form controls (exact names per the control contract)."""
+    return {
+        "title": str(form.get("title") or ""),
+        "semester": str(form.get("semester") or "").strip(),
+        "study_program": str(form.get("study_program") or "").strip() or None,
+        "course_level": str(form.get("course_level") or "").strip() or None,
+        "instructor": str(form.get("instructor") or "").strip(),
+        "status": str(form.get("status") or "active").strip().lower() or "active",
+        "start_date": str(form.get("start_date") or "").strip(),
+        "end_date": str(form.get("end_date") or "").strip(),
+        "weeks": str(form.get("weeks") or "12").strip(),
+        "excluded_weeks": str(form.get("excluded_weeks") or "").strip(),
+        "test_date_count": str(form.get("test_date_count") or "6").strip(),
+    }
+
+
+def _validate_run_form(fields: dict, db: Session) -> tuple[dict | None, str | None]:
+    """Validate and normalize a run form. Returns (payload, error_message)."""
+    title = fields["title"]
+    if not title.strip():
+        return None, "Title is required."
+
+    status = fields["status"]
+    if status not in RUN_STATUS_LABELS:
+        status = "active"
+
+    semester = fields["semester"] or None
+    if fields["semester"] and status != "demo" and not SEMESTER_RE.match(fields["semester"]):
+        return None, SEMESTER_ERROR
+
+    instructor_id: int | None = None
+    if fields["instructor"]:
+        try:
+            instructor_id = int(fields["instructor"])
+        except ValueError:
+            instructor_id = None
+        if instructor_id is not None and db.get(User, instructor_id) is None:
+            instructor_id = None
+
+    start_date: date | None = None
+    end_date: date | None = None
+    try:
+        start_date = datetime.strptime(fields["start_date"], "%Y-%m-%d").date()
+    except (ValueError, KeyError):
+        return None, "Invalid start date."
+    try:
+        end_date = datetime.strptime(fields["end_date"], "%Y-%m-%d").date()
+    except (ValueError, KeyError):
+        return None, "Invalid end date."
+    if start_date and end_date and start_date > end_date:
+        return None, "End date must be on or after the start date."
+
+    try:
+        weeks = int(fields["weeks"])
+    except ValueError:
+        weeks = 12
+    try:
+        test_date_count = int(fields["test_date_count"])
+    except ValueError:
+        test_date_count = 6
+
+    payload: dict = {
+        "title": title,
+        "semester": semester,
+        "study_program": fields["study_program"],
+        "course_level": fields["course_level"],
+        "instructor_id": instructor_id,
+        "status": status,
+        "start_date": start_date,
+        "end_date": end_date,
+        "weeks": weeks,
+        "excluded_weeks": json.dumps(_parse_excluded_weeks(fields["excluded_weeks"])),
+        "test_date_count": test_date_count,
+    }
+    return payload, None
+
+
+def _run_list_url(slug: str) -> str:
+    return f"/courses/{slug}/instructor/courseruns/"
+
+
+@router.get("/{slug}/instructor/courseruns/", response_class=HTMLResponse)
+def course_run_list(
+    slug: str,
+    request: Request,
+    response: Response,
+    status: str = "all",
+    scope: str = "all",
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    query = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .options(
+            selectinload(CourseRun.instructor),
+            selectinload(CourseRun.enrollments),
+            selectinload(CourseRun.test_dates),
+        )
+    )
+    if status in RUN_STATUS_LABELS:
+        query = query.filter(CourseRun.status == status)
+    if scope == "my":
+        query = query.filter(CourseRun.instructor_id == current_user.id)
+
+    # Semester descending (unset/Needs-review last), then study program
+    # ascending, then course level ascending.
+    course_runs = (
+        query.order_by(
+            CourseRun.semester.desc().nulls_last(),
+            CourseRun.study_program.asc().nulls_last(),
+            CourseRun.course_level.asc().nulls_last(),
+        )
+        .all()
+    )
+
+    base.update(
+        {
+            "course_runs": course_runs,
+            "status_filter": status if status in RUN_STATUS_LABELS else "all",
+            "scope": scope if scope == "my" else "all",
+            "status_labels": RUN_STATUS_LABELS,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/course_run_list.html", base)
+
+
+def _run_form_base(
+    request: Request,
+    response: Response,
+    ctx: CourseContext,
+    current_user: User,
+    db: Session,
+    run: CourseRun | None = None,
+) -> dict:
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    candidates = _instructor_candidates(db, ctx.course, run.instructor_id if run else None)
+    excluded_weeks: list[int] = []
+    if run is not None:
+        try:
+            parsed = json.loads(run.excluded_weeks)
+            if isinstance(parsed, list):
+                excluded_weeks = [int(w) for w in parsed if str(w).strip().isdigit()]
+        except (json.JSONDecodeError, TypeError):
+            excluded_weeks = []
+    base.update(
+        {
+            "run": run,
+            "candidates": candidates,
+            "study_programs": STUDY_PROGRAMS,
+            "course_levels": COURSE_LEVELS,
+            "status_labels": RUN_STATUS_LABELS,
+            "excluded_weeks": ", ".join(str(w) for w in excluded_weeks),
+        }
+    )
+    return base
+
+
+@router.get("/{slug}/instructor/courseruns/new/", response_class=HTMLResponse)
+def create_course_run_form(
+    slug: str,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _run_form_base(request, response, ctx, current_user, db)
+    return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
+
+
+@router.post("/{slug}/instructor/courseruns/new/")
+async def create_course_run_post(
+    slug: str,
+    request: Request,
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    form = await request.form()
+    payload, error = _validate_run_form(_form_fields(form), db)
+    if error is not None or payload is None:
+        redirect = RedirectResponse(url=f"/courses/{slug}/instructor/courseruns/new/", status_code=302)
+        add_flash(redirect, request, error or "Invalid form.", "error")
+        return redirect
+
+    course_run = CourseRun(
+        course_id=ctx.course.id,
+        enrollment_open=True,
+        **payload,
+    )
+    db.add(course_run)
+    db.commit()
+
+    log_activity(db, current_user.id, ctx.course.id, "course_run_created", "CourseRun", course_run.id)
+    db.commit()
+
+    redirect = RedirectResponse(url=_run_list_url(slug), status_code=303)
+    add_flash(redirect, request, "Course run created.", "success")
+    return redirect
+
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/edit/", response_class=HTMLResponse)
+def edit_course_run_form(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    base = _run_form_base(request, response, ctx, current_user, db, run=course_run)
+    return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/edit/")
+async def edit_course_run_post(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+    csrf_token: str = Form(default=""),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    form = await request.form()
+    payload, error = _validate_run_form(_form_fields(form), db)
+    if error is not None or payload is None:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/", status_code=302
+        )
+        add_flash(redirect, request, error or "Invalid form.", "error")
+        return redirect
+
+    for key, value in payload.items():
+        setattr(course_run, key, value)
+    db.commit()
+
+    log_activity(db, current_user.id, ctx.course.id, "course_run_updated", "CourseRun", course_run.id)
+    db.commit()
+
+    redirect = RedirectResponse(url=_run_list_url(slug), status_code=303)
+    add_flash(redirect, request, "Course run updated.", "success")
+    return redirect
+
+
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/testdates/", response_class=HTMLResponse)
+def course_run_test_dates_page(
+    slug: str,
+    course_run_id: int,
     request: Request,
     response: Response,
     ctx: CourseContext = Depends(require_instructor),
@@ -329,14 +648,20 @@ def manage_course_runs(
     db: Session = Depends(get_db),
 ):
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    course_runs = (
-        db.query(CourseRun)
-        .filter(CourseRun.course_id == ctx.course.id)
-        .order_by(CourseRun.start_date)
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    test_dates = (
+        db.query(TestDate)
+        .filter(TestDate.course_run_id == course_run_id)
+        .order_by(TestDate.scheduled_at)
+        .options(selectinload(TestDate.registrations), selectinload(TestDate.test))
         .all()
     )
-    base["course_runs"] = course_runs
-    return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
+
+    base.update({"course_run": course_run, "test_dates": test_dates})
+    return _templates().TemplateResponse(request, "courses/course_run_test_dates.html", base)
 
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/schedule", response_class=HTMLResponse)
@@ -474,7 +799,7 @@ async def create_test_dates_post(
     db.commit()
 
     redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/create-test-dates/", status_code=302
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/", status_code=302
     )
     add_flash(redirect, request, f"Created {generated} test date(s).", "success")
     return redirect
