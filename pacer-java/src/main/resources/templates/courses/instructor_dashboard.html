@@ -41,6 +41,7 @@
                     <th>Start</th>
                     <th>End</th>
                     <th>Enrollment</th>
+                    <th>Status</th>
                     <th></th>
                 </tr>
             </thead>
@@ -52,6 +53,13 @@
                     <td>
                         <span th:if="${run.enrollmentOpen}" class="status status-green">Open</span>
                         <span th:unless="${run.enrollmentOpen}" class="status status-grey">Closed</span>
+                    </td>
+                    <td>
+                        <span th:if="${run.status != null}"
+                              class="status"
+                              th:classappend="${run.status.toLowerCase() == 'active' ? 'status-blue' : (run.status.toLowerCase() == 'completed' ? 'status-green' : 'status-yellow')}"
+                              th:text="${statusLabels[run.id]}"></span>
+                        <span th:unless="${run.status != null}" class="muted">—</span>
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
