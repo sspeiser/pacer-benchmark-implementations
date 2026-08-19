@@ -10,6 +10,7 @@ This module exports the main service functions and classes:
 - TestStatusResult: Dataclass with test status information
 - ParticipantStatus: Enum of overall participant status
 - ParticipantOverviewRow: Dataclass for instructor overview table
+- next_unpassed_test: Find a participant's next not-yet-passed test
 """
 
 
@@ -22,6 +23,7 @@ from .progress import (
     TestStatusResult,
     UnitStatus,
     UnitStatusResult,
+    next_unpassed_test,
 )
 
 __all__ = [
@@ -33,4 +35,5 @@ __all__ = [
     "UnitStatus",
     "UnitStatusResult",
     "log_activity",
+    "next_unpassed_test",
 ]

@@ -1169,3 +1169,35 @@ class ProgressCalculator:
 
         # Registered or attended, but no pass/fail result recorded yet
         return TestStatus.REGISTERED_NOT_GRADED
+
+
+def next_unpassed_test(course, user):
+    """
+    Get the participant's next not-yet-passed test.
+
+    This is the lowest-numbered test in the course for which the participant
+    has no recorded passing result. A passing result is one where the
+    participant attended and was graded as having passed; a test that was
+    failed, missed, ungraded, or merely registered for does not count as
+    passed and so can still be the next not-yet-passed test.
+
+    Args:
+
+    Returns:
+        The lowest-numbered test without a passing result, or None if the
+        participant has a passing result for every test in the course
+    """
+    from courses.models import TestRegistration
+
+    passed_test_ids = set(
+        TestRegistration.objects.filter(
+            user=user,
+            test__course=course,
+            result__attended=True,
+            result__passed=True,
+        ).values_list("test_id", flat=True)
+    )
+    for test in course.tests.order_by("running_number"):
+        if test.id not in passed_test_ids:
+            return test
+    return None

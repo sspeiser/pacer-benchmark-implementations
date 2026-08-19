@@ -38,7 +38,7 @@ from .models import (
     TestResult,
     Unit,
 )
-from .services import ProgressCalculator
+from .services import ProgressCalculator, next_unpassed_test
 
 
 @login_required
@@ -1288,6 +1288,32 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Corrections (add a walk-in, change a registration's test): each
+    # participant's next not-yet-passed test is the default target test.
+    participants = [
+        course_user.user
+        for course_user in CourseUser.objects.filter(
+            course=course, is_participant=True
+        )
+        .select_related("user")
+        .order_by("user__username")
+    ]
+
+    tests = course.tests.order_by("running_number")
+
+    add_defaults = {}
+    for participant in participants:
+        default_test = next_unpassed_test(course, participant)
+        add_defaults[participant.id] = default_test.id if default_test else None
+
+    rows = [
+        {
+            "reg": registration,
+            "default_test": next_unpassed_test(course, registration.user),
+        }
+        for registration in registrations
+    ]
+
     if request.method == "POST":
         saved_any = False
         for reg in registrations:
@@ -1348,5 +1374,152 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "rows": rows,
+            "participants": participants,
+            "tests": tests,
+            "add_defaults": add_defaults,
         },
     )
+
+
+def _resolve_correction_test(request, course, user, participant_label):
+    """
+    Resolve the test a registration should point at for a correction.
+
+    An explicit test id wins; otherwise the participant's next not-yet-passed
+    test is used. Returns (test, error_message); exactly one is non-None.
+    """
+    test_id = request.POST.get("test_id", "").strip()
+    if test_id:
+        return get_object_or_404(Test, id=test_id, course=course), None
+
+    default_test = next_unpassed_test(course, user)
+    if default_test is None:
+        return None, (
+            f"{participant_label} has passed every test in the course, "
+            f"so there is no next not-yet-passed test. Choose a test to "
+            f"register them for."
+        )
+    return default_test, None
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def add_test_registration(
+    request,
+    slug,
+    test_date_id,
+    ctx = None,
+):
+    """
+    Register a participant who attended the test date but was not registered.
+
+    Creates an ordinary TestRegistration for the date of this page with no
+    result recorded. This is a correction tool: it is not limited by the
+    registration deadline and never touches scores or pass/fail values.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    back_url = (
+        "courses:record_test_results",
+        {"slug": slug, "test_date_id": test_date_id},
+    )
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    participant_id = request.POST.get("participant_id", "").strip()
+    participant = get_object_or_404(get_user_model(), pk=participant_id)
+    if not CourseUser.objects.filter(
+        user=participant, course=course, is_participant=True
+    ).exists():
+        return HttpResponse(status=404)
+
+    participant_label = participant.get_full_name() or participant.username
+    test, error = _resolve_correction_test(request, course, participant, participant_label)
+    if error:
+        messages.error(request, error)
+        return redirect(back_url[0], **back_url[1])
+
+    date_label = test_date.scheduled_at.strftime("%B %d, %Y")
+    if TestRegistration.objects.filter(
+        user=participant, test=test, test_date=test_date
+    ).exists():
+        messages.error(
+            request,
+            f"{participant_label} is already registered for {test.title} "
+            f"on {date_label} — no duplicate registration was created.",
+        )
+        return redirect(back_url[0], **back_url[1])
+
+    TestRegistration.objects.create(
+        user=participant, test=test, test_date=test_date
+    )
+    messages.success(
+        request,
+        f"Registered {participant_label} for {test.title} on {date_label}.",
+    )
+    return redirect(back_url[0], **back_url[1])
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def change_registration_test(
+    request,
+    slug,
+    test_date_id,
+    registration_id,
+    ctx = None,
+):
+    """
+    Change which test a registration on this date is for.
+
+    Re-points the registration at another test of the course on the same
+    date. Any already-recorded result (attendance, score, pass/fail, note)
+    stays on the registration, and this is not limited by the registration
+    deadline.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    back_url = (
+        "courses:record_test_results",
+        {"slug": slug, "test_date_id": test_date_id},
+    )
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+    registration = get_object_or_404(
+        TestRegistration, id=registration_id, test_date=test_date
+    )
+
+    participant = registration.user
+    participant_label = participant.get_full_name() or participant.username
+    test, error = _resolve_correction_test(request, course, participant, participant_label)
+    if error:
+        messages.error(request, error)
+        return redirect(back_url[0], **back_url[1])
+
+    date_label = test_date.scheduled_at.strftime("%B %d, %Y")
+    if test.id == registration.test_id:
+        messages.error(
+            request,
+            f"{participant_label} is already registered for {test.title} "
+            f"on {date_label} — the registration was not changed.",
+        )
+        return redirect(back_url[0], **back_url[1])
+
+    registration.test = test
+    registration.save(update_fields=["test"])
+    messages.success(
+        request,
+        f"Registration for {participant_label} moved to {test.title} on {date_label}.",
+    )
+    return redirect(back_url[0], **back_url[1])
