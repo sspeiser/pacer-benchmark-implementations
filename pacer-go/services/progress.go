@@ -203,6 +203,11 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+// A test is Failed only when the student attended and a failing result was
+// recorded. Attendance is authoritative: a recorded absence is a test that was
+// not taken (Not Yet Due / Overdue), never Passed or Failed, whatever else is
+// stored against it. A test with no recorded pass/fail decision is awaiting
+// a grade — never Failed, never Overdue.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
@@ -210,8 +215,14 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
+	if result != nil && !result.Attended {
+		if dueDate != nil && !now.Before(*dueDate) {
+			return StatusOverdue
+		}
+		return StatusNotYetDue
+	}
+	if result != nil && result.Passed != nil {
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
