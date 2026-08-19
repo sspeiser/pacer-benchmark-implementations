@@ -10,6 +10,9 @@
   {% include "courses/_run_identity.html" %}
 {% endif %}
 
+{% if not editable %}
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">&larr; Back to course runs</a>
+{% else %}
 {% if error %}
   <div class="alert alert-error">{{ error }}</div>
 {% endif %}
@@ -104,4 +107,5 @@
     </div>
   </form>
 </div>
+{% endif %}
 {% endblock %}

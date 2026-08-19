@@ -39,6 +39,30 @@ from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
+ENROLLMENT_REJECTION_MESSAGE = "Only instructors can change enrollments."
+
+
+def _is_course_participant(ctx: CourseContext) -> bool:
+    return ctx.course_user is not None and bool(ctx.course_user.is_participant)
+
+
+def _refuse_enrollment_change(
+    ctx: CourseContext,
+    current_user: User,
+    redirect_url: str,
+) -> RedirectResponse | None:
+    """Gate a mutating enrollments route on instructor-or-staff rights.
+
+    A course participant without those rights is sent back to the (read-only)
+    enrollments page, which explains the refusal. Users with no role in the
+    course at all are refused with a plain 403. Returns None when the caller
+    may proceed.
+    """
+    if ctx.is_instructor or bool(current_user.is_staff):
+        return None
+    if _is_course_participant(ctx):
+        return RedirectResponse(url=redirect_url, status_code=303)
+    raise HTTPException(status_code=403, detail="Instructor access required")
 
 
 def _templates() -> Jinja2Templates:
@@ -529,6 +553,7 @@ def _run_form_error(
             "form": form,
             "error": error,
             "candidates": _instructor_candidates(db, ctx.course, int(form["instructor"]) if form.get("instructor") else None),
+            "editable": True,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
@@ -592,10 +617,14 @@ def manage_course_runs(
 def create_course_run_get(
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    can_manage = ctx.is_instructor or bool(current_user.is_staff)
+    if not can_manage and not _is_course_participant(ctx):
+        raise HTTPException(status_code=403, detail="Instructor access required")
+
     base = _run_form_base(request, response, ctx, current_user, db)
     base.update(
         {
@@ -603,8 +632,11 @@ def create_course_run_get(
             "form": _run_form_values(None),
             "error": None,
             "candidates": _instructor_candidates(db, ctx.course),
+            "editable": can_manage,
         }
     )
+    if not can_manage:
+        base["messages"].append({"type": "error", "message": ENROLLMENT_REJECTION_MESSAGE})
     return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
 
 
@@ -614,10 +646,14 @@ async def create_course_run_post(
     request: Request,
     response: Response,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    refused = _refuse_enrollment_change(ctx, current_user, f"/courses/{slug}/instructor/courseruns/new/")
+    if refused is not None:
+        return refused
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -646,13 +682,17 @@ def edit_course_run_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    can_manage = ctx.is_instructor or bool(current_user.is_staff)
+    if not can_manage and not _is_course_participant(ctx):
+        raise HTTPException(status_code=403, detail="Instructor access required")
 
     base = _run_form_base(request, response, ctx, current_user, db)
     base.update(
@@ -661,8 +701,11 @@ def edit_course_run_get(
             "form": _run_form_values(course_run),
             "error": None,
             "candidates": _instructor_candidates(db, ctx.course, course_run.instructor_id),
+            "editable": can_manage,
         }
     )
+    if not can_manage:
+        base["messages"].append({"type": "error", "message": ENROLLMENT_REJECTION_MESSAGE})
     return _templates().TemplateResponse(request, "courses/course_run_form.html", base)
 
 
@@ -673,10 +716,16 @@ async def edit_course_run_post(
     request: Request,
     response: Response,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    refused = _refuse_enrollment_change(
+        ctx, current_user, f"/courses/{slug}/instructor/courseruns/{course_run_id}/edit/"
+    )
+    if refused is not None:
+        return refused
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -831,13 +880,17 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    can_manage = ctx.is_instructor or bool(current_user.is_staff)
+    if not can_manage and not _is_course_participant(ctx):
+        raise HTTPException(status_code=403, detail="Instructor access required")
 
     enrollments = (
         db.query(CourseRunEnrollment)
@@ -849,9 +902,9 @@ def course_run_enrollments(
 
     # Per participant: the runs of this course they are not enrolled in —
     # move destinations. Never the run they are being moved from, never a run
-    # they already hold.
+    # they already hold. Only managers can move, so only they need targets.
     move_targets: dict[int, list[CourseRun]] = {}
-    if enrollments:
+    if can_manage and enrollments:
         user_ids = sorted(enrolled_user_ids)
         all_runs = (
             db.query(CourseRun)
@@ -870,23 +923,28 @@ def course_run_enrollments(
             for uid in user_ids
         }
 
-    candidates = (
-        db.query(CourseUser)
-        .filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True)  # noqa: E712
-        .order_by(CourseUser.granted_at)
-        .all()
-    )
-    candidates = [cu for cu in candidates if cu.user_id not in enrolled_user_ids]
+    candidates: list[CourseUser] = []
+    if can_manage:
+        candidates = (
+            db.query(CourseUser)
+            .filter(CourseUser.course_id == ctx.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .order_by(CourseUser.granted_at)
+            .all()
+        )
+        candidates = [cu for cu in candidates if cu.user_id not in enrolled_user_ids]
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
             "course_run": course_run,
             "enrollments": enrollments,
+            "can_manage": can_manage,
             "candidates": candidates,
             "move_targets": move_targets,
         }
     )
+    if not can_manage:
+        base["messages"].append({"type": "error", "message": ENROLLMENT_REJECTION_MESSAGE})
     return _templates().TemplateResponse(request, "courses/courserun_enrollments.html", base)
 
 
@@ -897,10 +955,16 @@ async def course_run_enroll_post(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    refused = _refuse_enrollment_change(
+        ctx, current_user, f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+    )
+    if refused is not None:
+        return refused
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -957,10 +1021,16 @@ async def course_run_remove_post(
     user_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    refused = _refuse_enrollment_change(
+        ctx, current_user, f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+    )
+    if refused is not None:
+        return refused
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
@@ -1002,10 +1072,16 @@ async def course_run_move_post(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    refused = _refuse_enrollment_change(
+        ctx, current_user, f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+    )
+    if refused is not None:
+        return refused
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
