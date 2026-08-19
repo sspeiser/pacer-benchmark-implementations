@@ -98,6 +98,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll", handlers.RunEnrollPost(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/remove", handlers.RunRemovePost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/move", handlers.RunMovePost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates", handlers.CreateTestDatesForm(database, renderer))
@@ -187,40 +188,41 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 // mux.Handler: "/courses/" is registered as a subtree pattern that matches
 // (and thus shadows) every nested path ending in "/", so it always reports
 // a match even for paths that have no specific slash-terminated route.
-	// slashHandledRoutes lists the routes that are intentionally registered
-	// with a literal trailing slash (matching Django's URLs). These must be
-	// left untouched (a redirect would still work, but in-place matching is
-	// cleaner), keyed as "/method /path?/".
-	var slashHandledRoutes = []*regexp.Regexp{
-		regexp.MustCompile(`^GET /courses/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
-		regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
-		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
-	}
+// slashHandledRoutes lists the routes that are intentionally registered
+// with a literal trailing slash (matching Django's URLs). These must be
+// left untouched (a redirect would still work, but in-place matching is
+// cleaner), keyed as "/method /path?/".
+var slashHandledRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^GET /courses/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+}
 
-	// slashRewrittenRoutes lists routes registered without a trailing slash
-	// that must additionally be reachable with one (Django-style URLs, where
-	// trailing slashes are the convention for views, e.g.
-	// /courses/<slug>/instructor/courseruns/new/). Requests to these
-	// slash-terminated paths are rewritten in place — not redirected — so
-	// POST bodies are preserved.
-	var slashRewrittenRoutes = []*regexp.Regexp{
-		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
-		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
-		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
-		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/overview/$`),
-		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/enroll/$`),
-		regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
-		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
-		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
-		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
-	}
+// slashRewrittenRoutes lists routes registered without a trailing slash
+// that must additionally be reachable with one (Django-style URLs, where
+// trailing slashes are the convention for views, e.g.
+// /courses/<slug>/instructor/courseruns/new/). Requests to these
+// slash-terminated paths are rewritten in place — not redirected — so
+// POST bodies are preserved.
+var slashRewrittenRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/overview/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/enroll/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/move/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+}
 
 // stripTrailingSlash rewrites slash-terminated URLs to their canonical form.
 // Routes registered with a trailing slash (slashHandledRoutes) are matched
@@ -283,7 +285,7 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return t.Format("02.01.2006 15:04")
 		},
-			"statusClass": func(status string) string {
+		"statusClass": func(status string) string {
 			switch status {
 			case "COMPLETED", "COMPLETED_LATE", "GREEN":
 				return "status-green"
@@ -305,7 +307,7 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",

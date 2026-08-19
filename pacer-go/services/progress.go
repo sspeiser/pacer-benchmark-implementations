@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -568,39 +568,60 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations (all, most recent first), per test.
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
 		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		ORDER BY tr.registered_at DESC, tr.id DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	var perTest []models.TestRegistration
 	for rows.Next() {
 		var r models.TestRegistration
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
-		}
+		perTest = append(perTest, r)
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
+	// For each test, prefer the most recent registration that has a recorded
+	// result (results are aggregated by test number across runs), falling
+	// back to the most recent registration overall.
+	var selected []int64
+	seen := make(map[int64]bool)
+	for _, r := range perTest {
+		if seen[r.TestID] {
+			continue
+		}
+		var count int
+		p.db.QueryRow(`SELECT COUNT(*) FROM test_results WHERE test_registration_id = ?`, r.ID).Scan(&count)
+		if count > 0 {
+			copy := r
+			regMap[r.TestID] = &copy
+			selected = append(selected, r.ID)
+			seen[r.TestID] = true
+		}
+	}
+	for _, r := range perTest {
+		if seen[r.TestID] {
+			continue
+		}
+		copy := r
+		regMap[r.TestID] = &copy
+		selected = append(selected, r.ID)
+		seen[r.TestID] = true
+	}
+
+	// Load results for the selected registrations
+	for _, regID := range selected {
 		var res models.TestResult
 		scanErr := p.db.QueryRow(`
 			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
@@ -615,7 +636,11 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 
 	// Load test dates
-	for _, tdID := range testDateIDs {
+	for _, reg := range regMap {
+		tdID := reg.TestDateID
+		if _, ok := testDateMap[tdID]; ok {
+			continue
+		}
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
