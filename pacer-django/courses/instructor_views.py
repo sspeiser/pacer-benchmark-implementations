@@ -582,7 +582,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -592,9 +592,11 @@ def course_run_enrollments(
     """
     The run's own enrollments page.
 
-    Lists the participants enrolled in this run and offers enrolling a
-    course participant who is not already in this run, removing one, or
-    moving one to another run the participant is not already enrolled in.
+    Lists the participants enrolled in this run. For instructors, offers
+    enrolling a course participant who is not already in this run,
+    removing one, or moving one to another run the participant is not
+    already enrolled in. Other course users see the roster but are told
+    that only instructors can change enrollments.
     """
     assert ctx is not None
     course = ctx.course
@@ -652,7 +654,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enroll(
     request: HttpRequest,
     slug: str,
@@ -661,6 +663,12 @@ def course_run_enroll(
 ) -> HttpResponseRedirect:
     """Enroll a course participant in this run (if not already enrolled)."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -699,7 +707,7 @@ def course_run_enroll(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request: HttpRequest,
     slug: str,
@@ -709,6 +717,12 @@ def course_run_remove_enrollment(
 ) -> HttpResponseRedirect:
     """Remove a participant from this run."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -733,7 +747,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request: HttpRequest,
     slug: str,
@@ -743,6 +757,12 @@ def course_run_move_enrollment(
 ) -> HttpResponseRedirect:
     """Move a participant from this run to another run of the course."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
