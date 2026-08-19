@@ -131,6 +131,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: Unit | None = None
     next_test: Test | None = None
+    course_runs: int = 0
 
 
 class ProgressCalculator:
@@ -415,7 +416,15 @@ class ProgressCalculator:
         return [self._participant_info(cu.user, cu) for cu in course_users]
 
     def get_run_participants(self, course_run: CourseRun) -> list[ParticipantInfo]:
-        """Return overview figures for exactly the participants enrolled in a course run."""
+        """Return overview figures for exactly the participants enrolled in a course run.
+
+        Staff-role users and Demo-run enrollments are excluded from all
+        progression figures.
+        """
+        # Enrollments made in a Demo run never contribute to any overview.
+        if course_run.status == "demo":
+            return []
+
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run.id)
@@ -427,7 +436,7 @@ class ProgressCalculator:
         seen: set[int] = set()
         for enrollment in enrollments:
             user = enrollment.user
-            if user.id in seen:
+            if user.id in seen or user.is_staff:
                 continue
             seen.add(user.id)
             cu = (
@@ -435,7 +444,20 @@ class ProgressCalculator:
                 .filter(CourseUser.user_id == user.id, CourseUser.course_id == self.course.id)
                 .first()
             )
-            participants.append(self._participant_info(user, cu))
+            info = self._participant_info(user, cu)
+            # Number of course runs (non-demo) the participant is enrolled in;
+            # reads the same regardless of which run's overview is open.
+            info.course_runs = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRun, CourseRunEnrollment.course_run_id == CourseRun.id)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
+            participants.append(info)
 
         return participants
 
