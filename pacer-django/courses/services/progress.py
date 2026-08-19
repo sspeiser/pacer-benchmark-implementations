@@ -191,6 +191,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs_count: int = 0
 
     @property
     def units_percentage(self) -> int:
@@ -608,11 +609,13 @@ class ProgressCalculator:
         Same figures as get_instructor_overview, but scoped to one run's
         roster and calculated against that run.
         """
-        from courses.models import CourseRunEnrollment, CourseUser
+        from courses.models import CourseRun, CourseRunEnrollment, CourseUser
 
+        # Staff-role users never appear on any run overview, and Demo-run
+        # enrollments never contribute to a real run's figures.
         enrollments = CourseRunEnrollment.objects.filter(
             course_run=course_run
-        ).select_related("user")
+        ).exclude(user__is_staff=True)
         user_ids = [e.user_id for e in enrollments]
 
         if not user_ids:
@@ -632,15 +635,31 @@ class ProgressCalculator:
         runs_map: dict[int, list[CourseRun]] = {
             p.user_id: [course_run] for p in participants
         }
-        return self._overview_rows(participants, runs_map)
+
+        exclude_result_run_ids: list[int] | None = None
+        if course_run.status != CourseRun.Status.DEMO:
+            exclude_result_run_ids = list(
+                CourseRun.objects.filter(
+                    course=self.course, status=CourseRun.Status.DEMO
+                ).values_list("id", flat=True)
+            )
+
+        return self._overview_rows(
+            participants, runs_map, exclude_result_run_ids=exclude_result_run_ids
+        )
 
     def _overview_rows(
         self,
         participants: list[CourseUser],
         user_runs_map: dict[int, list[CourseRun]],
+        exclude_result_run_ids: list[int] | None = None,
     ) -> list[ParticipantOverviewRow]:
         """Build overview rows for the given participants against their runs."""
+        from django.db.models import Count as EnrollmentCount
+
         from courses.models import (
+            CourseRun,
+            CourseRunEnrollment,
             Test,
             TestRegistration,
             Unit,
@@ -660,11 +679,28 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results. Results are
+        # aggregated by test number across every run the participant was
+        # enrolled in, so moving them between runs does not change these.
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        )
+        if exclude_result_run_ids:
+            all_registrations = all_registrations.exclude(
+                test_date__course_run_id__in=exclude_result_run_ids
+            )
+        all_registrations = all_registrations.select_related("result", "test", "test_date")
+
+        # Number of (non-Demo) course runs each participant is enrolled in
+        course_runs_by_user: dict[int, int] = {
+            row["user_id"]: row["count"]
+            for row in CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=participant_ids
+            ).exclude(course_run__status=CourseRun.Status.DEMO)
+            .values("user_id")
+            .annotate(count=EnrollmentCount("id"))
+        }
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -777,6 +813,7 @@ class ProgressCalculator:
 
             results.append(
                 ParticipantOverviewRow(
+                    course_runs_count=course_runs_by_user.get(user.id, 0),
                     user_id=user.id,
                     username=user.username,
                     first_name=user.first_name,
