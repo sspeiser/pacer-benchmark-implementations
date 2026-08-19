@@ -325,6 +325,43 @@ func loadMoveCandidates(db *sql.DB, courseID, userID int64) []models.CourseRun {
 	return runs
 }
 
+// msgEnrollmentsReadOnly is shown to a non-instructor on a run's
+// enrollments page, both on arrival and after a refused attempt to
+// enroll, move or remove a participant.
+const msgEnrollmentsReadOnly = "Only instructors can change enrollments."
+
+// loadEnrollAccess resolves the signed-in user's access to a course's run
+// enrollments. ok reports whether the page may be shown at all (any course
+// participant, or a staff user); canEdit reports whether enroll, move or
+// remove is allowed (an instructor of the course, or a staff user).
+// On failure the response is already written.
+func loadEnrollAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (course *models.Course, cu *models.CourseUser, canEdit bool) {
+	user := MustGetUser(r)
+	var err error
+	course, cu, err = LoadCourseAndCourseUser(db, slug, user.ID)
+	if course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	if err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return nil, nil, false
+	}
+	if cu == nil {
+		if !user.IsStaff {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return nil, nil, false
+		}
+		return course, nil, true
+	}
+	canEdit = user.IsStaff || cu.IsInstructor
+	if !canEdit && !cu.IsParticipant {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil, false
+	}
+	return course, cu, canEdit
+}
+
 // CourseRunEnrollments shows the participants enrolled in a run and the
 // enroll/remove controls for managing that roster.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
@@ -334,7 +371,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, canEdit := loadEnrollAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -398,6 +435,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanEdit":    canEdit,
 			}),
 		})
 	}
@@ -411,8 +449,13 @@ func RunEnrollPost(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		redirectPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, canEdit := loadEnrollAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canEdit {
+			SetFlash(w, FlashMessage{Type: "error", Message: msgEnrollmentsReadOnly})
+			http.Redirect(w, r, redirectPath, http.StatusFound)
 			return
 		}
 
@@ -491,8 +534,13 @@ func RunMovePost(db *sql.DB) http.HandlerFunc {
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 		redirectPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, canEdit := loadEnrollAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canEdit {
+			SetFlash(w, FlashMessage{Type: "error", Message: msgEnrollmentsReadOnly})
+			http.Redirect(w, r, redirectPath, http.StatusFound)
 			return
 		}
 
@@ -597,8 +645,13 @@ func RunRemovePost(db *sql.DB) http.HandlerFunc {
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 		redirectPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, canEdit := loadEnrollAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canEdit {
+			SetFlash(w, FlashMessage{Type: "error", Message: msgEnrollmentsReadOnly})
+			http.Redirect(w, r, redirectPath, http.StatusFound)
 			return
 		}
 
