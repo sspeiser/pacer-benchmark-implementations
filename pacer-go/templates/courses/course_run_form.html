@@ -8,6 +8,7 @@
 {{$isEdit := index .Data "IsEdit"}}
 {{$selInstructor := index .Data "SelectedInstructorID"}}
 {{$excludedText := index .Data "ExcludedWeeksText"}}
+{{$canManage := index .Data "CanManage"}}
 
 {{if $isEdit}}
 <h1>Edit course run</h1>
@@ -20,6 +21,7 @@
 {{$formURL := printf "/courses/%s/instructor/courseruns/new" $.Course.Slug}}
 {{if $isEdit}}{{$formURL = printf "/courses/%s/instructor/courseruns/%d/edit" $.Course.Slug $run.ID}}{{end}}
 
+{{if $canManage}}
 <div class="card">
 <form method="post" action="{{$formURL}}" class="run-form">
     <div class="grid grid-2">
@@ -90,6 +92,9 @@
     <button type="submit" class="btn-primary">{{if $isEdit}}Save{{else}}Create course run{{end}}</button>
 </form>
 </div>
+{{else}}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>

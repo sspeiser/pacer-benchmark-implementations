@@ -53,6 +53,31 @@ func requireCourseAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slu
 	return nil, nil
 }
 
+// canManageRunArea reports whether the user may create or edit a course run
+// or change a run's enrollments: any instructor of the course, or a staff
+// user. Spec 005: everyone else may view the pages but not the controls.
+func canManageRunArea(user *models.User, cu *models.CourseUser) bool {
+	return (cu != nil && cu.IsInstructor) || user.IsStaff
+}
+
+// requireEnrollmentsPageAccess grants read access to a run's enrollments
+// page and the course run forms to any course user — participant or
+// instructor — and to a staff user. Changing enrollments or runs is a
+// further step, gated by canManageRunArea.
+func requireEnrollmentsPageAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if user.IsStaff || (cu != nil && (cu.IsParticipant || cu.IsInstructor)) {
+		return course, cu
+	}
+	http.Error(w, "forbidden", http.StatusForbidden)
+	return nil, nil
+}
+
 // loadCourseRun loads a run of a course (with its assigned instructor),
 // or an error (including sql.ErrNoRows).
 func loadCourseRun(db *sql.DB, courseID, runID int64) (*models.CourseRun, error) {
@@ -884,8 +909,10 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
-// CourseRunEnrollments is the run's enrollments page: its enrolled roster and
-// the enroll/remove controls.
+// CourseRunEnrollments is the run's enrollments page: its enrolled roster and,
+// for an instructor of the course or a staff user, the enroll/move/remove
+// controls. Everyone else sees the roster without the controls and is told
+// why (spec 005).
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -893,7 +920,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -967,6 +994,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":          run,
 				"Participants": participants,
 				"Candidates":   candidates,
+				"CanManage":    canManageRunArea(user, cu),
 			},
 		})
 	}
@@ -975,11 +1003,16 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 // CourseRunEnrollPost enrolls a course participant in the run.
 func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManageRunArea(user, cu) {
+			flashAndBack(w, r, "Only instructors can change enrollments.", courseRunEnrollmentsURL(slug, runID))
 			return
 		}
 
@@ -1030,12 +1063,17 @@ func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 // CourseRunRemovePost removes a participant's enrollment in the run.
 func CourseRunRemovePost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		enrollmentID, _ := strconv.ParseInt(r.PathValue("enrollmentID"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManageRunArea(user, cu) {
+			flashAndBack(w, r, "Only instructors can change enrollments.", courseRunEnrollmentsURL(slug, runID))
 			return
 		}
 
@@ -1073,12 +1111,17 @@ func CourseRunRemovePost(db *sql.DB) http.HandlerFunc {
 // only the enrollment association changes.
 func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		enrollmentID, _ := strconv.ParseInt(r.PathValue("enrollmentID"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManageRunArea(user, cu) {
+			flashAndBack(w, r, "Only instructors can change enrollments.", courseRunEnrollmentsURL(slug, runID))
 			return
 		}
 
@@ -1189,15 +1232,20 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
 
-		candidates, err := loadRunInstructorCandidates(db, course.ID)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
+		canManage := canManageRunArea(user, cu)
+		var candidates []models.User
+		if canManage {
+			var err error
+			candidates, err = loadRunInstructorCandidates(db, course.ID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
 		}
 
 		run := models.CourseRun{
@@ -1218,6 +1266,7 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"IsEdit":               false,
 				"SelectedInstructorID": int64(0),
 				"ExcludedWeeksText":    "",
+				"CanManage":            canManage,
 			},
 		})
 	}
@@ -1226,9 +1275,14 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 // CourseRunCreatePost creates a course run and redirects to the list.
 func CourseRunCreatePost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManageRunArea(user, cu) {
+			flashAndBack(w, r, "Only instructors can change enrollments.", courseRunListURL(slug)+"/new")
 			return
 		}
 
@@ -1249,7 +1303,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1260,10 +1314,14 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
-		candidates, err := loadRunInstructorCandidates(db, course.ID)
-		if err != nil {
-			http.Error(w, "db error", http.StatusInternalServerError)
-			return
+		canManage := canManageRunArea(user, cu)
+		var candidates []models.User
+		if canManage {
+			candidates, err = loadRunInstructorCandidates(db, course.ID)
+			if err != nil {
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
 		}
 
 		// The run's currently assigned instructor is always among the options,
@@ -1302,6 +1360,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"IsEdit":               true,
 				"SelectedInstructorID": instructorIDOrZero(run),
 				"ExcludedWeeksText":    excludedWeeksText(run.ExcludedWeeks),
+				"CanManage":            canManage,
 			},
 		})
 	}
@@ -1310,11 +1369,16 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 // CourseRunEditPost updates a course run and redirects to the list.
 func CourseRunEditPost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, cu := requireEnrollmentsPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManageRunArea(user, cu) {
+			flashAndBack(w, r, "Only instructors can change enrollments.", courseRunListURL(slug)+"/"+strconv.FormatInt(runID, 10)+"/edit")
 			return
 		}
 
