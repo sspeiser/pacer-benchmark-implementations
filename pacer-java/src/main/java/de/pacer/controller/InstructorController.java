@@ -105,6 +105,18 @@ public class InstructorController {
         }
     }
 
+    // The enrollments page is visible to everyone (see the spec's non-goal on
+    // page visibility), but only an instructor or staff user may change
+    // enrollments. A refused attempt lands back on the page with the reason.
+    private String refuseEnrollmentChange(String slug, Long runId, CourseContext ctx,
+                                          RedirectAttributes redirectAttributes) {
+        if (ctx.canInstruct()) {
+            return null;
+        }
+        redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments/";
+    }
+
     // Every staff user of the application plus every instructor of the course,
     // deduplicated and sorted by username. The run's currently assigned
     // instructor is always included, even if she has neither role.
@@ -745,7 +757,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        // Viewable by all — only the mutating controls below are instructor-only.
 
         CourseRun run = courseRunRepository.findWithInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -808,7 +820,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refuseEnrollmentChange(slug, id, ctx, redirectAttributes);
+        if (refusal != null) {
+            return refusal;
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -845,7 +860,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refuseEnrollmentChange(slug, id, ctx, redirectAttributes);
+        if (refusal != null) {
+            return refusal;
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -877,7 +895,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String refusal = refuseEnrollmentChange(slug, id, ctx, redirectAttributes);
+        if (refusal != null) {
+            return refusal;
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
