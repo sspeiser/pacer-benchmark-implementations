@@ -54,6 +54,9 @@
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
+                    {% if reg.result and reg.result.passed is not None and not reg.result.attended %}
+                    <br><small class="muted">⚠ Result recorded without attendance — reported as not taken</small>
+                    {% endif %}
                 </td>
                 <td>
                     <textarea name="reg_{{ reg.id }}_notes"

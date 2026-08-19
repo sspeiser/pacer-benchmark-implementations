@@ -96,6 +96,21 @@ class TestStatus(Enum):
             TestStatus.FAILED: "Failed",
         }[self]
 
+    @property
+    def is_passed(self):
+        """Whether this status reports the test as passed (on time or late)."""
+        return self in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+
+    @property
+    def is_failed(self):
+        """Whether this status reports the test as failed."""
+        return self is TestStatus.FAILED
+
+    @property
+    def is_pending_grade(self):
+        """Whether this status reports the test as awaiting a grade."""
+        return self is TestStatus.REGISTERED_NOT_GRADED
+
 
 class UnitStatusResult:
     """Result of status calculation for a single unit."""
@@ -714,8 +729,23 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                # Attendance is authoritative: only tests the student attended
+                # with a recorded result count; a failure requires a recorded
+                # failing result (an ungraded or absent test is never a failure).
+                is_passed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed
+                )
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed is False
+                )
 
                 # Completed/failed counts aggregate results by test number
                 # across all runs; they must read the same before and after
@@ -1102,6 +1132,11 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        Attendance is authoritative: a recorded absence is a test the student
+        did not take, whatever pass/fail value is stored against it. A test
+        is failed only when the student attended and a failing result was
+        recorded; a test with no recorded pass/fail is awaiting a grade.
+
         Args:
 
         Returns:
@@ -1115,22 +1150,22 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
-                if due_date and registration.test_date.scheduled_at <= due_date:
-                    return TestStatus.PASSED_ON_TIME
-                return TestStatus.PASSED_LATE
-            # Failed
+        result = registration.result if hasattr(registration, "result") else None
+
+        # Recorded absence: treated exactly as a test the student has not taken
+        if result and not result.attended:
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        # Attended with a recorded result: only a failing result is a failure
+        if result and result.passed is False:
             return TestStatus.FAILED
+        if result and result.passed:
+            # Check if it was on time
+            if due_date and registration.test_date.scheduled_at <= due_date:
+                return TestStatus.PASSED_ON_TIME
+            return TestStatus.PASSED_LATE
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered or attended, but no pass/fail result recorded yet
         return TestStatus.REGISTERED_NOT_GRADED
