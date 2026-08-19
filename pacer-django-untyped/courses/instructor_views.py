@@ -546,13 +546,16 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page: who is enrolled in this run, and the controls
     to enroll a course participant into the run or remove one from it.
+
+    Every participant of the course may view the roster; only instructors
+    (or staff) see the enroll/move/remove controls.
     """
     assert ctx is not None
     course = ctx.course
@@ -567,32 +570,38 @@ def course_run_enrollments(
     )
     enrolled_user_ids = [e.user_id for e in enrollments]
 
-    # Course participants not already in this run, selectable for enrollment.
-    available_participants = (
-        CourseUser.objects.filter(course=course, is_participant=True)
-        .exclude(user_id__in=enrolled_user_ids)
-        .select_related("user")
-        .order_by("user__username")
-    )
-
-    # Candidate destination runs for "Move to another run": every run of the
-    # course the participant is not already enrolled in (in any run). No
-    # control is offered when they are already in every other run.
-    all_course_runs = list(CourseRun.objects.filter(course=course).order_by("title"))
-    enrolled_run_ids_by_user = {}
-    for enrollment in CourseRunEnrollment.objects.filter(
-        course_run__course=course, user_id__in=enrolled_user_ids
-    ):
-        enrolled_run_ids_by_user.setdefault(enrollment.user_id, set()).add(
-            enrollment.course_run_id
+    if ctx.is_instructor:
+        # Course participants not already in this run, selectable for enrollment.
+        available_participants = (
+            CourseUser.objects.filter(course=course, is_participant=True)
+            .exclude(user_id__in=enrolled_user_ids)
+            .select_related("user")
+            .order_by("user__username")
         )
-    move_options = {}
-    for user_id, enrolled_run_ids in enrolled_run_ids_by_user.items():
-        candidates = [
-            run for run in all_course_runs if run.id not in enrolled_run_ids
-        ]
-        if candidates:
-            move_options[user_id] = candidates
+
+        # Candidate destination runs for "Move to another run": every run of
+        # the course the participant is not already enrolled in (in any run).
+        # No control is offered when they are already in every other run.
+        all_course_runs = list(
+            CourseRun.objects.filter(course=course).order_by("title")
+        )
+        enrolled_run_ids_by_user = {}
+        for enrollment in CourseRunEnrollment.objects.filter(
+            course_run__course=course, user_id__in=enrolled_user_ids
+        ):
+            enrolled_run_ids_by_user.setdefault(enrollment.user_id, set()).add(
+                enrollment.course_run_id
+            )
+        move_options = {}
+        for user_id, enrolled_run_ids in enrolled_run_ids_by_user.items():
+            candidates = [
+                run for run in all_course_runs if run.id not in enrolled_run_ids
+            ]
+            if candidates:
+                move_options[user_id] = candidates
+    else:
+        available_participants = []
+        move_options = {}
 
     return render(
         request,
@@ -612,7 +621,7 @@ def course_run_enrollments(
 
 @login_required
 @require_POST
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enroll_participant(
     request, slug, course_run_id, ctx = None
 ):
@@ -624,6 +633,14 @@ def course_run_enroll_participant(
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run.id,
+        )
 
     course_user_id = request.POST.get("course_user_id")
     course_user = get_object_or_404(
@@ -656,7 +673,7 @@ def course_run_enroll_participant(
 
 @login_required
 @require_POST
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_participant(
     request, slug, course_run_id, user_id, ctx = None
 ):
@@ -668,6 +685,15 @@ def course_run_remove_participant(
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run.id,
+        )
+
     user = get_object_or_404(get_user_model(), id=user_id)
 
     enrollment = get_object_or_404(
@@ -686,7 +712,7 @@ def course_run_remove_participant(
 
 @login_required
 @require_POST
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_participant(
     request, slug, course_run_id, user_id, ctx = None
 ):
@@ -701,6 +727,15 @@ def course_run_move_participant(
     assert course is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run.id,
+        )
+
     user = get_object_or_404(get_user_model(), id=user_id)
 
     enrollment = get_object_or_404(
