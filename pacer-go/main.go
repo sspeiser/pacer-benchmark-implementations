@@ -98,6 +98,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll", handlers.RunEnrollPost(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/remove", handlers.RunRemovePost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userID}/move", handlers.RunMovePost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates", handlers.CreateTestDatesForm(database, renderer))
@@ -217,6 +218,7 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
 		regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/enroll/$`),
 		regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
+		regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/move/$`),
 		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 		regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
 		regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),

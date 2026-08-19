@@ -27,6 +27,7 @@
     <thead>
         <tr>
             <th>Name</th>
+            <th>Course runs</th>
             <th>Email</th>
             <th>Units done</th>
             <th>Tests done</th>
@@ -40,6 +41,7 @@
     {{range $participants}}
     <tr>
         <td>{{.Name}}</td>
+        <td>{{.Runs}}</td>
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
