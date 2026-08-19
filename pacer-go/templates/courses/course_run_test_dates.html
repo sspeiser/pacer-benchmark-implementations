@@ -5,6 +5,7 @@
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$dates := index .Data "TestDates"}}
+{{$canEdit := index .Data "CanEdit"}}
 {{$runID := printf "%d" $run.ID}}
 
 <h1>Test dates — {{$run.Title}}</h1>
@@ -24,7 +25,7 @@
                 <th>Date &amp; Time</th>
                 <th>Registration Deadline</th>
                 <th>Registrations</th>
-                <th>Actions</th>
+                {{if $canEdit}}<th>Actions</th>{{end}}
             </tr>
         </thead>
         <tbody>
@@ -33,10 +34,12 @@
             <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
             <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
             <td>{{.RegistrationCount}}</td>
+            {{if $canEdit}}
             <td class="row-actions">
                 <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary">Record results</a>
                 <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary">Export CSV</a>
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>
@@ -46,6 +49,7 @@
 <div class="alert alert-info">No test dates for this run yet.</div>
 {{end}}
 
+{{if $canEdit}}
 <div class="card">
     <h3>Create test dates</h3>
     <p class="muted small">
@@ -74,11 +78,12 @@
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt" style="display:flex;gap:0.5rem;">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/overview" class="btn">Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/schedule" class="btn">Schedule</a>
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/edit" class="btn">Edit</a>
+    {{if $canEdit}}<a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/edit" class="btn">Edit</a>{{end}}
 </div>
 {{end}}

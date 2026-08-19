@@ -6,13 +6,16 @@
 {{$runs := index .Data "CourseRuns"}}
 {{$statusFilter := index .Data "StatusFilter"}}
 {{$scope := index .Data "Scope"}}
+{{$canEdit := index .Data "CanEdit"}}
 
 <h1>Course runs</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if $canEdit}}
 <div class="mt mb" style="margin-bottom:1rem;">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new" class="btn-primary">Create course run</a>
 </div>
+{{end}}
 
 <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns" class="filters" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;">
     <label>
@@ -64,8 +67,10 @@
         <td>{{.EnrollmentCount}}</td>
         <td class="row-actions">
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/overview" class="btn-primary">View</a>
+            {{if $canEdit}}
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/testdates" class="btn-secondary">Create test dates</a>
             <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit" class="btn">Edit</a>
+            {{end}}
         </td>
     </tr>
     {{end}}
