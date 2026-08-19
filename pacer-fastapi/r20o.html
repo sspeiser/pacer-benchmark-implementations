@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>R12 Demo – Java Programmierung – Pacer</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  
+</head>
+<body>
+  <header class="app-header">
+    <button class="sidebar-toggle" onclick="document.body.classList.toggle('sidebar-collapsed')" aria-label="Toggle sidebar">&#9776;</button>
+    <a href="/courses/" class="app-title">Pacer</a>
+    <nav class="app-nav">
+      
+    </nav>
+    <div class="app-user">
+      
+        <span>instructor@test.local</span>
+        <a href="/accounts/profile">Profile</a>
+        <form method="post" action="/accounts/logout" style="display:inline">
+          <input type="hidden" name="csrf_token" value="ImV5SjFjMlZ5WDJsa0lqb3hmUS5hb1dUN2cudTFrbl9MaGRDM2hUeGdQdV9wTkQwSkliaWNBIg.aoWUsg.mI6Z1E1bCine9hS6QGoAnS6N2dY">
+          <button type="submit" style="background:none;border:none;cursor:pointer;color:var(--accent);padding:0.4rem 0.6rem;">Logout</button>
+        </form>
+      
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <aside class="app-sidebar">
+      
+  <nav>
+    <h3>Java Programmierung</h3>
+    <a href="/courses/java-programmierung" class="">Overview</a>
+    <a href="/courses/java-programmierung/units" class="">Units</a>
+    <a href="/courses/java-programmierung/tests" class="">Tests</a>
+    <a href="/courses/java-programmierung/help" class="">Help</a>
+
+    
+      <h4>Instructor</h4>
+      <a href="/courses/java-programmierung/instructor" class="">Dashboard</a>
+      
+      <a href="/courses/java-programmierung/instructor/courseruns/" class="active">Course runs</a>
+      <a href="/courses/java-programmierung/instructor/requests" class="">Access requests</a>
+      <a href="/courses/java-programmierung/instructor/participants" class="">Participants</a>
+    
+  </nav>
+
+  <div style="margin-top:2rem">
+    <a href="/courses/" class="small muted">&larr; All courses</a>
+  </div>
+
+    </aside>
+
+    <main class="app-main">
+      
+        
+          <div class="alert alert-success">Moved nora to Fall 2026.</div>
+        
+      
+      
+<div class="flex flex-between mb">
+  <div>
+    <h1 style="margin:0">R12 Demo</h1>
+    
+<div class="flex mb" style="flex-wrap:wrap;gap:0.75rem;align-items:center">
+  <span><span class="muted small">Semester</span> <strong>2050-WS</strong></span>
+  <span><span class="muted small">Study program</span> <strong>BIF</strong></span>
+  <span><span class="muted small">Course level</span> <strong>PRO-1</strong></span>
+  <span><span class="muted small">Instructor</span> <strong>iris</strong></span>
+  
+    <span class="status status-blue">Demo</span>
+  
+</div>
+
+  </div>
+  <a href="/courses/java-programmierung/instructor/courseruns/20/overview/?format=csv" class="btn">Export CSV</a>
+</div>
+
+<div class="flex mt mb" style="gap:1rem">
+  <a href="/courses/java-programmierung/instructor/courseruns/20/schedule/" class="btn">View schedule</a>
+  <a href="/courses/java-programmierung/instructor/courseruns/20/testdates/" class="btn">Test dates</a>
+  <a href="/courses/java-programmierung/instructor/courseruns/20/enrollments/" class="btn">Enrollments</a>
+</div>
+
+<h2>Participants in this run</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Course runs</th>
+        <th>Email</th>
+        <th>Completed units</th>
+        <th>Completed tests</th>
+        <th>Failed</th>
+        <th>Next unit</th>
+        <th>Next test</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+        <tr>
+          <td>dana@test.local</td>
+          <td>0</td>
+          <td>dana@test.local</td>
+          <td>0 / 24</td>
+          <td>0 / 6</td>
+          <td>
+            
+              <span class="muted">0</span>
+            
+          </td>
+          <td>1. Einführung in die Java-Programmierung, Variablen und Datentypen</td>
+          <td>1. Java Grundlagen</td>
+          <td>
+            <span class="status status-green">On track</span>
+          </td>
+        </tr>
+      
+    </tbody>
+  </table>
+
+
+    </main>
+  </div>
+
+  <footer class="app-footer">
+    <a href="/legal/privacy">Privacy Policy</a> &middot;
+    <a href="/legal/impressum">Impressum</a>
+  </footer>
+
+  <script>
+    // Sidebar toggle persistence
+    if (localStorage.getItem('sidebarCollapsed') === '1') {
+      document.body.classList.add('sidebar-collapsed');
+    }
+    document.querySelector('.sidebar-toggle')?.addEventListener('click', function() {
+      const collapsed = document.body.classList.contains('sidebar-collapsed');
+      localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0');
+    });
+  </script>
+  
+</body>
+</html>
