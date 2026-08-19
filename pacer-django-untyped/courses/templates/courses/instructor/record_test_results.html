@@ -15,6 +15,15 @@
     {% endfor %}
 {% endif %}
 
+{% if needs_review %}
+    <div class="alert alert-warning">
+        <strong>Review:</strong> a pass-or-fail result is recorded for
+        {{ needs_review|join:", " }} even though they are marked as not
+        having attended. Since attendance is authoritative, these tests are
+        reported as not taken (overdue once past their due date).
+    </div>
+{% endif %}
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}

@@ -1206,6 +1206,18 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Data-quality signal: a pass-or-fail recorded without attendance
+    # is reported as "not taken" (absent) - surface it for review.
+    needs_review = []
+    for reg in registrations:
+        if (
+            hasattr(reg, "result")
+            and reg.result
+            and not reg.result.attended
+            and reg.result.passed is not None
+        ):
+            needs_review.append(reg.user.get_full_name() or reg.user.username)
+
     if request.method == "POST":
         parsed = []
         errors = []
@@ -1255,6 +1267,7 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "needs_review": needs_review,
                 },
             )
 
@@ -1286,5 +1299,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "needs_review": needs_review,
         },
     )

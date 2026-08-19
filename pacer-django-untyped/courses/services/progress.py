@@ -768,8 +768,10 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                has_result = reg and hasattr(reg, "result")
+                result = reg.result if has_result else None
+                is_passed = has_result and result.attended and bool(result.passed)
+                is_failed = has_result and result.attended and result.passed is False
 
                 if is_failed:
                     tests_failed += 1
@@ -1165,10 +1167,16 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
+        result = getattr(registration, "result", None)
+
+        if result and not result.attended:
+            # Recorded absent: the test was not taken, whatever else is stored
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+
+        if result and result.passed is not None:
+            # Attended and graded
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
@@ -1177,10 +1185,5 @@ class ProgressCalculator:
             # Failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered or attended, no pass-or-fail recorded yet
         return TestStatus.REGISTERED_NOT_GRADED
