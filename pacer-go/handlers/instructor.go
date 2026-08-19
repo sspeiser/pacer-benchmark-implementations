@@ -201,9 +201,10 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			User      models.User
 			Pace      string
 			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			Status     string
+			UnitsDone  int
 			TotalUnits int
+			Failed     int
 		}
 
 		// Get total units count
@@ -231,6 +232,19 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
 
+			// A test counts as failed only when the student attended it and a
+			// failing result was recorded, with no attended pass anywhere.
+			db.QueryRow(`
+				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
+				JOIN tests t ON t.id = tr.test_id
+				JOIN test_results res ON res.test_registration_id = tr.id
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0 AND res.attended = 1
+				  AND t.id NOT IN (
+					  SELECT tr2.test_id FROM test_registrations tr2
+					  JOIN test_results res2 ON res2.test_registration_id = tr2.id
+					  WHERE tr2.user_id = ? AND res2.passed = 1 AND res2.attended = 1)`,
+				p.User.ID, course.ID, p.User.ID).Scan(&p.Failed)
+
 			participants = append(participants, p)
 		}
 
@@ -239,13 +253,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.Failed),
 					p.Status,
 				})
 			}
@@ -821,20 +836,22 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1`,
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1 AND res.attended = 1`,
 				p.User.ID, course.ID).Scan(&row.TestsPassed)
 
-			// A test counts as failed only when it has no passing result
-			// anywhere, so a retake that passed does not stay "failed".
+			// A test counts as failed only when the student attended it and a
+			// failing result was recorded, with no attended pass anywhere — so
+			// a retake that passed does not stay "failed", and an absence (or
+			// an ungraded test) is never a failure.
 			db.QueryRow(`
 				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0 AND res.attended = 1
 				  AND t.id NOT IN (
 					  SELECT tr2.test_id FROM test_registrations tr2
 					  JOIN test_results res2 ON res2.test_registration_id = tr2.id
-					  WHERE tr2.user_id = ? AND res2.passed = 1)`,
+					  WHERE tr2.user_id = ? AND res2.passed = 1 AND res2.attended = 1)`,
 				p.User.ID, course.ID, p.User.ID).Scan(&row.Failed)
 
 			var unit models.Unit
@@ -856,7 +873,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE t.course_id = ?
 				  AND NOT EXISTS (SELECT 1 FROM test_registrations tr
 				                 JOIN test_results res ON res.test_registration_id = tr.id
-				                 WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1)
+				                 WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1 AND res.attended = 1)
 				ORDER BY t.running_number ASC`, course.ID, p.User.ID).
 				Scan(&test.ID, &test.CourseID, &test.RunningNumber, &test.Title, &test.Description, &test.AfterUnitID); err == nil {
 				row.NextTest = &test

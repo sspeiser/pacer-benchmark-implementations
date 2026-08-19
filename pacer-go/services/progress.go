@@ -205,15 +205,28 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+// A test is failed only when the student attended and a failing result was
+// recorded. Attendance is authoritative: a recorded absence is a test the
+// student did not take (not yet due / overdue, never failed). A test that was
+// registered or attended but has no pass-or-fail decision yet is awaiting a
+// grade — never failed and never overdue.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// A recorded absence is treated exactly as a test the student has not
+	// taken, whatever else is stored against it.
+	if result != nil && !result.Attended {
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
+	if result != nil && result.Passed != nil {
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
@@ -564,9 +577,9 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 // loadTestRegistrationData loads the user's registrations, results and test
 // dates for the course's tests, aggregated by test number across every run:
 // a result recorded in one run and a result recorded in another both count
-// toward the same progress. A pass recorded in any run is the test's outcome
-// (it beats a failure recorded elsewhere); otherwise the most recent result
-// stands. regMap and regDateMap are keyed by test ID for the most recent
+// toward the same progress. Only an attended result decides the outcome: an
+// attended pass beats a failure recorded elsewhere, and a failure beats a
+// mere absence. regMap and regDateMap are keyed by test ID for the most recent
 // registration; resultMap and resultDateMap by test ID for the effective
 // result.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
@@ -652,21 +665,51 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		return
 	}
 
-	// Aggregate by test number across every run: a pass recorded in any run
-	// beats a failure recorded elsewhere; otherwise the most recent result stands.
+	// Aggregate by test number across every run. Attendance is authoritative:
+	// only an attended result decides the outcome, and an attended pass beats
+	// a failure recorded elsewhere. A failure beats a mere absence; an
+	// attended test with no decision yet stands above an absence; otherwise
+	// the most recent record stands (an absence, i.e. a test not taken).
 	for testID, regIDs := range regsByTest {
+		var pass, fail, attendedUngraded, absent *models.TestResult
 		for _, regID := range regIDs {
 			res, ok := resultsByReg[regID]
 			if !ok {
 				continue
 			}
-			if res.Passed != nil && *res.Passed {
-				resultMap[testID] = res
+			if !res.Attended {
+				if absent == nil {
+					absent = res
+				}
+				continue
+			}
+			switch {
+			case res.Passed != nil && *res.Passed:
+				pass = res
+			case res.Passed != nil && fail == nil:
+				fail = res
+			case attendedUngraded == nil:
+				attendedUngraded = res
+			}
+			if pass != nil {
 				break
 			}
-			if _, exists := resultMap[testID]; !exists {
-				resultMap[testID] = res
-			}
+		}
+		var effective *models.TestResult
+		switch {
+		case pass != nil:
+			effective = pass
+		case fail != nil:
+			effective = fail
+		case attendedUngraded != nil:
+			effective = attendedUngraded
+		default:
+			effective = absent
+		}
+		// A test with a registration but no result at all has no effective
+		// result: leave it out of the map, as before.
+		if effective != nil {
+			resultMap[testID] = effective
 		}
 	}
 
