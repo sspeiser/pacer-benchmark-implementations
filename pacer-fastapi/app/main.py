@@ -44,8 +44,17 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_score(value: float | int | None) -> str:
+    """Render a recorded score exactly as entered: whole values without a trailing .0."""
+    if value is None:
+        return ""
+    v = float(value)
+    return str(int(v)) if v.is_integer() else repr(v)
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_score"] = format_score
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow

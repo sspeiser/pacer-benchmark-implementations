@@ -269,6 +269,15 @@ class ProgressCalculator:
         now: datetime,
     ) -> TestStatus:
         if result:
+            if not result.attended:
+                # Attendance is authoritative: a recorded absence means the test
+                # was not taken — never a failure, just not yet due or overdue.
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            if result.passed is None:
+                # Attended but not graded yet: not a failure, and not overdue.
+                return TestStatus.REGISTERED_NOT_GRADED
             if result.passed:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
@@ -377,8 +386,8 @@ class ProgressCalculator:
                 continue
             # Aggregate across runs by test number: a passed result in any
             # run wins; otherwise keep the most recent registration.
-            reg_passed = bool(reg.result and reg.result.passed)
-            current_passed = bool(current.result and current.result.passed)
+            reg_passed = bool(reg.result and reg.result.attended and reg.result.passed)
+            current_passed = bool(current.result and current.result.attended and current.result.passed)
             if reg_passed != current_passed:
                 if reg_passed:
                     reg_by_test[reg.test_id] = reg
