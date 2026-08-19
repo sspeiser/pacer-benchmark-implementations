@@ -1206,6 +1206,16 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Results that carry a pass/fail decision but no recorded attendance are
+    # reported as tests that were not taken; flag them for review.
+    flagged_results = [
+        reg
+        for reg in registrations
+        if hasattr(reg, "result") and reg.result is not None
+        and reg.result.passed is not None
+        and not reg.result.attended
+    ]
+
     if request.method == "POST":
         parsed = []
         errors = []
@@ -1255,6 +1265,7 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "flagged_results": flagged_results,
                 },
             )
 
@@ -1286,5 +1297,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "flagged_results": flagged_results,
         },
     )
