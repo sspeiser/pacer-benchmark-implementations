@@ -23,7 +23,7 @@ import math
 from datetime import datetime, time, timedelta
 from enum import Enum
 
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.utils import timezone
 
 
@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count = None,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -364,7 +366,7 @@ class ProgressCalculator:
             test__course=self.course,
             user_id__in=participant_ids,
             test_date__course_run__course=self.course,
-        ).select_related("result", "test")
+        ).exclude(test_date__course_run__status="demo").select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup = {}
         for reg in all_registrations:
@@ -609,7 +611,11 @@ class ProgressCalculator:
         from courses.models import CourseRunEnrollment, CourseUser
 
         enrollments = (
-            CourseRunEnrollment.objects.filter(course_run=course_run)
+            CourseRunEnrollment.objects.filter(
+                course_run=course_run,
+                user__is_staff=False,
+                user__is_superuser=False,
+            )
             .select_related("user")
             .order_by("user__username")
         )
@@ -649,6 +655,7 @@ class ProgressCalculator:
         participant_list: list of User objects
         """
         from courses.models import (
+            CourseRunEnrollment,
             Test,
             TestRegistration,
             Unit,
@@ -673,7 +680,7 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=user_ids,
-        ).select_related("result", "test", "test_date")
+        ).exclude(test_date__course_run__status="demo").select_related("result", "test", "test_date")
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -752,15 +759,15 @@ class ProgressCalculator:
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
 
+                if is_passed:
+                    tests_completed += 1
                 if is_failed:
                     tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if reg is None and not is_passed:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -806,6 +813,17 @@ class ProgressCalculator:
                     status=status,
                 )
             )
+
+        # Number of runs each participant is enrolled in across the course
+        enrollment_counts = {
+            row["user_id"]: row["count"]
+            for row in CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=user_ids
+            ).values("user_id").annotate(count=Count("id"))
+        }
+
+        for row in results:
+            row.course_runs_count = enrollment_counts.get(row.user_id, 0)
 
         return results
 
