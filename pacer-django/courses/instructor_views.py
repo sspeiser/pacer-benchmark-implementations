@@ -17,11 +17,11 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -336,7 +336,10 @@ def manage_course_runs(
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates__id", distinct=True),
-            num_enrolled=Count("enrollments__id", distinct=True),
+            # Staff-role users never count toward progression figures.
+            num_enrolled=Count(
+                "enrollments__id", distinct=True, filter=Q(enrollments__user__is_staff=False)
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -603,6 +606,26 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Runs of the course each enrolled participant is already in; the move
+    # control offers the remaining runs only.
+    all_runs = list(
+        CourseRun.objects.filter(course=course).order_by("start_date", "id")
+    )
+    enrolled_ids_by_user: dict[int, set[int]] = {}
+    enrollment_user_ids = {e.user_id for e in enrollments}
+    for other in CourseRunEnrollment.objects.filter(user_id__in=enrollment_user_ids):
+        enrolled_ids_by_user.setdefault(other.user_id, set()).add(other.course_run_id)
+
+    enrollment_rows: list[dict[str, Any]] = []
+    for enrollment in enrollments:
+        enrolled_ids = enrolled_ids_by_user.get(enrollment.user_id, set())
+        enrollment_rows.append(
+            {
+                "enrollment": enrollment,
+                "move_options": [run for run in all_runs if run.id not in enrolled_ids],
+            }
+        )
+
     all_participants = (
         CourseUser.objects.filter(course=course, is_participant=True)
         .select_related("user")
@@ -621,10 +644,64 @@ def course_run_enrollments(
             "ctx": ctx,
             "active_tab": "course_run_enrollments",
             "course_run": course_run,
-            "enrollments": enrollments,
+            "enrollment_rows": enrollment_rows,
             "selectable_participants": selectable_participants,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_move_enrollment(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    enrollment_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """Move a participant from this run to another run of the course.
+
+    The participant keeps their test results; only the enrollment changes.
+    The target run must be one the participant is not yet enrolled in.
+    """
+    assert ctx is not None
+
+    def _back() -> HttpResponseRedirect:
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    if request.method != "POST":
+        return _back()
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment,
+        id=enrollment_id,
+        course_run__course=ctx.course,
+    )
+    source_run = enrollment.course_run
+    target_run = get_object_or_404(
+        CourseRun, id=request.POST.get("target_run_id"), course=ctx.course
+    )
+
+    already_enrolled = CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).exists()
+
+    if target_run.id == source_run.id or already_enrolled:
+        messages.warning(
+            request, f"{enrollment.user.username} is already enrolled in {target_run.title}."
+        )
+        return _back()
+
+    enrollment.course_run = target_run
+    enrollment.save(update_fields=["course_run"])
+
+    messages.success(
+        request, f"Moved {enrollment.user.username} to {target_run.title}."
+    )
+
+    return _back()
 
 
 @login_required

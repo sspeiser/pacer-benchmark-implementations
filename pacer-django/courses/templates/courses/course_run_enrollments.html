@@ -20,7 +20,7 @@
     {% endif %}
 
     <h2>Enrolled participants</h2>
-    {% if enrollments %}
+    {% if enrollment_rows %}
     <table>
         <thead>
             <tr>
@@ -29,7 +29,8 @@
             </tr>
         </thead>
         <tbody>
-        {% for enrollment in enrollments %}
+        {% for row in enrollment_rows %}
+            {% with enrollment=row.enrollment %}
             <tr>
                 <td>
                     <strong>{{ enrollment.user.username }}</strong>
@@ -40,8 +41,22 @@
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
+                    {% if row.move_options %}
+                    <form method="post" action="{% url 'courses:course_run_move_enrollment' course.slug course_run.id enrollment.id %}" class="inline">
+                        {% csrf_token %}
+                        <label>
+                            <select name="target_run_id">
+                                {% for run in row.move_options %}
+                                <option value="{{ run.id }}">{{ run.title }}</option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                        <button type="submit" class="btn-secondary">Move to another run</button>
+                    </form>
+                    {% endif %}
                 </td>
             </tr>
+            {% endwith %}
         {% endfor %}
         </tbody>
     </table>

@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -191,6 +191,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs: int = 0
 
     @property
     def units_percentage(self) -> int:
@@ -612,7 +613,7 @@ class ProgressCalculator:
 
         enrollments = CourseRunEnrollment.objects.filter(
             course_run=course_run
-        ).select_related("user")
+        ).exclude(user__is_staff=True).select_related("user")
         user_ids = [e.user_id for e in enrollments]
 
         if not user_ids:
@@ -641,6 +642,8 @@ class ProgressCalculator:
     ) -> list[ParticipantOverviewRow]:
         """Build overview rows for the given participants against their runs."""
         from courses.models import (
+            CourseRun,
+            CourseRunEnrollment,
             Test,
             TestRegistration,
             Unit,
@@ -660,11 +663,29 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results.
+        # Results recorded at a Demo run's test dates never count toward
+        # progression figures (a Demo enrollment must not leak in).
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        ).exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        all_registrations = all_registrations.select_related("result", "test", "test_date")
+
+        # Count the number of (non-Demo) course runs each participant is
+        # enrolled in; this count is the same regardless of which run's
+        # overview is open.
+        run_counts = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course_id=self.course.id,
+                user_id__in=participant_ids,
+            ).exclude(course_run__status=CourseRun.Status.DEMO)
+            .values("user_id")
+            .annotate(course_runs=Count("id"))
+        )
+        course_runs_by_user: dict[int, int] = {
+            row["user_id"]: row["course_runs"] for row in run_counts
+        }
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -744,15 +765,18 @@ class ProgressCalculator:
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
 
+                # Aggregate results by test number across every run the
+                # participant is enrolled in; these figures do not depend on
+                # this run's test dates.
                 if is_failed:
                     tests_failed += 1
+                if is_passed:
+                    tests_completed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if not is_passed and not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -796,6 +820,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs=course_runs_by_user.get(user.id, 0),
                 )
             )
 
