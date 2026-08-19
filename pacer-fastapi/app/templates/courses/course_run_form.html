@@ -9,6 +9,7 @@
   <div class="alert alert-error">{{ form_error }}</div>
 {% endif %}
 
+{% if can_manage %}
 <form method="post" action="{{ form_action if form_action else request.url.path }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -94,4 +95,5 @@
     </div>
   </div>
 </form>
+{% endif %}
 {% endblock %}
