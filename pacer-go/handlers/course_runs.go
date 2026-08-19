@@ -67,7 +67,9 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			       cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status,
 			       u.username,
 			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
-			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id)
+			       (SELECT COUNT(*) FROM course_run_enrollments cre
+			          JOIN users u ON u.id = cre.user_id
+			          WHERE cre.course_run_id = cr.id AND u.is_staff = 0)
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id
 			WHERE `+strings.Join(where, " AND ")+`
