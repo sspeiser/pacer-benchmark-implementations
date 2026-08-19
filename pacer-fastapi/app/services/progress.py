@@ -141,6 +141,7 @@ class RunParticipantInfo:
     username: str
     email: str
     full_name: str
+    course_runs: int
     completed_units: int
     total_units: int
     passed_tests: int
@@ -277,6 +278,51 @@ class ProgressCalculator:
             return UnitStatus.NOT_YET_DUE
         return UnitStatus.NOT_STARTED
 
+    def _best_registrations_for_user(self, user_id: int) -> dict[int, TestRegistration]:
+        """The user's best registration per test number, aggregated across runs.
+
+        Test results are aggregated by test number across every run the
+        participant has results in, so a result recorded in one run and a
+        result recorded in another count toward the same course progress.
+        Results recorded in a *Demo* run are excluded so a demo enrollment
+        can never leak into a real run's figures.
+        """
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .all()
+        )
+        reg_by_test: dict[int, TestRegistration] = {}
+        for reg in registrations:
+            # Keep the most recent
+            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+                reg_by_test[reg.test_id] = reg
+        return reg_by_test
+
+    def _course_run_count_for_user(self, user_id: int) -> int:
+        """Number of (non-demo) runs of this course the user is enrolled in.
+
+        Demo-run enrollments never contribute to any count, and the figure
+        reads the same regardless of which run's overview is open.
+        """
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
     def _calculate_test_status(
         self,
         test: Test,
@@ -373,19 +419,9 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
-        registrations = (
-            self.db.query(TestRegistration)
-            .filter(TestRegistration.user_id == user_id)
-            .join(TestRegistration.test)
-            .filter(Test.course_id == self.course.id)
-            .all()
-        )
-        reg_by_test: dict[int, TestRegistration] = {}
-        for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
+        # Build test registrations and results — aggregated by test number
+        # across every run, with *Demo*-run results excluded.
+        reg_by_test = self._best_registrations_for_user(user_id)
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -483,7 +519,15 @@ class ProgressCalculator:
         return participants
 
     def get_run_participant_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
-        """Return the same per-participant figures, scoped to one run's enrolled roster."""
+        """Return the same per-participant figures, scoped to one run's enrolled roster.
+
+        Staff-role users never appear on a run's overview, and a *Demo* run's
+        roster is empty: an enrollment made in a *Demo* run never contributes
+        to any list or count shown on a run's overview.
+        """
+        if course_run.status == "demo":
+            return []
+
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run.id)
@@ -494,6 +538,8 @@ class ProgressCalculator:
         participants: list[RunParticipantInfo] = []
         for enrollment in enrollments:
             user = enrollment.user
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -514,6 +560,7 @@ class ProgressCalculator:
                     username=user.username,
                     email=user.email,
                     full_name=user.full_name,
+                    course_runs=self._course_run_count_for_user(user.id),
                     completed_units=sum(
                         1
                         for ui in unit_infos
