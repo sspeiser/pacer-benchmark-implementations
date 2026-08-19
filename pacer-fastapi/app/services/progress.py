@@ -79,7 +79,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -289,19 +289,32 @@ class ProgressCalculator:
         # Results are aggregated by test number across every non-Demo run, so
         # a pass recorded in one run counts even if another run holds a
         # different result for the same test.
+        #
+        # A test is failed only when the student attended and a failing
+        # result was recorded. Attendance is authoritative: a recorded
+        # absence means the test was not taken (not yet due / overdue),
+        # whatever pass/fail value may be stored against it. A test that
+        # was registered for or sat but has no pass/fail decision recorded
+        # is awaiting a grade — never failed, and never overdue either.
         if results:
-            passed = [r for r in results if r.passed]
-            if passed:
-                if due_date and any(
-                    r.test_registration is not None
-                    and r.test_registration.test_date is not None
-                    and r.test_registration.test_date.scheduled_at > due_date
-                    for r in passed
-                ):
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            attended = [r for r in results if r.attended]
+            if attended:
+                passed = [r for r in attended if r.passed is True]
+                if passed:
+                    if due_date and any(
+                        r.test_registration is not None
+                        and r.test_registration.test_date is not None
+                        and r.test_registration.test_date.scheduled_at > due_date
+                        for r in passed
+                    ):
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+                if any(r.passed is False for r in attended):
+                    return TestStatus.FAILED
+                # Attended, but no pass/fail decision recorded yet.
+                return TestStatus.REGISTERED_NOT_GRADED
+            # Only absences on record: the test was not taken.
+        elif registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE

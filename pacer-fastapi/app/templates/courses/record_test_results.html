@@ -36,6 +36,9 @@
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
+              {% if reg.result and reg.result.passed is not none and not reg.result.attended %}
+                <div class="small" style="color:var(--warning)">Pass/fail recorded without attendance &mdash; review</div>
+              {% endif %}
             </td>
             <td>
               <input type="number" name="score_{{ reg.id }}" step="any" style="width:90px"
