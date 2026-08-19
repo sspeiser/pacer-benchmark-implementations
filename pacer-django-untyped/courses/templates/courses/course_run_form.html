@@ -13,6 +13,7 @@
     <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
 </div>
 
+{% if ctx.is_instructor %}
 <form method="post" novalidate>
     {% csrf_token %}
     {% if form.non_field_errors %}
@@ -40,5 +41,6 @@
         <button type="submit" class="btn-primary">{% if form.instance.pk %}Save changes{% else %}Create course run{% endif %}</button>
     </div>
 </form>
+{% endif %}
 
 {% endblock %}
