@@ -204,6 +204,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Status    string
 			UnitsDone int
 			TotalUnits int
+			Failed    int
 		}
 
 		// Get total units count
@@ -227,6 +228,8 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
 				p.User.ID, course.ID).Scan(&p.UnitsDone)
 
+			p.Failed = countFailedTests(db, course.ID, p.User.ID)
+
 			// Compute RAG status
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
@@ -239,13 +242,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.Failed),
 					p.Status,
 				})
 			}
@@ -824,18 +828,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1`,
 				p.User.ID, course.ID).Scan(&row.TestsPassed)
 
-			// A test counts as failed only when it has no passing result
-			// anywhere, so a retake that passed does not stay "failed".
-			db.QueryRow(`
-				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
-				JOIN tests t ON t.id = tr.test_id
-				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0
-				  AND t.id NOT IN (
-					  SELECT tr2.test_id FROM test_registrations tr2
-					  JOIN test_results res2 ON res2.test_registration_id = tr2.id
-					  WHERE tr2.user_id = ? AND res2.passed = 1)`,
-				p.User.ID, course.ID, p.User.ID).Scan(&row.Failed)
+			row.Failed = countFailedTests(db, course.ID, p.User.ID)
 
 			var unit models.Unit
 			if err := db.QueryRow(`
@@ -1193,6 +1186,26 @@ func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 func flashAndBack(w http.ResponseWriter, r *http.Request, message, url string) {
 	SetFlash(w, FlashMessage{Type: "error", Message: message})
 	http.Redirect(w, r, url, http.StatusFound)
+}
+
+// countFailedTests counts a participant's failed tests: only tests the
+// student attended and a failing result was recorded for, with no passing
+// result for the test anywhere. A test the student was absent from, or that
+// has no pass/fail recorded, never counts — the count does not rise merely
+// because the due date has passed.
+func countFailedTests(db *sql.DB, courseID, userID int64) int {
+	var n int
+	db.QueryRow(`
+		SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 0
+		  AND t.id NOT IN (
+			  SELECT tr2.test_id FROM test_registrations tr2
+			  JOIN test_results res2 ON res2.test_registration_id = tr2.id
+			  WHERE tr2.user_id = ? AND res2.passed = 1)`,
+		userID, courseID, userID).Scan(&n)
+	return n
 }
 
 // parseExcludedWeeks parses the comma-separated week numbers from the form.

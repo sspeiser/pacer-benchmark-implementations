@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -301,7 +302,21 @@ func parseTemplates(database *sql.DB) (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// A typed nil pointer (e.g. a nil *bool) is non-nil as an
+			// interface value, so check the underlying value for kinds that
+			// can be nil.
+			rv := reflect.ValueOf(v)
+			switch rv.Kind() {
+			case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Interface, reflect.Chan, reflect.Func:
+				return rv.IsNil()
+			default:
+				return false
+			}
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
