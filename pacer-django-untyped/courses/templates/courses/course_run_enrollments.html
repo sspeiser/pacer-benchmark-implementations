@@ -11,6 +11,10 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if not ctx.is_instructor %}
+        <div class="alert alert-error">Only instructors can change enrollments.</div>
+    {% endif %}
+
     {% if messages %}
         <div class="messages">
         {% for message in messages %}
@@ -35,6 +39,7 @@
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
                 <td>
+                    {% if ctx.is_instructor %}
                     <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id enrollment.id %}" class="inline">
                         {% csrf_token %}
                         <button type="submit">Remove from run</button>
@@ -53,6 +58,7 @@
                         <button type="submit">Move to another run</button>
                     </form>
                     {% endif %}
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -62,6 +68,7 @@
     <p class="muted">No participants enrolled in this course run yet.</p>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <h3>Enroll participant</h3>
     {% if enrollment_options %}
     <form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">
@@ -78,6 +85,7 @@
     </form>
     {% else %}
     <p class="muted">All course participants are already enrolled in this run.</p>
+    {% endif %}
     {% endif %}
 </section>
 

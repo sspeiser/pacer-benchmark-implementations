@@ -534,22 +534,32 @@ def course_run_overview(
     )
 
 
+NOT_INSTRUCTOR_MESSAGE = "Only instructors can change enrollments."
+
+
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     Enrollments page for a course run.
 
-    Lists the participants enrolled in this run. Enrolling a course
-    participant into the run is handled as the single POST action.
+    Visible to any participant of the course. Only instructors see and
+    may use the enroll, move and remove controls; everyone else is told
+    why on the page itself and any mutation attempt is refused.
     """
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, NOT_INSTRUCTOR_MESSAGE)
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         course_user = get_object_or_404(
             CourseUser,
             id=request.POST.get("course_user_id"),
@@ -622,14 +632,20 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
-    """Remove a participant from a course run."""
+    """Remove a participant from a course run (instructors only)."""
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        messages.error(request, NOT_INSTRUCTOR_MESSAGE)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -649,11 +665,11 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
-    """Move a participant from one course run to another.
+    """Move a participant from one course run to another (instructors only).
 
     Deletes the enrollment in the current run and creates one in the
     selected run. Recorded test results stay untouched.
@@ -661,6 +677,12 @@ def course_run_move_enrollment(
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        messages.error(request, NOT_INSTRUCTOR_MESSAGE)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
