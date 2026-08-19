@@ -71,7 +71,9 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 	return &ProgressCalculator{db: db, course: course}
 }
 
-// loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// loadEnrolledRuns returns enrolled course runs for a user, ordered by
+// sequence. Demo runs are excluded: an enrollment made in a Demo run must not
+// contribute to the participant's progress figures.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
@@ -79,7 +81,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'DEMO'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -557,7 +559,14 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData picks the effective registration per test, plus
+// its result and test date. Results are aggregated by test number across
+// every run the user has ever been enrolled in: a result recorded in one run
+// and a result recorded in another both count toward the same course
+// progress. For each test a passing result wins over a failed one, which
+// wins over a pending (ungraded) registration; within a class the most
+// recent registration is kept. Registrations made through Demo runs are
+// excluded, so a Demo-run result never contributes to a real run's figures.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,38 +577,37 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'DEMO'
+		ORDER BY tr.registered_at DESC, tr.id DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
+	regByID := make(map[int64]*models.TestRegistration)
+	idsByTest := make(map[int64][]int64)
 	var regIDs []int64
-	var testDateIDs []int64
 	for rows.Next() {
 		var r models.TestRegistration
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
-		}
+		copy := r
+		regByID[r.ID] = &copy
+		idsByTest[r.TestID] = append(idsByTest[r.TestID], r.ID)
+		regIDs = append(regIDs, r.ID)
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
+	// Load results for all of those registrations
 	for _, regID := range regIDs {
 		var res models.TestResult
 		scanErr := p.db.QueryRow(`
@@ -614,8 +622,28 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		}
 	}
 
-	// Load test dates
-	for _, tdID := range testDateIDs {
+	// Pick the effective registration per test: a passing result anywhere
+	// counts, otherwise the most recent failed one, otherwise the most recent
+	// pending one.
+	for testID, ids := range idsByTest {
+		picked := int64(0)
+		found := false
+		for _, id := range ids {
+			if !found {
+				picked, found = id, true
+			}
+			res, graded := resultMap[id]
+			if graded && res.Passed != nil && *res.Passed {
+				picked = id
+				break
+			}
+		}
+		regMap[testID] = regByID[picked]
+	}
+
+	// Load test dates for the picked registrations
+	for _, reg := range regMap {
+		tdID := reg.TestDateID
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
