@@ -27,6 +27,10 @@
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+    <div class="mt mb">
+        <button type="submit" class="btn-primary">Save Results</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+    </div>
     <table>
         <thead>
             <tr>
@@ -36,6 +40,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -69,18 +74,51 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select name="new_test_{{ reg.id }}">
+                        {% for t in all_tests %}
+                        <option value="{{ t.pk }}" {% if t.pk == reg.change_test_default.pk %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_test" value="{{ reg.id }}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-    </div>
 </form>
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+<p class="muted">No registrations for this test date yet. Add a participant who showed up, below.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<section class="card mt mb">
+    <h2>Add a participant who showed up but was not registered</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="mt mb">
+            <label>
+                Participant
+                <select name="add_user_id">
+                    {% for course_user in participants %}
+                    <option value="{{ course_user.user_id }}">{{ course_user.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            &nbsp;&nbsp;
+            <label>
+                Test
+                <select name="add_test_id">
+                    <option value="">Next not yet passed (default)</option>
+                    {% for t in all_tests %}
+                    <option value="{{ t.pk }}">{{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            &nbsp;&nbsp;
+            <input type="submit" name="add_participant" value="Add participant" class="btn-primary">
+        </div>
+    </form>
+</section>
 
 {% endblock %}
