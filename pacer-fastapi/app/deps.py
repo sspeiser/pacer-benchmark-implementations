@@ -68,6 +68,16 @@ def require_instructor(
     return ctx
 
 
+def require_course_access(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    """Course-run pages are viewable by any participant of the course or a staff user."""
+    if not (ctx.has_course_access or current_user.is_staff):
+        raise HTTPException(status_code=403, detail="Course access required")
+    return ctx
+
+
 def require_instructor_or_staff(
     ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),

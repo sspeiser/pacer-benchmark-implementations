@@ -19,6 +19,7 @@ from app.deps import (
     CourseContext,
     get_course_context,
     get_current_user,
+    require_course_access,
     require_instructor,
     require_instructor_or_staff,
 )
@@ -825,13 +826,21 @@ def course_run_overview(
 
 # ---- Run enrollments ----
 
+def _instructor_authorized(ctx: CourseContext, current_user: User) -> bool:
+    """An instructor of the course or a staff user may change enrollments."""
+    return ctx.is_instructor or current_user.is_staff
+
+
+ENROLLMENT_DENIED = "Only instructors can change enrollments."
+
+
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments(
     slug: str,
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -885,6 +894,7 @@ def course_run_enrollments(
             "enrollments": enrollments,
             "candidates": candidates,
             "move_targets": move_targets,
+            "can_change_enrollments": _instructor_authorized(ctx, current_user),
         }
     )
     return _templates().TemplateResponse(request, "courses/courserun_enrollments.html", base)
@@ -897,12 +907,18 @@ async def course_run_enroll_post(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+    if not _instructor_authorized(ctx, current_user):
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, ENROLLMENT_DENIED, "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -911,8 +927,6 @@ async def course_run_enroll_post(
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
-
-    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
 
     existing = (
         db.query(CourseRunEnrollment)
@@ -957,12 +971,18 @@ async def course_run_remove_post(
     user_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+    if not _instructor_authorized(ctx, current_user):
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, ENROLLMENT_DENIED, "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1002,12 +1022,18 @@ async def course_run_move_post(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor_or_staff),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    redirect_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+    if not _instructor_authorized(ctx, current_user):
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
+        add_flash(redirect, request, ENROLLMENT_DENIED, "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:

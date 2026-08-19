@@ -8,6 +8,11 @@
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">&larr; Back to course run</a>
 </div>
 
+{% if not can_change_enrollments %}
+  <div class="alert alert-error" style="max-width:600px">Only instructors can change enrollments.</div>
+{% endif %}
+
+{% if can_change_enrollments %}
 <div class="card mb" style="max-width:600px">
   <h2>Enroll participant</h2>
   {% if candidates %}
@@ -29,6 +34,7 @@
     <p class="muted">All course participants are already enrolled in this run.</p>
   {% endif %}
 </div>
+{% endif %}
 
 <h2>Enrolled in this run</h2>
 {% if enrollments %}
@@ -38,7 +44,7 @@
         <th>Name</th>
         <th>Email</th>
         <th>Enrolled at</th>
-        <th>Actions</th>
+        {% if can_change_enrollments %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -47,6 +53,7 @@
           <td>{{ enrollment.user.full_name }}</td>
           <td>{{ enrollment.user.email }}</td>
           <td>{{ enrollment.enrolled_at | format_datetime }}</td>
+          {% if can_change_enrollments %}
           <td>
             <div class="flex" style="gap:0.5rem;flex-wrap:wrap;align-items:center">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/remove">
@@ -66,6 +73,7 @@
               {% endif %}
             </div>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
