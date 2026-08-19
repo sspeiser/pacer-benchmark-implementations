@@ -35,6 +35,9 @@
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
+                {{if and .Result (not .Result.Attended) .Result.Passed}}<br>
+                <span class="small" style="color:var(--warning);">⚠ Pass/fail recorded while attendance is marked “No” — attendance is authoritative; this result is reported as not taken.</span>
+                {{end}}
             </td>
             <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
             <td>

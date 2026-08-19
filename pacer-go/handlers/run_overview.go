@@ -132,6 +132,8 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 			JOIN course_runs cr ON cr.id = td.course_run_id
 			JOIN test_results res ON res.test_registration_id = tr.id
 			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO'`, course.ID, p.User.ID).Scan(&p.TestsDone)
+		// Failed = attended AND graded as failing. Absences and ungraded
+		// results never count, even after the due date has passed.
 		db.QueryRow(`
 			SELECT COUNT(DISTINCT tr.test_id)
 			FROM test_registrations tr
@@ -139,7 +141,8 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 			JOIN test_dates td ON td.id = tr.test_date_id
 			JOIN course_runs cr ON cr.id = td.course_run_id
 			JOIN test_results res ON res.test_registration_id = tr.id
-			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO' AND res.passed = 0`, course.ID, p.User.ID).Scan(&p.Failed)
+			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO'
+			  AND res.attended = 1 AND res.passed = 0`, course.ID, p.User.ID).Scan(&p.Failed)
 		p.TotalTests = totalTests
 
 		// Course runs: how many runs the participant is enrolled in, read the
