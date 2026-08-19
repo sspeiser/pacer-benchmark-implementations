@@ -1322,8 +1322,9 @@ async def test_results_post(
         .all()
     )
 
-    # Parse and validate all scores before touching anything, so that a
-    # rejected value is never silently saved or clamped.
+    # Parse and validate only the scores that were actually submitted, so that
+    # an omitted field never clobbers an already stored value. A rejected value
+    # (out of range / not a number) is never saved or clamped.
     parsed_scores: dict[int, float | None] = {}
     errors: list[str] = []
     for reg in registrations:
@@ -1350,19 +1351,35 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
+        score_key = f"score_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
+        current = reg.result
 
-        attended = attended_key in form
-        passed_str = form.get(passed_key, "")
-        notes = str(form.get(notes_key, ""))
-        score = parsed_scores[reg.id]
+        # A field that was not part of the submission keeps its stored value.
+        if attended_key in form:
+            attended = True
+        elif score_key in form and passed_key in form and notes_key in form:
+            # Full row submitted (browser form): an untouched checkbox means absent.
+            attended = False
+        else:
+            attended = current.attended if current else False
 
-        passed: bool | None = None
-        if passed_str == "true":
-            passed = True
-        elif passed_str == "false":
-            passed = False
+        score = parsed_scores[reg.id] if score_key in form else current.percentage if current else None
+
+        passed: bool | None
+        if passed_key in form:
+            passed_str = form.get(passed_key, "")
+            if passed_str == "true":
+                passed = True
+            elif passed_str == "false":
+                passed = False
+            else:
+                passed = None
+        else:
+            passed = current.passed if current else None
+
+        notes = str(form.get(notes_key, "")) if notes_key in form else current.notes if current else ""
 
         if reg.result:
             reg.result.attended = attended
@@ -1371,7 +1388,7 @@ async def test_results_post(
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
-        else:
+        elif attended_key in form or score_key in form or passed_key in form or notes_key in form:
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,

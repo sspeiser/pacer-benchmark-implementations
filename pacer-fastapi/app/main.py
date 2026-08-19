@@ -44,8 +44,19 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_percentage(value: float | int | None) -> str:
+    """Render a percentage without a trailing .0 (75.0 becomes '75')."""
+    if value is None:
+        return ""
+    number = float(value)
+    if number.is_integer():
+        return str(int(number))
+    return str(number)
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_percentage"] = format_percentage
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow

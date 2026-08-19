@@ -83,7 +83,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -268,17 +268,22 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+        # A test that was not taken: never registered, or recorded as absent.
+        # Attendance is authoritative — an absence stops any stored outcome from
+        # being reported (it is simply a not-yet-due / overdue test).
+        if registration is None or (result is not None and not result.attended):
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+        # Registered (or attended) but no pass/fail decision recorded yet —
+        # a recorded score alone is not a decision. Never failed, never overdue.
+        if result is None or result.passed is None:
             return TestStatus.REGISTERED_NOT_GRADED
-        if due_date is None or now < due_date:
-            return TestStatus.NOT_YET_DUE
-        return TestStatus.OVERDUE
+        if result.passed:
+            if due_date and registration and registration.test_date.scheduled_at > due_date:
+                return TestStatus.PASSED_LATE
+            return TestStatus.PASSED_ON_TIME
+        return TestStatus.FAILED
 
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
