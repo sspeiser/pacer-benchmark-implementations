@@ -52,6 +52,16 @@
             <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments/{{.EnrollmentID}}/remove" style="display:inline;">
                 <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
             </form>
+            {{if .MoveCandidates}}
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments/{{.EnrollmentID}}/move" style="display:inline-flex;gap:0.25rem;align-items:center;margin-left:0.5rem;">
+                <select name="target_run_id" style="width:auto;">
+                    {{range .MoveCandidates}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+                <button type="submit" class="btn">Move to another run</button>
+            </form>
+            {{end}}
         </td>
     </tr>
     {{end}}
