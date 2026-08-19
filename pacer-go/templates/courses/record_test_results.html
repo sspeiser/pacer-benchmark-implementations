@@ -16,6 +16,11 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
+{{if index .Data "UnattendedGrades"}}
+<div class="alert alert-warning">
+    {{ index .Data "UnattendedGrades" }} recorded result{{ if ne (index .Data "UnattendedGrades") 1 }}s{{ end }} carry a pass/fail decision, but the student is recorded as not attending. Attendance is authoritative, so these are not reported as passed or failed — please review.
+</div>
+{{end}}
 <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
         <thead>

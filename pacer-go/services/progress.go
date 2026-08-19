@@ -205,23 +205,37 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+// A test is failed only when the student attended it and a failing result was
+// recorded — nothing else is a failure. A recorded absence is a test the
+// student did not take: not yet due before the due date, overdue after. A test
+// that is registered for, or attended, but has no pass-or-fail decision
+// recorded yet is awaiting a grade — never failed, and never overdue, even
+// after the due date has passed.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	overdue := dueDate != nil && !now.Before(*dueDate)
 	if reg == nil {
-		if dueDate == nil || now.Before(*dueDate) {
-			return StatusNotYetDue
+		if overdue {
+			return StatusOverdue
 		}
-		return StatusOverdue
+		return StatusNotYetDue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
+	// Attendance is authoritative: an absence is not an outcome at all.
+	if result != nil && !result.Attended {
+		if overdue {
+			return StatusOverdue
 		}
-		return StatusFailed
+		return StatusNotYetDue
 	}
-	return StatusRegisteredNotGraded
+	if result == nil || result.Passed == nil {
+		return StatusRegisteredNotGraded
+	}
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
@@ -444,6 +458,24 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 		return ParticipantYellow, nil
 	}
 	return ParticipantGreen, nil
+}
+
+// FailedTestCount returns the number of a user's tests that are reported as
+// failed: attended with a failing result recorded. A test that is ungraded, or
+// that the user was absent from, never counts — the figure does not rise
+// merely because a due date has passed.
+func (p *ProgressCalculator) FailedTestCount(userID int64, pace string) (int, error) {
+	tests, err := p.ComputeTestsWithStatus(userID, pace)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, t := range tests {
+		if t.Status == StatusFailed {
+			count++
+		}
+	}
+	return count, nil
 }
 
 // loadUnits loads all units for the course ordered by running_number.

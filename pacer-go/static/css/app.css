@@ -52,7 +52,8 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-completed, .status.status-passed, .status.status-green { background: #dcfce7; color: var(--success); }
 .status.status-progress, .status.status-blue { background: #dbeafe; color: var(--accent); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
-.status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
+.status.status-registered { background: var(--bg); color: var(--muted); }
+.status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
 .status.status-active { background: #dbeafe; color: var(--accent); }
 .status.status-demo { background: #f3e8ff; color: #6d28d9; }

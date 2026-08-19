@@ -198,12 +198,13 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
-			TotalUnits int
+			User        models.User
+			Pace        string
+			GrantedAt   time.Time
+			Status      string
+			UnitsDone   int
+			TotalUnits  int
+			FailedTests int
 		}
 
 		// Get total units count
@@ -231,6 +232,11 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
 
+			// Failed tests: attended and graded as failing. Ungraded and absent
+			// tests never count, whatever their due date.
+			failed, _ := pc.FailedTestCount(p.User.ID, p.Pace)
+			p.FailedTests = failed
+
 			participants = append(participants, p)
 		}
 
@@ -239,13 +245,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.FailedTests),
 					p.Status,
 				})
 			}
@@ -824,18 +831,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1`,
 				p.User.ID, course.ID).Scan(&row.TestsPassed)
 
-			// A test counts as failed only when it has no passing result
-			// anywhere, so a retake that passed does not stay "failed".
-			db.QueryRow(`
-				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
-				JOIN tests t ON t.id = tr.test_id
-				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0
-				  AND t.id NOT IN (
-					  SELECT tr2.test_id FROM test_registrations tr2
-					  JOIN test_results res2 ON res2.test_registration_id = tr2.id
-					  WHERE tr2.user_id = ? AND res2.passed = 1)`,
-				p.User.ID, course.ID, p.User.ID).Scan(&row.Failed)
+			// A test counts as failed only when the participant attended it and
+			// a failing result was recorded — a passing result anywhere beats a
+			// failure (a retake that passed does not stay failed), an absence is
+			// not a failure, and an ungraded test is never failed, whatever its
+			// due date.
+			row.Failed, _ = pc.FailedTestCount(p.User.ID, pace)
 
 			var unit models.Unit
 			if err := db.QueryRow(`
@@ -1931,6 +1932,16 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			registrations = append(registrations, row)
 		}
 
+		// Surface contradictory records for review: a pass/fail decision on a
+		// test the student was recorded as not attending. Attendance is
+		// authoritative, so such a result is not reported as passed or failed.
+		var unattendedGrades int
+		for _, reg := range registrations {
+			if reg.Result != nil && reg.Result.Passed != nil && !reg.Result.Attended {
+				unattendedGrades++
+			}
+		}
+
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
 			User:       user,
 			Course:     course,
@@ -1938,8 +1949,9 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"TestDate":      td,
-				"Registrations": registrations,
+				"TestDate":         td,
+				"Registrations":    registrations,
+				"UnattendedGrades": unattendedGrades,
 			},
 		})
 	}
