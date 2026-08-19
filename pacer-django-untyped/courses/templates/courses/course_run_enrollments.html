@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block course_content %}
 {% if messages %}
@@ -48,6 +49,22 @@
                     {% csrf_token %}
                     <button type="submit" class="btn-secondary">Remove from run</button>
                 </form>
+                {% with options=move_options|get_item:enrollment.user.id %}
+                {% if options %}
+                <form method="post" action="{% url 'courses:course_run_move_participant' course.slug course_run.id enrollment.user.id %}" class="inline">
+                    {% csrf_token %}
+                    <label>
+                        Move to another run
+                        <select name="target_run_id">
+                            {% for run in options %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <button type="submit" class="btn-secondary">Move to another run</button>
+                </form>
+                {% endif %}
+                {% endwith %}
             </td>
         </tr>
     {% endfor %}
