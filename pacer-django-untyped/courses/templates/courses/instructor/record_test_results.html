@@ -18,6 +18,10 @@
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+    <div class="mt">
+        <button type="submit" class="btn-primary">Save Results</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+    </div>
     <table>
         <thead>
             <tr>
@@ -27,6 +31,7 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
@@ -63,18 +68,53 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select name="reg_{{ reg.id }}_new_test">
+                        <option value="">Next not-yet-passed test</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <br>
+                    <button type="submit"
+                            formaction="{% url 'courses:record_results_change_test' course.slug test_date.id reg.id %}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-    </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<section class="mt">
+    <h2>Add a participant who showed up unregistered</h2>
+    <form method="post" action="{% url 'courses:record_results_add_participant' course.slug test_date.id %}">
+        {% csrf_token %}
+        <label>
+            Participant
+            <select name="participant">
+                <option value="">Choose a participant&hellip;</option>
+                {% for participant in participants %}
+                <option value="{{ participant.user.id }}">{{ participant.user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="test_id">
+                <option value="">Next not-yet-passed test</option>
+                {% for test in course_tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</section>
 
 {% endblock %}
