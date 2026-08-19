@@ -141,6 +141,7 @@ class RunParticipantInfo:
     username: str
     email: str
     full_name: str
+    course_runs: int
     completed_units: int
     total_units: int
     passed_tests: int
@@ -482,8 +483,26 @@ class ProgressCalculator:
 
         return participants
 
+    def course_run_count(self, user_id: int) -> int:
+        """Number of non-Demo course runs of this course the user is enrolled in."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
     def get_run_participant_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
-        """Return the same per-participant figures, scoped to one run's enrolled roster."""
+        """Return the same per-participant figures, scoped to one run's enrolled roster.
+
+        Progression figures exclude staff-role users (Requirement: staff never
+        appear on any overview); per-test results stay aggregated across every
+        run the user is enrolled in.
+        """
         enrollments = (
             self.db.query(CourseRunEnrollment)
             .filter(CourseRunEnrollment.course_run_id == course_run.id)
@@ -494,6 +513,8 @@ class ProgressCalculator:
         participants: list[RunParticipantInfo] = []
         for enrollment in enrollments:
             user = enrollment.user
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -514,6 +535,7 @@ class ProgressCalculator:
                     username=user.username,
                     email=user.email,
                     full_name=user.full_name,
+                    course_runs=self.course_run_count(user.id),
                     completed_units=sum(
                         1
                         for ui in unit_infos
