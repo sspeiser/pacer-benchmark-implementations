@@ -17,6 +17,7 @@ from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf
 from app.database import get_db
 from app.deps import (
     CourseContext,
+    get_course_context,
     get_current_user,
     require_instructor,
     require_run_manager,
@@ -901,19 +902,46 @@ def course_run_overview(
 
 # ---- Course run enrollments ----
 
+ENROLLMENT_PERMISSION_MESSAGE = "Only instructors can change enrollments."
+
+
+def _can_manage_enrollments(ctx: CourseContext, current_user: User) -> bool:
+    return ctx.is_instructor or current_user.is_staff
+
+
+def _refuse_enrollment_change(
+    slug: str,
+    course_run_id: int,
+    request: Request,
+) -> RedirectResponse:
+    """Refuse a non-instructor's enrollment change, explaining why on the page."""
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=302,
+    )
+    add_flash(redirect, request, ENROLLMENT_PERMISSION_MESSAGE, "error")
+    return redirect
+
+
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
 def course_run_enrollments_get(
     slug: str,
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # The enrollments page is readable by any course member; only instructors
+    # (and staff) may change enrollments.
+    can_manage = _can_manage_enrollments(ctx, current_user)
+    if not can_manage and not ctx.is_participant:
+        raise HTTPException(status_code=403, detail="Instructor access required")
 
     enrollments = (
         db.query(CourseRunEnrollment)
@@ -967,6 +995,7 @@ def course_run_enrollments_get(
             "candidates": candidates,
             "move_options": move_options,
             "status_labels": STATUS_LABELS,
+            "can_manage": can_manage,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -979,12 +1008,14 @@ async def course_run_enroll(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not _can_manage_enrollments(ctx, current_user):
+        return _refuse_enrollment_change(slug, course_run_id, request)
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1037,12 +1068,14 @@ async def course_run_remove(
     enrollment_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not _can_manage_enrollments(ctx, current_user):
+        return _refuse_enrollment_change(slug, course_run_id, request)
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -1072,12 +1105,14 @@ async def course_run_move(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_run_manager),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    if not _can_manage_enrollments(ctx, current_user):
+        return _refuse_enrollment_change(slug, course_run_id, request)
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
