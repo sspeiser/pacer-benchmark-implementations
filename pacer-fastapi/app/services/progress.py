@@ -157,6 +157,29 @@ class ProgressCalculator:
         self.db = db
         self.course = course
 
+    def next_not_passed_test(self, user_id: int) -> Test | None:
+        """The lowest-numbered test of the course with no passing result for the user.
+
+        A passing result is one where the user attended and was graded as having
+        passed. A failed, missed, registered-for or ungraded test does not count
+        as passed. Returns None if the user has a passing result for every test.
+        """
+        passing_test_ids = {
+            test_id
+            for (test_id,) in self.db.query(TestRegistration.test_id)
+            .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestResult.attended.is_(True),
+                TestResult.passed.is_(True),
+            )
+            .all()
+        }
+        for test in sorted(self.course.tests, key=lambda t: t.running_number):
+            if test.id not in passing_test_ids:
+                return test
+        return None
+
     def _build_schedule(self, pace: str, runs: list[CourseRun]) -> dict[int, datetime]:
         """
         Build a mapping of unit_id -> due datetime (Sunday 23:59:59 Berlin time).
