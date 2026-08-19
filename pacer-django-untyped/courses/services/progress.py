@@ -768,8 +768,9 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                has_result = reg and hasattr(reg, "result") and reg.result
+                is_passed = has_result and reg.result.attended and reg.result.passed
+                is_failed = has_result and reg.result.attended and reg.result.passed is False
 
                 if is_failed:
                     tests_failed += 1
@@ -1168,19 +1169,25 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
+            # Attendance is authoritative: a recorded absence means the test
+            # was not taken, whatever else is stored against the result.
+            if not result.attended:
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
             # Test was graded
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
-
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+            if result.passed is False:
+                # Attended and graded as failing - the only case that is a failure
+                return TestStatus.FAILED
+            # Attended but no pass/fail decision recorded yet (a score alone is not one)
             return TestStatus.REGISTERED_NOT_GRADED
 
-        # Registered late and not graded
+        # Registered but not graded yet - never failed, never overdue
         return TestStatus.REGISTERED_NOT_GRADED
