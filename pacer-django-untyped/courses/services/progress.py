@@ -23,7 +23,7 @@ import math
 from datetime import datetime, time, timedelta
 from enum import Enum
 
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.utils import timezone
 
 
@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_run_count = None,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_run_count = course_run_count
 
     @property
     def units_percentage(self):
@@ -602,14 +604,18 @@ class ProgressCalculator:
         """
         Run-scoped overview: exactly the participants enrolled in
         course_run, with figures computed against that run.
+        Staff-role users and enrollments made in Demo runs are excluded,
+        so neither contributes to the figures shown here.
 
         Returns:
             List of ParticipantOverviewRow
         """
-        from courses.models import CourseRunEnrollment, CourseUser
+        from courses.models import CourseRun, CourseRunEnrollment, CourseUser
 
         enrollments = (
             CourseRunEnrollment.objects.filter(course_run=course_run)
+            .filter(user__is_staff=False)
+            .exclude(course_run__status=CourseRun.Status.DEMO)
             .select_related("user")
             .order_by("user__username")
         )
@@ -656,6 +662,19 @@ class ProgressCalculator:
         )
 
         user_ids = [user.id for user in participant_list]
+
+        # Number of (non-Demo) course runs each participant is enrolled in
+        from courses.models import CourseRun, CourseRunEnrollment
+
+        run_count_rows = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=user_ids
+            )
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .values("user_id")
+            .annotate(course_run_count=Count("id"))
+        )
+        run_count_by_user = {row["user_id"]: row["course_run_count"] for row in run_count_rows}
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -804,6 +823,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_run_count=run_count_by_user.get(user.id, 0),
                 )
             )
 
