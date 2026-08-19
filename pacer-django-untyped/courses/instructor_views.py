@@ -20,7 +20,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -347,8 +347,13 @@ def manage_course_runs(
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
         .annotate(
-            num_test_dates=Count("test_dates"),
-            num_enrolled=Count("enrollments"),
+            # distinct=True keeps each count independent when both are
+            # annotated on the same queryset (avoids the join blow-up).
+            num_test_dates=Count("test_dates", distinct=True),
+            # Staff-role users never count toward a run's enrolled figure.
+            num_enrolled=Count(
+                "enrollments", distinct=True, filter=Q(enrollments__user__is_staff=False)
+            ),
         )
     )
 
@@ -357,6 +362,12 @@ def manage_course_runs(
     if scope == "my":
         course_runs = course_runs.filter(instructor=request.user)
 
+    ordered_runs = _sort_course_runs(list(course_runs))
+    # Demo-run enrollments contribute to no figures.
+    for run in ordered_runs:
+        if run.status == CourseRun.Status.DEMO:
+            run.num_enrolled = 0
+
     return render(
         request,
         "courses/manage_course_runs.html",
@@ -364,7 +375,7 @@ def manage_course_runs(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": _sort_course_runs(list(course_runs)),
+            "course_runs": ordered_runs,
             "status_filter": status_filter,
             "scope": scope,
         },
@@ -473,7 +484,34 @@ def course_run_overview(
             "user_id", flat=True
         )
     )
-    participants = [row for row in rows if row.user_id in enrolled_user_ids]
+    # Staff-role users never appear on a run's overview.
+    staff_user_ids = set(
+        get_user_model().objects.filter(
+            id__in=enrolled_user_ids, is_staff=True
+        ).values_list("id", flat=True)
+    )
+    participants = [
+        row
+        for row in rows
+        if row.user_id in enrolled_user_ids and row.user_id not in staff_user_ids
+    ]
+
+    # Course runs count: how many runs of this course the participant is
+    # enrolled in (Demo-run enrollments excluded). Reads the same regardless
+    # of which run's overview is open.
+    participant_ids = [row.user_id for row in participants]
+    course_run_counts = {
+        item["user_id"]: item["count"]
+        for item in CourseRunEnrollment.objects.filter(
+            user_id__in=participant_ids,
+            course_run__course=course,
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .values("user_id")
+        .annotate(count=Count("id"))
+    }
+    for row in participants:
+        row.course_runs_count = course_run_counts.get(row.user_id, 0)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -569,6 +607,22 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Move destinations per enrolled participant: the course's other runs the
+    # participant is not already enrolled in (never this run, never a held one).
+    all_runs = list(
+        CourseRun.objects.filter(course=course).order_by("start_date", "title")
+    )
+    enrolled_pairs = set(
+        CourseRunEnrollment.objects.filter(
+            course_run__course=course, user_id__in=enrolled_user_ids
+        ).values_list("user_id", "course_run_id")
+    )
+    for enrollment in enrollments:
+        enrollment.move_runs = [
+            run for run in all_runs
+            if (enrollment.user_id, run.id) not in enrolled_pairs
+        ]
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -650,6 +704,57 @@ def course_run_remove_participant(
     enrollment.delete()
 
     messages.success(request, f"Removed {user.username} from {course_run.title}.")
+
+    return redirect(
+        "courses:course_run_enrollments",
+        slug=slug,
+        course_run_id=course_run.id,
+    )
+
+
+@login_required
+@require_POST
+@with_course_context(require_instructor=True)
+def course_run_move_participant(
+    request, slug, course_run_id, user_id, ctx = None
+):
+    """
+    Move a participant from this run to another run of the course.
+
+    Only the enrollment changes: previously recorded test results are kept,
+    so the participant's cross-run progress reads the same after the move.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    user = get_object_or_404(get_user_model(), id=user_id)
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, user=user, course_run=course_run
+    )
+
+    target_run = get_object_or_404(
+        CourseRun, id=request.POST.get("target_run_id"), course=course
+    )
+
+    if target_run.id == course_run.id or CourseRunEnrollment.objects.filter(
+        user=user, course_run=target_run
+    ).exists():
+        messages.warning(
+            request, f"{user.username} is already enrolled in {target_run.title}."
+        )
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run.id,
+        )
+
+    enrollment.delete()
+    CourseRunEnrollment.objects.create(user=user, course_run=target_run)
+
+    messages.success(request, f"Moved {user.username} to {target_run.title}.")
 
     return redirect(
         "courses:course_run_enrollments",
