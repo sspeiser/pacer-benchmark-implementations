@@ -35,6 +35,16 @@
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}">
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
                         </form>
+                        <form th:if="${moveTargets.containsKey(e.id)}" method="post"
+                              th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                              class="flex" style="gap:0.25rem; align-items:center; flex-wrap:wrap;">
+                            <select name="target_run_id" style="padding:0.25rem;">
+                                <option th:each="r : ${moveTargets[e.id]}"
+                                        th:value="${r.id}"
+                                        th:text="${r.title}">Run</option>
+                            </select>
+                            <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                        </form>
                     </td>
                 </tr>
             </tbody>

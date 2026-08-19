@@ -25,6 +25,7 @@ public class ProgressService {
     private final TestRepository testRepository;
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
+    private final TestDateRepository testDateRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
 
@@ -36,6 +37,7 @@ public class ProgressService {
                            TestRepository testRepository,
                            TestRegistrationRepository testRegistrationRepository,
                            TestResultRepository testResultRepository,
+                           TestDateRepository testDateRepository,
                            CourseRunRepository courseRunRepository,
                            CourseRunEnrollmentRepository courseRunEnrollmentRepository) {
         this.objectMapper = objectMapper;
@@ -46,8 +48,22 @@ public class ProgressService {
         this.testRepository = testRepository;
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
+        this.testDateRepository = testDateRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
+    }
+
+    // Test dates belonging to Demo runs of the course. A participant's
+    // registrations in these dates must not count toward any progression figure.
+    public Set<Long> demoTestDateIds(Course course) {
+        Set<Long> ids = new HashSet<>();
+        for (CourseRun run : courseRunRepository.findByCourse(course)) {
+            if (!isDemoRun(run)) continue;
+            for (TestDate td : testDateRepository.findByCourseRunOrderByScheduledAt(run)) {
+                ids.add(td.getId());
+            }
+        }
+        return ids;
     }
 
     // =========================================================================
@@ -62,10 +78,17 @@ public class ProgressService {
      * runs are left undated rather than snapping to the last known week.
      */
     public Map<Long, LocalDateTime> buildUnitSchedule(Course course, String pace, User user) {
+        return buildUnitSchedule(course, pace, user, false);
+    }
+
+    // With excludeDemoRuns, Demo-run enrollments take no part in the schedule —
+    // used for the run overview, whose figures must not change when a
+    // participant is also enrolled in a Demo run.
+    public Map<Long, LocalDateTime> buildUnitSchedule(Course course, String pace, User user, boolean excludeDemoRuns) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         if (units.isEmpty()) return Map.of();
 
-        List<CourseRun> enrolledRuns = loadEnrolledRuns(user, course);
+        List<CourseRun> enrolledRuns = loadEnrolledRuns(user, course, excludeDemoRuns);
         int numRequired = paceCourseRunCount(course, pace);
         if (enrolledRuns.size() > numRequired) {
             enrolledRuns = enrolledRuns.subList(0, numRequired);
@@ -101,12 +124,16 @@ public class ProgressService {
      * Tests are placed after their afterUnit's due date (or the last real week if no afterUnit).
      */
     public Map<Long, LocalDateTime> buildTestSchedule(Course course, String pace, User user) {
+        return buildTestSchedule(course, pace, user, false);
+    }
+
+    public Map<Long, LocalDateTime> buildTestSchedule(Course course, String pace, User user, boolean excludeDemoRuns) {
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         if (tests.isEmpty()) return Map.of();
 
-        Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
+        Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user, excludeDemoRuns);
 
-        List<CourseRun> enrolledRuns = loadEnrolledRuns(user, course);
+        List<CourseRun> enrolledRuns = loadEnrolledRuns(user, course, excludeDemoRuns);
         int numRequired = paceCourseRunCount(course, pace);
         if (enrolledRuns.size() > numRequired) {
             enrolledRuns = enrolledRuns.subList(0, numRequired);
@@ -129,12 +156,17 @@ public class ProgressService {
         return schedule;
     }
 
-    private List<CourseRun> loadEnrolledRuns(User user, Course course) {
+    private List<CourseRun> loadEnrolledRuns(User user, Course course, boolean excludeDemoRuns) {
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
         return enrollments.stream()
+                .filter(e -> !excludeDemoRuns || !isDemoRun(e.getCourseRun()))
                 .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
                 .map(CourseRunEnrollment::getCourseRun)
                 .toList();
+    }
+
+    private boolean isDemoRun(CourseRun run) {
+        return run != null && "demo".equalsIgnoreCase(run.getStatus());
     }
 
     // Sprint/normal: floor(i * T / N) + 1. Marathon: ceil((i+1) * T / N). See AGENTS.md
@@ -291,9 +323,12 @@ public class ProgressService {
 
     // One row per participant of a single course run's roster. Same figures as
     // the course-wide overview, plus the figures the run overview needs: failed
-    // tests, next unit and next test.
+    // tests, next unit and next test. courseRunCount spans every non-Demo run
+    // of the course the participant is enrolled in, so it reads the same on
+    // every run's overview.
     public record RunParticipantRow(
             User user,
+            int courseRunCount,
             int unitsCompleted,
             int totalUnits,
             int testsCompleted,
@@ -310,6 +345,7 @@ public class ProgressService {
         int totalUnits = units.size();
         int totalTests = tests.size();
         LocalDateTime now = LocalDateTime.now();
+        Set<Long> demoDates = demoTestDateIds(course);
 
         List<RunParticipantRow> rows = new ArrayList<>();
         for (User user : participants) {
@@ -330,19 +366,34 @@ public class ProgressService {
                 }
             }
 
-            Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+            // Course progress aggregates the user's results by test number
+            // across every run they are enrolled in: a result recorded in one
+            // run and one recorded in another both count toward the same
+            // progress, and a pass anywhere counts as passed. Registrations in
+            // Demo runs contribute nothing.
+            Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
             for (TestRegistration tr : testRegistrationRepository.findByUserAndCourseId(user, course.getId())) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
+                if (demoDates.contains(tr.getTestDate().getId())) continue;
+                registrationsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
+            }
+            Map<Long, TestResult> resultByTestId = new HashMap<>();
+            for (Map.Entry<Long, List<TestRegistration>> entry : registrationsByTestId.entrySet()) {
+                TestResult best = null;
+                for (TestRegistration tr : entry.getValue()) {
+                    Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                    if (result.isEmpty()) continue;
+                    if (best == null || (Boolean.TRUE.equals(result.get().getPassed())
+                            && !Boolean.TRUE.equals(best.getPassed()))) {
+                        best = result.get();
+                    }
+                }
+                if (best != null) resultByTestId.put(entry.getKey(), best);
             }
             int testsCompleted = 0;
             int testsFailed = 0;
-            Map<Long, TestResult> resultByTestId = new HashMap<>();
-            for (TestRegistration tr : registrationByTestId.values()) {
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isEmpty()) continue;
-                resultByTestId.put(tr.getTest().getId(), result.get());
-                if (Boolean.TRUE.equals(result.get().getPassed())) testsCompleted++;
-                else if (Boolean.FALSE.equals(result.get().getPassed())) testsFailed++;
+            for (TestResult result : resultByTestId.values()) {
+                if (Boolean.TRUE.equals(result.getPassed())) testsCompleted++;
+                else if (Boolean.FALSE.equals(result.getPassed())) testsFailed++;
             }
             Test nextTest = null;
             for (Test test : tests) {
@@ -353,18 +404,26 @@ public class ProgressService {
                 }
             }
 
-            Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
+            // How many non-Demo runs of the course the participant is enrolled
+            // in — the same figure on every run's overview.
+            int courseRunCount = 0;
+            for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId())) {
+                if (!isDemoRun(e.getCourseRun())) courseRunCount++;
+            }
+
+            Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user, true);
             int unitsOverdue = 0;
             for (Unit unit : units) {
                 UnitStatus status = calculateUnitStatus(progressByUnitId.get(unit.getId()), unitSchedule.get(unit.getId()), now);
                 if (status == UnitStatus.OVERDUE || status == UnitStatus.BEHIND) unitsOverdue++;
             }
 
-            Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
+            Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user, true);
             int testsOverdue = 0;
             for (Test test : tests) {
-                TestRegistration reg = registrationByTestId.get(test.getId());
-                TestResult result = reg == null ? null : resultByTestId.get(test.getId());
+                List<TestRegistration> regs = registrationsByTestId.get(test.getId());
+                TestRegistration reg = regs == null ? null : regs.get(0);
+                TestResult result = resultByTestId.get(test.getId());
                 TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
@@ -378,7 +437,7 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new RunParticipantRow(user, unitsCompleted, totalUnits,
+            rows.add(new RunParticipantRow(user, courseRunCount, unitsCompleted, totalUnits,
                     testsCompleted, totalTests, testsFailed, nextUnit, nextTest, overall));
         }
         return rows;

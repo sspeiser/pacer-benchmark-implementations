@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
+    List<CourseRun> findByCourse(Course course);
     List<CourseRun> findByCourseOrderByStartDate(Course course);
     List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
     List<CourseRun> findByCourseAndInstructorAndStatusOrderByStartDate(Course course, User instructor, String status);
