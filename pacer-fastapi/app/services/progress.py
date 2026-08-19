@@ -268,12 +268,25 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
+        # Attendance is authoritative. A result recorded without attendance
+        # (e.g. a student marked absent) is treated exactly as a test the
+        # student did not take: not yet due before the due date, overdue
+        # after, and never passed or failed. A result for an attended test
+        # with no pass/fail recorded is awaiting a grade — never failed or
+        # overdue, even past its due date. Failed only means attended and
+        # explicitly graded as failing.
+        if result is not None and result.attended:
+            if result.passed is True:
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            if result.passed is False:
+                return TestStatus.FAILED
+        if result is not None and not result.attended:
+            # Recorded absence: treated exactly as a test not taken.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
@@ -377,8 +390,8 @@ class ProgressCalculator:
                 continue
             # Aggregate across runs by test number: a passed result in any
             # run wins; otherwise keep the most recent registration.
-            reg_passed = bool(reg.result and reg.result.passed)
-            current_passed = bool(current.result and current.result.passed)
+            reg_passed = bool(reg.result and reg.result.passed and reg.result.attended)
+            current_passed = bool(current.result and current.result.passed and current.result.attended)
             if reg_passed != current_passed:
                 if reg_passed:
                     reg_by_test[reg.test_id] = reg

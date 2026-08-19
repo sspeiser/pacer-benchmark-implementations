@@ -1322,10 +1322,11 @@ async def test_results_post(
         .all()
     )
 
-    # Parse and validate all scores before touching anything, so that a
-    # rejected value is never silently saved or clamped.
+    # Validate scores row by row. A rejected score is never silently saved or
+    # clamped, and never blocks the other valid values on this test date being
+    # recorded — the score that row already carries is left alone.
     parsed_scores: dict[int, float | None] = {}
-    errors: list[str] = []
+    rejected: dict[int, str] = {}
     for reg in registrations:
         score_str = str(form.get(f"score_{reg.id}", "") or "").strip()
         if not score_str:
@@ -1334,21 +1335,17 @@ async def test_results_post(
         try:
             value = float(score_str)
         except ValueError:
-            errors.append(f"{reg.user.full_name}: '{score_str}' is not a valid number")
+            rejected[reg.id] = f"{reg.user.full_name}: '{score_str}' is not a valid number"
             continue
         if value < 0 or value > 100:
-            errors.append(f"{reg.user.full_name}: {score_str} is outside the 0-100 range")
+            rejected[reg.id] = f"{reg.user.full_name}: {score_str} is outside the 0-100 range"
             continue
         parsed_scores[reg.id] = value
 
-    if errors:
-        redirect = RedirectResponse(
-            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-        )
-        add_flash(redirect, request, "Not saved: " + "; ".join(errors), "error")
-        return redirect
-
     for reg in registrations:
+        if reg.id in rejected:
+            # Keep this row exactly as it was recorded before.
+            continue
         attended_key = f"attended_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
@@ -1388,5 +1385,8 @@ async def test_results_post(
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+    if rejected:
+        add_flash(redirect, request, "Not saved: " + "; ".join(rejected.values()), "error")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect

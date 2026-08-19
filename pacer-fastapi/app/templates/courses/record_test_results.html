@@ -40,7 +40,7 @@
             <td>
               <input type="number" name="score_{{ reg.id }}" style="width:80px"
                 min="0" max="100" step="0.01"
-                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
+                value="{{ (reg.result.percentage | format_percentage) if reg.result and reg.result.percentage is not none else '' }}">
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
@@ -48,6 +48,9 @@
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
+              {% if reg.result and not reg.result.attended and reg.result.passed is not none %}
+                <div class="muted small">⚠ pass/fail recorded without attendance — treated as not taken; review</div>
+              {% endif %}
             </td>
             <td>
               <input type="text" name="notes_{{ reg.id }}"
