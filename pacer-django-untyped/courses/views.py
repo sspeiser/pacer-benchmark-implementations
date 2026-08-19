@@ -36,6 +36,24 @@ from .models import (
 from .services import ProgressCalculator, log_activity
 
 
+def _best_registration_first(registrations):
+    """
+    Reorder a test's registrations so the one that best represents the
+    participant's result for that test number leads.
+
+    Results are aggregated by test number across every run, so the most
+    recent registration that has a result wins; if none has a result, the
+    most recent registration leads as before.
+    """
+    if not registrations:
+        return []
+    graded = [r for r in registrations if getattr(r, "result", None)]
+    if not graded:
+        return list(registrations)
+    best = max(graded, key=lambda r: r.registered_at)
+    return [best] + [r for r in registrations if r is not best]
+
+
 @login_required
 def course_list(request):
     """
@@ -210,6 +228,8 @@ def course_units(
         )
         .order_by("running_number")
     )
+    for test in tests:
+        test.user_registrations = _best_registration_first(test.user_registrations)
 
     return render(
         request,
@@ -482,6 +502,8 @@ def course_tests(
         )
         .order_by("running_number")
     )
+    for test in tests:
+        test.user_registrations = _best_registration_first(test.user_registrations)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
