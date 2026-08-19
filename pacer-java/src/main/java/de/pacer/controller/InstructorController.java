@@ -745,12 +745,15 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
 
         CourseRun run = courseRunRepository.findWithInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course run not found"));
 
+        boolean canInstruct = ctx.canInstruct();
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
         Set<Long> enrolledUserIds = new HashSet<>();
         for (CourseRunEnrollment enrollment : enrollments) {
@@ -758,10 +761,14 @@ public class InstructorController {
         }
 
         // Course participants not already in this run, for the enroll select.
+        // Only offered to instructors and staff — everyone else sees the
+        // roster read-only.
         List<CourseUser> candidates = new ArrayList<>();
-        for (CourseUser cu : courseUserRepository.findParticipantsByCourse(course)) {
-            if (!enrolledUserIds.contains(cu.getUser().getId())) {
-                candidates.add(cu);
+        if (canInstruct) {
+            for (CourseUser cu : courseUserRepository.findParticipantsByCourse(course)) {
+                if (!enrolledUserIds.contains(cu.getUser().getId())) {
+                    candidates.add(cu);
+                }
             }
         }
 
@@ -770,22 +777,24 @@ public class InstructorController {
         // run they are being moved from, never a run they already hold. No
         // control is offered when there are no candidates left.
         Map<Long, List<CourseRun>> moveTargets = new HashMap<>();
-        Set<Long> moveUsersSeen = new HashSet<>();
-        for (CourseRunEnrollment enrollment : enrollments) {
-            User participant = enrollment.getUser();
-            if (!moveUsersSeen.add(participant.getId())) continue;
-            Set<Long> enrolledIn = new HashSet<>();
-            for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(participant, course.getId())) {
-                enrolledIn.add(e.getCourseRun().getId());
-            }
-            List<CourseRun> targets = new ArrayList<>();
-            for (CourseRun other : courseRunRepository.findByCourseOrderByStartDate(course)) {
-                if (!enrolledIn.contains(other.getId())) {
-                    targets.add(other);
+        if (canInstruct) {
+            Set<Long> moveUsersSeen = new HashSet<>();
+            for (CourseRunEnrollment enrollment : enrollments) {
+                User participant = enrollment.getUser();
+                if (!moveUsersSeen.add(participant.getId())) continue;
+                Set<Long> enrolledIn = new HashSet<>();
+                for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByUserAndCourseId(participant, course.getId())) {
+                    enrolledIn.add(e.getCourseRun().getId());
                 }
-            }
-            if (!targets.isEmpty()) {
-                moveTargets.put(participant.getId(), targets);
+                List<CourseRun> targets = new ArrayList<>();
+                for (CourseRun other : courseRunRepository.findByCourseOrderByStartDate(course)) {
+                    if (!enrolledIn.contains(other.getId())) {
+                        targets.add(other);
+                    }
+                }
+                if (!targets.isEmpty()) {
+                    moveTargets.put(participant.getId(), targets);
+                }
             }
         }
 
@@ -802,13 +811,19 @@ public class InstructorController {
     @PostMapping({"/courseruns/{id}/enrollments", "/courseruns/{id}/enrollments/"})
     public String enrollInRun(@PathVariable String slug,
                               @PathVariable Long id,
-                              @RequestParam(name = "course_user_id") Long courseUserId,
+                              @RequestParam(name = "course_user_id", required = false) Long courseUserId,
                               @AuthenticationPrincipal UserDetails principal,
                               RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -845,7 +860,13 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -871,13 +892,19 @@ public class InstructorController {
     public String moveToRun(@PathVariable String slug,
                             @PathVariable Long id,
                             @PathVariable Long enrollmentId,
-                            @RequestParam(name = "target_run_id") Long targetRunId,
+                            @RequestParam(name = "target_run_id", required = false) Long targetRunId,
                             @AuthenticationPrincipal UserDetails principal,
                             RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
