@@ -36,6 +36,7 @@
                     <div class="muted small">{{ enrollment.user.email }}</div>
                 </td>
                 <td>
+                    {% if ctx.is_instructor %}
                     <form method="post" action="{% url 'courses:course_run_remove_enrollment' course.slug course_run.id enrollment.id %}" class="inline">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
@@ -54,6 +55,7 @@
                         <button type="submit" class="btn-secondary">Move to another run</button>
                     </form>
                     {% endif %}
+                    {% endif %}
                 </td>
             </tr>
         {% endfor %}
@@ -63,6 +65,7 @@
     <p class="muted">No participants are enrolled in this run yet.</p>
     {% endif %}
 
+    {% if ctx.is_instructor %}
     <h2>Enroll participant</h2>
     <form method="post" action="{% url 'courses:course_run_enroll' course.slug course_run.id %}">
         {% csrf_token %}
@@ -80,6 +83,7 @@
         <p class="muted">Every participant of the course is already enrolled in this run.</p>
         {% endif %}
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}

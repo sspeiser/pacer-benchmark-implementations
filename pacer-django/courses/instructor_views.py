@@ -44,6 +44,13 @@ from .services import ProgressCalculator
 if TYPE_CHECKING:
     from .context import CourseContext
 
+ENROLLMENT_CHANGE_MESSAGE = "Only instructors can change enrollments."
+
+
+def _refuse_enrollment_change(request: HttpRequest) -> None:
+    """Add the refusal message before redirecting away from a mutating action."""
+    messages.error(request, ENROLLMENT_CHANGE_MESSAGE)
+
 
 @login_required
 @with_course_context(require_instructor=True)
@@ -367,7 +374,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_create(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -376,7 +383,10 @@ def course_run_create(
     course = ctx.course
     assert course is not None
 
-    if request.method == "POST":
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_MESSAGE)
+        form = None
+    elif request.method == "POST":
         form = CourseRunForm(request.POST, course=course)
         if form.is_valid():
             run = form.save(commit=False)
@@ -385,7 +395,7 @@ def course_run_create(
             form.save_m2m()
             messages.success(request, "Course run created.")
             return redirect("courses:manage_course_runs", slug=slug)
-    else:
+    elif request.method != "POST":
         form = CourseRunForm(course=course)
 
     return render(
@@ -403,7 +413,7 @@ def course_run_create(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_edit(
     request: HttpRequest,
     slug: str,
@@ -417,7 +427,10 @@ def course_run_edit(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    if request.method == "POST":
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_MESSAGE)
+        form = None
+    elif request.method == "POST":
         form = CourseRunForm(
             request.POST, course=course, instance=course_run
         )
@@ -582,7 +595,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -637,6 +650,9 @@ def course_run_enrollments(
         cu for cu in all_participants if cu.user_id not in enrolled_user_ids
     ]
 
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_MESSAGE)
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -652,7 +668,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enroll(
     request: HttpRequest,
     slug: str,
@@ -661,6 +677,12 @@ def course_run_enroll(
 ) -> HttpResponseRedirect:
     """Enroll a course participant in this run (if not already enrolled)."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        _refuse_enrollment_change(request)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -699,7 +721,7 @@ def course_run_enroll(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request: HttpRequest,
     slug: str,
@@ -709,6 +731,12 @@ def course_run_remove_enrollment(
 ) -> HttpResponseRedirect:
     """Remove a participant from this run."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        _refuse_enrollment_change(request)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -733,7 +761,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request: HttpRequest,
     slug: str,
@@ -743,6 +771,12 @@ def course_run_move_enrollment(
 ) -> HttpResponseRedirect:
     """Move a participant from this run to another run of the course."""
     assert ctx is not None
+
+    if not ctx.is_instructor:
+        _refuse_enrollment_change(request)
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(

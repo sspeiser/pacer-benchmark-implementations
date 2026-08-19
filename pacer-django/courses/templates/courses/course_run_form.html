@@ -14,6 +14,7 @@
     </div>
     {% endif %}
 
+    {% if form %}
     {% if form.non_field_errors %}
         <div class="alert alert-error">
             <ul>{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
@@ -43,6 +44,7 @@
             <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
         </div>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}
