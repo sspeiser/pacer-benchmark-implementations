@@ -1370,8 +1370,25 @@ def test_results_get(
         .all()
     )
 
+    # Data-quality signal: a recorded outcome (pass/fail or score) for a
+    # participant who is not marked as attended is contradictory — attendance
+    # is authoritative, so the result is reported as a test not taken.
+    unattended_results = [
+        reg.user.full_name
+        for reg in registrations
+        if reg.result is not None
+        and not reg.result.attended
+        and (reg.result.passed is not None or reg.result.score is not None)
+    ]
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update(
+        {
+            "test_date": test_date,
+            "registrations": registrations,
+            "unattended_results": unattended_results,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 

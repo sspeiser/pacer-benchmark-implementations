@@ -289,8 +289,17 @@ class ProgressCalculator:
         # Results are aggregated by test number across every non-Demo run, so
         # a pass recorded in one run counts even if another run holds a
         # different result for the same test.
-        if results:
-            passed = [r for r in results if r.passed]
+        #
+        # Attendance is authoritative: a recorded absence is treated as a test
+        # that was not taken — it can fall due and become overdue, but any
+        # pass/fail value stored alongside an absence is ignored, and an
+        # absence is never a failure. Only an attended test with a recorded
+        # failing outcome is failed. An attended (or merely registered) test
+        # with no pass/fail outcome recorded — even past its due date — is
+        # awaiting a grade, never failed and never overdue.
+        attending = [r for r in results if r.attended]
+        if attending:
+            passed = [r for r in attending if r.passed]
             if passed:
                 if due_date and any(
                     r.test_registration is not None
@@ -300,12 +309,17 @@ class ProgressCalculator:
                 ):
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
+            if any(r.passed is False for r in attending):
+                return TestStatus.FAILED
+            # Attended, but no pass/fail outcome recorded yet.
             return TestStatus.REGISTERED_NOT_GRADED
-        if due_date is None or now < due_date:
-            return TestStatus.NOT_YET_DUE
-        return TestStatus.OVERDUE
+        if registration is None or any(not r.attended for r in results):
+            # Never registered, or recorded as absent — a test not taken.
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+        # Registered, but nothing recorded yet.
+        return TestStatus.REGISTERED_NOT_GRADED
 
     def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
         """Return UnitInfo list for a participant."""
