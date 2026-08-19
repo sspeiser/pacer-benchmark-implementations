@@ -429,11 +429,13 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // User's test registrations, one badge per test number aggregated across
+        // every run the user is enrolled in: a result recorded in one run and a
+        // result in another both count, and a passing result in any run wins.
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Long, List<TestRegistration>> registrationsByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            registrationsByTestId.computeIfAbsent(tr.getTest().getId(), k -> new ArrayList<>()).add(tr);
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -441,14 +443,19 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            List<TestRegistration> regs = registrationsByTestId.getOrDefault(test.getId(), List.of());
+            TestRegistration reg = regs.isEmpty() ? null : regs.get(0);
+            TestResult bestResult = null;
+            for (TestRegistration tr : regs) {
+                TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+                if (result == null) continue;
+                if (bestResult == null || (!Boolean.TRUE.equals(bestResult.getPassed()) && Boolean.TRUE.equals(result.getPassed()))) {
+                    bestResult = result;
+                }
             }
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, bestResult, due, now);
+            testRows.add(new TestRow(test, reg, bestResult, due, status));
         }
 
         // Test dates per course run (for enrollment info)

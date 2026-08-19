@@ -18,6 +18,11 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
+    // Progression figures: staff users never count, and no enrollment made in a
+    // Demo run counts either (a Demo run's own row therefore reads 0).
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :courseRun AND e.user.isStaff = false AND e.courseRun.status <> 'demo'")
+    long countByCourseRunExcludingStaffAndDemo(@Param("courseRun") CourseRun courseRun);
+
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
 
     // Eagerly loads the enrolled user so templates can read it with open-in-view off.

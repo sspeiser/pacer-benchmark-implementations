@@ -31,10 +31,21 @@
                     <td th:text="${e.user.email}">–</td>
                     <td th:text="${#temporals.format(e.enrolledAt, 'dd.MM.yyyy')}">–</td>
                     <td>
-                        <form method="post"
-                              th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}">
-                            <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
-                        </form>
+                        <div class="flex" style="gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                            <form method="post" style="display:inline;"
+                                  th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}">
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                            </form>
+                            <form th:if="${!#lists.isEmpty(moveCandidates[e.id])}" method="post" style="display:inline;"
+                                  th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}">
+                                <select name="target_run_id" style="padding:0.25rem; width:auto;">
+                                    <option th:each="target : ${moveCandidates[e.id]}"
+                                            th:value="${target.id}"
+                                            th:text="${target.title}">Run</option>
+                                </select>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             </tbody>
