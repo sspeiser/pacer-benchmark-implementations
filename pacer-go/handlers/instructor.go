@@ -53,6 +53,32 @@ func requireCourseAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slu
 	return nil, nil
 }
 
+// canManageEnrollments reports whether the user may create or edit course
+// runs or enroll, move or remove participants on a run: an instructor of the
+// course or a staff user of the application.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// requireRunPageAccess grants access to the run's read-only pages (overview,
+// schedule, test dates, enrollments) to an instructor of the course, a staff
+// user, or a participant of the course. It reports whether the user may also
+// change enrollments — a participant sees the pages but not the controls, and
+// is told why on the page itself.
+func requireRunPageAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	if !user.IsStaff && (cu == nil || (!cu.IsInstructor && !cu.IsParticipant)) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil, false
+	}
+	return course, cu, canManageEnrollments(user, cu)
+}
+
 // loadCourseRun loads a run of a course (with its assigned instructor),
 // or an error (including sql.ErrNoRows).
 func loadCourseRun(db *sql.DB, courseID, runID int64) (*models.CourseRun, error) {
@@ -729,7 +755,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu, _ := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -893,7 +919,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu, canManage := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -967,6 +993,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":          run,
 				"Participants": participants,
 				"Candidates":   candidates,
+				"CanManage":    canManage,
 			},
 		})
 	}
@@ -978,8 +1005,13 @@ func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, _, canManage := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManage {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, courseRunEnrollmentsURL(slug, runID), http.StatusFound)
 			return
 		}
 
@@ -1034,8 +1066,13 @@ func CourseRunRemovePost(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		enrollmentID, _ := strconv.ParseInt(r.PathValue("enrollmentID"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, _, canManage := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManage {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, courseRunEnrollmentsURL(slug, runID), http.StatusFound)
 			return
 		}
 
@@ -1077,8 +1114,13 @@ func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		enrollmentID, _ := strconv.ParseInt(r.PathValue("enrollmentID"), 10, 64)
 
-		course, _ := requireCourseAccess(w, r, db, slug)
+		course, _, canManage := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canManage {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, courseRunEnrollmentsURL(slug, runID), http.StatusFound)
 			return
 		}
 
@@ -1438,7 +1480,7 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu, _ := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1495,7 +1537,7 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireCourseAccess(w, r, db, slug)
+		course, cu, _ := requireRunPageAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
