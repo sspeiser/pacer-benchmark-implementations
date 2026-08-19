@@ -24,8 +24,37 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || (!cu.IsInstructor && !user.IsStaff) {
+	if cu == nil || !canManageCourse(cu, user) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// canManageCourse reports whether the user may manage the course's runs and
+// enrollments: an instructor of the course or an application staff user.
+func canManageCourse(cu *models.CourseUser, user *models.User) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// msgInstructorsOnly is shown to non-instructors on the enrollments page and
+// when they attempt to change an enrollment.
+const msgInstructorsOnly = "Only instructors can change enrollments."
+
+// requireCourse loads the course by slug (404 if missing). When the current
+// user may not manage the course's runs and enrollments, it flashes
+// msgInstructorsOnly and redirects to path. Returns the course and the
+// user's course-user row (which may be nil).
+func requireCourse(w http.ResponseWriter, r *http.Request, db *sql.DB, slug, path string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !canManageCourse(cu, user) {
+		SetFlash(w, FlashMessage{Type: "error", Message: msgInstructorsOnly})
+		http.Redirect(w, r, path, http.StatusFound)
 		return nil, nil
 	}
 	return course, cu
