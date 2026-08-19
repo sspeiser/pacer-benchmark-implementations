@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs=1,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs = course_runs
 
     @property
     def units_percentage(self):
@@ -606,10 +608,13 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow
         """
-        from courses.models import CourseRunEnrollment, CourseUser
+        from django.db.models import Count
+
+        from courses.models import CourseRun, CourseRunEnrollment, CourseUser
 
         enrollments = (
             CourseRunEnrollment.objects.filter(course_run=course_run)
+            .exclude(user__is_staff=True)
             .select_related("user")
             .order_by("user__username")
         )
@@ -632,9 +637,29 @@ class ProgressCalculator:
         for user in participant_list:
             pace_by_user.setdefault(user.id, "normal")
 
+        user_ids = [user.id for user in participant_list]
+
+        # The participant's enrollment count across the whole course, excluding
+        # Demo-run enrollments.
+        count_by_user = {
+            item["user_id"]: item["course_runs"]
+            for item in (
+                CourseRunEnrollment.objects.filter(
+                    course_run__course=self.course, user_id__in=user_ids
+                )
+                .exclude(course_run__status=CourseRun.Status.DEMO)
+                .values("user_id")
+                .annotate(course_runs=Count("id"))
+            )
+        }
+
         user_runs_map = {user.id: [course_run] for user in participant_list}
 
-        return self._build_overview_rows(participant_list, pace_by_user, user_runs_map)
+        rows = self._build_overview_rows(participant_list, pace_by_user, user_runs_map)
+        for row in rows:
+            row.course_runs = count_by_user.get(row.user_id, 1)
+
+        return rows
 
     def _build_overview_rows(
         self,
@@ -649,6 +674,7 @@ class ProgressCalculator:
         participant_list: list of User objects
         """
         from courses.models import (
+            CourseRun,
             Test,
             TestRegistration,
             Unit,
@@ -669,10 +695,13 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results, excluding results
+        # recorded in Demo runs so they never leak into a real run's figures.
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=user_ids,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
