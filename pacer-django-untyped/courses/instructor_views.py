@@ -535,7 +535,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -544,10 +544,20 @@ def course_run_enrollments(
 
     Lists the participants enrolled in this run. Enrolling a course
     participant into the run is handled as the single POST action.
+
+    Non-instructors can view the roster but cannot change it; they are
+    told why on the page itself.
     """
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        if request.method == "POST":
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+        messages.info(request, "Only instructors can change enrollments.")
 
     if request.method == "POST":
         course_user = get_object_or_404(
@@ -622,7 +632,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_remove_enrollment(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
@@ -630,6 +640,11 @@ def course_run_remove_enrollment(
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
@@ -649,7 +664,7 @@ def course_run_remove_enrollment(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_move_enrollment(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
@@ -661,6 +676,11 @@ def course_run_move_enrollment(
     assert ctx is not None
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if not ctx.is_instructor:
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
 
     if request.method != "POST":
         return redirect(
