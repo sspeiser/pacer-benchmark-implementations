@@ -21,6 +21,7 @@
         <th>Tests</th>
         <th>Overdue Units</th>
         <th>Overdue Tests</th>
+        <th>Failed</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -42,6 +43,13 @@
           <td>
             {% if p.overdue_tests > 0 %}
               <span class="status status-red">{{ p.overdue_tests }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.failed_tests > 0 %}
+              <span class="status status-red">{{ p.failed_tests }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}

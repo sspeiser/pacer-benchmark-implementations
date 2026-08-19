@@ -131,7 +131,17 @@ def instructor_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Pace", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Status"]
+            [
+                "Name",
+                "Email",
+                "Pace",
+                "Completed Units",
+                "Total Units",
+                "Passed Tests",
+                "Failed Tests",
+                "Total Tests",
+                "Status",
+            ]
         )
         for p in participants:
             writer.writerow(
@@ -142,6 +152,7 @@ def instructor_overview(
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
+                    p.failed_tests,
                     p.total_tests,
                     p.status.value,
                 ]
@@ -1370,8 +1381,25 @@ def test_results_get(
         .all()
     )
 
+    # Data-quality flag: a pass/fail decision recorded on a row that is not
+    # marked attended is contradictory — it is reported as "not taken" and
+    # should be reviewed, not silently kept as a pass/fail.
+    review_registrations = [
+        reg
+        for reg in registrations
+        if reg.result is not None
+        and not reg.result.attended
+        and reg.result.passed is not None
+    ]
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update(
+        {
+            "test_date": test_date,
+            "registrations": registrations,
+            "review_registrations": review_registrations,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 

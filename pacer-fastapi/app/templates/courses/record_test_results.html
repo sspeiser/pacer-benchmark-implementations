@@ -14,6 +14,14 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{% if review_registrations %}
+  <div class="alert alert-warning">
+    <strong>Needs review:</strong>
+    {{ review_registrations | map(attribute="user") | map(attribute="full_name") | join(", ") }}
+    — a pass/fail result is recorded without attendance. Attendance is authoritative, so this is reported as a test not taken.
+  </div>
+{% endif %}
+
 {% if registrations %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
