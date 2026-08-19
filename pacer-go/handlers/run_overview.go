@@ -325,8 +325,45 @@ func loadMoveCandidates(db *sql.DB, courseID, userID int64) []models.CourseRun {
 	return runs
 }
 
+// enrollmentChangeMsg is the user-facing explanation shown to anyone who
+// may view a run's enrollments but not change them.
+const enrollmentChangeMsg = "Only instructors can change enrollments."
+
+// canChangeEnrollments reports whether the user may create or edit a course
+// run, or enroll, move or remove participants: a course instructor or a
+// staff user.
+func canChangeEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// courseForMember loads the course and the user's course-user row, writing
+// a 404 for an unknown course and a 403 when the user has no involvement
+// in the course at all (not participant, not instructor, not staff).
+func courseForMember(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if cu == nil || (!cu.IsParticipant && !cu.IsInstructor) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// refuseEnrollmentChange sends a course member back to the given page with
+// the standard explanation for why enrollment changes are refused.
+func refuseEnrollmentChange(w http.ResponseWriter, r *http.Request, redirectPath string) {
+	SetFlash(w, FlashMessage{Type: "error", Message: enrollmentChangeMsg})
+	http.Redirect(w, r, redirectPath, http.StatusFound)
+}
+
 // CourseRunEnrollments shows the participants enrolled in a run and the
-// enroll/remove controls for managing that roster.
+// enroll/remove controls for managing that roster. Any course member may
+// view the roster; only a course instructor (or staff user) sees the
+// enroll, move and remove controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -334,10 +371,11 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := courseForMember(w, r, db, slug)
 		if course == nil {
 			return
 		}
+		canManage := canChangeEnrollments(user, cu)
 
 		run, ok := loadRunForCourse(db, runID, course.ID)
 		if !ok {
@@ -398,6 +436,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Candidates": candidates,
+				"CanManage":  canManage,
 			}),
 		})
 	}
@@ -407,12 +446,17 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 // the run.
 func RunEnrollPost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		redirectPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, cu := courseForMember(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canChangeEnrollments(user, cu) {
+			refuseEnrollmentChange(w, r, redirectPath)
 			return
 		}
 
@@ -486,13 +530,18 @@ func RunEnrollPost(db *sql.DB) http.HandlerFunc {
 // against the run's enrollment), so they are left intact by the move.
 func RunMovePost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 		redirectPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, cu := courseForMember(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canChangeEnrollments(user, cu) {
+			refuseEnrollmentChange(w, r, redirectPath)
 			return
 		}
 
@@ -592,13 +641,18 @@ func RunMovePost(db *sql.DB) http.HandlerFunc {
 // RunRemovePost removes a participant from the run.
 func RunRemovePost(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 		redirectPath := "/courses/" + slug + "/instructor/courseruns/" + r.PathValue("id") + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, cu := courseForMember(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canChangeEnrollments(user, cu) {
+			refuseEnrollmentChange(w, r, redirectPath)
 			return
 		}
 
