@@ -62,6 +62,8 @@
                                 <option value="false"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == false}">Failed</option>
                             </select>
+                            <span th:if="${results[reg.id] != null and not results[reg.id].attended and results[reg.id].passed != null}"
+                                  class="small muted">Pass/fail recorded without attendance — needs review</span>
                         </td>
                         <td>
                             <input type="text"

@@ -149,7 +149,9 @@ public class ProgressService {
      * A participant's course progress: their test results aggregated by test
      * number across every run of the course, excluding Demo runs. A result in
      * one run and a result in another both count toward the same progress — a
-     * passed result for a test number wins over a failed one.
+     * passed result for a test number wins over a failed one. Attendance is
+     * authoritative: a result recorded without attendance is not an outcome at
+     * all and can neither pass nor fail the test number.
      */
     public Map<Long, TestOutcome> testOutcomesByTestId(User user, Course course) {
         Map<Long, List<TestRegistration>> byTestId = new LinkedHashMap<>();
@@ -158,20 +160,32 @@ public class ProgressService {
         }
         Map<Long, TestOutcome> outcomes = new HashMap<>();
         for (Map.Entry<Long, List<TestRegistration>> entry : byTestId.entrySet()) {
-            TestOutcome passed = null, failed = null;
+            TestOutcome passed = null, failed = null, pending = null, absent = null;
             for (TestRegistration tr : entry.getValue()) {
                 TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
                 if (result == null) continue;
+                if (!result.isAttended()) {
+                    // Recorded absent: the test was not taken — never an outcome.
+                    if (absent == null) absent = new TestOutcome(tr, result);
+                    continue;
+                }
                 if (Boolean.TRUE.equals(result.getPassed())) {
                     if (passed == null) passed = new TestOutcome(tr, result);
                 } else if (Boolean.FALSE.equals(result.getPassed())) {
                     if (failed == null) failed = new TestOutcome(tr, result);
+                } else {
+                    // Attended, no pass/fail recorded yet — awaiting a grade.
+                    if (pending == null) pending = new TestOutcome(tr, result);
                 }
             }
             if (passed != null) {
                 outcomes.put(entry.getKey(), passed);
             } else if (failed != null) {
                 outcomes.put(entry.getKey(), failed);
+            } else if (pending != null) {
+                outcomes.put(entry.getKey(), pending);
+            } else if (absent != null) {
+                outcomes.put(entry.getKey(), absent);
             } else {
                 // Registered, no result yet — keep any of the run's registrations.
                 outcomes.put(entry.getKey(), new TestOutcome(entry.getValue().get(0), null));
@@ -257,7 +271,7 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "registered";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -285,9 +299,18 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    // Attendance is authoritative: a recorded absence is a test that was not
+    // taken — not yet due before the due date, overdue after it, never failed,
+    // whatever else is stored on the result. Only an attended test with a
+    // recorded failing grade is failed. An attended (or merely registered) test
+    // without a pass/fail grade is awaiting a grade: neither failed nor overdue,
+    // even past its due date.
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        if (result != null && !result.isAttended()) {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
@@ -387,8 +410,10 @@ public class ProgressService {
                 TestOutcome outcome = outcomes.get(test.getId());
                 if (outcome == null || outcome.result() == null) continue;
                 resultByTestId.put(test.getId(), outcome.result());
-                if (Boolean.TRUE.equals(outcome.result().getPassed())) testsCompleted++;
-                else if (Boolean.FALSE.equals(outcome.result().getPassed())) testsFailed++;
+                // Only attended tests with a recorded grade count as completed or
+                // failed; an absence or an ungraded test counts as neither.
+                if (outcome.result().isAttended() && Boolean.TRUE.equals(outcome.result().getPassed())) testsCompleted++;
+                else if (outcome.result().isAttended() && Boolean.FALSE.equals(outcome.result().getPassed())) testsFailed++;
             }
             Test nextTest = null;
             for (Test test : tests) {
@@ -476,7 +501,7 @@ public class ProgressService {
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
