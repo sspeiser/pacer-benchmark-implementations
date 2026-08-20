@@ -1107,6 +1107,61 @@ def export_test_date(
 
 # ---- Test results ----
 
+
+def _display_name(user: User) -> str:
+    return user.username or user.email
+
+
+def _next_not_yet_passed_test(db: Session, user_id: int, course: Course) -> Test | None:
+    """The course's lowest-numbered test the user has no passing result for.
+
+    A passing result is one where the user attended and was graded as having
+    passed; failed, missed, ungraded, or merely registered-for tests do not
+    count as passed.
+    """
+    regs = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.user_id == user_id)
+        .join(Test, Test.id == TestRegistration.test_id)
+        .join(TestDate, TestDate.id == TestRegistration.test_date_id)
+        .join(CourseRun, CourseRun.id == TestDate.course_run_id)
+        .filter(Test.course_id == course.id, CourseRun.status != "demo")
+        .all()
+    )
+    passed_test_ids = {
+        reg.test_id
+        for reg in regs
+        if reg.result and reg.result.attended and reg.result.passed is True
+    }
+    for test in course.tests:  # ordered by running_number
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
+def _resolve_target_test(
+    db: Session,
+    user: User,
+    course: Course,
+    requested: str,
+) -> Test | None:
+    """Resolve the test a registration should be for.
+
+    An explicit, valid test id wins; otherwise the user's next not-yet-passed
+    test is used. Returns None when no test can be resolved.
+    """
+    if requested.strip():
+        try:
+            test_id = int(requested.strip())
+        except ValueError:
+            return None
+        test = db.get(Test, test_id)
+        if test and test.course_id == course.id:
+            return test
+        return None
+    return _next_not_yet_passed_test(db, user.id, course)
+
+
 @router.get("/{slug}/instructor/test-dates/{test_date_id}/results/", response_class=HTMLResponse)
 def test_results_get(
     slug: str,
@@ -1128,9 +1183,216 @@ def test_results_get(
         .all()
     )
 
+    course_participants = [
+        cu
+        for cu in db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .all()
+    ]
+    course_participants.sort(key=lambda cu: (cu.user.username or "", cu.user.email or ""))
+    next_test_by_user: dict[int, Test | None] = {
+        cu.user_id: _next_not_yet_passed_test(db, cu.user_id, ctx.course)
+        for cu in course_participants
+    }
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update(
+        {
+            "test_date": test_date,
+            "registrations": registrations,
+            "participants": course_participants,
+            "tests": ctx.course.tests,
+            "next_test_by_user": next_test_by_user,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/results/add-participant")
+async def add_participant_to_test_date(
+    slug: str,
+    test_date_id: int,
+    request: Request,
+    participant_user_id: int = Form(...),
+    test_id: str = Form(default=""),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Register a walk-in participant for a test on this date.
+
+    Never creates or touches a score, pass/fail, attendance or note, and is
+    unaffected by registration deadlines or the date being in the past.
+    """
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/",
+        status_code=302,
+    )
+
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == participant_user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        add_flash(redirect, request, "Choose a participant of the course.", "error")
+        return redirect
+
+    participant = course_user.user
+
+    if test_id.strip():
+        try:
+            target = db.get(Test, int(test_id.strip()))
+        except ValueError:
+            target = None
+        if not target or target.course_id != ctx.course.id:
+            add_flash(redirect, request, "Choose a test of the course.", "error")
+            return redirect
+    else:
+        target = _next_not_yet_passed_test(db, participant.id, ctx.course)
+        if target is None:
+            add_flash(
+                redirect,
+                request,
+                f"{_display_name(participant)} has already passed every test of the course — choose a test explicitly.",
+                "error",
+            )
+            return redirect
+
+    existing = (
+        db.query(TestRegistration)
+        .filter(
+            TestRegistration.user_id == participant.id,
+            TestRegistration.test_id == target.id,
+            TestRegistration.test_date_id == test_date.id,
+        )
+        .first()
+    )
+    if existing:
+        add_flash(
+            redirect,
+            request,
+            f"{_display_name(participant)} is already registered for {target.title} on this date.",
+            "error",
+        )
+        return redirect
+
+    db.add(
+        TestRegistration(
+            user_id=participant.id,
+            test_id=target.id,
+            test_date_id=test_date.id,
+        )
+    )
+    db.commit()
+
+
+    add_flash(
+        redirect,
+        request,
+        f"Registered {_display_name(participant)} for {target.title}.",
+        "success",
+    )
+    return redirect
+
+
+@router.post("/{slug}/instructor/test-dates/{test_date_id}/results/{registration_id}/change-test")
+async def change_registration_test(
+    slug: str,
+    test_date_id: int,
+    registration_id: int,
+    request: Request,
+    test_id: str = Form(default=""),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Change which test a registration on this date is for.
+
+    The registration stays on the same test date; any recorded score, pass/fail,
+    attendance and note stay attached to the registration untouched.
+    """
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    test_date = db.get(TestDate, test_date_id)
+    if not test_date or test_date.course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    registration = db.get(TestRegistration, registration_id)
+    if not registration or registration.test_date_id != test_date.id:
+        raise HTTPException(status_code=404)
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/",
+        status_code=302,
+    )
+
+    participant = registration.user
+    target = _resolve_target_test(db, participant, ctx.course, test_id)
+    if target is None:
+        add_flash(
+            redirect,
+            request,
+            f"{_display_name(participant)} has no next not-yet-passed test — choose a test of the course explicitly.",
+            "error",
+        )
+        return redirect
+
+    if target.id != registration.test_id:
+        existing = (
+            db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == participant.id,
+                TestRegistration.test_id == target.id,
+                TestRegistration.test_date_id == test_date.id,
+            )
+            .first()
+        )
+        if existing:
+            add_flash(
+                redirect,
+                request,
+                f"{_display_name(participant)} is already registered for {target.title} on this date.",
+                "error",
+            )
+            return redirect
+
+    registration.test_id = target.id
+    db.commit()
+
+    log_activity(
+        db,
+        user_id=current_user.id,
+        course_id=ctx.course.id,
+        activity_type="test_registration_test_changed",
+        entity_type="TestRegistration",
+        entity_id=registration.id,
+    )
+
+    add_flash(
+        redirect,
+        request,
+        f"Moved {_display_name(participant)}'s registration on this date to {target.title}.",
+        "success",
+    )
+    return redirect
 
 
 @router.post("/{slug}/instructor/test-dates/{test_date_id}/results/")
