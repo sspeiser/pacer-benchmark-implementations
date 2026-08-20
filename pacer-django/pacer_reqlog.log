@@ -1,0 +1,2292 @@
+01:54:57 POST /accounts/login/
+  body: csrfmiddlewaretoken=qLe3QTX96Oee3d2HCOMW5HRVyaRqpT6H7cJmiXn6I5zN92DEOSCAjdRzM7RpGHzq&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:54:58 POST /accounts/login/
+  body: csrfmiddlewaretoken=DjFenwcLky1ypz88UxRxZQZ0pp90eB3FkqWUlKrdvItVZhBSWgbg7g3E994B7suX&username=alice%40test.local&password=wrongpassword&next=
+  -> 200 
+
+01:54:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=cJifrnxb9hxau4XfQGNOrhYv96UaCvmFPg2BmL5tDgVsoRCAtxnrl50u67Ek6o3q&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:00 POST /logout/
+  body: csrfmiddlewaretoken=esN3g2Im74yWz3g4C1ll6JFRaKnvHa8yDcJOBafy6Ovw5xs3V3gDn0oQ4VmiKd9Z
+  -> 302 /
+
+01:55:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=Gs57ClrXhZLJsySWR9Li8k6XXXoQBLXICJseBBTpTu2GiON6xN5dPL01CZLtGxiu&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:01 POST /logout/
+  body: csrfmiddlewaretoken=0SaH03QJ1zB3YrEF40cldDWKVn5yEZYcJfd8lEnwuymf8euF01AtnXg38rd3yMnb
+  -> 302 /
+
+01:55:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=U5DARl6fRFece7VPFAjH33vUNIEoybAb2HuyTquTUIXAGRCSIDZy8P7qKaqVQuo2&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=jpqmHjubgebFtyQrUlIKNfev14wjbl5TvEmwHjg4hWUhHigcKiz8zFmRCjLyBsfv&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:03 POST /accounts/login/
+  body: csrfmiddlewaretoken=RvPNahjPkciOZhzTDRYfhb4Ygk93oh8KYqVUDBbZ8BUQmqlHb8nBz0UrawFJ47RA&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:04 POST /legal/consent
+  body: csrfmiddlewaretoken=r7vIE7XhvYsfQI78jeAEuhQ8EL3nRUubvwzUP0w5fijKZTTPeROjbXtt6jWcwxxy&next=%2Fcourses%2F&consent=on
+  -> 302 /courses/
+
+01:55:05 POST /accounts/login/
+  body: csrfmiddlewaretoken=daBVMTYRybj7hWsP4SzKaDCApFFj1HJCUVupCmeFiiPZxzuBVXXprvoNaV6TUcqq&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:06 POST /accounts/login/
+  body: csrfmiddlewaretoken=Z8M892IrVQ08dxjAsGY9N9O4SEj4N4MaxwOwpvKLRA51OKdoFnYPSoKu6p6REqu1&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:07 POST /accounts/login/
+  body: csrfmiddlewaretoken=gyhQfmpUQJs8Yb5uWoolPGOMYVqMD7egahnfLxXjX6nNRygtcBKQEitCoyzHshq0&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:07 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=s4X5jP9ipRu6n1dCGgxEOyGBC1nlZOcx2lbCoLmV6t1lCZXWymvWRbHU2y241SUl&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:08 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:09 POST /courses/java-programmierung/tests/enroll/
+  body: csrfmiddlewaretoken=8xcwV1r0PEfocesjkrqDemScFXXjnyHuhJ3TvDictJSjUD121U3sc2sP5inHJZJc&course_run_id=3
+  -> 302 /courses/java-programmierung/tests/
+
+01:55:09 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=0ZSuuvOFpT0yyFgjp67JZg5B63KczoaFLSE9AjB4s7ERDVTuJZwDBtyydEonuWwJ&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:09 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:10 POST /accounts/login/
+  body: csrfmiddlewaretoken=A07kYAzVIgfXnakeqTmY7gQXmU9mcL6aDkLSiZDu5eDQ1JOsLjstxptokaoiipmf&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:11 POST /accounts/login/
+  body: csrfmiddlewaretoken=YPfDARm2LwktrduGKNmDd41AoP1QFWnhWIMr7NX1cAz4ejK9wqUlzmnjrbKNwpXP&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:12 POST /accounts/login/
+  body: csrfmiddlewaretoken=STABHEeGEkStcBw98000JogINtdvDXHYkyrdossuJSPlzyCQaAEjOTMaT2GfSN9J&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:13 POST /courses/java-programmierung/units/1/goals/1/mark/
+  body: csrfmiddlewaretoken=H6yKJqZcXqVbZwIgQJxZECcJEDc1DzDTIN38oKNtxRGA08UqBAIJYiP0eOvkztU0
+  -> 302 /courses/java-programmierung/units/1/
+
+01:55:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=NWBbAgJltK8DGis87yAzEMObvuDQJkMjmZsVU4PKZGuDwKBDKlbxU0ftcdIym9DL&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:14 POST /courses/java-programmierung/units/1/complete/
+  body: csrfmiddlewaretoken=mNV1ythBT48X6jEwDbQXffaltcFjmu3b0cHs0WoRVzPeFtvVwyXxQ0YlC7NF86Y0
+  -> 302 /courses/java-programmierung/units/1/
+
+01:55:14 POST /accounts/login/
+  body: csrfmiddlewaretoken=SMBuKIJ0oSdFa4bShOLsRJdgJRikoCjsh2eAqz4jOHeOteio59E5JvlN4Z78SdlN&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=TPUZK9PE1PTIFR12hzwYXROSdGHqBh19ojW7OjPw7tcjBIMr42hOiP9whtSKX2oS&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:16 POST /accounts/login/
+  body: csrfmiddlewaretoken=A0GXQbdx0dPj1WgDw8CRY9VSlWudrUmgOZjX7g9K9EdSoogSb6sidz1Dnlhsewss&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:17 POST /accounts/login/
+  body: csrfmiddlewaretoken=bq4CLyrdbsCwymaLUZIqs0coyrIue1QfI1JPxDgSouI5xKHJgWtqFciQdPFEOVdQ&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:17 POST /courses/java-programmierung/units/2/goals/9/mark/
+  body: csrfmiddlewaretoken=KzZuDGJbZEeT4UdFbT3IXmAAmQPHibCYAjI1ooMl38qk4ALjA0CdzgtGsUFPRkkV
+  -> 302 /courses/java-programmierung/units/2/
+
+01:55:18 POST /accounts/login/
+  body: csrfmiddlewaretoken=VxWwIBmK8zTYeMI5cFXNdnwUeuxadWjlVla8K2kV3m1JGNoVJkcGcn13ithrrkJj&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:19 POST /accounts/login/
+  body: csrfmiddlewaretoken=uwp0BL2weHXkphhxgy9rZK0cUFtqELB69P2sKI4J3dc4xml7PYZdS6PZ2uNJH8Fi&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:19 POST /courses/java-programmierung/units/2/goals/10/mark/
+  body: csrfmiddlewaretoken=qEVb1ISOtspZ3UQI4YLipneLBe6IEn6dengzLtgRQ24ohZJJs75vBFi2LTDu7zl3
+  -> 302 /courses/java-programmierung/units/2/
+
+01:55:20 POST /courses/java-programmierung/units/2/goals/11/mark/
+  body: csrfmiddlewaretoken=NLLtB4iMOgFgHRoopsiyAKNQYebKo9VqBu6RlPGPbQkFVWhpNBCLM2R78TIwRlag
+  -> 302 /courses/java-programmierung/units/2/
+
+01:55:20 POST /courses/java-programmierung/units/2/goals/12/mark/
+  body: csrfmiddlewaretoken=LzrrwZtGmGuqVtiK392fSarh5GhE5HijziMPgKRJJg9P9ybLrims4svyflOqyTx9
+  -> 302 /courses/java-programmierung/units/2/
+
+01:55:20 POST /accounts/login/
+  body: csrfmiddlewaretoken=aPwRKF5vtGUG5trPAjDheOQflb8zd8XYk90yv9ryPDMNMZBJuy0zcIk3S9O7pu6F&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:21 POST /accounts/login/
+  body: csrfmiddlewaretoken=G3JI6jrYfs2RR9IeuO3uqNqvM4lW0m8740Rhy1Nvc7U0lRrfFH7g1vC4L5MWFGVd&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:22 POST /accounts/login/
+  body: csrfmiddlewaretoken=i1PQvCfrkOZRBQnoKGS67PJzP4Wa91QzjBXn0scDl1XEXMKYoD7hKeVHKrbXPo4a&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:23 POST /accounts/login/
+  body: csrfmiddlewaretoken=Qj9qBMJbHfiUz1hrbeeyHto6TTMk9CcFEA8iALrLsRCOTYkg2eiTQFS6LGXSxidu&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:24 POST /courses/java-programmierung/request-access/
+  body: csrfmiddlewaretoken=52lfcOuGmprK7BmHI73KhZncbXhoSjBTuF0UbIEGJB6ISQRuP6EiMkbJOZ5U1nQU
+  -> 302 /courses/java-programmierung/
+
+01:55:24 POST /accounts/login/
+  body: csrfmiddlewaretoken=zsdXzXOFZwIbNcMRlIkGdT3UPOGvQDTqgN5WrvzC9m0Rhf58qKQrBa2Zj1UhVGWG&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:25 POST /accounts/login/
+  body: csrfmiddlewaretoken=6tqz8269Yo4Mj9XTVlgxjyyVFaDivVf63iIDhUi31csimnh6YxyVPE6Mybe9Jm71&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:26 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:26 POST /accounts/login/
+  body: csrfmiddlewaretoken=uo8VZMi42lr67qrk58YJZ1RvMSafGTIqDkdLqClgfItIr4ROQSf7e8FnqngsjWRH&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:27 POST /accounts/login/
+  body: csrfmiddlewaretoken=ruJD6oU8OMltthUs1NM5hrfXC4bBjWX4RAlMtEzR4D79ZWMPjM7p3FwGjRMCAP81&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:28 POST /accounts/login/
+  body: csrfmiddlewaretoken=rTUIj4bnmjWA91RiaakWDupzqozMeyH8QXlcogOCdoaCWL6fZmihLJypVgvXQfya&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:29 POST /courses/java-programmierung/instructor/participants/3/change-pace/
+  body: csrfmiddlewaretoken=0kp72Xc0wvWEKFZGA9cPXr4LukgjRclM3NDnPWEeIlERszcTtTZuOeotcVql6Ykz&pace=normal
+  -> 302 /courses/java-programmierung/instructor/participants/
+
+01:55:29 POST /accounts/login/
+  body: csrfmiddlewaretoken=07NMbJgMPkp96YMxm52e4rihku88NusotY3zC25hvvox6Rk71a7xugjfeFA15Wjx&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:30 POST /courses/java-programmierung/instructor/participants/5/remove/
+  body: csrfmiddlewaretoken=NpdxEf91keTPWjR30EMP2L6airdnZ6f63GWMI8UrGKSTGf4w6f4fZCPTUleliMQd
+  -> 302 /courses/java-programmierung/instructor/participants/
+
+01:55:30 POST /accounts/login/
+  body: csrfmiddlewaretoken=tBS3wS0bicNRfwqTC2zljDJxBB2qMGjlT1hKijxyDHKWvUSVXpgWcLJ3xvHsLXbo&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:31 POST /accounts/login/
+  body: csrfmiddlewaretoken=r0ecUqGe3niSvChwZ6YzSgZ7y7Hyq728OcUWy2tdV2PqkYyEFYSXg0Mscm7XdwLH&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:32 POST /accounts/login/
+  body: csrfmiddlewaretoken=XvPigPvuRyeOOr1msZNNvAv8htOHhmE0LP2Cvgd9nq7958drroC6S409NfopzSzE&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:33 POST /accounts/login/
+  body: csrfmiddlewaretoken=7bv7pi8yyuczo5lh0rXhAp3vqrkTUc1WTY7xcpcKqLJK9FHzRV6wDODfiY5Kdxcr&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:34 POST /courses/java-programmierung/instructor/requests/1/approve/
+  body: csrfmiddlewaretoken=X23ju5u3J0BPfLB0EyOmKzdZkkYggOqNedv9CEfuz7O8NJimRdac7ZJChQ5fMnbG&pace=normal
+  -> 302 /courses/java-programmierung/instructor/
+
+01:55:34 POST /accounts/login/
+  body: csrfmiddlewaretoken=HhAz1VgqfPpROndHtI59qiKgNM81MOxgb5pGMzgbu3uq1qeBI4tc6XNZcktGTXae&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:35 POST /accounts/login/
+  body: csrfmiddlewaretoken=C7opi2xJt2oex8gYwD6yDn1OgLGhkDThsZQSOWTvPqMbws8cnTEkgm00gIYK6hH0&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:36 POST /courses/java-programmierung/instructor/requests/2/reject/
+  body: csrfmiddlewaretoken=oHSw6kxgIgwzx7nBkSeqK02OATcFDWet9dww46Km6lonXWoJ3Fv25xyotvOfXeNC
+  -> 302 /courses/java-programmierung/instructor/
+
+01:55:36 POST /accounts/login/
+  body: csrfmiddlewaretoken=1mXjaMkK8URJ0FXCdvbpXnDLcYWoYHy6RsoAuPtK7471epsqqc0SdM6kK9kfQKNU&username=eve%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:37 POST /accounts/login/
+  body: csrfmiddlewaretoken=2Ki5QBD7cCH32U4OUhQao5ivPPtyxUr3XuGFjysY18TAsSSL2La97TEJ4qbebe1i&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:38 POST /accounts/login/
+  body: csrfmiddlewaretoken=wlkJ1agLJqAP7v6utQwhiYxiyRqTpu7DKd1XpvUHNe2W0Q59W8a1q3TQ4T5FOP5k&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:39 POST /courses/java-programmierung/instructor/courseruns/3/testdates/
+  body: csrfmiddlewaretoken=XOP0dLpgMocNmGWujDefRSXPP2g7w9rnW0RLCtOpKgq7HZYJB9Az9DBRJY7tro8S&first_date=2026-10-05&first_time=14%3A00&interval=2&number_of_tests=3&skip_date_1=&skip_date_2=&skip_date_3=
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:55:39 POST /accounts/login/
+  body: csrfmiddlewaretoken=PZZqcS4UWdp2QPnHCD7CYWfrALJ7Wi1MYnDPpK8PRQMOpLeTspAaPLNKbuMzDBmD&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:40 POST /accounts/login/
+  body: csrfmiddlewaretoken=VonTIQHGC0f7BuWNkviLgTP00hU7REUsYyHKSUvCkEXzXLGDohgZf2YJxA0cdc4O&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:41 POST /accounts/login/
+  body: csrfmiddlewaretoken=FtEh3OpgLTpxuP9JlMu2sxRy3jKvhCbqaDgxKaHw6z3AhguaGdCCDOQFAAaBWS1d&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:42 POST /courses/java-programmierung/instructor/test-dates/1/results/
+  body: csrfmiddlewaretoken=hFQzugwfkFAWgo568H5UR1UORGsgZzXahV3QWzpNeS7MOKi03esDLDAXCrF6Rq1C&reg_1_attended=on&reg_1_points=75.0&reg_1_passed=true&reg_1_notes=&new_test_1=&reg_11_attended=on&reg_11_points=80.0&reg_11_passed=true&reg_11_notes=&new_test_11=&reg_9_attended=on&reg_9_points=80.0&reg_9_passed=true&reg_9_notes=&new_test_9=&reg_34_attended=on&reg_34_points=85.0&reg_34_passed=true&reg_34_notes=&new_test_34=&reg_12_attended=on&reg_12_points=33.33333333333333&reg_12_passed=false&reg_12_notes=&new_test_12=&reg_17_attended=on&reg_17_points=80.0&reg_17_passed=true&reg_17_notes=&new_test_17=&reg_18_attended=on&reg_18_points=80.0&reg_18_passed=true&reg_18_notes=&new_test_18=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/1/results/
+
+01:55:43 POST /accounts/login/
+  body: csrfmiddlewaretoken=MINo2fnhv6ycuOYOKKPZrLqrjAcR2Fb2ImVtM2PBczUyiTJM6v2PWIwgyhyltw6j&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:44 POST /accounts/login/
+  body: csrfmiddlewaretoken=Yuf2gE2bnfyLfC61DjzTBNaMuPpWgG7gTijwGdZpSIGJKTEuYfcLk7yHd6WTjH6l&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=8jkKKY2qci73nHvSd2R8lxA8aiyNOKyOdJ6toWxCRmNqRispcmoMb2edmX9BKGOu&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=mEEqyy2NA9FKkH5BiO5is58IkU86tGULgctmb9KZmkJJqfUPSjxmpeMpb00AjKWX&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:46 POST /courses/java-programmierung/units/1/materials/1/click/
+  body: csrfmiddlewaretoken=XeqhZu1XqUz0D0MmBRXxhHlWRJ217Xpsb1RbgOOD5Pb9hUsr3Risw5arLL6UBjMH
+  -> 302 https://sumint.hft-pages.io/programmieren/viewer?courses/2026-SS/Einfuehrung.md#1
+
+01:55:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=6V7HYjV6Wx41zEUGjwo77HKUhea7XCjV2AogIL2FeKA1jq9nogNAlXk9wMbJIjud&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:47 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:48 POST /accounts/login/
+  body: csrfmiddlewaretoken=UNt24HGSio4w7LU7dum2Wga03tLx4nSYaI82wsHjVs4qgHm7hDlOk7EW6QDjoMpJ&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:48 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:49 POST /accounts/login/
+  body: csrfmiddlewaretoken=AgwJCTKOfgRKhuwKR91OEQZsdVj9tCQ67EXGlFNtFUA0thq2Pr4vN1NC65ybFSs1&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:49 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:49 POST /courses/java-programmierung/tests/enroll/
+  body: csrfmiddlewaretoken=C6H1XlLVxcZGdcsGpdId1ulcIJNju8YF9VvcpoQUPJtSsvsoxN4gZrX1miLPDmdM&course_run_id=3
+  -> 302 /courses/java-programmierung/tests/
+
+01:55:49 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:50 POST /accounts/login/
+  body: csrfmiddlewaretoken=xOZ8WXKHNlXKXvIO61wlYxHpXtbQ0ad5fhdD3TFgwLwmJ788PW5UJE85tJqpvoUJ&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:50 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:51 POST /courses/java-programmierung/tests/register/
+  body: csrfmiddlewaretoken=teLXsQzpQe7T9sbvA7i7SOJDc2mz0I3AqawYcZOtRKv4WTnDaqdT0yGlNN2ceWhZ&test_date_id=15&test_id=1
+  -> 302 /courses/java-programmierung/tests/
+
+01:55:51 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:51 POST /accounts/login/
+  body: csrfmiddlewaretoken=s5izxsMwH3WtF83q64a0MDTHn1il5iJkAKWjPV1cjN5Aa9YsNP2JxV9Y6gySJXbo&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:52 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:52 POST /accounts/login/
+  body: csrfmiddlewaretoken=lLaraOH3ISjEDwftgVlC54VHyfPrRbGrzxbwI2vQh0xKpkIB5ieuFW3HWBt39SyW&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:52 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:53 POST /courses/java-programmierung/tests/unregister/38/
+  body: csrfmiddlewaretoken=86BeWMB1gGPzW5HEIBMk4dITCIQQXJHRMcF0Fca9IwCW6W6hEu9ProNlg0qEelUu
+  -> 302 /courses/java-programmierung/tests/
+
+01:55:53 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:53 POST /accounts/login/
+  body: csrfmiddlewaretoken=7u0NaKayFzAimBLtlr6w2Dc0UcgadgUxTrJDMBbUxaPoJrLnz6zSeIbSTc1CafI2&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:54 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:54 POST /accounts/login/
+  body: csrfmiddlewaretoken=VWZ1s0cRCF5mJNB5unolDLiJtw52v7kHpoyhy7ajhxim0y3uZ61L0OYtXPC3JVP9&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:54 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:55 POST /accounts/login/
+  body: csrfmiddlewaretoken=qqwM17Sima5sHSeBTW0TtUjvhecymvYz3IwuiCylMsu1swhfijt6yBDISPQiwxff&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:55 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:56 POST /accounts/login/
+  body: csrfmiddlewaretoken=IXCfFObTNfsOpAM5guHk6aDp2aTiKIJQApi7DXuK7PtRVAYDLTABQ52GEDe1oOfP&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:56 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:55:57 POST /accounts/login/
+  body: csrfmiddlewaretoken=UFogzr6tmR9ftFWVZkiIEVRgj5z7RiVCLq9Tgn6WX30NQLLGFuq97xBk8JqklAMA&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:58 POST /accounts/login/
+  body: csrfmiddlewaretoken=NawPHZf3wcFpHN7ge2GGnAHXavtQ7p6WuMR8VkCkZRsNwk0R8o6plxtTonPzaO40&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:55:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=v6k8Gr6Nu8LWmiac4h3lNjkHGRA3VsU7do8DqhYsuTuIvErEu4zDPu828Af6xpmN&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=I8HvpFxcX0ESA9liz72fcY0R6vdkt7HR0ZzwebpgxpUWlGsS9hUE4r01Mim23vpU&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=R2eC49zUvpCYjSVfXJ7JyYfbr3fBMG28U99oDVZJ0rSVe6YlqHyaYbo8hLn6b0nN&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:02 POST /courses/java-programmierung/instructor/test-dates/2/results/
+  body: csrfmiddlewaretoken=VokY43u3a7REQfRHCmr56uR1P895aoZEYnaT9BrccHiiwonZGrFFG8Yp93uGTx84&reg_2_attended=on&reg_2_points=92.5&reg_2_passed=true&reg_2_notes=&new_test_2=&change_test_2=&reg_35_attended=on&reg_35_points=33.33333333333333&reg_35_passed=false&reg_35_notes=&new_test_35=&reg_13_attended=on&reg_13_points=70.0&reg_13_passed=&reg_13_notes=&new_test_13=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/2/results/
+
+01:56:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=dUYwf2328xKe23kQHVMbq5VuUEejvl6d1FF4IpbaQL3NFmu66k2iuzzy0WQozEuC&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:05 POST /courses/java-programmierung/instructor/test-dates/2/results/
+  body: csrfmiddlewaretoken=nHmp2SasCBjcwtniM2rc1S6VV6r50Dll1HOoMkvBeOI25A0PYThq2a0aBugrquKr&reg_2_attended=on&reg_2_points=64&reg_2_passed=true&reg_2_notes=&new_test_2=&change_test_2=&reg_35_attended=on&reg_35_points=33.33333333333333&reg_35_passed=false&reg_35_notes=&new_test_35=&reg_13_attended=on&reg_13_points=70.0&reg_13_passed=&reg_13_notes=&new_test_13=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/2/results/
+
+01:56:06 POST /accounts/login/
+  body: csrfmiddlewaretoken=DKYHdxxdcI0YunO0uSQ5nbQZNZy8W9aLYtWyXl29etLbwJ9zn77DXzWgB1t5SvCR&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:07 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=BEKACyjbgEQguTkTCjLA8cu4LteC54P9ORC0li48glG4QxBf0uQUgRecMSjF4Yeq&title=R1+Alpha&semester=2027-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=RH5urVX31b1cqPFr5mpIseBUuJ0s4t33DYVVhl0mqUBFPNBqutFjHk1hBfjnTAcM&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:09 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=c3p1nm61mP1UsHmwG7coxVGYKzaGBAWBWZioe908K2jCWxTse3bhEZWpViHwUKn1&title=R8+Editable&semester=2027-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:10 POST /courses/java-programmierung/instructor/courseruns/6/edit/
+  body: csrfmiddlewaretoken=tptdRd5DmwBHp6t4rDRxTCjjmalWDxefdlmAI0ZKKJTpTW00ZzQq0GzKxTSMWHFF&title=R8+Editable&semester=2028-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:10 POST /accounts/login/
+  body: csrfmiddlewaretoken=88GU9O9gg3UaVJkjFl61zryv2Qzjfl8iMpj6Hp2oxLXRQeVynO6X1ETu1SFpPgeU&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:11 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=MrWPgUWuBV7NLWoDlOfb8f5G0SMobWVwARw9Oy9MVFmkHD5owEAOAjjN8YfdjSY4&title=R8+BadSemester&semester=Spring2026&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 200 
+
+01:56:12 POST /accounts/login/
+  body: csrfmiddlewaretoken=WcYoQ9Bnlh8TH0sKdm6v8e8T3DQWK40853gS5cyeXwFuOf4nR1DLmCNvfAKkrqLH&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:13 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=MRvJ5MMb9ItdC6XPls5ntSDymqWxgcNgKGxkbctwZSiowK5BXZjt4hQDT6vd7mkm&title=R5+Some+Active&semester=2041-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:13 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=Nx5Hm6Pt2OJm6VTi2oWBu22AjBulSheXLm7iswwOSYyx0z14EVaH5rfFQh31JrL3&title=R5+Some+Demo&semester=2041-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:14 POST /accounts/login/
+  body: csrfmiddlewaretoken=gXGi6YqGR5KwrxtJ6ufLbgbgTnTWVuiz0TDz7HfikMr8i2biwAIHDkMylXmv5ejV&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:15 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=JShJcwfmAXE5GnoasfrXNuey2P7qsJPnlyv9YCDhrniybETnsc4dKBV3QsiQUZG4&title=R5+Sort+Earlier&semester=2043-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:16 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=Uvuq98OKYJL51jJvSnG8MsFmfnwSRHySwbIQVecFP9pywAeISkjoJzmR30HijXpz&title=R5+Sort+Later&semester=2043-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:16 POST /logout/
+  body: csrfmiddlewaretoken=IvssbpkyM1XJja3wdSgQRl5qGNC4yttokbGSXvItDrBcOryJdPT6OsMVuqNu0Jk5
+  -> 302 /
+
+01:56:17 POST /accounts/login/
+  body: csrfmiddlewaretoken=tS8SRZv9cSMzcCoV0gdtfS0KP9KjJAWu5ymiD5T43iq2HTT80dQJcZHfDMVJbQNb&username=iris%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:18 POST /accounts/login/
+  body: csrfmiddlewaretoken=TjmXbN3IB4PUocBaJib56vCwf111qaRbIXnI7l0QUZ6ETkdheJLibQS9GYzgLcRy&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:19 POST /accounts/login/
+  body: csrfmiddlewaretoken=7dUxp0dmDujMmzDsDSTiNtFPqdHwMi2moPZMxoUG15nY7lZMom6l6ZzuFrMreHZX&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:20 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=pAKYBi0VJPQRZQPpGTw4tleKsOByaCDF2U2bQpwFRO8Pd67Qt2eS8WtfCpn5JXFj&title=R14+Demo+Semester&semester=2026&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:20 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=KXX7iY8YpbpGA9P6aKou34RkF7GhK4N4nhfkx5EIxaHEOp7xXT6iIF6PPIsOjpPI&title=R14+Active+Semester&semester=2026&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 200 
+
+01:56:21 POST /accounts/login/
+  body: csrfmiddlewaretoken=XNIEQxi7Y3CCENFRBqKmtG0TUklLKZuv0iWbswannkKa24fnpKQ5Hx3tmBjASTVZ&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:22 POST /accounts/login/
+  body: csrfmiddlewaretoken=tXStV2qfgZ5w8rc8l7IrGh5BaUj6fwSPxRgjkMl0fM9sQvzwYV32v43Expb0kO4V&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:23 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=uKioFqMqAcxhQQJmf4b5WrhBGqQ4xb1c1vdD8FeaLbxWe7HNbgHqHkU8YRjAi5yz&title=R-Partial&semester=&study_program=BIF&course_level=PRO-1&instructor=&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:23 POST /courses/java-programmierung/instructor/courseruns/12/edit/
+  body: csrfmiddlewaretoken=Qr4bmZXUT1opRsHKN2IfVvSBM4Fob0Q9ncZqPepE40o4fJFbJeeAGov84v8UWUnw&title=R-Partial&semester=2029-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:24 POST /accounts/login/
+  body: csrfmiddlewaretoken=LrGAbvM9FnE2XV8r2VUIkCLvfYBbpR5ORjPKvzazW2JUiZxrdB3ae35mdiI0ALp9&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:25 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=rJIrBwRu806YxO4UWq4nSCKxkfz3xudnTEjN2Fh0SJ9ljLyfYDQZFGWmFwVhqCbt&title=R4+Menu&semester=2040-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:26 POST /logout/
+  body: csrfmiddlewaretoken=XBwKsYsIcSrHjVoaa7Ev6oqlHUQ7tT2Jpw76T7SeWBu45SSvckq7TsCa2bclm10P
+  -> 302 /
+
+01:56:26 POST /accounts/login/
+  body: csrfmiddlewaretoken=RJCbHy8Yb2mTHu8RE4Xz1vqqqBou3ovejEdx8HyuVLpgtrCcGhJbOzCfLSKIWwtk&username=iris%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:27 POST /accounts/login/
+  body: csrfmiddlewaretoken=7UEFyuiuo3bw93GuLEoX77kzc8MiO1xW0mHMi5Dpj0CVK6lt9O4XSC6plleHp67U&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:28 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=vez91LTA25BMyRM87s44gQwqlFvpmjp9BnuEBakExPmB7FbeLdNPmTOBXwZNObyZ&title=R2+Overview&semester=2047-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:29 POST /accounts/login/
+  body: csrfmiddlewaretoken=g9XZ2FweP6MoXChIbXU7QVfG26qws6bUivARHJUHkaiBpgz3Wv1mWw7mfiUSHmNn&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:30 POST /accounts/login/
+  body: csrfmiddlewaretoken=H1QQRjM7y0W3PesPMZMveY29HqPP2Mx6M41iZ4IS1E5iHayMm0GY2StUuMJ74sG4&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:31 POST /accounts/login/
+  body: csrfmiddlewaretoken=RwH6sftfqFpXgPDrEUnYXnzTXRs0ztpyQveq6Ck2KENOmONeDVX81h5L3d6JwQTi&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:32 POST /accounts/login/
+  body: csrfmiddlewaretoken=RimAeD7m4JuXYgBH8bEqT4uDaOuCrnqiXjFtf1QA7e0X52VJUbOFxpEsqKTaTx5c&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:33 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=EioaRzDKhGFzEuNYzB6okVlZlvurIZDQkz5PD7x0w3mFVzxkrBTZiBmJDZEWLYTf&title=R4+Enroll&semester=2048-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:33 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/enroll/
+  body: csrfmiddlewaretoken=QAZrwztRrBNkQsdeLu1n2ibZsgMy4zPPwRG6i7n7GYuq7xXADuOY0YcJKKW37y5e&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/15/enrollments/
+
+01:56:34 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/29/remove/
+  body: csrfmiddlewaretoken=UVRKUTamGVZ8wqXlXMCg52n2SSyndzjWAcypGr4CViGeNvHHPMpR3IoMamISgyzl
+  -> 302 /courses/java-programmierung/instructor/courseruns/15/enrollments/
+
+01:56:35 POST /accounts/login/
+  body: csrfmiddlewaretoken=3lDBaN5BUL3eU8EbBirnUyeHAxKFTpCaL2mRXnCrn1YmJGKGqKcxqwRLcflyRJ4D&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:36 POST /accounts/login/
+  body: csrfmiddlewaretoken=yQXeEKuftktatCAxRydT12nrA8G2AUfcqN8skYQBV7GWEhA1fJ36V1Jxsk4qDuaU&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:37 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=1JTSuBzusihGF4akUK1ITIQy9orgurBmJGO2HKLpTbpPLPhTOMzEfNj3ABEvoAFo&title=R5+View+Action&semester=2049-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:38 POST /accounts/login/
+  body: csrfmiddlewaretoken=N3KiBvV8QYoftqto3BmB4hJFei2RhTxSTuONFsvxvUA3Zeiyxbwy1R9o0fN8mfu1&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:39 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=1Fgd1YKEaP2sqryub1XlYIrYJmvdRMYiiVSH7XUBmObGcnL26b5m52AyDbMioXlR&title=Evening+Cohort&semester=&study_program=BIF&course_level=PRO-1&instructor=&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:40 POST /accounts/login/
+  body: csrfmiddlewaretoken=3DmwA0DNSOAO0zyq9K1zPifX2y6gm0a8gD4d29FDBMPoPbPrFjjXuYWOXCxlg4IU&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:40 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=h8RFcZt4oTwFGBQUgc3GR2Eq6A2hHOidm5PTtge58rWgNTEuyiV8EZ7MLx0KPkLe&title=R3+Run+Iris&semester=2044-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:41 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=2Z5rOzpPzYwgoNxDNdrX2l7KCDZYt3ku7W3F5QaQjwWRv5ld5jjpPiA6hAXrBzNv&title=R3+Run+Ivan&semester=2044-WS&study_program=BWI&course_level=PRO-2&instructor=10&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:42 POST /courses/java-programmierung/instructor/courseruns/18/enrollments/enroll/
+  body: csrfmiddlewaretoken=yN9AFxo4aB5soj1ZivKfg1UwkaLbasYeDK7OWO95U9v3vBPzABCH3YnSZ7JEiYrf&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/18/enrollments/
+
+01:56:42 POST /courses/java-programmierung/instructor/courseruns/19/enrollments/enroll/
+  body: csrfmiddlewaretoken=ugfhdPSyhbp3Fu7CpAZd4GF8pv4upYL0zddvu6Dz1JPEMMVcHGRFRD8u4s2Xxue1&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/19/enrollments/
+
+01:56:44 POST /accounts/login/
+  body: csrfmiddlewaretoken=PJD0ga7QpxkXdaDVIwxIJrptMy5tCiCXf1FGJTDQ7JfFxXHp1WyrufFpQrePkIGq&username=nora%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:44 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:56:45 POST /logout/
+  body: csrfmiddlewaretoken=4nc5Ofy9eTm6JslmAUlflmYeY7a6PuP5eaNZ8SM7whEGWC0GBkPa8AXeZezPRbD7
+  -> 302 /
+
+01:56:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=1e9HFN2Zm7yMjq9Mo0lMHkEqmGRRBg5wb1KBZqgXEvQmwAO6pqPHuyDqnNgADXTy&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:46 POST /accounts/login/
+  body: csrfmiddlewaretoken=Ln8xicZa6VngOXpfE9N8ubeLe1TBugUClTplsr1G9vPZGqKk6zYsY3Eg81ABLXXw&username=nick%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:47 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:56:47 POST /logout/
+  body: csrfmiddlewaretoken=KdgnncwzBhEH5L8MB5YRyjwDbzL86HyD6qWuwgH7Nt7lWSPpXMvmthejNWm3xLpI
+  -> 302 /
+
+01:56:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=CfxS8feUMngbtJwY9qr4zti0h9B9CtSxYsdZhjpsYzJPkQdBv7Yzur0GTwc43xJC&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:48 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=TYWgheRT1IzeTQrZaotMQ76cBd1QDIcEwM3zLlZK3I6zPeEoJqi4WP7scYhoV9xY&title=R10+Target&semester=2035-WS&study_program=BIF&course_level=PRO-2&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:49 POST /courses/java-programmierung/instructor/courseruns/1/enrollments/10/move/
+  body: csrfmiddlewaretoken=zX89mT8sZ21Sbv1z2eNSg3pDYjEKLYVDcLfsQ0gj12yd7TeYBgCamLqTz4Ui3pgX&target_run_id=20
+  -> 302 /courses/java-programmierung/instructor/courseruns/1/enrollments/
+
+01:56:49 POST /logout/
+  body: csrfmiddlewaretoken=zzHZSTTwWQ7PqxrV91VGV7vj28M7bgFHcnOim01nYQEamVEkI3KY1PwzDT2FtH01
+  -> 302 /
+
+01:56:50 POST /accounts/login/
+  body: csrfmiddlewaretoken=abQxPTpHOnyjqtFu0rNdIClHF0yr9fwgNZXQj0xyQn5EmRSTztCvOkmXgLOZrGRA&username=nick%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:50 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:56:51 POST /accounts/login/
+  body: csrfmiddlewaretoken=a8K1UgSh2NNH12mjDkIN9KnsABAsNG1q7n7FNC58OPkrEAWw96YnqF0ucAaEo1Lr&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:52 POST /accounts/login/
+  body: csrfmiddlewaretoken=lpV3IK7lSAwx1WdlMWqCG3VzYTID0flv6gqV3KfJycj66wcjPX5v1buS2rYngAib&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:53 POST /accounts/login/
+  body: csrfmiddlewaretoken=2qoO0iVugqwXXFbiVeGLeiO3JZNU5EiVytmIZFEiBDQTuwLupPekDHKuGPI74NBq&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:54 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=Wa7Pv6KkDqqNNAX1Q6hRsRboYAQEFSIEAiYSPMafMuBHlEdMtJDfR3ie4quPmZb8&title=R12+Demo&semester=2050-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:54 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=HyDcevblKmjY0tBybhMC5VZW9jIqniESlGufybBgTquSyxRjOU80u76Mf9mB4p7m&title=R12+Active&semester=2050-WS&study_program=BWI&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+01:56:55 POST /courses/java-programmierung/instructor/courseruns/21/enrollments/enroll/
+  body: csrfmiddlewaretoken=GsBGn5rslEd9CfM4rGhGDoRFwv3cNDkpkAsJHLRnuIo3aj2P4jD42AYvClHnuKNT&course_user_id=12
+  -> 302 /courses/java-programmierung/instructor/courseruns/21/enrollments/
+
+01:56:56 POST /accounts/login/
+  body: csrfmiddlewaretoken=Bf1792ZgQgXwMf0RSpjZkYhz3yYw5xwUWhUt7WPzB4ok2ALMvek6EhylsrM7AfEg&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:57 POST /logout/
+  body: csrfmiddlewaretoken=XurjqRl41VKPx9jckpw7HEiRseTod4IA1TA0FEzgYp8YEp5Z8SMHWYArnLWsPvx4
+  -> 302 /
+
+01:56:57 POST /accounts/login/
+  body: csrfmiddlewaretoken=cc5nONqI5AnTOs2aN780UyADOkFmtg1wgBe43AEU24L2VIOXBAoA9SSdJRIq5HQ0&username=pam%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:58 POST /accounts/login/
+  body: csrfmiddlewaretoken=35J4YBBPEfnkznioB9btCJe4zpiuzOOSgYW9XrXRb9qkwUpjEDtqITCAB94gbm9Q&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:56:59 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:56:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=Aa5IXOcD9Ww86SBdtIHcFfuP5VeXD67IoL51SvWkO6qWIBE5eVjMcAmMt1hHm1En&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:00 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:57:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=gx5zY610b2cajkVNbIvy7UhaLL2WojEGiZ0ufbf2u78Hwi05bzUl9eXNXxDYpCF5&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:01 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:57:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=UP02GBbFaXi0gqxaL43ahgZq6H4Vg7l6jTkjabznfWYNfhJN9PMaj3Sd3l1dpqVS&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:02 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:57:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=oQF7NHJxeKBAgPVp14YqehGaNAyL7eIaZh5NVAJUVxJD0g0lOyT9fCJ5X6sBeZ5D&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:03 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:57:03 POST /accounts/login/
+  body: csrfmiddlewaretoken=BeXwImHvwB7IQnpai5yBy47NjYt19BLWgg7URYPiVZXwpmg3g26jGR3Dt84XmS86&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:04 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:57:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=c3ZT55fWxxhJ1WHnunV5mvCiYVGgDOmMa2LazjLfvZzIxfhSHqJrkomoP77C5adw&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:05 GET /courses/java-programmierung/tests/
+  -> 200 
+
+01:57:05 POST /accounts/login/
+  body: csrfmiddlewaretoken=2hJBRqvLPp11y4ZQ9u00zzxOqznYjfMPMhFVffx6HqUcX0inYWOohGJ0fHZAHJKP&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:06 POST /accounts/login/
+  body: csrfmiddlewaretoken=8DpSXy5EQJE6FHLbhnZFdnTj6MC4p9jITsxLMYTRiogQuYZLaoSuNeKyEHaQjvn4&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=eWLgSHAvt8IeDnBg6ws7CJiilbWZU0rjTbNFQzF5EuodEfL1FRfXakZ9UjZAd1l2&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:09 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=ALlbm0gh28BBt1B7E0hOXA0vPO8MfHXE5CdolC1UTACKua7PtUtqgmhzJ8cNmYQw&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&participant_id=18&test_id=&action=add_walk_in
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+01:57:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=R5jBD9ZXEc49t3SXyJrZaTsOc5Ap181K4b6ZZRom8rFAQmpepYZi4cHDupW38kvC&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:10 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=ucWbm4ZqMxLDwusx5bEkwFT6K0KG5C523vavKJRbY6zpNRzFcLru9pjVCwDG6m0F&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&reg_39_points=&reg_39_passed=&reg_39_notes=&new_test_39=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&change_test_19=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+01:57:10 POST /accounts/login/
+  body: csrfmiddlewaretoken=2dsahS26pHMQjSWLlfgpp2f29mnrtC0ALFJxt20n3IeVmnxXT8KFb2Au12VTfRxL&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:11 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=jbyrQ4GiVZT38oZ03MtIIjSeX5z6U9uPs7qcwIdZlfGy0lkLcpL9kuszDYi4z0m7&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&change_test_20=&reg_39_points=&reg_39_passed=&reg_39_notes=&new_test_39=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+01:57:12 POST /accounts/login/
+  body: csrfmiddlewaretoken=3BPKWxdKAvP0FAJSdcfiUqWn0g5NMuVpMy1VhZsC8N4YNdgn2mJc9E1f0mAdjSI5&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=W7cPcS32y3IrVSdqnnTv2eEIZXdZNpGIKyqCDElSckYaYEA0uVCtAwJWE15i2x5H&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+01:57:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=hePFNDFkl8kEBhXFp1l2Fs3xwRDCrsljugN1ctay4DLqsOZsF6gDHD6ju3sCSsVE&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:41 POST /accounts/login/
+  body: csrfmiddlewaretoken=KLmPrbRZQqcu2cBFzBX6I2U0fyOU26Ed8KA5lDFQ8xtOxERmoj7hPJk4kwBVppSl&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:42 POST /accounts/login/
+  body: csrfmiddlewaretoken=vacjAoCuYGy4ceUHuMbjBo4GJuZd7V51WktWT3ErH0kNm7gMpzEJcJJqvdaXa7jj&username=alice%40test.local&password=wrongpassword&next=
+  -> 200 
+
+02:30:42 POST /accounts/login/
+  body: csrfmiddlewaretoken=sAKApQcVdd9Xm3RGaiecGJ4wNkzkqe2vCkCooLPBlPuJgPK8kmLd1rLep4FPB0BX&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:43 POST /logout/
+  body: csrfmiddlewaretoken=GJM910I8Bg8bsDzkSFZu3asUqRlV3z8KDnAzrO63zi2k6NJAegXq39WaXBNGWTVj
+  -> 302 /
+
+02:30:43 POST /accounts/login/
+  body: csrfmiddlewaretoken=stapFJjEuesNE1pAloCMXR0LTELpSKygLoxkD1xpBrUhKvLQ87uOqf4kD1276zyh&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:44 POST /logout/
+  body: csrfmiddlewaretoken=zyaI7auX71smruklXdRjz6njPhq6piqpiGp8zuIXREuO2c4dWa43XOykk0fQEkRs
+  -> 302 /
+
+02:30:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=m2809qfAjw5xwhH9xDbbOTVGDl9lSiVDuOoGoKMCaQxSq2M02gvIxLAHmSy5Ikjk&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:46 POST /accounts/login/
+  body: csrfmiddlewaretoken=ctbjU0O9KlfxcPzYdpNKfdbn5AXrFGA2espPRRHcL1cZsvRQDkzWvj4aLHHvgX1t&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=Qu2ORrTjq6cJAnEDRcLRzqouY0nNVCzIFXDgwOAmuygSyfqFgeYaDvh48bMCxg10&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:47 POST /legal/consent
+  body: csrfmiddlewaretoken=EJZp6FtiyWZu9aajCoMvQqmBUpm2PYtujb1JJXJYaK6WSg5eL4UD8DQOKVOdZ0kb&next=%2Fcourses%2F&consent=on
+  -> 302 /courses/
+
+02:30:48 POST /accounts/login/
+  body: csrfmiddlewaretoken=kmPYzMbuOwTTYuNzhh6ZLjVqCSOvoi7tkPHnNoL6zWOm5SWItM7dDlDkoGwOUA3U&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:49 POST /accounts/login/
+  body: csrfmiddlewaretoken=iV84ffo2zrA9roAFKTVO9fcF6uucAlwNZbtrbXoSeac9s92bVyQwJq99cGHF9IFd&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:50 POST /accounts/login/
+  body: csrfmiddlewaretoken=vHbUsnKER5umz3YAukcQf5RcbZSbXKW36ZkoRzQsiXHpVIBs2kBHrrzPG6sUylYD&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:51 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:30:51 POST /accounts/login/
+  body: csrfmiddlewaretoken=k1VqN4GDZgpuyiPhUyv4jadU0xO31oCUqKDJdb22Ij1gS5Najj7Ezyt74QxYhaS2&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:52 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:30:52 POST /courses/java-programmierung/tests/enroll/
+  body: csrfmiddlewaretoken=remljn9sx8ieyVNfiu5EppRaOP06E1VPTPhLUgTamQEmbMWJhBsTbwySZrsLcty5&course_run_id=3
+  -> 302 /courses/java-programmierung/tests/
+
+02:30:52 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:30:52 POST /accounts/login/
+  body: csrfmiddlewaretoken=ldt6QxJFoK3zkDk0SptUTHqyYg11rg57No16dgUauqO3QSy2UZp1HMFbEefAr99Q&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:53 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:30:53 POST /accounts/login/
+  body: csrfmiddlewaretoken=NPPeCl7KEQDM8TPLa1pj4FYVc8EMqKw4mvKMI7RuT4l3sCEfwKOfjI4U9ZYUVTHk&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:54 POST /accounts/login/
+  body: csrfmiddlewaretoken=irw8y8lsyEkLGq06mDVtBarqTvejTpnYa7yREX9TWDZkWTm5nVVtb59C1imNuWQk&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:55 POST /accounts/login/
+  body: csrfmiddlewaretoken=RhRu4ZhNm5Oidur7vPOLyjyhpwE620o4AbiZPl2txCZsF9JVXQ8hzRVgG1pj798P&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:56 POST /courses/java-programmierung/units/1/goals/1/mark/
+  body: csrfmiddlewaretoken=8dKwFFNX10CnMN45qUKaTY9d00eQQn1O27ilKj4D9i7Xqw062ec6L9uTyx0ySXwL
+  -> 302 /courses/java-programmierung/units/1/
+
+02:30:56 POST /accounts/login/
+  body: csrfmiddlewaretoken=CkDoCRfFourwyjhb5PBqvcHFttpACv8b8O2PfqyqxuRaedfb0sEZlbuQ5iLjXcML&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:57 POST /courses/java-programmierung/units/1/complete/
+  body: csrfmiddlewaretoken=Qydhhje2VWuy2sp0jmamel8tot8GkQbKJzIMTuX2EiBIKqzL55VO15F3P0V5xNT7
+  -> 302 /courses/java-programmierung/units/1/
+
+02:30:57 POST /accounts/login/
+  body: csrfmiddlewaretoken=IQitnYYYuwhWj7xk1WJ6WNXtaOudtbkF6tIpnSO7NoHBngbLwuh0WzTT2B4eeh4B&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:58 POST /accounts/login/
+  body: csrfmiddlewaretoken=lVJMaQ7qJtsakQ1YSp9fG6RGJWloEjQSJTBiWmwBWUNBZumQGAuHV3QuARvJ8wEO&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:30:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=j84afdFuK0WBWe8kHYwmUArTA6d42bURteJKdF2zceAnc3QJ1mUS9nayD2PZXc5H&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=J0HlJYdCDmfgTAUUr3bAuR9u84saxQNdWl8lvI72K8E1WBzpEBJIn9Z7Hp9NxNxf&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:01 POST /courses/java-programmierung/units/2/goals/9/mark/
+  body: csrfmiddlewaretoken=HnvT7KzTlV4z8hZ3VM9I73g7p120uFyFNHJK8COWuf8seEqK47AsaLrQehs56gvG
+  -> 302 /courses/java-programmierung/units/2/
+
+02:31:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=ixKCW3lLeY5ax5tXXoJ40biyj4HdN8EeVqPgAG1EvryvbKnwq7IfLr3G2HVXB3Sv&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=yiDy5qIA8DLryBS2gG3qZ2O6TCMJaxMCLT9m8CJiYi0Z1A9T6n9tnObAfsR2nfjv&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:03 POST /courses/java-programmierung/units/2/goals/10/mark/
+  body: csrfmiddlewaretoken=wDGeF2sb527HjEjf3yOcNobaN7JyjhxKQFeRoZ0vaKKHz9pmmJgWxYWFcl8moXFe
+  -> 302 /courses/java-programmierung/units/2/
+
+02:31:03 POST /courses/java-programmierung/units/2/goals/11/mark/
+  body: csrfmiddlewaretoken=d9O1vJsu5jTIzgyUaM9zAQvDsBEHMujQxbmEeG0Oa1wIPLE1tXBjkqg8RP3vRark
+  -> 302 /courses/java-programmierung/units/2/
+
+02:31:03 POST /courses/java-programmierung/units/2/goals/12/mark/
+  body: csrfmiddlewaretoken=OSTz39Au5d8Vq4zPP6OWTpOLG23nDpCt8UrcM68OaVLVGzFW8hgGDZzg5gsbI5KX
+  -> 302 /courses/java-programmierung/units/2/
+
+02:31:03 POST /accounts/login/
+  body: csrfmiddlewaretoken=p81P7uuKjp6psam2qC6MGQYYUjyBtAG03uvkenMxNnIzj1PZCQyuWP81KheKOLNh&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=XaSIc6hs0pOZYCCgLWp4hDKs6RZFxkzFMaFaxm9VrQIOgsyqXrtPFO7l0JwNuUn9&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:05 POST /accounts/login/
+  body: csrfmiddlewaretoken=j6ypFpHNLXEcAxP0xIZciyXZ6vO6zuJSV5I1yNQRDjYdCSSImmTmtO8VTaoLr1zU&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:06 POST /accounts/login/
+  body: csrfmiddlewaretoken=5YFO66PayJK7t2azHAXckivY4hM3K1OBtKwUkvDmyAX7mmQdsg0pe2AM1p0QlaB1&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:07 POST /courses/java-programmierung/request-access/
+  body: csrfmiddlewaretoken=69wUwZRhZYd3uFlpH8UKXwyFziS90z1js79rEcAVWxBs2jyCfAqax50WraFLHuHt
+  -> 302 /courses/java-programmierung/
+
+02:31:07 POST /accounts/login/
+  body: csrfmiddlewaretoken=mYqBqXL1ua8O4Ezb00QGWa9a1IekZl9FH3zJ3jdK51Llvj862Y27kY9GcIFh9n7i&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=hGLeyyDuXMo3lruoX0BZMlc1ZgL2E0YeNphfMLQB2xrJaXlzjv5DG8obLiTegNqv&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:09 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=Ei5xdpe1n7qaECTXH4lzvC2SGJ0qRCHCAYoBHS80CmyeN7ZB8bl11MQ20dznID94&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:10 POST /accounts/login/
+  body: csrfmiddlewaretoken=D3ODaTGVhANPqSmb1JP1Gu0t2lXLZp9ib522HjMqy9i4NrahJ4Jl6D4BPHI3HSBI&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:11 POST /accounts/login/
+  body: csrfmiddlewaretoken=y1bdEFcrVJREv1M1mGC0zfY2f9Ys38CdKdl5YyErJoPBWLkxoswNzjhJaRIZYv4S&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:12 POST /courses/java-programmierung/instructor/participants/3/change-pace/
+  body: csrfmiddlewaretoken=tJDDSzqyRtumqszyzbyqneinHI3t1fnpeF1DZGrSo4Q4xlQrJgNlBecu1esnYHUr&pace=normal
+  -> 302 /courses/java-programmierung/instructor/participants/
+
+02:31:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=3xIx9zCWrwnskmmOyp30qfQqiTOCSZ4v9DG7zMna9hco4vah0xhj3hB5Cqhjm6UO&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:13 POST /courses/java-programmierung/instructor/participants/5/remove/
+  body: csrfmiddlewaretoken=GtuKKq06anQQkd5dhjHVlrffypUiCkFwfovOBz0MeiT8XP0Rm0IVh30JL5A5PKI6
+  -> 302 /courses/java-programmierung/instructor/participants/
+
+02:31:14 POST /accounts/login/
+  body: csrfmiddlewaretoken=1RnUbBMGV79xXwsdDuDoRB3ZgeMlApIvoVwKGUlJcSZWqAOEYzQVTkqwXcHghtKj&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=bquUkcNUI9KI0sI8TdzijsUp58VNzIsH50MN5rtIc1yQQDsp4MbfK6LLcpbxu4jB&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:16 POST /accounts/login/
+  body: csrfmiddlewaretoken=D1GyGiSDgW5m26YD2zXuKGg0rkdXTK2zepWOt3CuLOTHM5cdoYJGan3EhqeVG87E&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:17 POST /accounts/login/
+  body: csrfmiddlewaretoken=V4X499zhdjuFm9n2H3PXXoKffZYZQ191rS1OuOGAuOy73bbh7viCSpZofIpprhvZ&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:17 POST /courses/java-programmierung/instructor/requests/1/approve/
+  body: csrfmiddlewaretoken=9W2Ti2YnxpxsFhF9uj2FQqSTjbrAdRcuwymbTVECEw0tboM7wkOxO8YOUMZSqtbx&pace=normal
+  -> 302 /courses/java-programmierung/instructor/
+
+02:31:18 POST /accounts/login/
+  body: csrfmiddlewaretoken=XwvSbXJ3SPm9fizzo0OmEHgZtHN36seGUQvmFoUud8lYa5aT4yXLCcnKguAXFa90&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:19 POST /accounts/login/
+  body: csrfmiddlewaretoken=jFMFvk0dEtY9eDOOQI7RGJVySXFbyE2f8twhcs3XcjKavYr3x05EIdum6eALAB2K&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:19 POST /courses/java-programmierung/instructor/requests/2/reject/
+  body: csrfmiddlewaretoken=M9vldD4j78S3T8VOQK4QXsrm4dtIBAvZv7MI2kHoqMuAxOND5KXnbWwGqtzwKN6B
+  -> 302 /courses/java-programmierung/instructor/
+
+02:31:20 POST /accounts/login/
+  body: csrfmiddlewaretoken=scOrQnOIbsJ33UKhho0xPFxPNiLEw6ti2KHEP94GNzNYY0u3FQy0Pa1nKfnLyTpp&username=eve%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:21 POST /accounts/login/
+  body: csrfmiddlewaretoken=p7VKpYBnNVzDQvGkWAYlZjJWRvCjvvD0XVQaaSFfz4JcyVIIyZKC9z9yo3z0gm5W&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:22 POST /accounts/login/
+  body: csrfmiddlewaretoken=c0eCkgbsJNjpzIin8ubIy1oDtORnBJoFEyp7fmrWwXQJr3RCb0M1Om5jmqANoaMr&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:22 POST /courses/java-programmierung/instructor/courseruns/3/testdates/
+  body: csrfmiddlewaretoken=LSqcDNzReRo47CikVinJeJaYy3orX00L7yMQxSS0sI62e5MDHFVu46dvqMw7jVLM&first_date=2026-10-05&first_time=14%3A00&interval=2&number_of_tests=3&skip_date_1=&skip_date_2=&skip_date_3=
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:23 POST /accounts/login/
+  body: csrfmiddlewaretoken=Is103AvYXrmOwzENItbWt8FLFIPM9CzAQYlcaEQPdmUiAwiXC7nF4QNk99TC5Qq2&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:24 POST /accounts/login/
+  body: csrfmiddlewaretoken=hdCrOBImB0Am2q3yhJS8y4cw7xQrcYpaqAdPHL6cTHJY9T5oIntzj2VKlVAJDxuD&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:25 POST /accounts/login/
+  body: csrfmiddlewaretoken=jiHw1fbSZoNmgsqViAKN2BjguIJbn0jyqKbui4QZSoCuLIbCXM3DKctQY4bigS0S&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:26 POST /courses/java-programmierung/instructor/test-dates/1/results/
+  body: csrfmiddlewaretoken=S34ufURX3nQvUdkxHd1CPqfgCW8hR9bNwuotmSWv6Q8wUDF0QBqlWpFyvLWNTy59&reg_1_attended=on&reg_1_points=75.0&reg_1_passed=true&reg_1_notes=&new_test_1=&reg_11_attended=on&reg_11_points=80.0&reg_11_passed=true&reg_11_notes=&new_test_11=&reg_9_attended=on&reg_9_points=80.0&reg_9_passed=true&reg_9_notes=&new_test_9=&reg_34_attended=on&reg_34_points=85.0&reg_34_passed=true&reg_34_notes=&new_test_34=&reg_12_attended=on&reg_12_points=33.33333333333333&reg_12_passed=false&reg_12_notes=&new_test_12=&reg_17_attended=on&reg_17_points=80.0&reg_17_passed=true&reg_17_notes=&new_test_17=&reg_18_attended=on&reg_18_points=80.0&reg_18_passed=true&reg_18_notes=&new_test_18=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/1/results/
+
+02:31:26 POST /accounts/login/
+  body: csrfmiddlewaretoken=Xq2EmxZsUaA2xzncb7g4PvmfAFkFQqegxk7fPsW6aDFKZVZSwCcC255dBdPVKA8h&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:27 POST /accounts/login/
+  body: csrfmiddlewaretoken=OZqOBIkZbk452FxCgO6IDbeeLEx4R9bYxNENyfaNalO8FLrQ92kouFVzd9oXE329&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:28 POST /accounts/login/
+  body: csrfmiddlewaretoken=QTL8PKrn660ItpMyj3OnDoJSoUQhe9xPYjUtIRMVhpCppIaglThkWnIj1NZiCltx&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:29 POST /accounts/login/
+  body: csrfmiddlewaretoken=LibAxLK4pShd5a8mqauF6xMrGrJTen34OTx1404WParQuEYQqoaKHPpZT9137dTc&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:30 POST /courses/java-programmierung/units/1/materials/1/click/
+  body: csrfmiddlewaretoken=Dz8kiOKfotwg59if1AxEXWOTOm0eirpxdz4bR8Fsvw7xacjz39WAFenw4oneyxxr
+  -> 302 https://sumint.hft-pages.io/programmieren/viewer?courses/2026-SS/Einfuehrung.md#1
+
+02:31:30 POST /accounts/login/
+  body: csrfmiddlewaretoken=LJxrZNuqVDmtmPZLCdT4NyxaXeLF485xWA2xgTOXrXAIJqfivstd5yojh6h9z62L&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:31 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:31 POST /accounts/login/
+  body: csrfmiddlewaretoken=mpnSrFSTkJHRR2Tr5CrfxpyPbNwi5indMM4FfCTsSkeOYcIPr2fw98OEOwccTCg2&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:32 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:32 POST /accounts/login/
+  body: csrfmiddlewaretoken=roua8wuIb6zD09NVI8fzExmIiVCdTxEGwtSoOq9HjJR4Jerwhx6GqZGa7vnBVOKJ&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:33 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:33 POST /courses/java-programmierung/tests/enroll/
+  body: csrfmiddlewaretoken=e7zAN7LbeMuRuTvampgz3J4TMuLzmLdVeYHiukfacFDBijKEIo7YjeQLFM5zGARf&course_run_id=3
+  -> 302 /courses/java-programmierung/tests/
+
+02:31:33 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:33 POST /accounts/login/
+  body: csrfmiddlewaretoken=utq0JoIwUWov9QIvFFKVEmfXxsxv7CIgzeLmVzFUBpBbSVXENGGevABttTwcCMMO&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:34 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:34 POST /courses/java-programmierung/tests/register/
+  body: csrfmiddlewaretoken=Zuf9kt9wvYluZLKBoRsjVezJIAlpKSUNzcwml4t52Ea35fAQyJWQoKWUsflQist6&test_date_id=15&test_id=1
+  -> 302 /courses/java-programmierung/tests/
+
+02:31:34 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:34 POST /accounts/login/
+  body: csrfmiddlewaretoken=imPQbe5ruJHOLWlaBGZyvvT6827fk73zh2tDql3eMRaOMRdw7hrd4LjBXOGxfnNG&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:35 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:35 POST /accounts/login/
+  body: csrfmiddlewaretoken=G5LGNfS6vsO3i3VTklwzITOcIyWteqmofw82oYnWib5nnJAIl0NLa0mJs48w9UwH&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:36 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:36 POST /courses/java-programmierung/tests/unregister/38/
+  body: csrfmiddlewaretoken=oFYrikkYXDbwLgmbGkEvJEWCq9RQ32Y9ri5ahx1cJvBhkD2SATlGsaDt5q2rz5Yl
+  -> 302 /courses/java-programmierung/tests/
+
+02:31:36 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:36 POST /accounts/login/
+  body: csrfmiddlewaretoken=jwzCWNOyAsyk9c9M3NIFEHIlkwXnQm1djJhMDZK7SLM4oh3v533jmUNRbfHOsH39&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:37 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:37 POST /accounts/login/
+  body: csrfmiddlewaretoken=C0xyXukSJL6DpIKz9PWQQwYmOfBCrruAY7AIWjYSSI5T8peKxeoKPamhLg4T7WlZ&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:38 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:38 POST /accounts/login/
+  body: csrfmiddlewaretoken=44WriM7ka54qZRsERaZeh3PzcWjCf2bBC5OJduShtJYQ6V1Jzktrg4D5HAXR9UTr&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:39 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:39 POST /accounts/login/
+  body: csrfmiddlewaretoken=OThUUdTmHBQx5vpr1EbAvDDXNU8O8MzphhASfYnDvE4Nd3m4E3V7ZJt3YNnYDreA&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:40 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:31:40 POST /accounts/login/
+  body: csrfmiddlewaretoken=gaakpqXsZIcpFz2qQN7OETQOnCDiZsYxOWsGDXT0lflmCDxpMx8FzcVCRysVK1oh&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:41 POST /accounts/login/
+  body: csrfmiddlewaretoken=gBReJJrRHORYzEDFTUwf4E8ink1UQUFFn8acdSuqx1ExGLPeQUL1yaYFhJVPV4Qk&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:42 POST /accounts/login/
+  body: csrfmiddlewaretoken=r982RnNWgr35nOwCkSTimmeAZFdRx8AUK7FmNKEDq2aEAO0WIOZIIpfYx7fr2mQD&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:44 POST /accounts/login/
+  body: csrfmiddlewaretoken=IJlEuCwMzniXJ4VTXv7Q5ggE3TOWztzBsQ9G9LaRrAOjq2tiaDhsul3RQI6f4PCl&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=E2oX09tL0TlunPdpahA0XV3XhLCLvEKK4inlQm7ekc1SZfrBRY8sRpjmrTvLwGFV&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:45 POST /courses/java-programmierung/instructor/test-dates/2/results/
+  body: csrfmiddlewaretoken=DAHL0Stju2vHxUpxTO75bQn4WN0dqoKvKjZixLb2OPpPCrzaHTao3MpzMtxq4ArX&reg_2_attended=on&reg_2_points=92.5&reg_2_passed=true&reg_2_notes=&new_test_2=&change_test_2=&reg_35_attended=on&reg_35_points=33.33333333333333&reg_35_passed=false&reg_35_notes=&new_test_35=&reg_13_attended=on&reg_13_points=70.0&reg_13_passed=&reg_13_notes=&new_test_13=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/2/results/
+
+02:31:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=UM7qspM7eIvQcwk7VtQdDx5Fj4aN4DniqcxZAgT9TfFWdgvzcfhTw9klkGrHyjk8&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:48 POST /courses/java-programmierung/instructor/test-dates/2/results/
+  body: csrfmiddlewaretoken=ygDS3RPFo2flyFfhmHZpIYhOBYSBMjA3Kx38yOX2NAXRo1EPvVtTUJKAv94jeI68&reg_2_attended=on&reg_2_points=64&reg_2_passed=true&reg_2_notes=&new_test_2=&change_test_2=&reg_35_attended=on&reg_35_points=33.33333333333333&reg_35_passed=false&reg_35_notes=&new_test_35=&reg_13_attended=on&reg_13_points=70.0&reg_13_passed=&reg_13_notes=&new_test_13=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/2/results/
+
+02:31:50 POST /accounts/login/
+  body: csrfmiddlewaretoken=RPKSoGTz4bAUCOgVn4ofhEctbbkQ1XTaCnbIMMujhh35ZzOwaZo6BBIdK4MxOxoq&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:51 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=959gMAIxL0DACOnlfdc3ulm8wWROZrpjHf33U9GNB0NM9dn99Tujr4FwBs2GpXGI&title=R1+Alpha&semester=2027-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:51 POST /accounts/login/
+  body: csrfmiddlewaretoken=AtgksDJMdHDYIjkyi18zpiMBOJaYVIA6Omwm2g03cog9FTgFLr7qOgfOP4kObyRw&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:52 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=qotVqc8Oq4YWWvLJ46mYLWPqTgMrMjNYvscwF7Ejabif7yMyAxGB8Hmp5wcP7Xgm&title=R8+Editable&semester=2027-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:53 POST /courses/java-programmierung/instructor/courseruns/6/edit/
+  body: csrfmiddlewaretoken=Y74ohzc24m1B0lhiijuZOwJUlySHfbMP3bNZwuIxOtlUboi7OKOCbhgTxOi5APfd&title=R8+Editable&semester=2028-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:54 POST /accounts/login/
+  body: csrfmiddlewaretoken=Wh8xAfhk2caFhaxGQbW1Cfv372L9KqsPNCuHHpbKc3OR6OtAqNgdUKmKpIevDoUX&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:55 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=1GWhFLa575emOubXjxPIpPbNWtl5lvvTTat3e9Iq0NDspwQ0aDBkxriCSIZTxbUx&title=R8+BadSemester&semester=Spring2026&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 200 
+
+02:31:55 POST /accounts/login/
+  body: csrfmiddlewaretoken=cbLBgCbuRT2YeojDzvQU0OeeNxtW9rIljQlPZHcGPfYOycql605jVqCkTRvFzHkk&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:56 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=9YJu4L795oosMqgjvZpdvIqEEqJckvSqeozB5mWGRtsRQAUbqUPOom464Bay2LJN&title=R5+Some+Active&semester=2041-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:57 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=RQd1UzpUuQR6cNP96jNcPRzLrLCRVcbuWg38VaergVVvgXt11edNIvddRW3dDs2R&title=R5+Some+Demo&semester=2041-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:58 POST /accounts/login/
+  body: csrfmiddlewaretoken=byofmyvY16OafzfO84BwtHSxlvJ2IS0zwgrr0nhCgEMMuJUAUImWY7ygsfvsdM8W&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:31:58 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=3SuDmA3jhWZOyMVfNRTmDQQykcClMNio3VtvFTN1Mrug9nbb2quukJLN3bf8JXcQ&title=R5+Sort+Earlier&semester=2043-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:31:59 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=rYFX7Zdvtmj3nRkRBrqmX4J1JVq5BZK3r1EPqiXdYROvYsANQ01uEXEgsU3Sy9Ev&title=R5+Sort+Later&semester=2043-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:00 POST /logout/
+  body: csrfmiddlewaretoken=YF2ejGXM3MeSLEZR1Yr7iJmcKnmR3wpzYI16CZHuyhJkmffNgx2fZChrtmZE0Gj1
+  -> 302 /
+
+02:32:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=rBSkIt5murydhobzFHGcvjSzoOiSLtLerERc1MP4ZW3FSZrvUghkccNO7NVFIDFG&username=iris%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=SB3Pfe3F1QObnRXZSpQg8weMtxmXik4E58i0c9WmoA9SdKMH0lv4CdQKhCJyC5tr&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=IKlPN6bdLrSySTS9QGF7XFcmmcJLGdIm5NMjFUMrNfDtTVnV5RhhrWtdXzeG02Ud&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:03 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=Djy2wiXEpi5CsxcBeCu9VaeOCPnEeioAzjyvt1sbfjrk3ZznyIUlLEZLaYcmOtrR&title=R14+Demo+Semester&semester=2026&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:04 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=THAq9QGUjFCHSUOJV5L92BJKPebtTFv2PHAT6zbr9GYptmbvfbblS5uHnn0btQyj&title=R14+Active+Semester&semester=2026&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 200 
+
+02:32:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=66slucAFgG1rSbyLfDUIIGhu4wrI0434fPduzSAa8aRVu26nTEXnLU7DrXwsVzPw&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:05 POST /accounts/login/
+  body: csrfmiddlewaretoken=gbRdaln91iVUlAmjs2AYYAlZHvD3P6s7VwyjtVyIXf16jJe6Zq8teCxtjdbB0J0Z&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:06 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=afoySzk7znPzsrtJWhmvKPC8ueMG2YHCywc1m72psdIewfFPj3TyYgXEhv8gQ2bT&title=R-Partial&semester=&study_program=BIF&course_level=PRO-1&instructor=&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:07 POST /courses/java-programmierung/instructor/courseruns/12/edit/
+  body: csrfmiddlewaretoken=4ZbbcoawY8MxlpGyqoBtOo9T9hT8DCd7sgZEGWSORYFcpdSENa8w2PupWyfIrGHo&title=R-Partial&semester=2029-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=49tLTDMuupySLV02NcxhqIP0XdYtUtNu2x01FLS9UVKTUI1lB2YRJJSCVOlO6Afk&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:08 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=YPFLkRTX71nsvUcoBA5NhUUooWXKOTT8WDEg1zr9baQuQ6NazpMhlPXbump54jBJ&title=R4+Menu&semester=2040-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:09 POST /logout/
+  body: csrfmiddlewaretoken=K0IfkCzKschitagKWuvZIrkH5G8ZaB6AIOHK1k7WwlKkOmRwUjctMmnub6Akq1Ob
+  -> 302 /
+
+02:32:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=SpFtoEfIJM7hEH9wwPyu8Jb276fDtyXkQdEY5mNUNVAjZTKiuEfYcEePdwHYJYFV&username=iris%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:10 POST /accounts/login/
+  body: csrfmiddlewaretoken=NUS15ThGi0MBtS74Yiy5UaSZCqlnfQ3RFUkNefB1WBfBTfXVhJJKOtwQm17DsiCG&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:11 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=K8Wv155NJ2O1lCUCxLKbnYfD9jTBfkO25p6EZ8sc288LOj5kvQHOF6mIyNsqH1YT&title=R2+Overview&semester=2047-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:12 POST /accounts/login/
+  body: csrfmiddlewaretoken=zHCXAODm3HydHcp57Uk7xBabhQt0K86FQlmjs7qntLdZ1x3iOuFI5m9Q2EJN20lJ&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=pAQFiuQvNks4aWKKhnyZv5CdLIfawAKQ9R439hc8X9hLDzEfZpeTvmIdLzlUd8IE&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:14 POST /accounts/login/
+  body: csrfmiddlewaretoken=k1lienx9kjvr3kWXeftkMDn2UA6ok6CQN1pGdpZUtTD04x4v9V3dvXya2LE86YtT&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=WpTfGu1JBa3ltGe3XDYdhzRcHINyG6UdkVuult3pzuoYy8zBkXCLQryoFOchjP6b&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:16 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=3Ls44pH8p7ZvHmAnHRdCiXMJ5kByWA1fdHeWzA9HVGNZNfpsHSGHBALr4WI5qTW8&title=R4+Enroll&semester=2048-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:17 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/enroll/
+  body: csrfmiddlewaretoken=HeXeeKeEvQv4ByqPBixjncdTl1AJgdinRaJ6JVGd1pjyHrfUBj0oGPcBkDHgKwdg&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/15/enrollments/
+
+02:32:18 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/29/remove/
+  body: csrfmiddlewaretoken=kiD7YXdy7fyODjPLz7WAa4M1A9jPKMqQuepZt8F7DOmiJcEQz8pFtHLJzLqme5lJ
+  -> 302 /courses/java-programmierung/instructor/courseruns/15/enrollments/
+
+02:32:18 POST /accounts/login/
+  body: csrfmiddlewaretoken=AhDnj86FQ7hmXdGD5TBori5qxld3nBYYxqX5gCUIikH1O8mB2Br4MNtqf1xdk7k6&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:20 POST /accounts/login/
+  body: csrfmiddlewaretoken=Phl5YCcN5kF4mfwhmmNzb57ST29T7efZoAaj09Dl3wETfWXfjI2Av7XCL5kAXe00&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:20 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=tJ6JkoQYFSAC7EMDY2Ye2PusqWlnx6fvgEjMvLj8mXve7mEN01zTmIS5gIyE0SOh&title=R5+View+Action&semester=2049-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:21 POST /accounts/login/
+  body: csrfmiddlewaretoken=YruVgcbUMnDVW3VZyM7BxX4FVzSpgrKrLiw7iXuG2gFAc78TWGn4T18qOHVf1EFY&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:22 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=7x0z9NauOv2DboAP5DZv0z4fnIPXFYWUWQBYlTFXCgvCBCg5MfV1TLZagfUMeluZ&title=Evening+Cohort&semester=&study_program=BIF&course_level=PRO-1&instructor=&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:23 POST /accounts/login/
+  body: csrfmiddlewaretoken=BVoQ26b5OyNC2codiBpAx6hF62DpzYbdgoP2FtmH1SZ5vyBb9O9o8uB8NGQCRteR&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:24 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=CogRhdePpRAZxORFOFpJ2Ibn9Y6BFWFUQCx9japIFNIh4BPxAa9MmTNS0JiAvQOc&title=R3+Run+Iris&semester=2044-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:24 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=C9shQUYYT66RzN5fHFcfo4BlJFftZNjzQnJzSR9R92e96A37taWiIfdQAqrsPHsR&title=R3+Run+Ivan&semester=2044-WS&study_program=BWI&course_level=PRO-2&instructor=10&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:25 POST /courses/java-programmierung/instructor/courseruns/18/enrollments/enroll/
+  body: csrfmiddlewaretoken=9wADUEiKPwzQWaDDaKy1ASgIEZsHhGr2nKRVWBtD5sH8tXBvWfi4U3SdvKEG7AAk&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/18/enrollments/
+
+02:32:26 POST /courses/java-programmierung/instructor/courseruns/19/enrollments/enroll/
+  body: csrfmiddlewaretoken=F0rq1hp9ZX2th7LMfQ1rQcKebAYBQDdLTeII3eA2fTaLOUJE1lLuanmJ2laAGxm3&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/19/enrollments/
+
+02:32:27 POST /accounts/login/
+  body: csrfmiddlewaretoken=yBIK8LCY4yvKzbRIay4ppDBch8F3iaGKjJSDClfMi3b6OJdBxiLbGP9IAXH9Ghsd&username=nora%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:28 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:28 POST /logout/
+  body: csrfmiddlewaretoken=01RWA1nvjZ6TnKjJlrSfi3mnZtR8d66dEDOEsuzJgbzBWDhFSKPiPYCWWgDVmTD6
+  -> 302 /
+
+02:32:28 POST /accounts/login/
+  body: csrfmiddlewaretoken=BxyLDecOBKzrHDbIY8hgviI6VSfLlP4df9vtvHo2yW29gw9Evrej2dYFSF1yuCB6&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:29 POST /accounts/login/
+  body: csrfmiddlewaretoken=zi7FShT24zPinI48BYoXkrp5ibz8O5nRcIx0HLtaLwDJ18YLkXNMeJVPebY54aDm&username=nick%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:30 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:30 POST /logout/
+  body: csrfmiddlewaretoken=LOaeSGlMbtDGSbiiDIxuJPciHBJA18BYn4a6lS91Ff9b6jTDweyQyvOjIgW4F4k0
+  -> 302 /
+
+02:32:31 POST /accounts/login/
+  body: csrfmiddlewaretoken=PyAkbMYRezxfGd8KrcTi68PzuuFCyQ00rOAcEYM6Il3KUlJ5kIUEVOrAv9S6cMJ2&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:31 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=1YEQSM1C5CFSxSCF0bb9pkC9zcz3tlAzEdahI7PlAhWoUr1LzdBRgbXqCltiCKnt&title=R10+Target&semester=2035-WS&study_program=BIF&course_level=PRO-2&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:32 POST /courses/java-programmierung/instructor/courseruns/1/enrollments/10/move/
+  body: csrfmiddlewaretoken=U5T8UrzfHkih1xxHYJCPJ8aC9YYh6lgXxkpzKMnYcZzNo6WNxL2xAZvTc7SwfK3R&target_run_id=20
+  -> 302 /courses/java-programmierung/instructor/courseruns/1/enrollments/
+
+02:32:33 POST /logout/
+  body: csrfmiddlewaretoken=EWTy3lYx82Wuiny6JXbdqI3ansOoKVWKhbpZTGMgDHd0FWXciZBVhzorqBIDTkJE
+  -> 302 /
+
+02:32:33 POST /accounts/login/
+  body: csrfmiddlewaretoken=nBZtRELGXNuJu7czN3fDMO6Botj5CokV0QvUHZzpssLfRGBFm5FlDFrSrCdkLN7P&username=nick%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:34 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:34 POST /accounts/login/
+  body: csrfmiddlewaretoken=XGkuFMBU4PkEsXCBQrDtxM2aXOJIbKpoxf6HJVV80J8GltovZ1b9uwVimpdrdzKG&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:35 POST /accounts/login/
+  body: csrfmiddlewaretoken=VVS0KOAtzwe0fn7Fh0skqDPjTOqlgGoixO7mFtADojs0os5iYrl4nnoeAIRKsArf&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:36 POST /accounts/login/
+  body: csrfmiddlewaretoken=9tgsGtrTeiCP6K63OsBtUPl5YHez3AKLSO5sFNtTYC54y3asmzk1js6dN9t1JQu5&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:37 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=SpFCBBHIwwhlcrwaeT2mjVPu2wJAKmQpkcQJsAa3JFF59YinvV9k7vImirtpgmwQ&title=R12+Demo&semester=2050-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:38 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=H5IyOEneJRiJthJPpmWFPSKD8csOLaNJ9STFFDQzW0GtqOv2Go3DDsDvo7cDhata&title=R12+Active&semester=2050-WS&study_program=BWI&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:32:38 POST /courses/java-programmierung/instructor/courseruns/21/enrollments/enroll/
+  body: csrfmiddlewaretoken=cTk8CiX5OetgGpPvEZWy8BTFHoaq5ND6EGvfthqq1nR0DWBIV13wWbMxXjUfBNjx&course_user_id=12
+  -> 302 /courses/java-programmierung/instructor/courseruns/21/enrollments/
+
+02:32:39 POST /accounts/login/
+  body: csrfmiddlewaretoken=vJAt13swepVNJ3sdYk6U17e8dDPNKCVmgoKFkf2z5s2OMaz5BaUufcc6PQbeqizf&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:40 POST /logout/
+  body: csrfmiddlewaretoken=5Yf08qWQoEZmxjQG5s344ukLuN5pLvNssUl7G0lKApcpF7VyO55xFI5KmQ2xqNMG
+  -> 302 /
+
+02:32:40 POST /accounts/login/
+  body: csrfmiddlewaretoken=kVxUR3eozOPqo2qoux56pMeETMkaUa5BHRD1pDDiLz2twQvgda7z00ZDLPhizs4P&username=pam%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:41 POST /accounts/login/
+  body: csrfmiddlewaretoken=0duEIbrTWeimMUlcbwTniL9w85tshYSS2HcJ85mm637bqAnvGZpGxp5dlAuJVKKF&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:42 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:43 POST /accounts/login/
+  body: csrfmiddlewaretoken=kheYBlmsTQrauTvuKZX4W6vlril4NrotURI94OsUfg6B5Y8KROvPmsFDPrXasDlv&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:43 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:43 POST /accounts/login/
+  body: csrfmiddlewaretoken=WlxQ4C0hdWNKcUinavN8D3yofCxvDAZIpFzjazvQ8j5X7tGuUh1UuXScw3DFUSeX&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:44 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:44 POST /accounts/login/
+  body: csrfmiddlewaretoken=DX0jUbSzX5p40RUmT1GbTMIakEMZTP7R8spSF388aUapRvglNed1mHpNeTJpJ8Wd&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:45 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=cV5dUynFAsJ0Cvzzx8vVMkWZn0Fx9FcPvajJLGhgszA3VF5phol4oNDBbK1vxrDr&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:46 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:46 POST /accounts/login/
+  body: csrfmiddlewaretoken=oBV4aPOJaGm7FwrVcOr6MU1DTqEGgQdfUD6AwaO34gQxT0qVzvgF4Mw5jGMqeWWe&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:47 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=SjkZyY9PyQlVGKvOqtqpHSXssRwu7mD3oSgvI3nIqdo5qqIeY9pG8nz2tdWUXobb&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:48 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:32:48 POST /accounts/login/
+  body: csrfmiddlewaretoken=pOYcHdiLsRZv0iL1I5Z6xAyZF1ctu1NWjzzSpq9P0aDwn6KT3K0Ng6MPEF84Xsmp&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:49 POST /accounts/login/
+  body: csrfmiddlewaretoken=VI0KKDGSKTPlbbnH4IlES6bObGL4NYY0OQlx8OOHbg7k05i5tVcRxs9qdOX0uRU9&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:51 POST /accounts/login/
+  body: csrfmiddlewaretoken=gjPg7EUZpqJfro5aqOBAsRF1UyFcmom8obU1A57fzBx8I8vBiBKULwuJ54fgBsSR&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:52 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=GeY2B36rHxa1WylQ6HA6DETzmGaElajsce3bKZmlqHnPOE0cCT1CWPDfUpPFIqS2&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&participant_id=18&test_id=&action=add_walk_in
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+02:32:53 POST /accounts/login/
+  body: csrfmiddlewaretoken=wJMACLuLp58pJHDwWDPWWU44roPGnUu8KcNgpyQGfalkpgjm9yoUGOaAbzGrG27w&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:53 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=IOz7wJbLq9ssaS1kKpKfsKhDIdZaF0UcOMedJeuSuAqyLXTKSaMZ8jXUFD2C8tq1&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&reg_39_points=&reg_39_passed=&reg_39_notes=&new_test_39=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&change_test_19=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+02:32:54 POST /accounts/login/
+  body: csrfmiddlewaretoken=IHTHMDdCjKYAbbWVMj2Mw9ULQ4RP2453lEMib0roXYHjAnI2Dnsi3dtE9BJhuTc2&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:55 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=0n6QnSB8rLPKi3q3TUG1lUpKY7zmU2NbeP0YDZXaChygQutQJMcdN6xj1Ui6o9vA&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&change_test_20=&reg_39_points=&reg_39_passed=&reg_39_notes=&new_test_39=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+02:32:55 POST /accounts/login/
+  body: csrfmiddlewaretoken=gRMfSIp6VdQ75XcBtwFplPSHHhk1EOazQ8mWtnThTh1u4IzobrqAUkwCtzGfElu3&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:57 POST /accounts/login/
+  body: csrfmiddlewaretoken=pu5e81Qr0SfitDnKlrk9tDKDvTTglTPrDsjgSev0lwKhNo9rIcCBN87tUGeLFhqZ&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:32:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=kWGzmV3vTGvXLsAzXrofrplvzPfTeXLbuN7wdkzP5Jo9A4IXmPWV9RywLPNgH78G&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=H6sKWcehu00ueKmOOMsg9WUmZwS3KVw2iVpjEfnjT5cSUmal6VZi8cCmD5GrTY9k&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=yXhNtR7jRMX3su9hhtDXDf2B9b8eREvRReSz54BKHNnxNZoyLxi9xUasfPFXRNhp&username=alice%40test.local&password=wrongpassword&next=
+  -> 200 
+
+02:53:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=uABqxKI6JiaBVFv0HCyMYgTvGNELA0NG3UB4QVhdPkWcLWJUeV47rwJi7kNiQ64G&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:03 POST /logout/
+  body: csrfmiddlewaretoken=jymI7J8vxjwOdxlynJmhuyrDsWRBd306jIak3X5KxsuiasJL6Z6GAMALfJzj8aEw
+  -> 302 /
+
+02:53:03 POST /accounts/login/
+  body: csrfmiddlewaretoken=wNFuxPO5jQT6TTyDmcBy0Ji1R3UNVsxgzhsogIldWNkqPsHZBx9BJD8SxQ8l2DpO&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:04 POST /logout/
+  body: csrfmiddlewaretoken=mJe2MPfHAfUxqV2TC2m7qFDMQs7jGrnjPMClDJWVfz9pzzA29aZ3rjCIIwVUmyMB
+  -> 302 /
+
+02:53:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=mofUBLAg3a7mmrVMzIiju0kKPDYiNmOLiqQriKD89SPJzO0I0Nuo7IXOvfLecTtP&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:05 POST /accounts/login/
+  body: csrfmiddlewaretoken=rVenCP4bJKT8vi4N5kkm8g3sltbiAThfmOvdr6aitR7BwXdzzn1AuzsaEMJwF7WF&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:06 POST /accounts/login/
+  body: csrfmiddlewaretoken=UtMLzTYTbqfI6RgHSExA178yqUlLCiBU3fjxHQH9rUkuE05msVSg8b5liCvKsMu1&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:07 POST /legal/consent
+  body: csrfmiddlewaretoken=5FXDAbG4ZdMVGADSMaZ8VF9c5pVWFEwrcXAc2M5v7ds1z7hlIzgv41T2NyFU6LuZ&next=%2Fcourses%2F&consent=on
+  -> 302 /courses/
+
+02:53:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=XUneA5xsC4uB26AkL6jAuiZ8NBmoJNE2GoT9vqUqXBZJwFUG3zFkXndLrsTAEILc&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=RXyKF0oWj2n5cvmEbVLtlDEVFG2cEmpnQry98RpdKDMgBabAXQejFad9lMEDwdkS&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:10 POST /accounts/login/
+  body: csrfmiddlewaretoken=DGQCwt6bMvN19r4BCnToseQnFNaXxpiQouwFDy4X07dgQmpoOf0ialAvPTlRDsiK&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:11 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:11 POST /accounts/login/
+  body: csrfmiddlewaretoken=2fShX8WXtiLzELzMyFCXhVxV66J5vYhXaRbA72GApoBxRTyiEpwAzvzW2lAgtMOe&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:12 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:12 POST /courses/java-programmierung/tests/enroll/
+  body: csrfmiddlewaretoken=iGsZmfhztON988X2wLujiGihoTo8sLsplCMbhWFbFsJDf91UUgbQfCnleMFOffA5&course_run_id=3
+  -> 302 /courses/java-programmierung/tests/
+
+02:53:12 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:12 POST /accounts/login/
+  body: csrfmiddlewaretoken=NxTgl5kyQsemNxvrJWxLqx0Jtegc392tdEF6cmUQ4Xp84sVoTJpJvTPdJdPElVZl&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:13 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=iqUZJ3iB0CilVPm6FUVodnaOSfz8Ij4oyrDwnbDFOCc4MR4rdTSaM6cQAIk3Pjys&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:14 POST /accounts/login/
+  body: csrfmiddlewaretoken=2GDKcCJ6IYoQgDD7qqz061WhprOCfEfv0K3wqCJtn1KUPVVSVolvNpGxjvmd4C6l&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=qxeABlxLRnTTNf2URYnnCHeXADiy8NXj0oYyyFieCxFU3gKZbIfP8NLqzrwR7SNC&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:16 POST /courses/java-programmierung/units/1/goals/1/mark/
+  body: csrfmiddlewaretoken=u58RfdaKss5T5YQVVmWcEUfYrSw63MJTaJ7HfivWJLLN9SkgmOW1K3xFZ0EXqoHo
+  -> 302 /courses/java-programmierung/units/1/
+
+02:53:16 POST /accounts/login/
+  body: csrfmiddlewaretoken=FlskMAHvZphc4wm1u03LCCk8k67MKWDORfFKvWPtfsMcRAI6ZKcpnho4I772CQHF&username=grace%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:17 POST /courses/java-programmierung/units/1/complete/
+  body: csrfmiddlewaretoken=2GYAkGl9HD55ez7AYBT0eh2O5sodYBipSBaVxJseJVvovp6Fk0iuxerSDIcvELXt
+  -> 302 /courses/java-programmierung/units/1/
+
+02:53:17 POST /accounts/login/
+  body: csrfmiddlewaretoken=f3CllTmfKUQZg4UbB55tCTzyfGhURpYE7kX1lqri2BfQiXPrxi6bCKhTVm0FPICj&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:18 POST /accounts/login/
+  body: csrfmiddlewaretoken=NWm5EHn8Pz8tzsMtyQTBDEcOnYqnEmC9gZDSLU0LAzmt6gLEh3971xaqBahPxnMR&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:19 POST /accounts/login/
+  body: csrfmiddlewaretoken=RX5yVaENSZOnkdT3gNdpvFTU3fiPRPfnoMScraAylSRcsNSrGSTq2srXfceyere3&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:20 POST /accounts/login/
+  body: csrfmiddlewaretoken=G5hFNmv5QBTTZUzYm816PkTguaLbjYEsNtgELOijiGjTFAWnlTblb8PBDkSPAn59&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:21 POST /courses/java-programmierung/units/2/goals/9/mark/
+  body: csrfmiddlewaretoken=nO6mapGcKbXXPVNCgPfOTjCSaGA6tPQPXftTFh9u6r2JSZ6mctlX6ev5kUqCLYOl
+  -> 302 /courses/java-programmierung/units/2/
+
+02:53:21 POST /accounts/login/
+  body: csrfmiddlewaretoken=oMGcHgeLjB8RdGmP6e9SIiJ8qkb5aqQwfLCU7mC1ZSSUNTlC4jyBdpg08EAvn1jX&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:22 POST /accounts/login/
+  body: csrfmiddlewaretoken=w8Vafw2josJeSks77eaJZAniVq5Kd8eyDvxZ6h07I6ZP5epWF5kt7MMhczsMWvgT&username=bob%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:23 POST /courses/java-programmierung/units/2/goals/10/mark/
+  body: csrfmiddlewaretoken=t3rg4QlDIHLFpZ7L5lBRWH4nzjEdWVNVa1NZCgEuxZBDBY9diGM3q8W4Po3UBISs
+  -> 302 /courses/java-programmierung/units/2/
+
+02:53:23 POST /courses/java-programmierung/units/2/goals/11/mark/
+  body: csrfmiddlewaretoken=M2LuBW4H4tZNt5mAkvoIQDEzQwduZwstt07d9mnyTLPLF4o2xQzUk4wg6BCbEjx0
+  -> 302 /courses/java-programmierung/units/2/
+
+02:53:23 POST /courses/java-programmierung/units/2/goals/12/mark/
+  body: csrfmiddlewaretoken=9cBWU3xfzuECBA00KEbChW7B8xd3PiNsQaXFstQ6oMuANz2sXZmOLnZioCCKu5SZ
+  -> 302 /courses/java-programmierung/units/2/
+
+02:53:23 POST /accounts/login/
+  body: csrfmiddlewaretoken=YxhpySP2n3OmAk7Z6ozvZN7dj80kiRcC6l0pCDazzvIS1dap0v87QdQXRRWFuoTB&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:24 POST /accounts/login/
+  body: csrfmiddlewaretoken=1QXtgt6HyMkwuzlHJyg6qX0AyEVnfkzSORhpCDKDCxCBizFiJksdViwl4SGneRgx&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:25 POST /accounts/login/
+  body: csrfmiddlewaretoken=CavLY17HZGqs4akSgSfP6Dm3ehjWyy6qQBvw42xW0QSJDFxuRkDiPPB5HpCOHUWT&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:26 POST /accounts/login/
+  body: csrfmiddlewaretoken=9eY61444mj3e9VjU4uJfHY5JkkMHjF8gzRJYzvJJ1IznjVh15WvAXSq15U9KH1To&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:27 POST /courses/java-programmierung/request-access/
+  body: csrfmiddlewaretoken=hHnyTG7dW2VLDOgzun0sJaRduW5y6pxvL6xUgXC03QQ6XAMdJFONs7rJCOyCQVNA
+  -> 302 /courses/java-programmierung/
+
+02:53:27 POST /accounts/login/
+  body: csrfmiddlewaretoken=bPzFsezWp99SRq4HKQpIDza6rYSis13fmXdmdvMOBLr47VXHPmFkD9YwWoDCE7vo&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:28 POST /accounts/login/
+  body: csrfmiddlewaretoken=xJrMg65a4LTIFOb1maI9GBMoBTpiSSWm3SlFC2lfcYygx97smQthvZmJfq6c2sZe&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:29 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:29 POST /accounts/login/
+  body: csrfmiddlewaretoken=lF2yffgpxus1E57nqZZVD9O3pBAWIrQyoK64zBgzszedgWzn8vyEdKKcKrC6Wqba&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:30 POST /accounts/login/
+  body: csrfmiddlewaretoken=ZKdRGCUO28AArRqTRwcKPCvaj2m1lRcdhezPaVXFDkIn1sSTzVNQG1rtNikk67kv&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:31 POST /accounts/login/
+  body: csrfmiddlewaretoken=NqEfTELcX9ODJyAlLy2msUFOICnJFgwdcMV0hVkNiU5XcXTtHQXTSXKwGoUHx52G&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:32 POST /courses/java-programmierung/instructor/participants/3/change-pace/
+  body: csrfmiddlewaretoken=lJOeEtegO8cdDP6CfBQjMJ1ELCmZzp6S4J2aMk5fLAOYjCTXgOMvsT1w1iOMahbR&pace=normal
+  -> 302 /courses/java-programmierung/instructor/participants/
+
+02:53:32 POST /accounts/login/
+  body: csrfmiddlewaretoken=18DP5Rwn6BmZdHxBRMUHMLHJzyo6s5ed27jmh1bppyLoW9bTeJxYMkE7aCHp3Qz8&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:33 POST /courses/java-programmierung/instructor/participants/5/remove/
+  body: csrfmiddlewaretoken=v4qi4TWxPiQ1WG8kuGjDC987d1mRGj361laBdK6xwI7aoTnbEFYviAXK7mwNHf6m
+  -> 302 /courses/java-programmierung/instructor/participants/
+
+02:53:33 POST /accounts/login/
+  body: csrfmiddlewaretoken=Ycbb4GGMgIjt7hBvAj0s4NCFRuFxptH4ANMeGWu9AYkipHLMEI5Z42A7wdiSmX06&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:34 POST /accounts/login/
+  body: csrfmiddlewaretoken=BrctbUBeYoYKMeuPbZu6zgtgI4NNMofMeloJR96M4m7hf6cqeBaWv7Bfqes1Dv3m&username=frank%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:35 POST /accounts/login/
+  body: csrfmiddlewaretoken=zIkmWZe6gigQ4emvOMAxqs01mp4hyKxxomMj86GHZo1nV5V4ufl2jPBEa52wa9JY&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:36 POST /accounts/login/
+  body: csrfmiddlewaretoken=Glv2CCWGhdFQp5U3q4zHHz3qohPFvYeEve4WqIFhj7iqtvoLO85VxLK2A8jlL6Zo&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:37 POST /courses/java-programmierung/instructor/requests/1/approve/
+  body: csrfmiddlewaretoken=K3dD1mVVOsgJKzzlZUI6IJ7sAlFqEEaFADayA2lDq8n5dgGmH3Le4PKATIzy5B8O&pace=normal
+  -> 302 /courses/java-programmierung/instructor/
+
+02:53:37 POST /accounts/login/
+  body: csrfmiddlewaretoken=M5D60RetET99T1HLHmqG7FJyS6Vmh2jfgDAWkjimLrBQ1J7QkWvpSsYi2knZ8sQU&username=dave%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:38 POST /accounts/login/
+  body: csrfmiddlewaretoken=UNqA2fJv1FdqhYxUu2UXryV9DDXf377L9eDRgYypfMtzPjODW1FOTdampYbCBcfC&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:39 POST /courses/java-programmierung/instructor/requests/2/reject/
+  body: csrfmiddlewaretoken=RKFEg3VQh1GYefkiFOmh3HiHErNlG78BBNa94q8mKd1RWRrqAPSWOSvK7fohrSxq
+  -> 302 /courses/java-programmierung/instructor/
+
+02:53:39 POST /accounts/login/
+  body: csrfmiddlewaretoken=eL2vHmJ7mTB1jki07vLDHGNTPI8iPsZDoJzFf6S5IXdYwNYxkm8tWtYPBDPMryg8&username=eve%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:40 POST /accounts/login/
+  body: csrfmiddlewaretoken=YnEqQvyTIxuMKBEJyGPktA8vBbguFDXIFoq5KrYDUXSjjJAy82mfSCJ4Wetk92HM&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:41 POST /accounts/login/
+  body: csrfmiddlewaretoken=dSOltkVF6aw5heoECLIyHhgBzQHhUqjSXFkm3VSgBeNFuu3N54MQlo6ogWrmrVJw&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:42 POST /courses/java-programmierung/instructor/courseruns/3/testdates/
+  body: csrfmiddlewaretoken=zn2JTHtsv8qHbT277CgsbWxol6d2XdbCVB3mLTnCYpDhzJedPPnl4F7HLhzDh1cg&first_date=2026-10-05&first_time=14%3A00&interval=2&number_of_tests=3&skip_date_1=&skip_date_2=&skip_date_3=
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:53:43 POST /accounts/login/
+  body: csrfmiddlewaretoken=GDG8H0xe4hgaks3SHKhSrkMFKjhWPj8m19nVyF8AEQ7lUvJONEGAe3j7K60NShmV&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:44 POST /accounts/login/
+  body: csrfmiddlewaretoken=hQl440WBiqvf1qyTbH4xyzImmykNIQPKsjlbTNttk68Hxg81IaRiK617j7nlqyKd&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:45 POST /accounts/login/
+  body: csrfmiddlewaretoken=4FCotomOhUEyTQHm3iTLkuFCKu4hUAh3kkAGdAQ4xSn5UPJR6U1mqUkc8foRlsAP&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:45 POST /courses/java-programmierung/instructor/test-dates/1/results/
+  body: csrfmiddlewaretoken=MeostMm8fdgmr4oEJHUFnveoqRhW1ykoPqKDDTUWm5kR18LBuRQtGIkxRToOjBDH&reg_1_attended=on&reg_1_points=75.0&reg_1_passed=true&reg_1_notes=&new_test_1=&reg_11_attended=on&reg_11_points=80.0&reg_11_passed=true&reg_11_notes=&new_test_11=&reg_9_attended=on&reg_9_points=80.0&reg_9_passed=true&reg_9_notes=&new_test_9=&reg_34_attended=on&reg_34_points=85.0&reg_34_passed=true&reg_34_notes=&new_test_34=&reg_12_attended=on&reg_12_points=33.33333333333333&reg_12_passed=false&reg_12_notes=&new_test_12=&reg_17_attended=on&reg_17_points=80.0&reg_17_passed=true&reg_17_notes=&new_test_17=&reg_18_attended=on&reg_18_points=80.0&reg_18_passed=true&reg_18_notes=&new_test_18=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/1/results/
+
+02:53:46 POST /accounts/login/
+  body: csrfmiddlewaretoken=pZ6TuZo4bLIHEU4765T7Hjpe572CWORsnZxFbTcmZSr6SjHdqWdSXC47fKxyC03d&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=CQjQndBt5j9S1u1KMemDid9YJwrQpfURlb41cmmXsUCkL9Yel4dv2qj96opYHLSa&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:48 POST /accounts/login/
+  body: csrfmiddlewaretoken=HhyXhwlyPk8CswzH8l8YNTKezWu4I7umt0CG2gytIS7rGvLlJ8OvF41l4CaU9N0r&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:49 POST /accounts/login/
+  body: csrfmiddlewaretoken=hUZ0L6I7rYBCxigGrfMhYQCwfFsA3zwb98Js1l8qKirQbM8b5OcUp7cobe7hsLT1&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:50 POST /courses/java-programmierung/units/1/materials/1/click/
+  body: csrfmiddlewaretoken=4cUm3TtXd7VT2BJ3lGnJXcc4doNXcWnQGbeVYdU5at9c2dAKFasAb98bKQKIUcWX
+  -> 302 https://sumint.hft-pages.io/programmieren/viewer?courses/2026-SS/Einfuehrung.md#1
+
+02:53:50 POST /accounts/login/
+  body: csrfmiddlewaretoken=qGFw9zibx7MQanw5C5ghGBlM0pGgBUtUWHbcBIW6o2IUuA9EHhSr2s3Ms6CDcjEG&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:51 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:51 POST /accounts/login/
+  body: csrfmiddlewaretoken=GewG4S7AtH39Boo6chZ2VDZ0N0xhSnwOe6yq9RskVzOj3rFZoElx3txt2xfJ2boG&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:52 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:52 POST /accounts/login/
+  body: csrfmiddlewaretoken=gtCBT3iYMBXX4adbwjxQpnS8e4Yduynx2DWVLLBJSwfk6BMbXxMvo1R8V623JRtS&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:53 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:53 POST /courses/java-programmierung/tests/enroll/
+  body: csrfmiddlewaretoken=cxEKipc4v521gVe3Sj2uA9Bi4LODaxw8m5i3nKdMGBsydCc9q1uvRzjCQjaQtNtH&course_run_id=3
+  -> 302 /courses/java-programmierung/tests/
+
+02:53:53 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:53 POST /accounts/login/
+  body: csrfmiddlewaretoken=55u6PbRPZqTZnR5SCIN15NylmSg9c2md3dYHoRJyszSQb8arKuSzriJyvjhQ2y5W&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:54 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:54 POST /courses/java-programmierung/tests/register/
+  body: csrfmiddlewaretoken=OLINowXOfwEPFB1DIgiB7IHdlb1nWHe19VLjYcto60w1aHuzawgOKsfYEPIIr9e3&test_date_id=15&test_id=1
+  -> 302 /courses/java-programmierung/tests/
+
+02:53:54 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:54 POST /accounts/login/
+  body: csrfmiddlewaretoken=ERB7ib4Or8O7i5QgdlgkOtC8UgYhQiPFBIGrUWJjepSMKZzsu2qfIuG8EuGot71S&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:55 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:55 POST /accounts/login/
+  body: csrfmiddlewaretoken=IbMxca0DNbt5Kd9nUkwjrLP99hbQD01Ah0hJIMWKqLEdLjjejJU7Xb2z0hN1m0AA&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:56 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:56 POST /courses/java-programmierung/tests/unregister/38/
+  body: csrfmiddlewaretoken=e8doOjcqYsG8twUpLIlE75dAu82SrbBX0zJxYasfof7Nt0QPAqZthNbSDNy0trmQ
+  -> 302 /courses/java-programmierung/tests/
+
+02:53:56 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:56 POST /accounts/login/
+  body: csrfmiddlewaretoken=dAv4uVb85817j6uvhnYgoyRH4Deq8dElRvpo1b9O1ssHxrSGV7UCYQAzNSu3ld8u&username=alice%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:57 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:57 POST /accounts/login/
+  body: csrfmiddlewaretoken=8GDg4PRqWpReFhweFAXx4YXUikEIizHr8En21Bb82K47UQddMJutviIKp2QgRhRx&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:58 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:58 POST /accounts/login/
+  body: csrfmiddlewaretoken=YC2Ozwnkkpp56yjk3XxlLAzmRfxIOjWZdp6fLYxGJY1Cxou8M3im00AherFop1e2&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:53:59 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:53:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=tJ47LWPlxhXxvuclDbq3RcrQYYBEY06FL2nDQAgZUwAey0g152oTTnYhDmsDLnMT&username=carol%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:00 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:54:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=cx5cgzoXQKla0iSpjvnR8WLEEkKXQmcz3jtR6SjCINfwECGgNxWV3TXOgaHoXBdq&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=a1N9OJZkbkExco7SRsROp5VB1iBWZ8FciENsK7CPx0rG3DNEE0xNb9TO3wFEoIIO&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=X5X2Rw8DVfhXxm7hNZGLKAilPmMt8GbVFf27XDKCiGJ143nPkdzIhRpEzuVge8BF&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:03 POST /accounts/login/
+  body: csrfmiddlewaretoken=6Z5XA0Qctdm41cKhPmOkDmpJHxv8EPzA9W2TrkhPrYk12fKt7AwROYCd3TXkHUvN&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=cCPikS1VvgBFrpjXp1rtrEF5E5S9JgNR4vxzJu3Q3K35ovBJIMGoFuq82sMS1dsh&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:05 POST /courses/java-programmierung/instructor/test-dates/2/results/
+  body: csrfmiddlewaretoken=Disz0ZE4muJIEIbVz3QM08Z3Z8FVmS2vNvPjspDDAfMgE50zoSeFgHALSYyj1boF&reg_2_attended=on&reg_2_points=92.5&reg_2_passed=true&reg_2_notes=&new_test_2=&change_test_2=&reg_35_attended=on&reg_35_points=33.33333333333333&reg_35_passed=false&reg_35_notes=&new_test_35=&reg_13_attended=on&reg_13_points=70.0&reg_13_passed=&reg_13_notes=&new_test_13=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/2/results/
+
+02:54:07 POST /accounts/login/
+  body: csrfmiddlewaretoken=xthfFQiV5fQO7ZcRgMff3fAEsCg6OqafLuWz21PUjXGRNbGfmxJ5K5248uY2qmsM&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:08 POST /courses/java-programmierung/instructor/test-dates/2/results/
+  body: csrfmiddlewaretoken=Ly1ZUCRmVdSNze6idX8gASZ1bE3k8W7ZiQPxdlYEY6LsEE8tnVR0IQg5NTjT7LlX&reg_2_attended=on&reg_2_points=64&reg_2_passed=true&reg_2_notes=&new_test_2=&change_test_2=&reg_35_attended=on&reg_35_points=33.33333333333333&reg_35_passed=false&reg_35_notes=&new_test_35=&reg_13_attended=on&reg_13_points=70.0&reg_13_passed=&reg_13_notes=&new_test_13=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/2/results/
+
+02:54:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=LOHraoRtNAakuW5jrgzacTAyyed8wB3iSxAz6Bn4EEjo7WKDFSbF30btBblUzVc8&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:10 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=g27jptAUuZMnHkJ6IrjSqG6RVeehE6X1YGM2zyasGt8fWXcOMY7erC3tEsODDGne&title=R1+Alpha&semester=2027-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:11 POST /accounts/login/
+  body: csrfmiddlewaretoken=QbtSdRtr61eIAPdGnKywULipd87ox5yryID7N8TF7bMt2a41TfYg4beyWfGlL2Cb&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:12 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=HDFc0AifeEBEJKHdhZmnqfjagn5WB6kuVO8HuvnAVVgNwmF8p5cb6MmwtEyaEiN7&title=R8+Editable&semester=2027-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:13 POST /courses/java-programmierung/instructor/courseruns/6/edit/
+  body: csrfmiddlewaretoken=YZbvtplcFdfX988H8QGikIMnUE6zCwI9caE0XkqxmuU6WK6CgWw60fPJ7VzNFIbM&title=R8+Editable&semester=2028-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=jdJ25ef0iLM5YNkvbMAiPxeBS4TvrzzWN2XyeDkj4bOS66zabc8ufxnVBPsUMo6f&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:14 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=A6fYUqAO1E0A7KDrV87mW4ZwTR14kTCFga5gAuybHEWmdywJafr4DIaFQWS7KhuH&title=R8+BadSemester&semester=Spring2026&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 200 
+
+02:54:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=XqOwRm2A1jPR0IaHS1VBL5vbsQIZcmNfdEpBktMBDdXgqCHS3sXFuujl3DgVRcMr&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:16 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=vodUBuQzzGm2W4oQJWZoACa5NRA6lCljMi4nN8Y3e536zrpsr0OKdBIyEYMa7ziq&title=R5+Some+Active&semester=2041-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:16 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=C098SWdJtfEUJ1SsSKPWTIBr3TacBEhqTU0B4Ald8ElYmoT4AOEiwH9UU0mgnBex&title=R5+Some+Demo&semester=2041-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:17 POST /accounts/login/
+  body: csrfmiddlewaretoken=tc8dAGrXZUxv8KgD0fNUxnriAYt9i93ALzhvoVZmItbtK6TktCDbkLieyHzy1QAi&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:18 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=NA4Ac2ZCnE03e8YGy2naD7D4JEfBbI44Z2egvFb6Rm843zPUbyyZb1QN8CLyLWyZ&title=R5+Sort+Earlier&semester=2043-SS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:19 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=RnomnvMfZ2hYa2ZRo8Fub5OMlw7vTrhS3Py2G8YJtKpZZtQ51EQjJZ1vKuDstFLN&title=R5+Sort+Later&semester=2043-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:19 POST /logout/
+  body: csrfmiddlewaretoken=Du7nmqhbnShWkbLdWMJMPrvwhVIL6tPEPWh3F3tFRApX9CCrziUBnlIfGTeIGHjz
+  -> 302 /
+
+02:54:20 POST /accounts/login/
+  body: csrfmiddlewaretoken=0WX2imVGMlqIjfU2UVE5YoF8xmFvmKyAco7IBZ7ag3yJ8GLgxrPUwiSRWkbsWY2v&username=iris%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:21 POST /accounts/login/
+  body: csrfmiddlewaretoken=NjrEUsS8XyS7TDw8rgZhhRAzU3PJfEfX2TJE3LqBUSzYDKWWxFYbQFjFpKpbvY1D&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:22 POST /accounts/login/
+  body: csrfmiddlewaretoken=uoN4FBneGT8qWqWr913JWhfT4Wjna1zeSDB7CTg325M1XVkBoTJAze9puWun6cch&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:22 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=2YCOzwTD7HmFytGmYKA6bZbQJ5gE6n4fhajcnetwvywaQWnShhE5MZY4P56aBcVZ&title=R14+Demo+Semester&semester=2026&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:23 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=sh5HOt6bWklrLJdUFERgecOET7USkaLdHtM5CbG4kbvW3cUqYbVfPcBSZ7KoPZCX&title=R14+Active+Semester&semester=2026&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 200 
+
+02:54:24 POST /accounts/login/
+  body: csrfmiddlewaretoken=G0AL8HW9FrwTNXMscmX07CDvJfQxJxGUlb33e3kX3lUXKGo0XS1E58gHepFX75AJ&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:25 POST /accounts/login/
+  body: csrfmiddlewaretoken=fneU1LJi7qGOZTjvpfvVxhBZhQyczLVlyiCa95kLimq9BtPCiua9bnhRspvyfjR2&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:26 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=ceqD1E0DMBa0oTYLwUyHf7JIgQCctkLqgaWHQADp7SXNIUAdsgB48jroGNQjPKbB&title=R-Partial&semester=&study_program=BIF&course_level=PRO-1&instructor=&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:26 POST /courses/java-programmierung/instructor/courseruns/12/edit/
+  body: csrfmiddlewaretoken=ROJL6IlEayIBLAZr5jdt5qhHUecwl3GhVKfPVEYqvPvo5BBT1FgQYCZnkbqDHt6s&title=R-Partial&semester=2029-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:27 POST /accounts/login/
+  body: csrfmiddlewaretoken=beLM7qtBLnt6R6SniIIspHEuNGBasnosg6hvAbryadP8LCAdHEilcbCLgJrF4Uxy&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:28 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=c6hDM3z0XPuOWSxxE0EiBjU17YdlNh0VBgM4nMyK53VH0NQJoa7cMFGQDq0rTf5b&title=R4+Menu&semester=2040-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:29 POST /logout/
+  body: csrfmiddlewaretoken=fs5vy9IH50M4WpcANRoIbgsu14nWW7ddECAW9SHrdedX0kvMx1RCmCejxwa225it
+  -> 302 /
+
+02:54:29 POST /accounts/login/
+  body: csrfmiddlewaretoken=cfQgVmYRAosfiLmQSSXbHbCAYv64XmkbBplHw5XBICT8mGF2C2q5SxopuXTa3kpr&username=iris%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:30 POST /accounts/login/
+  body: csrfmiddlewaretoken=YHnKsHPi95Fbx0e7pm1PvM7RBaaargMCSO4sI5JMxVuRTCBxrbKp0UU5rYFZdblv&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:31 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=0I14BAcnVMLgjsO6ab6U76Rc6e4D85k8i79CkpBLMgYOlcTclN0hi09PLx8IDtmF&title=R2+Overview&semester=2047-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:32 POST /accounts/login/
+  body: csrfmiddlewaretoken=yrRjFoDvDjhQaKyQSyuN35vIXwVcuaR3LbqsON5eCJ6lzUBr1r6z0l0cTsRTOwiW&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:33 POST /accounts/login/
+  body: csrfmiddlewaretoken=O8Q0LNfJQOeURUexh3z3ouQ6cbdPBjRZrPPx9M0qBgjdqd6Ux1R6pWdapBLRbMPy&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:34 POST /accounts/login/
+  body: csrfmiddlewaretoken=1DGe5XpTOSj3bV9m2Ie1fjeP7v7ApTQDVxZe98pMLG7NmkM99hDicSWS1i8mixcY&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:35 POST /accounts/login/
+  body: csrfmiddlewaretoken=4hNRgIOzTbfoRdVEV7lRWUiHOPXASLqPJchtruIVveokxQC2EJHD9kiGo2RJtnce&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:36 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=azCu8Cyz2HMtKbQINqxZUpia5C2RIUQFeB46vJIhV8MzoZSxlguZKqtnIp0GONHo&title=R4+Enroll&semester=2048-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:36 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/enroll/
+  body: csrfmiddlewaretoken=846ZO9LKRNXok1t1IiRQNIPyvoBBNw8Mc6yBbgVsKeXuYPvQg8OQDJ0L8bzqTpZv&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/15/enrollments/
+
+02:54:37 POST /courses/java-programmierung/instructor/courseruns/15/enrollments/29/remove/
+  body: csrfmiddlewaretoken=ngNM3a1M76qlhwQ2o5OyLLZFMyVY2coprifoqhbu0xqrVkSRWVLyBMaSplTN85f8
+  -> 302 /courses/java-programmierung/instructor/courseruns/15/enrollments/
+
+02:54:38 POST /accounts/login/
+  body: csrfmiddlewaretoken=VFsDDAD77E3KY3M13keIBIaSfjSCEWaAgzUys3HdjomU7BIVlFoCRHizQHIpObco&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:39 POST /accounts/login/
+  body: csrfmiddlewaretoken=NdzbgWEsM1dSbJdC8DyNsqlB2KKZkjRWvOHZZllM8bcOgVpfeskYObad0HzGXH1r&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:40 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=pGCEIKzgNNWebpA2URL2cySeitKTArETJpoe7bjpMjHyoemkU5omDLO0oCDyNgE1&title=R5+View+Action&semester=2049-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:41 POST /accounts/login/
+  body: csrfmiddlewaretoken=ejvwxxxL8oz4koeFWIUuWaNzihZqK22KK0aMO4U83KsWtUTdKyySJPBscfgYAlwF&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:42 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=rvA0I7BapgtdQt8knSVWvZSiQCb65WUwSXJ6Cdp6zGW8JDZbHHBa0WybVRNVr2zE&title=Evening+Cohort&semester=&study_program=BIF&course_level=PRO-1&instructor=&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:43 POST /accounts/login/
+  body: csrfmiddlewaretoken=BpanvKNAXPaKNBAPiBKNgw0JLsVc43DgRydHiHea2C6o4I1Ezm3cfZOdA1yhIgNk&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:43 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=YZmGx3cGzlh6wt01IOCI8UgHpXKGukdQrkG3C5ecQOr5oZgCtqae8d59GHrn7Blu&title=R3+Run+Iris&semester=2044-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:44 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=AHup6KhfMo7keujyeY5L3OdIinkYXbjZ32OMbMjL3Rhj60z9ZADh372az71FAsrD&title=R3+Run+Ivan&semester=2044-WS&study_program=BWI&course_level=PRO-2&instructor=10&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:45 POST /courses/java-programmierung/instructor/courseruns/18/enrollments/enroll/
+  body: csrfmiddlewaretoken=hiikbvJzgnMmCeZxt22AUEUHF93D7GbuKDCHgxL5xQWluKf8eEA6UXJ9WTKkKXj8&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/18/enrollments/
+
+02:54:46 POST /courses/java-programmierung/instructor/courseruns/19/enrollments/enroll/
+  body: csrfmiddlewaretoken=FIQMxlzQXs5z2sMg1JHNN4qd6ERwuKRT83a9CnBmeVfyUY2RMlfjNnfFnoyd71Zx&course_user_id=11
+  -> 302 /courses/java-programmierung/instructor/courseruns/19/enrollments/
+
+02:54:47 POST /accounts/login/
+  body: csrfmiddlewaretoken=L5HagaVDmjsE11oypEdWEoVNaYwdS5DYMB7dopIMljDtUbcPuTpgcvHJF2CeWXrN&username=nora%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:47 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:54:48 POST /logout/
+  body: csrfmiddlewaretoken=0fRsatRB0ORy2Aypjuzefp3hSbuE46kzALK3otcsuy2pehQzj28HVhJfEfqEDHWe
+  -> 302 /
+
+02:54:48 POST /accounts/login/
+  body: csrfmiddlewaretoken=AbTAglNyg7kxAKT01SvXzkzKSKOTaHI2aHMbul8pKRvoMrba1q4qfcfIEOKTJikH&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:49 POST /accounts/login/
+  body: csrfmiddlewaretoken=CgcOgQADY89lcQWeMTR0kp1iXpK667cwTiY9gxPTyzEXQ4XumFZOKoYbmDgnqBcL&username=nick%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:50 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:54:50 POST /logout/
+  body: csrfmiddlewaretoken=iCWTzISbswnSnomxqcA7QXg1zH6gqbilQsn41dXhcmKnQe9pDT3xlaI7EOQ8GB7s
+  -> 302 /
+
+02:54:50 POST /accounts/login/
+  body: csrfmiddlewaretoken=3Hx9A8p33oCZBBTu2siIQMLkYpdznV2LBxYk2Du9NeZu4rGmf9L8lZdq3wXrDlRS&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:51 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=23CvvzeSjB5hEqo4HumJRyb13BRoqlub9o3S1TC80srDEeTaPv9Jbt4GX0k0ETIM&title=R10+Target&semester=2035-WS&study_program=BIF&course_level=PRO-2&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:52 POST /courses/java-programmierung/instructor/courseruns/1/enrollments/10/move/
+  body: csrfmiddlewaretoken=PnTKGkAiu3B01bH8Tugy17yP61WRXfThWIk7cEYybUXm1Zce1v3yl2ru0qptbN7S&target_run_id=20
+  -> 302 /courses/java-programmierung/instructor/courseruns/1/enrollments/
+
+02:54:53 POST /logout/
+  body: csrfmiddlewaretoken=ok8UjOz1j7jslRGpONmDGJSK0GHzZ7YnvFzhP8Xh0YFOlFbvWO9D0ELpU5abdFcY
+  -> 302 /
+
+02:54:53 POST /accounts/login/
+  body: csrfmiddlewaretoken=6zT9kH5mbqNrgAU2fobXe4Jja38daQP0dUkwQ1tCSh9Ngop8npYXyZCY4sBPoo3B&username=nick%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:53 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:54:54 POST /accounts/login/
+  body: csrfmiddlewaretoken=Jp1j7khCQEydV5kU7FFn0JTkBP1S36RQ08pcERBYS5XpCgULTGICYedfFjKX9KaW&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:55 POST /accounts/login/
+  body: csrfmiddlewaretoken=nsuWFvlPVsFtOMid2YFfK8abAT23tcQGarDowh6FpgMuCjW0I6O16Is9ot23flSj&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:56 POST /accounts/login/
+  body: csrfmiddlewaretoken=FV9DRQoWnlU3xRnP6DK44AiB3R1zfTDBlI4kAeuZARXtbg7wLZBG9OyMI4IvmFf2&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:54:57 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=mCwkaj9wegvRy7T9J4DTxxYPocLDbxCVCXHMPf06C8a34vS8pcnhXtwLOEOgnTtG&title=R12+Demo&semester=2050-WS&study_program=BIF&course_level=PRO-1&instructor=9&status=demo&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:57 POST /courses/java-programmierung/instructor/courseruns/new/
+  body: csrfmiddlewaretoken=NrNqPgbEJIPgUo8qkst8PKX5sTRRwLs53MYSuc2e7AusqM7p0AdwfGv1SlUuI7jQ&title=R12+Active&semester=2050-WS&study_program=BWI&course_level=PRO-1&instructor=9&status=active&start_date=2027-09-01&end_date=2028-02-01&weeks=12&excluded_weeks=&test_date_count=6
+  -> 302 /courses/java-programmierung/instructor/courseruns/
+
+02:54:58 POST /courses/java-programmierung/instructor/courseruns/21/enrollments/enroll/
+  body: csrfmiddlewaretoken=CmcvocRAZHDBOguFEm2ssWUKqH1r3nnzSHnX38IanziNkEtEkuMQSSsGQ944fJek&course_user_id=12
+  -> 302 /courses/java-programmierung/instructor/courseruns/21/enrollments/
+
+02:54:59 POST /accounts/login/
+  body: csrfmiddlewaretoken=imBJ6BfF3vP2xXXozH1qliRn6L5jyQElX0igpNY5MFqQGikeywPeSy4tdm54X95l&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:00 POST /logout/
+  body: csrfmiddlewaretoken=HzhC2x1TGFQsq8duRxp8XQkQXQoMckYFv6siAloNOyhCaBTldr8aURxx06YlEAeM
+  -> 302 /
+
+02:55:00 POST /accounts/login/
+  body: csrfmiddlewaretoken=JvmFUwSf2V3fBASpFKQjr348iJ6a18Y5x2xlskf9aOupl3yg1Ezlo4hPlZGJtoec&username=pam%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:01 POST /accounts/login/
+  body: csrfmiddlewaretoken=S9cLXxMk73T76xQDf7MkCoqIhLqMS8KucTRrIsIEpIInAML3RyNVfReIvKWCUIfj&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:02 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:02 POST /accounts/login/
+  body: csrfmiddlewaretoken=okU193g2Gk2kl9z6OJUWfdcPanUBSlr5cLFzD2nPoj7R9CzJgF9z2sHMTm61c8kl&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:03 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:03 POST /accounts/login/
+  body: csrfmiddlewaretoken=yMAu9mKpt3EZdlYW5h0RPCa2CTqZSwLT9bWca9piLkiS9C7eiKQhvWbxbCc1PMvb&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:04 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:04 POST /accounts/login/
+  body: csrfmiddlewaretoken=8dV0saf92e935u77SbfnrTn4t4xbBm0WnGWCLHNWRp59XoI7XJ18eFGvNWMCYvJT&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:05 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:05 POST /accounts/login/
+  body: csrfmiddlewaretoken=pdbI0Bkbql01E7XJnV9BJMJed38iA4cFr3f7gbuibgn9pVIvXmDpJTBhT2Lxf9Oa&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:06 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:06 POST /accounts/login/
+  body: csrfmiddlewaretoken=Gv71VGThwsmZ4Y7XaKzjPAsagBjkzbUVC0N13JuGwkVQXVZk2CDP1k6gdiy1Son2&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:07 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:07 POST /accounts/login/
+  body: csrfmiddlewaretoken=AytidcfETTV8oOqfe1VExTWroH6n7Yq7DSXNz9gexiwv79JpAnDR8KO7hnOWDt38&username=oscar%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:08 GET /courses/java-programmierung/tests/
+  -> 200 
+
+02:55:08 POST /accounts/login/
+  body: csrfmiddlewaretoken=xjbV6XulQ0xb0xhaSOue4jUiMwCeZQolXkmJj1FHaP8jTsF05rUX8gXgVAMKJB2C&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:09 POST /accounts/login/
+  body: csrfmiddlewaretoken=skRfStI14IOKR4u36Ow1vlqbezdupuEzEbWDOY0hcYZJZUSg6rvdDjKHy1w7PDiy&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:11 POST /accounts/login/
+  body: csrfmiddlewaretoken=6BhqaINjENDAFDpmapFfalCyaCJmR4sxgMvxVCSGPzJ5GZkxydiGH2N9FTuWx1h3&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:12 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=OGJllUJ0mYQdcSqEKXhAmmGI02PWChuiPuBO3HGlvwmkWHW9ckiZQh0D5OxKz4PQ&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&participant_id=18&test_id=&action=add_walk_in
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+02:55:12 POST /accounts/login/
+  body: csrfmiddlewaretoken=ifMJuI9QRYRFTeyUp2rMsyRLEMwfIlutEC3eInW5UJSgaqs5PBG92elXUlbcBXY5&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:13 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=EIBH6cMnzexaJ0vp8vNH1PRx0hVAMyPZ48EH6FPsDtYZGqngK5PZitxEDC7qGofr&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&reg_39_points=&reg_39_passed=&reg_39_notes=&new_test_39=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&change_test_19=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+02:55:13 POST /accounts/login/
+  body: csrfmiddlewaretoken=6o2w3tRJGOBp0gR3epfTj1BpSBeqgqwFOxdU7cvkv6v0zPxRGdYYFf1VYJFqseZ8&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:14 POST /courses/java-programmierung/instructor/test-dates/4/results/
+  body: csrfmiddlewaretoken=qdfFjOQ7TrFrsTW0saem7wVbrwOgsHMeF9wKAwFrYEUFzdZlxpoqDcIs5G8hvKm7&reg_4_attended=on&reg_4_points=70.0&reg_4_passed=true&reg_4_notes=&new_test_4=&reg_15_attended=on&reg_15_points=80.0&reg_15_passed=true&reg_15_notes=&new_test_15=&reg_21_points=&reg_21_passed=&reg_21_notes=&new_test_21=&reg_20_attended=on&reg_20_points=80.0&reg_20_passed=true&reg_20_notes=&new_test_20=&change_test_20=&reg_39_points=&reg_39_passed=&reg_39_notes=&new_test_39=&reg_19_points=&reg_19_passed=&reg_19_notes=&new_test_19=&participant_id=&test_id=
+  -> 302 /courses/java-programmierung/instructor/test-dates/4/results/
+
+02:55:15 POST /accounts/login/
+  body: csrfmiddlewaretoken=UbXNavlFOZ61VC5YoaNv1HRWbNPFbU17NnzoPqOaY5zlidMuL0LxabLM88OqrRSC&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:16 POST /accounts/login/
+  body: csrfmiddlewaretoken=05fYe9GUcCdsKNtKpvJAHiW17QKeS528jHo0hTBVlcAmKSwTBIcyFSJwuSFOsZQW&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
+02:55:18 POST /accounts/login/
+  body: csrfmiddlewaretoken=GV5DpGzr1pSof8IB8x8xqJ7sOzVRfZn9WkMesfpT3D3NAiwG2o94j5xopJWEJVNM&username=instructor%40test.local&password=testpass&next=
+  -> 302 /courses/
+
