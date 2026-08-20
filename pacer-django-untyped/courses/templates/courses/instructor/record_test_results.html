@@ -59,7 +59,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="">&mdash;</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -82,5 +82,47 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+{# Correction controls (walk-in add / change test) live below the grid.
+     The per-row "Change test" select and button are associated with their
+     own forms via the `form` attribute, so they post independently of the
+     grid save. #}
+{% if registrations %}
+    {% for reg in registrations %}
+    <form id="change-test-{{ reg.id }}" method="post"
+          action="{% url 'courses:change_registration_test' course.slug test_date.id reg.id %}"
+          style="display: none;">
+        {% csrf_token %}
+    </form>
+    {% endfor %}
+{% endif %}
+
+<form method="post" action="{% url 'courses:add_test_date_participant' course.slug test_date.id %}">
+    {% csrf_token %}
+    <fieldset>
+        <legend>Add a walk-in</legend>
+        <label>
+            Participant
+            <select name="participant_id">
+                <option value="">Choose a participant</option>
+                {% for course_user in participants %}
+                <option value="{{ course_user.user_id }}">{{ course_user.user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="test_id">
+                <option value="">Next not-yet-passed test (default)</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </fieldset>
+</form>
 
 {% endblock %}
