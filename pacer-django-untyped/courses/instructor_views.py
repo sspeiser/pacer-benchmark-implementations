@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -1180,6 +1180,26 @@ def course_run_schedule(
     )
 
 
+def _next_unpassed_test(user, course):
+    """
+    Return the lowest-numbered test in the course for which the user has no
+    recorded passing result, or None if they have passed every test.
+
+    A test counts as passed only where the user attended and was graded as
+    passing. Failed, missed, ungraded or merely registered-for tests do not
+    count, so they can still be this user's next not-yet-passed test.
+    """
+    passed_test_ids = set(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .filter(result__attended=True, result__passed=True)
+        .values_list("test_id", flat=True)
+    )
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        if test.id not in passed_test_ids:
+            return test
+    return None
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1191,6 +1211,11 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Also lets an instructor correct the record on this page: add a walk-in
+    participant (register them for a test on this date) and change which test
+    an existing registration is for. These corrections never touch a recorded
+    score or pass/fail, and are unaffected by any registration deadline or the
+    date having already passed.
     """
     assert ctx is not None
     course = ctx.course
@@ -1200,25 +1225,24 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
-    registrations = (
-        TestRegistration.objects.filter(test_date=test_date)
-        .select_related("user", "test", "result")
-        .order_by("user__last_name", "user__first_name", "user__username")
-    )
-
-    # Data-quality signal: a pass-or-fail recorded without attendance
-    # is reported as "not taken" (absent) - surface it for review.
-    needs_review = []
-    for reg in registrations:
-        if (
-            hasattr(reg, "result")
-            and reg.result
-            and not reg.result.attended
-            and reg.result.passed is not None
-        ):
-            needs_review.append(reg.user.get_full_name() or reg.user.username)
+    page_context = _build_results_context(course, ctx, test_date)
 
     if request.method == "POST":
+        # Structural corrections are distinguished by a hidden action field in
+        # the form that was submitted. These apply on their own and never read
+        # or write the grade grid; the grade grid is the (only) form without an
+        # action field.
+        action = request.POST.get("action")
+        if action == "add":
+            return _handle_add_participant(request, course, test_date, ctx)
+
+        if action == "change":
+            reg_id_raw = request.POST.get("change_reg_id", "")
+            reg_id = int(reg_id_raw) if reg_id_raw.isdigit() else None
+            return _handle_change_test(request, course, test_date, ctx, reg_id)
+
+        # Otherwise: the grade grid save (existing behaviour).
+        registrations = page_context["registrations"]
         parsed = []
         errors = []
 
@@ -1258,18 +1282,7 @@ def record_test_results(
         if errors:
             for error in errors:
                 messages.error(request, error)
-            return render(
-                request,
-                "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                    "needs_review": needs_review,
-                },
-            )
+            return render(request, "courses/instructor/record_test_results.html", page_context)
 
         for reg, attended, score, passed, notes in parsed:
             TestResult.objects.update_or_create(
@@ -1290,15 +1303,201 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    return render(request, "courses/instructor/record_test_results.html", page_context)
+
+
+def _build_results_context(course, ctx, test_date):
+    """
+    Build the template context shared by the record-results page and its
+    correction actions (participants, the course's tests, current
+    registrations, each participant's next not-yet-passed test, and the
+    review signal).
+    """
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    course_tests = Test.objects.filter(course=course).order_by("running_number")
+
+    registrations = list(
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "result")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # Annotate each registration with its default test (the participant's next
+    # not-yet-passed test) for the per-row change control, as an id ("" when
+    # there is none to default to).
+    for reg in registrations:
+        default_test = _next_unpassed_test(reg.user, course)
+        reg.default_test_id = default_test.id if default_test else None
+
+    # Data-quality signal: a pass-or-fail recorded without attendance is
+    # reported as "not taken" (absent) - surface it for review.
+    needs_review = []
+    for reg in registrations:
+        if (
+            hasattr(reg, "result")
+            and reg.result
+            and not reg.result.attended
+            and reg.result.passed is not None
+        ):
+            needs_review.append(reg.user.get_full_name() or reg.user.username)
+
+    return {
+        "course": course,
+        "ctx": ctx,
+        "active_tab": "manage_course_runs",
+        "test_date": test_date,
+        "registrations": registrations,
+        "participants": participants,
+        "course_tests": course_tests,
+        "needs_review": needs_review,
+    }
+
+
+def _redirect_to_results(test_date, course):
+    return redirect(
+        "courses:record_test_results",
+        slug=course.slug,
+        test_date_id=test_date.id,
+    )
+
+
+def _rebuild_and_render(request, course, ctx, test_date):
     return render(
         request,
         "courses/instructor/record_test_results.html",
-        {
-            "course": course,
-            "ctx": ctx,
-            "active_tab": "manage_course_runs",
-            "test_date": test_date,
-            "registrations": registrations,
-            "needs_review": needs_review,
-        },
+        _build_results_context(course, ctx, test_date),
     )
+
+
+def _resolve_course_test(course, test_id, fallback_label):
+    """
+    Resolve a chosen test id to a Test in the course. Returns (test, error).
+
+    ``test`` is None when the instructor left the control at its default (empty)
+    selection, meaning fall back to the participant's next not-yet-passed test.
+    When the id names a test that is not in this course, ``error`` is set.
+    """
+    if test_id in (None, ""):
+        return None, None
+    test = Test.objects.filter(id=test_id, course=course).first()
+    if test is None:
+        return None, f"{fallback_label} does not belong to this course."
+    return test, None
+
+
+def _handle_add_participant(request, course, test_date, ctx):
+    """
+    Register a course participant who was not already registered for the
+    chosen test on this test date (a walk-in). Applies immediately, creates no
+    score or pass/fail, and is independent of any registration deadline.
+    """
+    participant_id = request.POST.get("add_user")
+    participant = (
+        CourseUser.objects.filter(
+            course=course, is_participant=True, user_id=participant_id
+        )
+        .select_related("user")
+        .first()
+    )
+    if participant is None:
+        messages.error(
+            request,
+            "Choose a participant of the course to register for this test date.",
+        )
+        return _rebuild_and_render(request, course, ctx, test_date)
+
+    user = participant.user
+    test, error = _resolve_course_test(
+        course, request.POST.get("add_test"), "That test"
+    )
+    if error:
+        messages.error(request, error)
+        return _rebuild_and_render(request, course, ctx, test_date)
+
+    # Leaving the test at its default registers them for their next
+    # not-yet-passed test; with no such test, an explicit choice is required.
+    if test is None:
+        test = _next_unpassed_test(user, course)
+        if test is None:
+            messages.error(
+                request,
+                f"{user.username} has passed every test in this course "
+                "- choose a test explicitly to register them on this date.",
+            )
+            return _rebuild_and_render(request, course, ctx, test_date)
+
+    username = user.get_full_name() or user.username
+    if TestRegistration.objects.filter(
+        user=user, test=test, test_date=test_date
+    ).exists():
+        messages.error(
+            request,
+            f"{username} is already registered for “{test.title}” on this date. "
+            "Nothing was changed.",
+        )
+        return _rebuild_and_render(request, course, ctx, test_date)
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(
+        request,
+        f"{username} has been registered for “{test.title}” on this date.",
+    )
+    return _redirect_to_results(test_date, course)
+
+
+def _handle_change_test(request, course, test_date, ctx, reg_id):
+    """
+    Change which test an existing registration on this test date is for.
+    The registration stays on the same date; only the test changes. Applies
+    immediately, leaves any score, pass/fail, attendance and note intact, and
+    is independent of any registration deadline.
+    """
+    registration = (
+        TestRegistration.objects.filter(id=reg_id, test_date=test_date)
+        .select_related("user", "test")
+        .first()
+    )
+    if registration is None:
+        messages.error(request, "That registration is not on this test date.")
+        return _rebuild_and_render(request, course, ctx, test_date)
+
+    test, error = _resolve_course_test(
+        course, request.POST.get("new_test"), "That test"
+    )
+    if error:
+        messages.error(request, error)
+        return _rebuild_and_render(request, course, ctx, test_date)
+
+    if test is None:
+        test = _next_unpassed_test(registration.user, course)
+        if test is None:
+            messages.error(
+                request,
+                f"{registration.user.username} has passed every test in this "
+                "course - choose a test explicitly to move the registration.",
+            )
+            return _rebuild_and_render(request, course, ctx, test_date)
+
+    username = registration.user.get_full_name() or registration.user.username
+    if TestRegistration.objects.filter(
+        user=registration.user, test=test, test_date=test_date
+    ).exclude(Q(id=reg_id)).exists():
+        messages.error(
+            request,
+            f"{username} is already registered for “{test.title}” on this date. "
+            "Nothing was changed.",
+        )
+        return _rebuild_and_render(request, course, ctx, test_date)
+
+    registration.test = test
+    registration.save(update_fields=["test"])
+    messages.success(
+        request,
+        f"{username}'s registration has been moved to “{test.title}”.",
+    )
+    return _redirect_to_results(test_date, course)
