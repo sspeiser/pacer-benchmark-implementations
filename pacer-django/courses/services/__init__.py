@@ -24,6 +24,7 @@ from .progress import (
     UnitStatus,
     UnitStatusResult,
 )
+from .test_corrections import next_not_yet_passed_test, next_not_yet_passed_test_map
 
 __all__ = [
     "ParticipantOverviewRow",
@@ -34,4 +35,6 @@ __all__ = [
     "UnitStatus",
     "UnitStatusResult",
     "log_activity",
+    "next_not_yet_passed_test",
+    "next_not_yet_passed_test_map",
 ]
