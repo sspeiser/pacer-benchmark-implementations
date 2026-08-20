@@ -21,9 +21,11 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Q, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+
+from accounts.models import User
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1210,8 +1212,16 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
-    GET: Shows form pre-filled with existing results.
-    POST: Creates or updates TestResult for each registration.
+    GET: Shows the results grid and the correction controls pre-filled.
+    POST: dispatches by the clicked control:
+      - "add_participant" button: registers a participant (walk-in) for a
+        test on this date, without recording any result.
+      - "change_test" button: changes which test a registration is for, on
+        the same date, leaving any recorded result untouched.
+      - otherwise: creates or updates TestResult for each registration.
+
+    Corrections work regardless of the registration deadline or the test
+    date having passed, and never create or alter a score or pass/fail.
     """
     assert ctx is not None
     course = ctx.course
@@ -1221,22 +1231,164 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
-    registrations = (
-        TestRegistration.objects.filter(test_date=test_date)
-        .select_related("user", "test", "result")
-        .order_by("user__last_name", "user__first_name", "user__username")
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    def _get_registrations() -> QuerySet[TestRegistration]:
+        return (
+            TestRegistration.objects.filter(test_date=test_date)
+            .select_related("user", "test", "result")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
+
+    # Per user: the ids of tests they have a recorded passing result for
+    # (attended and graded as having passed).
+    passed_set = {
+        (entry[0], entry[1])
+        for entry in TestResult.objects.filter(
+            passed=True,
+            attended=True,
+            test_registration__test__course=course,
+        ).values_list(
+            "test_registration__user_id", "test_registration__test_id"
+        )
+    }
+
+    def next_unpassed(user_id: int) -> Test | None:
+        """The participant's lowest-numbered test with no recorded passing result."""
+        for test in tests:
+            if (user_id, test.id) not in passed_set:
+                return test
+        return None
+
+    participant_users = list(
+        User.objects.filter(
+            course_users__course=course, course_users__is_participant=True
+        ).order_by("username")
     )
 
-    def _render(context: dict[str, object]) -> HttpResponse:
+    def _render() -> HttpResponse:
+        registrations = _get_registrations()
+        for reg in registrations:
+            reg.default_test = next_unpassed(reg.user_id)
         return render(
             request,
             "courses/instructor/record_test_results.html",
-            context,
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "test_date": test_date,
+                "registrations": registrations,
+                "tests": tests,
+                "participant_users": participant_users,
+            },
         )
 
+    def _pick_test(select_value: str, user_id: int, name: str) -> Test | None:
+        """Resolve the chosen test, defaulting to the participant's next unpassed."""
+        if select_value:
+            target = Test.objects.filter(pk=select_value, course=course).first()
+            if target is None:
+                messages.error(request, "Choose a test.")
+                return None
+            return target
+        target = next_unpassed(user_id)
+        if target is None:
+            messages.error(
+                request,
+                f"{name} has no test without a recorded passing result; "
+                "choose a test explicitly.",
+            )
+        return target
+
     if request.method == "POST":
+        change_reg_id = request.POST.get("change_test")
+        if change_reg_id:
+            registration = (
+                TestRegistration.objects.filter(
+                    id=change_reg_id, test_date=test_date
+                )
+                .select_related("user", "test")
+                .first()
+            )
+            if registration is None:
+                messages.error(
+                    request, "That registration is not on this test date."
+                )
+                return _render()
+
+            name = registration.user.get_full_name() or registration.user.username
+            target = _pick_test(
+                request.POST.get(f"new_test_{change_reg_id}", ""),
+                registration.user_id,
+                name,
+            )
+            if target is None:
+                return _render()
+
+            if (
+                target.pk != registration.test_id
+                and TestRegistration.objects.filter(
+                    user=registration.user,
+                    test=target,
+                    test_date=test_date,
+                ).exists()
+            ):
+                messages.error(
+                    request,
+                    f"{name} is already registered for {target.title} on this "
+                    "test date.",
+                )
+                return _render()
+
+            registration.test = target
+            registration.save(update_fields=["test"])
+            messages.success(
+                request, f"Registration for {name} moved to {target.title}."
+            )
+            return _render()
+
+        if "add_participant" in request.POST:
+            participant = (
+                User.objects.filter(pk=request.POST.get("add_user"))
+                .filter(
+                    course_users__course=course,
+                    course_users__is_participant=True,
+                )
+                .order_by("pk")
+                .first()
+            )
+            if participant is None:
+                messages.error(request, "Choose a participant to add.")
+                return _render()
+
+            name = participant.get_full_name() or participant.username
+            target = _pick_test(request.POST.get("add_test", ""), participant.pk, name)
+            if target is None:
+                return _render()
+
+            if TestRegistration.objects.filter(
+                user=participant, test=target, test_date=test_date
+            ).exists():
+                messages.error(
+                    request,
+                    f"{name} is already registered for {target.title} on this "
+                    "test date.",
+                )
+                return _render()
+
+            TestRegistration.objects.create(
+                user=participant, test=target, test_date=test_date
+            )
+            messages.success(
+                request, f"{name} registered for {target.title} on this test date."
+            )
+            return _render()
+
+        registrations = _get_registrations()
         percentages: dict[int, float | None] = {}
         errors: list[str] = []
+        invalid: set[int] = set()
 
         for reg in registrations:
             name = reg.user.get_full_name() or reg.user.username
@@ -1252,6 +1404,7 @@ def record_test_results(
                     f"Score for {name} was skipped: enter a percentage "
                     "between 0 and 100 (e.g. 87.5)."
                 )
+                invalid.add(reg.id)
                 continue
 
             if not 0 <= value <= 100:
@@ -1259,22 +1412,15 @@ def record_test_results(
                     f"Score for {name} was skipped: enter a percentage "
                     f"between 0 and 100, got {score_str}."
                 )
+                invalid.add(reg.id)
                 continue
 
             percentages[reg.id] = value
 
-        if errors:
-            for error in errors:
-                messages.error(request, error)
-            return _render({
-                "course": course,
-                "ctx": ctx,
-                "active_tab": "manage_course_runs",
-                "test_date": test_date,
-                "registrations": registrations,
-            })
-
+        saved = 0
         for reg in registrations:
+            if reg.id in invalid:
+                continue
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
             passed_str = request.POST.get(f"{prefix}_passed", "")
@@ -1296,6 +1442,16 @@ def record_test_results(
                     "recorded_by": request.user,
                 },
             )
+            saved += 1
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            if saved:
+                messages.success(
+                    request, "Test results saved for the remaining registrations."
+                )
+            return _render()
 
         messages.success(request, "Test results saved successfully.")
         return redirect(
@@ -1304,10 +1460,4 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
-    return _render({
-        "course": course,
-        "ctx": ctx,
-        "active_tab": "manage_course_runs",
-        "test_date": test_date,
-        "registrations": registrations,
-    })
+    return _render()
