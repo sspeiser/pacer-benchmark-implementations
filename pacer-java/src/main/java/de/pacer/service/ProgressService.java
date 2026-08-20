@@ -191,6 +191,25 @@ public class ProgressService {
         return outcomes;
     }
 
+    // The participant's next not-yet-passed test: the lowest-numbered test of
+    // the course for which they have no recorded passing result (attended and
+    // graded passed). A failed, missed, merely registered-for or ungraded test
+    // does not count as passed, so it can still be the next not-yet-passed
+    // test. Empty when the participant has a passing result for every test.
+    public Optional<Test> nextNotPassedTest(User user, Course course) {
+        Map<Long, TestOutcome> outcomes = testOutcomesByTestId(user, course);
+        for (Test test : testRepository.findByCourseOrderByRunningNumber(course)) {
+            TestOutcome outcome = outcomes.get(test.getId());
+            boolean passed = outcome != null && outcome.result() != null
+                    && outcome.result().isAttended()
+                    && Boolean.TRUE.equals(outcome.result().getPassed());
+            if (!passed) {
+                return Optional.of(test);
+            }
+        }
+        return Optional.empty();
+    }
+
     // Sprint/normal: floor(i * T / N) + 1. Marathon: ceil((i+1) * T / N). See AGENTS.md
     // "Domain: Scheduling Algorithm". Both forms are 1-indexed, matching buildWeekToDateMap.
     private int computeDueWeek(int i, int N, int T, String pace) {
