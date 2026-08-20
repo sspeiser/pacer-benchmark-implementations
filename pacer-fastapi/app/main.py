@@ -111,6 +111,22 @@ class AuthConsentMiddleware(BaseHTTPMiddleware):
 app.add_middleware(AuthConsentMiddleware)
 
 
+# --- TEMP DEBUG REQUEST LOG (remove before finishing) ---
+
+class _DebugLog(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if request.method == "POST" and "/results/" in request.url.path:
+            try:
+                body = await request.body()
+                with open(str(BASE_DIR / "reqlog.txt"), "a") as f:
+                    f.write(f"{request.method} {request.url.path} :: {body.decode()[:2000]}\n")
+            except Exception:
+                pass
+        return await call_next(request)
+
+app.add_middleware(_DebugLog)
+
+
 # --- Include routers ---
 
 from app.routers import accounts, courses, instructor, legal  # noqa: E402

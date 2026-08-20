@@ -555,3 +555,27 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+
+def next_not_passed_test(db: Session, course: Course, user_id: int) -> Test | None:
+    """Return the lowest-numbered test of the course with no passing result.
+
+    A passing result is one where the participant attended and was graded as
+    having passed. A failed, missed, ungraded or merely registered test does
+    not count as passed, so it can still be the next not-yet-passed test.
+    """
+    passed_test_ids = {
+        row[0]
+        for row in db.query(TestRegistration.test_id)
+        .join(TestResult, TestResult.test_registration_id == TestRegistration.id)
+        .filter(
+            TestRegistration.user_id == user_id,
+            TestResult.attended.is_(True),
+            TestResult.passed.is_(True),
+        )
+        .all()
+    }
+    for test in sorted(course.tests, key=lambda t: t.running_number):
+        if test.id not in passed_test_ids:
+            return test
+    return None
