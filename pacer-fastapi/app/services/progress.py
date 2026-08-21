@@ -126,6 +126,7 @@ class ParticipantInfo:
     user_id: int
     email: str
     full_name: str
+    username: str
     pace: str
     overdue_units: int
     overdue_tests: int
@@ -511,6 +512,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
@@ -631,6 +633,19 @@ class ProgressCalculator:
             NextTestSummaryRow(test=t, up_next=up_next[t.id], second_or_later=second_or_later[t.id])
             for t in self.course.tests
         ]
+
+    def get_participant_info(self, user: User, pace: str) -> ParticipantInfo:
+        """Whole-history headline figures for one participant of the course."""
+        return self._build_participant_info(user, pace)
+
+    def get_user_test_registrations(self, user_id: int) -> list[TestRegistration]:
+        """Every test sitting of the user in the course's runs, in chronological
+        order (Demo runs excluded, matching the rest of the course's figures)."""
+        registrations = self._test_registrations(user_id)
+        return sorted(
+            registrations,
+            key=lambda r: (self._aware(r.test_date.scheduled_at), r.test.running_number),
+        )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""

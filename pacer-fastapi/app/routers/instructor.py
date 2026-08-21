@@ -340,6 +340,85 @@ async def change_pace(
     return redirect
 
 
+# ---- Student detail ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for one student, over their whole history in the
+    course: headline statistics, enrolled course runs, unit progress and the
+    complete test sitting history. Nothing here changes any data."""
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user.id,
+            CourseUser.course_id == ctx.course.id,
+        )
+        .first()
+    )
+    pace = course_user.pace if course_user else "normal"
+    info = calc.get_participant_info(user, pace)
+
+    # Course runs the student is enrolled in (Demo runs excluded, matching the
+    # run count shown in the headline statistics).
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user.id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRun.start_date, CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    unit_infos = calc.get_unit_progress_for_user(user.id)
+    finished_units = [
+        ui
+        for ui in unit_infos
+        if ui.progress is not None and ui.progress.finished_at is not None
+    ]
+    in_progress_units = [
+        ui
+        for ui in unit_infos
+        if (
+            ui.progress is not None
+            and ui.progress.started_at is not None
+            and ui.progress.finished_at is None
+        )
+    ]
+
+    sittings = calc.get_user_test_registrations(user.id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": user,
+            "display_name": user.username or user.full_name,
+            "info": info,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course runs ----
 
 SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
