@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -318,6 +319,97 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest,
+    slug: str,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """Read-only detail page for one participant: their whole history in the course.
+
+    Shows the same headline figures as the run overview, plus the course runs
+    they are enrolled in, their unit progress, and their full test history.
+    It presents information only; nothing here changes the student's data.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        id=course_user_id,
+        course=course,
+    )
+    user = course_user.user
+
+    # Same per-participant figures the run overview shows for this student.
+    calc = ProgressCalculator(course)
+    stats = next(
+        (p for p in calc.get_instructor_overview() if p.user_id == user.id), None
+    )
+
+    # Course runs the student is enrolled in, consistent with the overview
+    # figures (enrollments in a Demo run never count).
+    runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+
+    # Unit progress across the course: finished vs. started-but-not-finished.
+    finished_units: list[tuple[Unit, UnitProgress]] = []
+    in_progress_units: list[tuple[Unit, UnitProgress]] = []
+    for unit in (
+        Unit.objects.filter(course=course).order_by("running_number")
+    ).prefetch_related(
+        Prefetch(
+            "progress_records",
+            queryset=UnitProgress.objects.filter(user=user),
+            to_attr="user_progress",
+        )
+    ):
+        progress = next(iter(getattr(unit, "user_progress", ())), None)
+        if progress is None:
+            continue
+        if progress.finished_at:
+            finished_units.append((unit, progress))
+        elif progress.started_at:
+            in_progress_units.append((unit, progress))
+
+    # Test history: one sitting per registration, in test-date order.
+    sittings = sorted(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result"),
+        key=lambda r: (
+            r.test_date is None,
+            r.test_date.scheduled_at if r.test_date else date.max,
+            r.test.running_number,
+        ),
+    )
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "course_user": course_user,
+            "student": user,
+            "pace": course_user.pace or "normal",
+            "stats": stats,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
 
 
 @login_required

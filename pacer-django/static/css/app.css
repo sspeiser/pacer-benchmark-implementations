@@ -171,6 +171,9 @@ button:hover, .btn:hover { background: var(--bg); }
 }
 .grid { display: grid; gap: 1rem; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.stats-grid { display: grid; gap: 0.5rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 0 0 1rem; }
+.stat dt { font-weight: 600; font-size: 0.85rem; }
+.stat dd { margin: 0; }
 .flex { display: flex; gap: 0.5rem; align-items: center; }
 .flex-between { justify-content: space-between; }
 .mb { margin-bottom: 1rem; }
