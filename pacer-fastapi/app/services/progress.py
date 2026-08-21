@@ -126,6 +126,7 @@ class ParticipantInfo:
     user_id: int
     email: str
     full_name: str
+    username: str
     pace: str
     overdue_units: int
     overdue_tests: int
@@ -511,6 +512,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
