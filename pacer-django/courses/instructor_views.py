@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1029,6 +1030,80 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest,
+    slug: str,
+    user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant.
+
+    Shows the participant across their whole history in the course:
+    headline statistics, enrolled course runs, finished and in-progress
+    units, and the complete test history with recorded results.
+    Information only - it offers no control that changes the participant.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        course=course,
+        is_participant=True,
+        user_id=user_id,
+    )
+    participant = course_user.user
+
+    calc = ProgressCalculator(course)
+    summary = next(
+        (p for p in calc.get_instructor_overview() if p.user_id == participant.id),
+        None,
+    )
+
+    runs = (
+        CourseRunEnrollment.objects.filter(user=participant, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("course_run__start_date", "sequence")
+    )
+
+    progress = (
+        UnitProgress.objects.filter(user=participant, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in progress if p.finished_at]
+    in_progress_units = [p for p in progress if p.started_at and not p.finished_at]
+
+    sittings = (
+        TestRegistration.objects.filter(user=participant, test__course=course)
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/instructor/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_user": course_user,
+            "participant": participant,
+            "summary": summary,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
         },
     )
 
