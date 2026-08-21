@@ -138,6 +138,17 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    failed_sittings: int = 0
+    open_failures: int | None = 0
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+
+
+@dataclass
+class NextTestSummaryRow:
+    test: Test
+    up_next: int
+    second_or_later: int
 
 
 class ProgressCalculator:
@@ -467,6 +478,11 @@ class ProgressCalculator:
         )
         failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
+        # Whole-history test figures, derived from every registration of the
+        # course's tests the user holds (Demo runs excluded, matching the rest of
+        # this page's figures).
+        failed_sittings, open_failures, days_since, ahead = self._test_history_figures(user.id)
+
         next_unit = next(
             (
                 ui.unit.title
@@ -507,7 +523,114 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_run_count=course_run_count,
+            failed_sittings=failed_sittings,
+            open_failures=open_failures,
+            days_since_last_attended=days_since,
+            registered_ahead=ahead,
         )
+
+    # ---- Derived whole-history test figures ----
+
+    @staticmethod
+    def _aware(dt: datetime) -> datetime:
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=BERLIN_TZ)
+
+    def _test_registrations(self, user_id: int) -> list[TestRegistration]:
+        """Every registration the user holds for the course's tests, in the
+        course's runs (Demo runs excluded — as elsewhere on this page's
+        figures)."""
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(
+                Test.course_id == self.course.id,
+                TestRegistration.user_id == user_id,
+            )
+            .all()
+        )
+        return [r for r in registrations if r.test_date.course_run.status != "demo"]
+
+    def _is_failed_sitting(self, reg: TestRegistration) -> bool:
+        """Attended and graded as failing — a no-show or an ungraded attempt is not."""
+        result = reg.result
+        return result is not None and result.attended and result.passed is False
+
+    def _next_test(self, passed_ids: set[int]) -> Test | None:
+        """Lowest-numbered test the user has no passing result for, or None."""
+        for test in self.course.tests:
+            if test.id not in passed_ids:
+                return test
+        return None
+
+    def _test_history_figures(self, user_id: int) -> tuple[int, int | None, int | None, bool]:
+        """(failed sittings, failed sittings of the next test or None, whole days
+        since the last attended test or None, whether a future registration
+        exists) over the user's whole history in the course."""
+        regs = self._test_registrations(user_id)
+
+        failed_sittings = sum(1 for r in regs if self._is_failed_sitting(r))
+
+        passed_ids = {
+            r.test_id for r in regs
+            if r.result and r.result.attended and r.result.passed is True
+        }
+        next_test = self._next_test(passed_ids)
+        open_failures: int | None = None
+        if next_test is not None:
+            open_failures = sum(
+                1 for r in regs
+                if r.test_id == next_test.id and self._is_failed_sitting(r)
+            )
+
+        now = datetime.now(tz=BERLIN_TZ)
+
+        last_attended: datetime | None = None
+        for r in regs:
+            if r.result and r.result.attended:
+                if last_attended is None or r.test_date.scheduled_at > last_attended:
+                    last_attended = r.test_date.scheduled_at
+        days_since: int | None = None
+        if last_attended is not None:
+            days_since = max(0, (now - self._aware(last_attended)).days)
+
+        registered_ahead = any(self._aware(r.test_date.scheduled_at) > now for r in regs)
+
+        return failed_sittings, open_failures, days_since, registered_ahead
+
+    def get_run_next_test_summary(self, course_run: CourseRun) -> list[NextTestSummaryRow]:
+        """For each test of the course, how many of this run's participants have
+        it up next, and of those how many have failed it before."""
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .all()
+        )
+        up_next: dict[int, int] = {t.id: 0 for t in self.course.tests}
+        second_or_later: dict[int, int] = {t.id: 0 for t in self.course.tests}
+
+        for enrollment in enrollments:
+            user = enrollment.user
+            # Staff-role users never count, matching the run's participant list.
+            if user.is_staff:
+                continue
+            regs = self._test_registrations(user.id)
+            passed_ids = {
+                r.test_id for r in regs
+                if r.result and r.result.attended and r.result.passed is True
+            }
+            next_test = self._next_test(passed_ids)
+            if next_test is None:
+                continue
+            up_next[next_test.id] += 1
+            if any(
+                r.test_id == next_test.id and self._is_failed_sitting(r) for r in regs
+            ):
+                second_or_later[next_test.id] += 1
+
+        return [
+            NextTestSummaryRow(test=t, up_next=up_next[t.id], second_or_later=second_or_later[t.id])
+            for t in self.course.tests
+        ]
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
