@@ -31,6 +31,12 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.test WHERE tr.testDate = :testDate ORDER BY tr.user.lastName, tr.user.firstName")
     List<TestRegistration> findByTestDateWithDetails(@Param("testDate") TestDate testDate);
 
+    // As findNonDemoByUserAndCourseId, but also fetching the test so it can be
+    // read after the session closes (OSIV is off).
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate JOIN FETCH tr.test WHERE tr.user = :user " +
+           "AND tr.test.course.id = :courseId AND tr.testDate.courseRun.status <> 'demo'")
+    List<TestRegistration> findNonDemoByUserAndCourseIdWithTest(@Param("user") User user, @Param("courseId") Long courseId);
+
     boolean existsByTestDateCourseRunIdAndUser(Long courseRunId, User user);
 
     // Eagerly loads user/testDate so callers can check reg.getUser()/reg.getTestDate()

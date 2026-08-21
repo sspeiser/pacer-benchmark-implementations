@@ -2,6 +2,9 @@ package de.pacer.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import de.pacer.domain.*;
 import de.pacer.domain.Unit;
 import de.pacer.repository.*;
@@ -531,6 +534,66 @@ public class ProgressService {
                     registeredAhead, nextTest, overall));
         }
         return rows;
+    }
+
+    // One entry of a student's test history: the registration, and the result
+    // recorded for it, if any (null = still awaiting a result).
+    public record TestSitting(TestRegistration registration, TestResult result) {
+        // The recorded score as a percentage ("85%", "33.33%"), or null when
+        // nothing was recorded.
+        public String scoreLabel() {
+            if (result == null || result.getPercentage() == null) return null;
+            return BigDecimal.valueOf(result.getPercentage())
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .stripTrailingZeros()
+                    .toPlainString() + "%";
+        }
+    }
+
+    // Everything the read-only student detail page shows: the same headline
+    // figures as the run overview (stats, so the two can never disagree), the
+    // non-Demo runs the student is enrolled in (in their sequence order), their
+    // finished and started-but-not-finished units, and every non-Demo test
+    // sitting over their whole history in the course.
+    public record StudentDetail(
+            RunParticipantRow stats,
+            List<CourseRunEnrollment> runs,
+            List<UnitProgress> finishedUnits,
+            List<UnitProgress> inProgressUnits,
+            List<TestSitting> sittings
+    ) {}
+
+    public StudentDetail getStudentDetail(Course course, User user, String pace) {
+        RunParticipantRow stats = getRunOverview(course, List.of(user), Map.of(user.getId(), pace)).get(0);
+
+        List<CourseRunEnrollment> runs = courseRunEnrollmentRepository
+                .findByUserAndCourseId(user, course.getId())
+                .stream()
+                .filter(e -> !"demo".equals(e.getCourseRun().getStatus()))
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .toList();
+
+        List<UnitProgress> finished = new ArrayList<>();
+        List<UnitProgress> inProgress = new ArrayList<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId())) {
+            if (up.getFinishedAt() != null) {
+                finished.add(up);
+            } else if (up.getStartedAt() != null) {
+                inProgress.add(up);
+            }
+        }
+        finished.sort(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()));
+        inProgress.sort(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()));
+
+        List<TestSitting> sittings = new ArrayList<>();
+        for (TestRegistration tr : testRegistrationRepository.findNonDemoByUserAndCourseIdWithTest(user, course.getId())) {
+            sittings.add(new TestSitting(tr, testResultRepository.findByTestRegistration(tr).orElse(null)));
+        }
+        sittings.sort(Comparator
+                .comparing((TestSitting s) -> s.registration().getTestDate().getScheduledAt())
+                .thenComparing(s -> s.registration().getTest().getRunningNumber()));
+
+        return new StudentDetail(stats, runs, finished, inProgress, sittings);
     }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {

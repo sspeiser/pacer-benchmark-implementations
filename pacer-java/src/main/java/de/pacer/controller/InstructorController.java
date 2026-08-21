@@ -279,6 +279,38 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    @GetMapping("/participants/{id}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+
+        String pace = courseUserRepository.findByUserAndCourse(student, course)
+                .map(CourseUser::getPace)
+                .orElse("normal");
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, student, pace);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", pace);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    // =========================================================================
     // Access requests
     // =========================================================================
 
