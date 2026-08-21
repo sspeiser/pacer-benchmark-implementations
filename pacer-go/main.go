@@ -90,6 +90,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/participants/{id}/detail", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.CourseRunList(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreateForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database, renderer))
@@ -217,6 +218,7 @@ var slashHandledRoutes = []*regexp.Regexp{
 // POST bodies are preserved.
 var slashRewrittenRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/participants/[^/]+/detail/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/overview/$`),

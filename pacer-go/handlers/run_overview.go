@@ -139,8 +139,6 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 	db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
 	db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
 
-	pc := services.NewProgressCalculator(db, *course)
-
 	var participants []RunParticipantRow
 	for rows.Next() {
 		var p RunParticipantRow
@@ -150,142 +148,150 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 		); err != nil {
 			continue
 		}
-		name := strings.TrimSpace(p.User.FirstName + " " + p.User.LastName)
-		if name != "" {
-			p.Name = name
-		} else {
-			p.Name = p.User.Username
-		}
 
-		// Unit figures
-		db.QueryRow(`
-			SELECT COUNT(*) FROM unit_progress up
-			JOIN units u ON u.id = up.unit_id AND u.course_id = ?
-			WHERE up.user_id = ? AND up.finished_at IS NOT NULL`,
-			course.ID, p.User.ID).Scan(&p.UnitsDone)
-		p.TotalUnits = totalUnits
-
-		// Test figures, aggregated by test number across every run the
-		// participant is enrolled in; results recorded through a Demo run's
-		// test dates never count toward a real run's figures.
-		db.QueryRow(`
-			SELECT COUNT(DISTINCT tr.test_id)
-			FROM test_registrations tr
-			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
-			JOIN test_dates td ON td.id = tr.test_date_id
-			JOIN course_runs cr ON cr.id = td.course_run_id
-			JOIN test_results res ON res.test_registration_id = tr.id
-			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO'`, course.ID, p.User.ID).Scan(&p.TestsDone)
-		// Failed: every failed sitting — each attendance the participant made
-		// that was graded as failing. Failing the same test twice counts twice,
-		// and a failure that was later passed still counts.
-		p.FailedByTest = make(map[int64]int)
-		fRows, fErr := db.Query(`
-			SELECT tr.test_id, COUNT(*)
-			FROM test_registrations tr
-			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
-			JOIN test_dates td ON td.id = tr.test_date_id
-			JOIN course_runs cr ON cr.id = td.course_run_id
-			JOIN test_results res ON res.test_registration_id = tr.id
-			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO' AND res.attended = 1 AND res.passed = 0
-			GROUP BY tr.test_id`, course.ID, p.User.ID)
-		if fErr == nil {
-			for fRows.Next() {
-				var testID int64
-				var n int
-				if fRows.Scan(&testID, &n) == nil {
-					p.FailedByTest[testID] = n
-					p.Failed += n
-				}
-			}
-			fRows.Close()
-		}
-		p.TotalTests = totalTests
-
-		// Course runs: how many runs the participant is enrolled in, read the
-		// same regardless of which run's overview is open. Demo-run
-		// enrollments are excluded so they never change a real run's figures.
-		db.QueryRow(`
-			SELECT COUNT(*)
-			FROM course_run_enrollments cre
-			JOIN course_runs cr ON cr.id = cre.course_run_id
-			WHERE cre.user_id = ? AND cr.course_id = ? AND UPPER(cr.status) <> 'DEMO'`,
-			p.User.ID, course.ID).Scan(&p.CourseRuns)
-
-		// Next unit: earliest unit not yet finished
-		var nextUnitNum int
-		var nextUnitTitle string
-		err := db.QueryRow(`
-			SELECT u.running_number, u.title FROM units u
-			WHERE u.course_id = ?
-			AND u.id NOT IN (
-				SELECT up.unit_id FROM unit_progress up
-				JOIN units u2 ON u2.id = up.unit_id AND u2.course_id = ?
-				WHERE up.user_id = ? AND up.finished_at IS NOT NULL
-			)
-			ORDER BY u.running_number ASC LIMIT 1`,
-			course.ID, course.ID, p.User.ID).Scan(&nextUnitNum, &nextUnitTitle)
-		if err == nil {
-			p.NextUnit = fmt.Sprintf("Unit %d: %s", nextUnitNum, nextUnitTitle)
-		}
-
-		// Next test: earliest test without a passing result
-		var nextTestNum int
-		var nextTestTitle string
-		err = db.QueryRow(`
-			SELECT t.id, t.running_number, t.title FROM tests t
-			WHERE t.course_id = ?
-			AND NOT EXISTS (
-				SELECT 1 FROM test_registrations tr
-				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1
-			)
-			ORDER BY t.running_number ASC LIMIT 1`, course.ID, p.User.ID).Scan(&p.NextTestID, &nextTestNum, &nextTestTitle)
-		if err == nil {
-			p.HasNextTest = true
-			p.OpenFailed = p.FailedByTest[p.NextTestID]
-			p.NextTest = fmt.Sprintf("Test %d: %s", nextTestNum, nextTestTitle)
-		}
-
-		// Last attended test (a no-show does not count): whole days before it.
-		var lastAttended sql.NullString
-		db.QueryRow(`
-			SELECT MAX(td.scheduled_at)
-			FROM test_registrations tr
-			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
-			JOIN test_dates td ON td.id = tr.test_date_id
-			JOIN course_runs cr ON cr.id = td.course_run_id
-			JOIN test_results res ON res.test_registration_id = tr.id
-			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO' AND res.attended = 1`,
-			course.ID, p.User.ID).Scan(&lastAttended)
-		if lastAttended.Valid {
-			if t, ok := parseStoredTime(lastAttended.String); ok {
-				p.HasAttended = true
-				p.LastAttendedDaysAgo = wholeDaysSince(t, time.Now())
-			}
-		}
-
-		// Registered ahead: at least one registration for a date still in the future.
-		var aheadCount int
-		db.QueryRow(`
-			SELECT COUNT(*)
-			FROM test_registrations tr
-			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
-			JOIN test_dates td ON td.id = tr.test_date_id
-			WHERE tr.user_id = ? AND julianday(td.scheduled_at) > julianday('now')`,
-			course.ID, p.User.ID).Scan(&aheadCount)
-		p.RegisteredAhead = aheadCount > 0
-
-		// Overall RAG status
-		status, err := pc.ParticipantStatus(p.User.ID, p.CourseUser.Pace)
-		if err != nil {
-			status = services.ParticipantGreen
-		}
-		p.Status = status
+		populateParticipantFigures(db, course, &p, totalUnits, totalTests)
 
 		participants = append(participants, p)
 	}
 	return participants, rows.Err()
+}
+
+// populateParticipantFigures computes the per-participant progress figures
+// for one course — over the participant's whole history across every run —
+// and writes them into p. p.User and p.CourseUser must already be set.
+func populateParticipantFigures(db *sql.DB, course *models.Course, p *RunParticipantRow, totalUnits, totalTests int) {
+	name := strings.TrimSpace(p.User.FirstName + " " + p.User.LastName)
+	if name != "" {
+		p.Name = name
+	} else {
+		p.Name = p.User.Username
+	}
+	p.TotalUnits = totalUnits
+	p.TotalTests = totalTests
+
+	// Unit figures
+	db.QueryRow(`
+		SELECT COUNT(*) FROM unit_progress up
+		JOIN units u ON u.id = up.unit_id AND u.course_id = ?
+		WHERE up.user_id = ? AND up.finished_at IS NOT NULL`,
+		course.ID, p.User.ID).Scan(&p.UnitsDone)
+
+	// Test figures, aggregated by test number across every run the
+	// participant is enrolled in; results recorded through a Demo run's
+	// test dates never count toward a real run's figures.
+	db.QueryRow(`
+		SELECT COUNT(DISTINCT tr.test_id)
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO'`, course.ID, p.User.ID).Scan(&p.TestsDone)
+	// Failed: every failed sitting — each attendance the participant made
+	// that was graded as failing. Failing the same test twice counts twice,
+	// and a failure that was later passed still counts.
+	p.FailedByTest = make(map[int64]int)
+	fRows, fErr := db.Query(`
+		SELECT tr.test_id, COUNT(*)
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO' AND res.attended = 1 AND res.passed = 0
+		GROUP BY tr.test_id`, course.ID, p.User.ID)
+	if fErr == nil {
+		for fRows.Next() {
+			var testID int64
+			var n int
+			if fRows.Scan(&testID, &n) == nil {
+				p.FailedByTest[testID] = n
+				p.Failed += n
+			}
+		}
+		fRows.Close()
+	}
+
+	// Course runs: how many runs the participant is enrolled in, read the
+	// same regardless of which run's overview is open. Demo-run
+	// enrollments are excluded so they never change a real run's figures.
+	db.QueryRow(`
+		SELECT COUNT(*)
+		FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id = ? AND cr.course_id = ? AND UPPER(cr.status) <> 'DEMO'`,
+		p.User.ID, course.ID).Scan(&p.CourseRuns)
+
+	// Next unit: earliest unit not yet finished
+	var nextUnitNum int
+	var nextUnitTitle string
+	err := db.QueryRow(`
+		SELECT u.running_number, u.title FROM units u
+		WHERE u.course_id = ?
+		AND u.id NOT IN (
+			SELECT up.unit_id FROM unit_progress up
+			JOIN units u2 ON u2.id = up.unit_id AND u2.course_id = ?
+			WHERE up.user_id = ? AND up.finished_at IS NOT NULL
+		)
+		ORDER BY u.running_number ASC LIMIT 1`,
+		course.ID, course.ID, p.User.ID).Scan(&nextUnitNum, &nextUnitTitle)
+	if err == nil {
+		p.NextUnit = fmt.Sprintf("Unit %d: %s", nextUnitNum, nextUnitTitle)
+	}
+
+	// Next test: earliest test without a passing result
+	var nextTestNum int
+	var nextTestTitle string
+	err = db.QueryRow(`
+		SELECT t.id, t.running_number, t.title FROM tests t
+		WHERE t.course_id = ?
+		AND NOT EXISTS (
+			SELECT 1 FROM test_registrations tr
+			JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1
+		)
+		ORDER BY t.running_number ASC LIMIT 1`, course.ID, p.User.ID).Scan(&p.NextTestID, &nextTestNum, &nextTestTitle)
+	if err == nil {
+		p.HasNextTest = true
+		p.OpenFailed = p.FailedByTest[p.NextTestID]
+		p.NextTest = fmt.Sprintf("Test %d: %s", nextTestNum, nextTestTitle)
+	}
+
+	// Last attended test (a no-show does not count): whole days before it.
+	var lastAttended sql.NullString
+	db.QueryRow(`
+		SELECT MAX(td.scheduled_at)
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO' AND res.attended = 1`,
+		course.ID, p.User.ID).Scan(&lastAttended)
+	if lastAttended.Valid {
+		if t, ok := parseStoredTime(lastAttended.String); ok {
+			p.HasAttended = true
+			p.LastAttendedDaysAgo = wholeDaysSince(t, time.Now())
+		}
+	}
+
+	// Registered ahead: at least one registration for a date still in the future.
+	var aheadCount int
+	db.QueryRow(`
+		SELECT COUNT(*)
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		WHERE tr.user_id = ? AND julianday(td.scheduled_at) > julianday('now')`,
+		course.ID, p.User.ID).Scan(&aheadCount)
+	p.RegisteredAhead = aheadCount > 0
+
+	// Overall RAG status
+	status, err := services.NewProgressCalculator(db, *course).ParticipantStatus(p.User.ID, p.CourseUser.Pace)
+	if err != nil {
+		status = services.ParticipantGreen
+	}
+	p.Status = status
 }
 
 // participantLabel is the identifier used in user-facing messages: the

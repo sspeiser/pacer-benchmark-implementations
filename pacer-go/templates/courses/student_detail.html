@@ -1,0 +1,148 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Student – Pacer{{end}}
+
+{{define "content"}}
+{{$student := index .Data "Student"}}
+{{$runs := index .Data "Runs"}}
+{{$units := index .Data "Units"}}
+{{$sittings := index .Data "Sittings"}}
+
+<h1>{{$student.User.Username}}</h1>
+<p>
+    <strong>Email:</strong> {{$student.User.Email}}
+    &ensp;
+    <strong>Pace:</strong> {{$student.CourseUser.Pace}}
+</p>
+
+<h2>Statistics</h2>
+<dl class="card stat-list">
+    <div>
+        <dt>Course runs</dt>
+        <dd>{{$student.CourseRuns}}</dd>
+    </div>
+    <div>
+        <dt>Units done</dt>
+        <dd>{{$student.UnitsDone}} / {{$student.TotalUnits}}</dd>
+    </div>
+    <div>
+        <dt>Tests done</dt>
+        <dd>{{$student.TestsDone}} / {{$student.TotalTests}}</dd>
+    </div>
+    <div>
+        <dt>Test failures</dt>
+        <dd>{{$student.Failed}}</dd>
+    </div>
+    <div>
+        <dt>Open failures</dt>
+        <dd>{{if $student.HasNextTest}}{{$student.OpenFailed}}{{else}}—{{end}}</dd>
+    </div>
+    <div>
+        <dt>Days since last attended</dt>
+        <dd>{{if $student.HasAttended}}{{$student.LastAttendedDaysAgo}}{{else}}—{{end}}</dd>
+    </div>
+    <div>
+        <dt>Registered ahead</dt>
+        <dd>{{if $student.RegisteredAhead}}yes{{else}}no{{end}}</dd>
+    </div>
+    <div>
+        <dt>Next test</dt>
+        <dd>{{if $student.HasNextTest}}{{$student.NextTest}}{{else}}None{{end}}</dd>
+    </div>
+    <div>
+        <dt>Status</dt>
+        <dd>
+            {{if eq $student.Status "GREEN"}}<span class="status status-green">On track</span>
+            {{else if eq $student.Status "YELLOW"}}<span class="status status-yellow">Behind</span>
+            {{else}}<span class="status status-red">At risk</span>
+            {{end}}
+        </dd>
+    </div>
+</dl>
+
+<h2>Course runs</h2>
+{{if $runs}}
+<ul class="enrolled-runs">
+    {{range $runs}}
+    <li>
+        {{.Run.Title}}
+        <span class="muted">{{.Run.StartDate}} to {{.Run.EndDate}}</span>
+        <span class="status {{runBadgeClass .Run.Status}}">{{runStatusLabel .Run.Status}}</span>
+        <span class="muted">Sequence {{.Sequence}}</span>
+    </li>
+    {{end}}
+</ul>
+{{else}}
+<p class="muted">No course runs.</p>
+{{end}}
+
+<h2>Unit progress</h2>
+{{if $units}}
+<table>
+    <thead>
+        <tr>
+            <th>Unit</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $units}}
+    <tr>
+        <td>Unit {{.Number}}: {{.Title}}</td>
+        <td>
+            {{if .Finished}}
+            <span class="status status-green">finished</span> <span class="muted">{{.FinishDate}}</span>
+            {{else}}
+            <span class="status status-blue">in progress</span>
+            {{end}}
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No units started yet.</p>
+{{end}}
+
+<h2>Test history</h2>
+{{if $sittings}}
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Date</th>
+            <th>Attended</th>
+            <th>Score</th>
+            <th>Result</th>
+            <th>Note</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $sittings}}
+    <tr>
+        <td>Test {{.Number}}: {{.Title}}</td>
+        <td>{{.Date}}</td>
+        {{if .HasResult}}
+        <td>{{if .Attended}}yes{{else}}no{{end}}</td>
+        <td>{{if .Score}}{{.Score}}%{{else}}—{{end}}</td>
+        <td>
+            {{if .Passed}}<span class="status status-passed">passed</span>
+            {{else if .PassRecorded}}<span class="status status-failed">failed</span>
+            {{else}}—{{end}}</td>
+        <td>{{.Note}}</td>
+        {{else}}
+        <td>—</td>
+        <td>—</td>
+        <td><span class="status status-grey">awaiting result</span></td>
+        <td>—</td>
+        {{end}}
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No test registrations yet.</p>
+{{end}}
+
+<p class="muted"><a href="/courses/{{.Course.Slug}}/instructor/participants">← Back to participants</a></p>
+{{end}}

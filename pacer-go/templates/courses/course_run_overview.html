@@ -7,6 +7,7 @@
 {{$participants := index .Data "Participants"}}
 {{$summary := index .Data "NextTestSummary"}}
 {{$instructorName := index .Data "InstructorName"}}
+{{$courseSlug := .Course.Slug}}
 
 <h1>{{$run.Title}}</h1>
 <p>
@@ -42,7 +43,7 @@
     <tbody>
     {{range $participants}}
     <tr>
-        <td>{{.Name}}</td>
+        <td><a href="/courses/{{$courseSlug}}/instructor/participants/{{.User.ID}}/detail">{{.User.Username}}</a></td>
         <td>{{.CourseRuns}}</td>
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
