@@ -609,6 +609,64 @@ class ProgressCalculator:
                     failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
         return failed_by_test, last_attended, registered_ahead
 
+    def get_participant_stats(self, user_id: int) -> RunParticipantInfo:
+        """The same per-participant figures the run overview shows, for one student.
+
+        All figures cover the student's whole history in the course, computed
+        exactly as on the run overview, so the two never disagree.
+        """
+        from app.models import User
+
+        user = self.db.get(User, user_id)
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        test_infos = self.get_test_progress_for_user(user_id)
+
+        overdue_units = sum(
+            1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        failed_by_test, last_attended, registered_ahead = self._sitting_stats(user_id)
+        next_test = self._next_test(user_id)
+
+        return RunParticipantInfo(
+            user_id=user_id,
+            username=user.username if user else "",
+            email=user.email if user else "",
+            full_name=user.full_name if user else "",
+            course_run_count=self._count_course_runs(user_id),
+            completed_units=sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            ),
+            total_units=len(unit_infos),
+            passed_tests=sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            ),
+            total_tests=len(test_infos),
+            failed_sittings=sum(failed_by_test.values()),
+            open_failures=(
+                failed_by_test.get(next_test.id, 0) if next_test is not None else None
+            ),
+            days_since_last_attended=(
+                (datetime.now(tz=BERLIN_TZ).date() - last_attended.date()).days
+                if last_attended is not None
+                else None
+            ),
+            registered_ahead=registered_ahead,
+            next_test_id=next_test.id if next_test is not None else None,
+            status=status,
+        )
+
     def get_run_participant_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
         """Return the same per-participant figures, scoped to one run's enrolled roster.
 
