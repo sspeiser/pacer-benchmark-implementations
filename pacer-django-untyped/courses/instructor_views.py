@@ -459,8 +459,9 @@ def course_run_overview(
 ):
     """
     A run's own overview: exactly the participants enrolled in this run,
-    with the same per-participant figures as the course-wide overview
-    (unit/test completion, failed tests, next unit/test, overall status).
+    with unit/test completion, test metrics over their whole history in
+    the course (test failures, open failures, days since last attended,
+    registered ahead), overall status, and a next-test summary for the run.
 
     Supports CSV export via ?format=csv query parameter.
     """
@@ -471,15 +472,9 @@ def course_run_overview(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     calc = ProgressCalculator(course)
-    rows = calc.get_instructor_overview()
-
-    # Scope the roster to this run's enrolled participants only.
-    enrolled_user_ids = set(
-        CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
-            "user_id", flat=True
-        )
-    )
-    participants = [row for row in rows if row.user_id in enrolled_user_ids]
+    overview = calc.get_run_overview(course_run)
+    participants = overview["participants"]
+    test_summary = overview["test_summary"]
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -500,9 +495,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -521,9 +517,14 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_failed_sittings,
+                p.open_failures if p.open_failures is not None else "",
+                (
+                    p.days_since_last_attended
+                    if p.days_since_last_attended is not None
+                    else ""
+                ),
+                "✓" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -541,6 +542,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
         },
     )
 

@@ -233,6 +233,35 @@ class ParticipantOverviewRow:
         return self.username
 
 
+class RunOverviewRow:
+    """
+    A row in a run overview: the participant's base overview row plus
+    test metrics computed over their whole history in the course.
+    """
+
+    def __init__(self, row, metrics):
+        self.row = row
+        m = metrics or {}
+        self.total_failed_sittings = m.get("total_failed_sittings", 0)
+        self.failed_by_test = m.get("failed_by_test", {})
+        self.open_failures = m.get("open_failures")
+        self.days_since_last_attended = m.get("days_since_last_attended")
+        self.registered_ahead = m.get("registered_ahead", False)
+        self.next_test_id = m.get("next_test_id")
+
+    def __getattr__(self, name):
+        return getattr(self.row, name)
+
+
+class NextTestSummaryRow:
+    """One test's row in a run overview's next-test summary."""
+
+    def __init__(self, test, up_next, second_plus_try):
+        self.test = test
+        self.up_next = up_next
+        self.second_plus_try = second_plus_try
+
+
 class ProgressCalculator:
     """
     Calculates unit status for participants in a course run.
@@ -808,6 +837,166 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_run_test_metrics(self):
+        """
+        Per-participant test metrics computed over the participant's whole
+        history in the course (every registration across every run):
+
+        - total_failed_sittings: sittings the student attended and were
+          graded as failing (failing the same test twice counts twice)
+        - failed_by_test: failed sittings per test
+        - next_test_id: the lowest-numbered test with no recorded passing
+          result (None when the student has passed every test)
+        - open_failures: failed sittings of the next test (None when there
+          is no next test)
+        - days_since_last_attended: whole days since the most recent
+          attended test (None when the student never attended one)
+        - registered_ahead: whether any registration is for a future date
+
+        Returns:
+            Dict mapping user_id to a dict of these metrics
+        """
+        from django.db.models import Q
+
+        from courses.models import (
+            CourseRun,
+            CourseUser,
+            Test,
+            TestRegistration,
+        )
+
+        participants = CourseUser.objects.filter(
+            course=self.course, is_participant=True
+        ).exclude(Q(user__is_staff=True) | Q(user__is_superuser=True))
+
+        if not participants.exists():
+            return {}
+
+        participant_ids = list(participants.values_list("user_id", flat=True))
+
+        # Results recorded in Demo runs never contribute to a real run's
+        # figures.
+        registrations = TestRegistration.objects.filter(
+            test__course=self.course,
+            user_id__in=participant_ids,
+        ).exclude(test_date__course_run__status=CourseRun.Status.DEMO).select_related(
+            "result", "test", "test_date"
+        )
+
+        regs_by_user = {}
+        for reg in registrations:
+            regs_by_user.setdefault(reg.user_id, []).append(reg)
+
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        now = timezone.now()
+        metrics = {}
+
+        for user_id in participant_ids:
+            total_failed_sittings = 0
+            failed_by_test = {}
+            passed_test_ids = set()
+            last_attended_at = None
+            registered_ahead = False
+
+            for reg in regs_by_user.get(user_id, []):
+                # Attendance is authoritative: only sittings the student
+                # attended count, and a failure requires a recorded failing
+                # result (an ungraded or absent test is never a failure).
+                result = reg.result if hasattr(reg, "result") else None
+                if result is not None and result.attended:
+                    if result.passed:
+                        passed_test_ids.add(reg.test_id)
+                    elif result.passed is False:
+                        total_failed_sittings += 1
+                        failed_by_test[reg.test_id] = (
+                            failed_by_test.get(reg.test_id, 0) + 1
+                        )
+                    if (
+                        last_attended_at is None
+                        or reg.test_date.scheduled_at > last_attended_at
+                    ):
+                        last_attended_at = reg.test_date.scheduled_at
+
+                if reg.test_date and reg.test_date.scheduled_at > now:
+                    registered_ahead = True
+
+            # Next test: lowest-numbered test with no recorded passing result.
+            next_test_id = None
+            for test in tests:
+                if test.id not in passed_test_ids:
+                    next_test_id = test.id
+                    break
+
+            open_failures = (
+                failed_by_test.get(next_test_id, 0)
+                if next_test_id is not None
+                else None
+            )
+
+            days_since_last_attended = (
+                (now.date() - last_attended_at.date()).days
+                if last_attended_at is not None
+                else None
+            )
+
+            metrics[user_id] = {
+                "total_failed_sittings": total_failed_sittings,
+                "failed_by_test": failed_by_test,
+                "next_test_id": next_test_id,
+                "open_failures": open_failures,
+                "days_since_last_attended": days_since_last_attended,
+                "registered_ahead": registered_ahead,
+            }
+
+        return metrics
+
+    def get_run_overview(self, course_run):
+        """
+        Assemble a run overview: exactly the participants enrolled in the
+        run, each with test metrics over their whole history in the course,
+        plus a per-test summary of who has each test up next.
+
+        Returns:
+            Dict with:
+            - participants: list of RunOverviewRow
+            - test_summary: list of NextTestSummaryRow, one per course test
+        """
+        from courses.models import CourseRunEnrollment, Test
+
+        enrolled_user_ids = set(
+            CourseRunEnrollment.objects.filter(course_run=course_run)
+            .values_list("user_id", flat=True)
+        )
+
+        rows = self.get_instructor_overview()
+        metrics = self.get_run_test_metrics()
+
+        participants = []
+        for row in rows:
+            if row.user_id in enrolled_user_ids:
+                participants.append(RunOverviewRow(row, metrics.get(row.user_id)))
+
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+        test_summary = []
+        for test in tests:
+            heading_in = [p for p in participants if p.next_test_id == test.id]
+            test_summary.append(
+                NextTestSummaryRow(
+                    test=test,
+                    up_next=len(heading_in),
+                    second_plus_try=sum(
+                        1 for p in heading_in if p.failed_by_test.get(test.id, 0) > 0
+                    ),
+                )
+            )
+
+        return {"participants": participants, "test_summary": test_summary}
 
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""
