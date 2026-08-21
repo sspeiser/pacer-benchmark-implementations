@@ -687,18 +687,20 @@ public class InstructorController {
             paceByUserId.put(cu.getUser().getId(), cu.getPace());
         }
         List<ProgressService.RunParticipantRow> rows = progressService.getRunOverview(course, participants, paceByUserId);
+        List<ProgressService.NextTestSummaryRow> summary = progressService.getRunNextTestSummary(course, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview_run_" + id + ".csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Units Completed,Total Units,Tests Completed,Total Tests,Failed,Next Unit,Next Test,Status");
+            writer.println("Name,Email,Units Completed,Total Units,Tests Completed,Total Tests,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Status");
             for (ProgressService.RunParticipantRow row : rows) {
-                writer.printf("%s,%s,%d,%d,%d,%d,%d,%s,%s,%s%n",
+                writer.printf("%s,%s,%d,%d,%d,%d,%d,%s,%s,%s,%s%n",
                         csvField(row.user().getDisplayName()), csvField(row.user().getEmail()),
                         row.unitsCompleted(), row.totalUnits(),
-                        row.testsCompleted(), row.totalTests(), row.testsFailed(),
-                        csvField(formatScheduleItem(row.nextUnit())), csvField(formatScheduleItem(row.nextTest())),
+                        row.testsCompleted(), row.totalTests(), row.testFailures(),
+                        csvField(row.openFailures()), csvField(row.daysSinceLastAttended()),
+                        csvField(row.registeredAhead() ? "yes" : "no"),
                         csvField(row.status().label()));
             }
             return null;
@@ -708,32 +710,21 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
 
     // Quote a CSV field only when it contains a comma, quote or newline.
-    private String csvField(String value) {
+    private String csvField(Object value) {
         if (value == null) {
             return "";
         }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
+        String text = value.toString();
+        if (text.contains(",") || text.contains("\"") || text.contains("\n")) {
+            return "\"" + text.replace("\"", "\"\"") + "\"";
         }
-        return value;
-    }
-
-    private String formatScheduleItem(Object item) {
-        if (item == null) {
-            return "";
-        }
-        if (item instanceof Unit unit) {
-            return unit.getRunningNumber() + ". " + unit.getTitle();
-        }
-        if (item instanceof Test test) {
-            return test.getRunningNumber() + ". " + test.getTitle();
-        }
-        return "";
+        return text;
     }
 
     // =========================================================================
