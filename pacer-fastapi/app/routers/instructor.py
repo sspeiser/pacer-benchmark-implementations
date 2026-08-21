@@ -904,6 +904,88 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail (read-only) ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = db.get(User, user_id)
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+        if user is not None
+        else None
+    )
+    if user is None or course_user is None:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+    info = calc.get_participant_info(user_id)
+    next_test = db.get(Test, info.next_test_id) if info.next_test_id is not None else None
+
+    run_enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRun.start_date, CourseRunEnrollment.enrolled_at, CourseRunEnrollment.id)
+        .all()
+    )
+
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    finished_units = [
+        ui
+        for ui in unit_infos
+        if ui.progress is not None and ui.progress.finished_at is not None
+    ]
+    in_progress_units = [
+        ui
+        for ui in unit_infos
+        if ui.progress is not None
+        and ui.progress.started_at is not None
+        and ui.progress.finished_at is None
+    ]
+
+    sittings = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .join(TestRegistration.test_date)
+        .order_by(TestDate.scheduled_at, TestRegistration.id)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": user,
+            "info": info,
+            "pace": course_user.pace,
+            "next_test": next_test,
+            "run_enrollments": run_enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+            "status_labels": STATUS_LABELS,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course run enrollments ----
 
 # Only an instructor of the course (or a staff user) may change enrollments;
