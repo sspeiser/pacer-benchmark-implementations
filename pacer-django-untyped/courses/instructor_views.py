@@ -478,9 +478,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -499,9 +500,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.failed_sittings,
+                "" if p.open_failures is None else p.open_failures,
+                "" if p.days_since_last_attended is None else p.days_since_last_attended,
+                "yes" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -514,6 +516,17 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    tests = Test.objects.filter(course=ctx.course).order_by("running_number")
+    test_summary = []
+    for test in tests:
+        up_next = [p for p in participants if p.next_test_id == test.id]
+        second_try = sum(
+            1 for p in up_next if p.open_failures and p.open_failures > 0
+        )
+        test_summary.append(
+            {"test": test, "up_next": len(up_next), "second_try": second_try}
+        )
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -524,6 +537,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
