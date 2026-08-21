@@ -539,6 +539,133 @@ def course_run_overview(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_participant_detail(
+    request, slug, course_run_id, user_id, ctx = None
+):
+    """
+    Read-only detail page for one participant of a course run.
+
+    Shows the participant's headline figures (the same as the run
+    overview row), their enrolled course runs, their finished and
+    in-progress units, and their full test history with recorded
+    results. Makes no changes.
+    """
+    assert ctx is not None
+    from django.contrib.auth import get_user_model
+    from django.http import Http404
+
+    user_model = get_user_model()
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    user = get_object_or_404(user_model, id=user_id)
+
+    calc = ProgressCalculator(ctx.course)
+    rows = calc.get_run_overview(course_run)
+    row = next((r for r in rows if r.user_id == user.id), None)
+    if row is None:
+        raise Http404
+
+    runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=ctx.course)
+        .select_related("course_run")
+        .order_by("course_run__start_date", "sequence")
+    )
+    run_list = [
+        {
+            "title": e.course_run.title,
+            "start_date": e.course_run.start_date,
+            "end_date": e.course_run.end_date,
+            "status": e.course_run.status,
+            "status_display": e.course_run.get_status_display(),
+            "sequence": e.sequence,
+        }
+        for e in runs
+    ]
+
+    statuses = calc.get_statuses_for_user(user)
+    finished_units = [
+        {
+            "number": s.unit_number,
+            "title": s.unit_title,
+            "finished_at": s.finished_at,
+        }
+        for s in statuses
+        if s.finished_at
+    ]
+    in_progress_units = [
+        {"number": s.unit_number, "title": s.unit_title}
+        for s in statuses
+        if s.started_at and not s.finished_at
+    ]
+
+    sittings = []
+    for reg in TestRegistration.objects.filter(
+        user=user, test__course=ctx.course
+    ).select_related("test", "test_date", "result").order_by(
+        "test_date__scheduled_at", "test"
+    ):
+        sitting = {
+            "test": reg.test,
+            "test_date": reg.test_date,
+            "attended_label": "",
+            "score_label": "",
+            "outcome_label": "Awaiting",
+            "note": "",
+        }
+        result = getattr(reg, "result", None)
+        if result is not None:
+            sitting["attended_label"] = "Yes" if result.attended else "No"
+            if result.score_percentage is not None:
+                sitting["score_label"] = f"{result.score_percentage}%"
+            if result.passed and result.attended:
+                sitting["outcome_label"] = "Passed"
+            elif result.attended and not result.passed:
+                sitting["outcome_label"] = "Failed"
+            else:
+                sitting["outcome_label"] = ""
+            if result.notes:
+                sitting["note"] = result.notes
+        sittings.append(sitting)
+
+    stats = {
+        "course_runs": row.course_run_count,
+        "units": f"{row.units_completed}/{row.units_due} ({row.units_percentage}%)",
+        "tests": f"{row.tests_completed}/{row.tests_due} ({row.tests_percentage}%)",
+        "test_failures": row.failed_sittings,
+        "open_failures": "" if row.open_failures is None else row.open_failures,
+        "days_since_last_attended": (
+            "" if row.days_since_last_attended is None else row.days_since_last_attended
+        ),
+        "registered_ahead": "Yes" if row.registered_ahead else "No",
+        "next_test": (
+            ""
+            if row.next_test_number is None
+            else f"Test {row.next_test_number} \u2014 {row.next_test_title}"
+        ),
+        "pace": row.pace,
+        "status": row.status,
+    }
+
+    return render(
+        request,
+        "courses/course_run_participant_detail.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "course_run_overview",
+            "course_run": course_run,
+            "user": user,
+            "stats": stats,
+            "runs": run_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
+
+
 NOT_INSTRUCTOR_MESSAGE = "Only instructors can change enrollments."
 
 
