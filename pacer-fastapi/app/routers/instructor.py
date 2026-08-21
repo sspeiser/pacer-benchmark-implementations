@@ -643,6 +643,21 @@ def course_run_overview(
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run)
 
+    # Next-test summary: for each test of the course, how many of this run's
+    # participants have it up next, and of those how many are on a 2nd-or-later
+    # try (i.e. has already failed that same test at least once).
+    summary: list[dict] = []
+    for test in ctx.course.tests:
+        up_next = sum(1 for p in participants if p.next_test_id == test.id)
+        second_plus = sum(
+            1
+            for p in participants
+            if p.next_test_id == test.id and (p.open_failures or 0) >= 1
+        )
+        summary.append(
+            {"test": test, "up_next": up_next, "second_plus": second_plus}
+        )
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
@@ -650,13 +665,15 @@ def course_run_overview(
             [
                 "Name",
                 "Email",
+                "Course runs",
                 "Completed Units",
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
@@ -665,13 +682,16 @@ def course_run_overview(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.test_failures,
+                    "" if p.open_failures is None else p.open_failures,
+                    "" if p.days_since_last_attended is None
+                    else p.days_since_last_attended,
+                    "yes" if p.registered_ahead else "",
                     p.status.label,
                 ]
             )
@@ -685,7 +705,9 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update(
+        {"course_run": course_run, "participants": participants, "summary": summary}
+    )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 

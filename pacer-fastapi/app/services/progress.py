@@ -138,6 +138,12 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    # Run-overview metrics (whole-history, derived from registrations/results).
+    test_failures: int = 0          # total failed sittings across the course
+    next_test_id: int | None = None  # id of the participant's next test, if any
+    open_failures: int | None = None  # failed sittings of the next test; None = no next test
+    days_since_last_attended: int | None = None  # whole days; None = never attended
+    registered_ahead: bool = False  # any registration for a future date
 
 
 class ProgressCalculator:
@@ -430,6 +436,34 @@ class ProgressCalculator:
 
         return result
 
+    def _user_registrations(self, user_id: int) -> list[TestRegistration]:
+        """Every test registration a participant has in the course, excluding
+        results recorded through a Demo run — consistent with the other whole-
+        history figures on this page."""
+        regs = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id, TestRegistration.user_id == user_id)
+            .all()
+        )
+        return [r for r in regs if r.test_date.course_run.status != "demo"]
+
+    @staticmethod
+    def _is_failed_sitting(reg: TestRegistration) -> bool:
+        """A registration that is a failed sitting: attended and graded failing."""
+        return bool(reg.result and reg.result.attended and reg.result.passed is False)
+
+    def _next_test(self, user_id: int) -> Test | None:
+        """Lowest-numbered test the participant has no passing result for, or None."""
+        passed: set[int] = set()
+        for reg in self._user_registrations(user_id):
+            if reg.result and reg.result.attended and reg.result.passed is True:
+                passed.add(reg.test_id)
+        for test in self.course.tests:
+            if test.id not in passed:
+                return test
+        return None
+
     def _build_participant_info(self, user: User, pace: str) -> ParticipantInfo:
         unit_infos = self.get_unit_progress_for_user(user.id)
         test_infos = self.get_test_progress_for_user(user.id)
@@ -484,6 +518,37 @@ class ProgressCalculator:
             "—",
         )
 
+        # Whole-history test metrics, derived from registrations and results.
+        regs = self._user_registrations(user.id)
+        test_failures = sum(1 for r in regs if self._is_failed_sitting(r))
+
+        next_test_obj = self._next_test(user.id)
+        next_test_id: int | None = next_test_obj.id if next_test_obj is not None else None
+        open_failures: int | None = None
+        if next_test_obj is not None:
+            open_failures = sum(
+                1 for r in regs if r.test_id == next_test_obj.id and self._is_failed_sitting(r)
+            )
+
+        now_dt = datetime.now(tz=BERLIN_TZ)
+        last_attended: datetime | None = None
+        registered_ahead = False
+        for r in regs:
+            sched = r.test_date.scheduled_at
+            if sched is None:
+                continue
+            if sched.tzinfo is None:
+                sched = sched.replace(tzinfo=BERLIN_TZ)
+            if r.result and r.result.attended:
+                if last_attended is None or sched > last_attended:
+                    last_attended = sched
+            if sched > now_dt:
+                registered_ahead = True
+
+        days_since_last_attended: int | None = (
+            (now_dt.date() - last_attended.date()).days if last_attended is not None else None
+        )
+
         if overdue_units >= 4 or overdue_tests >= 2:
             status = ParticipantStatus.RED
         elif overdue_units >= 2 or overdue_tests >= 1:
@@ -507,6 +572,11 @@ class ProgressCalculator:
             next_unit=next_unit,
             next_test=next_test,
             course_run_count=course_run_count,
+            test_failures=test_failures,
+            next_test_id=next_test_id,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
