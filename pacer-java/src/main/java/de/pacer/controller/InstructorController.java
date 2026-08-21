@@ -687,18 +687,21 @@ public class InstructorController {
             paceByUserId.put(cu.getUser().getId(), cu.getPace());
         }
         List<ProgressService.RunParticipantRow> rows = progressService.getRunOverview(course, participants, paceByUserId);
+        List<ProgressService.NextTestSummaryRow> summary = progressService.buildNextTestSummary(course, rows);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview_run_" + id + ".csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Units Completed,Total Units,Tests Completed,Total Tests,Failed,Next Unit,Next Test,Status");
+            writer.println("Name,Email,Units Completed,Total Units,Tests Completed,Total Tests,Test failures,Open failures,Days since last attended,Registered ahead,Status");
             for (ProgressService.RunParticipantRow row : rows) {
-                writer.printf("%s,%s,%d,%d,%d,%d,%d,%s,%s,%s%n",
+                writer.printf("%s,%s,%d,%d,%d,%d,%d,%s,%s,%s,%s%n",
                         csvField(row.user().getDisplayName()), csvField(row.user().getEmail()),
                         row.unitsCompleted(), row.totalUnits(),
-                        row.testsCompleted(), row.totalTests(), row.testsFailed(),
-                        csvField(formatScheduleItem(row.nextUnit())), csvField(formatScheduleItem(row.nextTest())),
+                        row.testsCompleted(), row.totalTests(), row.testFailures(),
+                        row.openFailures() == null ? "" : String.valueOf(row.openFailures()),
+                        row.daysSinceLastAttended() == null ? "" : String.valueOf(row.daysSinceLastAttended()),
+                        row.registeredAhead() ? "yes" : "no",
                         csvField(row.status().label()));
             }
             return null;
@@ -708,6 +711,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
@@ -721,19 +725,6 @@ public class InstructorController {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;
-    }
-
-    private String formatScheduleItem(Object item) {
-        if (item == null) {
-            return "";
-        }
-        if (item instanceof Unit unit) {
-            return unit.getRunningNumber() + ". " + unit.getTitle();
-        }
-        if (item instanceof Test test) {
-            return test.getRunningNumber() + ". " + test.getTitle();
-        }
-        return "";
     }
 
     // =========================================================================
