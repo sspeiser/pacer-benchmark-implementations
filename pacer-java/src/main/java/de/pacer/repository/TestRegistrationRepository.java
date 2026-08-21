@@ -33,6 +33,11 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
 
     boolean existsByTestDateCourseRunIdAndUser(Long courseRunId, User user);
 
+    // As findByUserAndCourseId, but also fetches the test, so reg.getTest() can
+    // be read after the session closes.
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
+    List<TestRegistration> findWithTestByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
     // Eagerly loads user/testDate so callers can check reg.getUser()/reg.getTestDate()
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")

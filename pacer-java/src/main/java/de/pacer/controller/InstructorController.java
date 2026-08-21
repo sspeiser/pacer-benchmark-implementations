@@ -5,6 +5,7 @@ import de.pacer.domain.Unit;
 import de.pacer.repository.*;
 import de.pacer.service.ProgressService;
 import de.pacer.web.CourseContext;
+import de.pacer.web.dto.SittingRow;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,12 +56,14 @@ public class InstructorController {
     private final TestResultRepository testResultRepository;
     private final TestRepository testRepository;
     private final UserRepository userRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final ProgressService progressService;
 
     public InstructorController(CourseRepository courseRepository,
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -73,6 +76,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -412,6 +416,75 @@ public class InstructorController {
         courseUserRepository.save(cu);
         redirectAttributes.addFlashAttribute("successMessage", "Pace updated.");
         return "redirect:/courses/" + slug + "/instructor/participants";
+    }
+
+    // =========================================================================
+    // Participant detail (read-only)
+    // =========================================================================
+
+    @GetMapping({"/participants/{id}/detail", "/participants/{id}/detail/"})
+    public String participantDetail(@PathVariable String slug,
+                                    @PathVariable Long id,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+        // Only a course participant has a detail page — nothing to point at for
+        // a stranger or an instructor-only entry.
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        if (cu == null || !cu.isParticipant()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found");
+        }
+
+        String pace = cu.getPace() != null ? cu.getPace() : "normal";
+        // Exactly the figures the run overview shows for this participant.
+        ProgressService.RunParticipantRow stats = progressService
+                .getRunOverview(course, List.of(student), Map.of(student.getId(), pace)).get(0);
+
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository
+                .findByUserAndCourseId(student, course.getId());
+        enrollments.sort(Comparator
+                .comparing((CourseRunEnrollment e) -> e.getCourseRun().getStartDate())
+                .thenComparingInt(CourseRunEnrollment::getSequence));
+
+        List<UnitProgress> unitProgresses = unitProgressRepository
+                .findByUserAndCourseIdFetchUnit(student, course.getId());
+        unitProgresses.sort(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()));
+        List<UnitProgress> finishedUnits = new ArrayList<>();
+        List<UnitProgress> inProgressUnits = new ArrayList<>();
+        for (UnitProgress up : unitProgresses) {
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(up);
+            } else if (up.getStartedAt() != null) {
+                inProgressUnits.add(up);
+            }
+        }
+
+        List<SittingRow> sittings = new ArrayList<>();
+        for (TestRegistration tr : testRegistrationRepository.findWithTestByUserAndCourseId(student, course.getId())) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            sittings.add(new SittingRow(tr.getTest(), tr.getTestDate().getScheduledAt(), result));
+        }
+        sittings.sort(Comparator
+                .comparing(SittingRow::testDate)
+                .thenComparingInt(s -> s.test().getRunningNumber()));
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", pace);
+        model.addAttribute("stats", stats);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("finishedUnits", finishedUnits);
+        model.addAttribute("inProgressUnits", inProgressUnits);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("currentUser", user);
+        return "courses/participant_detail";
     }
 
     // =========================================================================
