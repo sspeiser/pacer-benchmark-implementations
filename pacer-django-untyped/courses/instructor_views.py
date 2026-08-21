@@ -37,6 +37,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -543,6 +544,82 @@ def course_run_overview(
             "course_run": course_run,
             "participants": participants,
             "test_summary": test_summary,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single participant.
+
+    Shows the participant across their whole history in the course: the
+    run-overview headline figures, the course runs they are enrolled in,
+    the units they have finished and are still working on, and their
+    complete test history (every registration with its recorded result,
+    if one exists).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, course=course, user_id=user_id, is_participant=True
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    row = next(
+        p for p in calc.get_instructor_overview() if p.user_id == student.id
+    )
+    metrics = calc.get_run_test_metrics().get(student.id, {})
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    finished_units = []
+    in_progress_units = []
+    for progress in UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit").order_by("unit__running_number"):
+        if progress.finished_at:
+            finished_units.append(progress)
+        elif progress.started_at:
+            in_progress_units.append(progress)
+
+    sittings = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    pace_display = dict(CourseUser.PaceLevel.choices).get(
+        course_user.pace, course_user.pace
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "row": row,
+            "metrics": metrics,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+            "pace_display": pace_display,
         },
     )
 
