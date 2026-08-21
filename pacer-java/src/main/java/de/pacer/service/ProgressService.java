@@ -340,6 +340,91 @@ public class ProgressService {
     }
 
     // =========================================================================
+    // Student detail
+    // =========================================================================
+
+    // One entry of a student's course-runs list: the run plus the student's
+    // sequence in it (their position when they enrolled in that run).
+    public record StudentRun(CourseRun run, int sequence) {}
+
+    // One row of a student's unit-progress table: finishedAt is null when the
+    // unit is started but not finished yet.
+    public record StudentUnitRow(Unit unit, LocalDateTime finishedAt) {}
+
+    // One entry of a student's test history: a registration (a "sitting")
+    // together with its recorded result — or null when no result has been
+    // recorded yet (the sitting is awaiting one).
+    public record TestSitting(TestRegistration registration, TestResult result) {}
+
+    // Everything on the student detail page, over the student's whole history
+    // in the course. The headline figures are the run overview's own figures
+    // for this student (same population, computed the same way), so the two
+    // pages always read the same.
+    public record StudentDetail(
+            User student,
+            String pace,
+            int courseRuns,
+            int unitsCompleted,
+            int totalUnits,
+            int testsCompleted,
+            int totalTests,
+            int testFailures,
+            Integer openFailures,
+            Long daysSinceLastAttended,
+            boolean registeredAhead,
+            Test nextTest,
+            ParticipantStatus status,
+            List<StudentRun> runs,
+            List<StudentUnitRow> finishedUnits,
+            List<StudentUnitRow> inProgressUnits,
+            List<TestSitting> sittings
+    ) {}
+
+    public StudentDetail getStudentDetail(Course course, User student, String pace) {
+        // Same figures as the run overview, computed over this student alone —
+        // the overview is run-independent, so the two pages read the same.
+        RunParticipantRow stats = getRunOverview(course, List.of(student),
+                Map.of(student.getId(), pace)).get(0);
+
+        List<StudentRun> runs = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId())
+                .stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentRun(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        List<StudentUnitRow> finishedUnits = new ArrayList<>();
+        List<StudentUnitRow> inProgressUnits = new ArrayList<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId())) {
+            if (up.getFinishedAt() != null) {
+                finishedUnits.add(new StudentUnitRow(up.getUnit(), up.getFinishedAt()));
+            } else if (up.getStartedAt() != null) {
+                inProgressUnits.add(new StudentUnitRow(up.getUnit(), null));
+            }
+        }
+        Comparator<StudentUnitRow> byUnitNumber = Comparator.comparingInt(r -> r.unit().getRunningNumber());
+        finishedUnits.sort(byUnitNumber);
+        inProgressUnits.sort(byUnitNumber);
+
+        // Every registration is a sitting, result or not (their complete
+        // test history) — one entry each, in test-date order.
+        List<TestSitting> sittings = new ArrayList<>();
+        for (TestRegistration tr : testRegistrationRepository.findByUserAndCourseIdWithTest(student, course.getId())) {
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            sittings.add(new TestSitting(tr, result));
+        }
+        sittings.sort(Comparator
+                .comparing((TestSitting s) -> s.registration().getTestDate().getScheduledAt())
+                .thenComparingInt(s -> s.registration().getTest().getRunningNumber()));
+
+        return new StudentDetail(student, pace,
+                stats.courseRuns(), stats.unitsCompleted(), stats.totalUnits(),
+                stats.testsCompleted(), stats.totalTests(), stats.testFailures(),
+                stats.openFailures(), stats.daysSinceLastAttended(), stats.registeredAhead(),
+                stats.nextTest(), stats.status(),
+                runs, finishedUnits, inProgressUnits, sittings);
+    }
+
+    // =========================================================================
     // Instructor overview
     // =========================================================================
 

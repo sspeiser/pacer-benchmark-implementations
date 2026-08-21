@@ -716,6 +716,39 @@ public class InstructorController {
         return "courses/course_run_overview";
     }
 
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    // The per-student page: the run overview's headline figures for this
+    // student, their enrolled course runs, their finished/in-progress units and
+    // their complete test history. It presents information only.
+    @GetMapping({"/students/{id}", "/students/{id}/"})
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // The run overview takes the pace from the course roster the same way.
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        String pace = (cu == null || cu.getPace() == null) ? "normal" : cu.getPace();
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, student, pace);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
     // Quote a CSV field only when it contains a comma, quote or newline.
     private String csvField(String value) {
         if (value == null) {
