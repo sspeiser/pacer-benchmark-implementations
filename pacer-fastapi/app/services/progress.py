@@ -135,7 +135,16 @@ class ParticipantInfo:
 
 @dataclass
 class RunParticipantInfo:
-    """Per-participant figures for one course run's enrolled roster."""
+    """Per-participant figures for one course run's enrolled roster.
+
+    The test figures cover the participant's whole history in the course:
+    ``failed_sittings`` is the total number of tests they attended and were
+    graded as failing, ``open_failures`` the failed sittings of their next test
+    (``None`` when they have passed every test), ``days_since_last_attended``
+    the whole days since their most recent attended test (``None`` when they
+    have never attended one) and ``registered_ahead`` whether any registration
+    of theirs is for a date still in the future.
+    """
 
     user_id: int
     username: str
@@ -146,10 +155,21 @@ class RunParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
-    failed_tests: int
-    next_unit: str | None
-    next_test: str | None
+    failed_sittings: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+    next_test_id: int | None
     status: ParticipantStatus
+
+
+@dataclass
+class NextTestSummary:
+    """One course test's share of a run's roster heading into it."""
+
+    test: Test
+    up_next: int
+    second_try: int
 
 
 class ProgressCalculator:
@@ -529,6 +549,66 @@ class ProgressCalculator:
             .count()
         )
 
+    def _next_test(self, user_id: int) -> Test | None:
+        """The course's lowest-numbered test with no recorded passing result for the user.
+
+        A passing result is one where the user attended and was graded as having
+        passed; a failed, missed, ungraded or merely registered test does not count
+        as passed. Returns ``None`` when the user has passed every test.
+        """
+        for test in sorted(self.course.tests, key=lambda t: t.running_number):
+            passing = (
+                self.db.query(TestResult)
+                .join(TestRegistration, TestResult.test_registration_id == TestRegistration.id)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    TestRegistration.test_id == test.id,
+                    TestResult.attended == True,  # noqa: E712
+                    TestResult.passed == True,  # noqa: E712
+                )
+                .first()
+                is not None
+            )
+            if not passing:
+                return test
+        return None
+
+    def _sitting_stats(self, user_id: int) -> tuple[dict[int, int], datetime | None, bool]:
+        """Sitting statistics over the user's entire history in the course.
+
+        Returns the failed sittings per test (attended and graded as failing),
+        the scheduled datetime of the most recent test the user attended (or
+        ``None``), and whether any of their registrations is for a date still
+        in the future. Results recorded on a Demo run's test dates never
+        contribute, consistent with the other figures on the run overview.
+        """
+        now = datetime.now(tz=BERLIN_TZ)
+        registrations = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user_id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .all()
+        )
+        failed_by_test: dict[int, int] = {}
+        last_attended: datetime | None = None
+        registered_ahead = False
+        for reg in registrations:
+            if reg.test_date is not None and reg.test_date.scheduled_at > now:
+                registered_ahead = True
+            result = reg.result
+            if result is not None and result.attended:
+                if reg.test_date is not None:
+                    scheduled = reg.test_date.scheduled_at
+                    if last_attended is None or scheduled > last_attended:
+                        last_attended = scheduled
+                if result.passed is False:
+                    failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
+        return failed_by_test, last_attended, registered_ahead
+
     def get_run_participant_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
         """Return the same per-participant figures, scoped to one run's enrolled roster.
 
@@ -563,6 +643,14 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            failed_by_test, last_attended, registered_ahead = self._sitting_stats(user.id)
+            next_test = self._next_test(user.id)
+            days_since_last_attended = (
+                (datetime.now(tz=BERLIN_TZ).date() - last_attended.date()).days
+                if last_attended is not None
+                else None
+            )
+
             participants.append(
                 RunParticipantInfo(
                     user_id=user.id,
@@ -582,25 +670,36 @@ class ProgressCalculator:
                         if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
                     ),
                     total_tests=len(test_infos),
-                    failed_tests=sum(1 for ti in test_infos if ti.status == TestStatus.FAILED),
-                    next_unit=next(
-                        (
-                            ui.unit.title
-                            for ui in unit_infos
-                            if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-                        ),
-                        None,
+                    failed_sittings=sum(failed_by_test.values()),
+                    open_failures=(
+                        failed_by_test.get(next_test.id, 0) if next_test is not None else None
                     ),
-                    next_test=next(
-                        (
-                            ti.test.title
-                            for ti in test_infos
-                            if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-                        ),
-                        None,
-                    ),
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    next_test_id=next_test.id if next_test is not None else None,
                     status=status,
                 )
             )
 
         return participants
+
+    def get_run_next_test_summary(self, participants: list[RunParticipantInfo]) -> list[NextTestSummary]:
+        """How a run's roster is distributed over the course's next tests.
+
+        For every test of the course, in order: how many of the given
+        participants have it up next, and of those how many have already failed
+        it at least once. A participant who has passed every test appears in
+        no test's counts.
+        """
+        up_next = {test.id: 0 for test in self.course.tests}
+        second_try = {test.id: 0 for test in self.course.tests}
+        for p in participants:
+            if p.next_test_id is None:
+                continue
+            up_next[p.next_test_id] += 1
+            if p.open_failures:
+                second_try[p.next_test_id] += 1
+        return [
+            NextTestSummary(test=test, up_next=up_next[test.id], second_try=second_try[test.id])
+            for test in self.course.tests  # already ordered by running_number
+        ]
