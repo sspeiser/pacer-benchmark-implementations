@@ -36,7 +36,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ProgressCalculator, UnitStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -338,6 +338,97 @@ async def change_pace(
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/participants", status_code=302)
     add_flash(redirect, request, "Pace updated.", "success")
     return redirect
+
+
+# ---- Student detail (read-only) ----
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for one participant over their whole history
+    in the course: same headline figures as the run overview, plus the
+    student's course runs, unit progress and complete test history."""
+    student = db.get(User, user_id)
+    if student is None:
+        raise HTTPException(status_code=404)
+
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.course_id == ctx.course.id, CourseUser.user_id == student.id)
+        .first()
+    )
+    pace = course_user.pace if course_user else "normal"
+
+    calc = ProgressCalculator(db, ctx.course)
+    stats = calc._build_participant_info(student, pace)
+
+    # Every run of this course the student is enrolled in, in order of
+    # enrollment (and their sequence within each run).
+    run_enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == student.id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.enrolled_at, CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress split into finished and started-but-not-finished units.
+    finished_units: list = []
+    started_units: list = []
+    for unit_info in calc.get_unit_progress_for_user(student.id):
+        if unit_info.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+            finished_units.append(unit_info)
+        elif unit_info.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND):
+            started_units.append(unit_info)
+
+    # Test sittings: one entry per registration, over the student's whole
+    # history in the course, oldest first.
+    def _aware_dt(dt: datetime) -> datetime:
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=BERLIN_TZ)
+
+    sittings = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == student.id,
+            Test.course_id == ctx.course.id,
+        )
+        .all()
+    )
+    sittings.sort(
+        key=lambda reg: (
+            reg.test.running_number,
+            _aware_dt(reg.test_date.scheduled_at),
+            reg.registered_at,
+        )
+    )
+
+    next_test = _next_not_yet_passed_test(db, ctx.course, student.id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "pace": pace,
+            "stats": stats,
+            "run_enrollments": run_enrollments,
+            "finished_units": finished_units,
+            "started_units": started_units,
+            "sittings": sittings,
+            "next_test": next_test,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course runs ----
