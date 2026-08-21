@@ -652,6 +652,16 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    from .services.run_overview import (
+        get_run_next_test_summary,
+        get_run_participant_test_metrics,
+    )
+
+    user_ids = [p.user_id for p in participants]
+    test_metrics = get_run_participant_test_metrics(course, user_ids)
+    next_test_summary = get_run_next_test_summary(course, user_ids)
+    participant_rows = [(p, test_metrics.get(p.user_id)) for p in participants]
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run_id}_overview.csv"
@@ -668,13 +678,15 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            m = test_metrics.get(p.user_id)
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -685,9 +697,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                m.total_failed_sittings if m else 0,
+                m.open_failures if m else "",
+                m.days_since_last_attended if m else "",
+                "yes" if (m and m.has_upcoming_registration) else "",
                 p.status.label,
             ])
 
@@ -701,7 +714,8 @@ def course_run_overview(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
-            "participants": participants,
+            "participant_rows": participant_rows,
+            "next_test_summary": next_test_summary,
         },
     )
 

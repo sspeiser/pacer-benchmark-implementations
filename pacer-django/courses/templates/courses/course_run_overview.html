@@ -30,7 +30,7 @@
         <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
     </div>
 
-    {% if participants %}
+    {% if participant_rows %}
     <div style="overflow-x: auto;">
     <table>
         <thead>
@@ -39,14 +39,15 @@
                 <th>Course runs</th>
                 <th>Units</th>
                 <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
         <tbody>
-        {% for p in participants %}
+        {% for p, m in participant_rows %}
             <tr>
                 <td>
                     <strong>{{ p.display_name }}</strong>
@@ -62,27 +63,32 @@
                     <span class="muted small">({{ p.tests_percentage }}%)</span>
                 </td>
                 <td>
-                    {% if p.tests_failed > 0 %}
-                    <span class="status status-red">{{ p.tests_failed }}</span>
+                    {% if m and m.total_failed_sittings > 0 %}
+                    <span class="status status-red">{{ m.total_failed_sittings }}</span>
                     {% else %}
                     <span class="muted">0</span>
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                    {% if m and m.open_failures is not None %}
+                    {% if m.open_failures > 0 %}
+                    <span class="status status-red">{{ m.open_failures }}</span>
+                    {% else %}
+                    <span class="muted">0</span>
+                    {% endif %}
                     {% else %}
                     <span class="muted">—</span>
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                    Test {{ p.next_test_number }}
-                    <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                    {% if m and m.days_since_last_attended is not None %}
+                    {{ m.days_since_last_attended }}
                     {% else %}
                     <span class="muted">—</span>
                     {% endif %}
+                </td>
+                <td>
+                    {% if m and m.has_upcoming_registration %}✓{% endif %}
                 </td>
                 <td>
                     <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
@@ -94,6 +100,44 @@
     </div>
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+
+    {% if next_test_summary %}
+    <section class="mt">
+        <h2>Next-test summary — {{ course_run.title }}</h2>
+        <p class="muted">
+            How this run's participants are distributed across the course's tests.
+        </p>
+        <div style="overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Up next</th>
+                    <th>2nd+ try</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for row in next_test_summary %}
+                <tr>
+                    <td>
+                        <strong>Test {{ row.running_number }}</strong>
+                        <div class="muted small">{{ row.title }}</div>
+                    </td>
+                    <td>{{ row.up_next }}</td>
+                    <td>
+                        {% if row.second_plus_try > 0 %}
+                        <span class="status status-yellow">{{ row.second_plus_try }}</span>
+                        {% else %}
+                        <span class="muted">0</span>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </section>
     {% endif %}
 </section>
 
