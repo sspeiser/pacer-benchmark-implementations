@@ -168,6 +168,15 @@ class ParticipantStatus(Enum):
 
 
 @dataclass
+class RunTestSummaryRow:
+    """A row in the run overview's next-test summary table."""
+
+    test: Test
+    up_next: int
+    second_plus_try: int
+
+
+@dataclass
 class ParticipantOverviewRow:
     """A row in the instructor overview table."""
 
@@ -191,6 +200,13 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+
+    # Run-overview metrics (populated by get_run_overview)
+    total_failed_sittings: int = 0
+    open_failed_sittings: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -790,6 +806,131 @@ class ProgressCalculator:
             )
 
         return results
+
+    def get_run_overview(
+        self, course_run: CourseRun
+    ) -> tuple[list[ParticipantOverviewRow], list[RunTestSummaryRow]]:
+        """
+        Get per-participant metrics and a next-test summary for one course run.
+
+        Every per-participant figure is computed over the participant's entire
+        history in the course (all runs they are or were enrolled in):
+        - total_failed_sittings: every attended sitting graded as a fail
+        - open_failed_sittings: failed sittings of their next test (None if
+          they have passed every test)
+        - days_since_last_attended: whole days since their most recent attended
+          test (None if they have never attended one)
+        - registered_ahead: whether they have any registration for a future date
+
+        The next test is the lowest-numbered test with no recorded passing
+        result; a participant who has passed every test has none and contributes
+        to no test's up-next count.
+
+        Args:
+            course_run: The run whose roster to summarise
+
+        Returns:
+            Tuple of (participant rows, per-test next-test summary rows)
+        """
+        from courses.models import (
+            CourseRun as CourseRunModel,
+        )
+        from courses.models import (
+            Test,
+            TestRegistration,
+        )
+
+        rows = self.get_instructor_overview(course_run=course_run)
+
+        ordered_tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        if not rows:
+            return rows, [
+                RunTestSummaryRow(test=test, up_next=0, second_plus_try=0)
+                for test in ordered_tests
+            ]
+
+        # Batch load the participants' full test registration history. Results
+        # recorded in a Demo run never leak into a real run's figures, so
+        # registrations tied to a Demo run are excluded from the aggregation.
+        registrations = TestRegistration.objects.filter(
+            test__course=self.course,
+            user_id__in=[row.user_id for row in rows],
+        ).exclude(test_date__course_run__status=CourseRunModel.Status.DEMO).select_related(
+            "result", "test", "test_date"
+        )
+
+        regs_by_user: dict[int, list[TestRegistration]] = {}
+        for reg in registrations:
+            regs_by_user.setdefault(reg.user_id, []).append(reg)
+
+        now = timezone.now()
+
+        for row in rows:
+            regs = regs_by_user.get(row.user_id, [])
+            failed_by_test: dict[int, int] = {}
+            passed_test_ids: set[int] = set()
+            last_attended: datetime | None = None
+            registered_ahead = False
+
+            for reg in regs:
+                scheduled = (
+                    reg.test_date.scheduled_at if reg.test_date is not None else None
+                )
+                if scheduled is not None and scheduled > now:
+                    registered_ahead = True
+
+                result = (
+                    reg.result if hasattr(reg, "result") and reg.result else None
+                )
+                if result is None or not result.attended:
+                    continue
+
+                if (
+                    scheduled is not None
+                    and (last_attended is None or scheduled > last_attended)
+                ):
+                    last_attended = scheduled
+
+                if result.passed is True:
+                    passed_test_ids.add(reg.test_id)
+                elif result.passed is False:
+                    failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
+
+            row.total_failed_sittings = sum(failed_by_test.values())
+            row.registered_ahead = registered_ahead
+            row.days_since_last_attended = (
+                (now - last_attended).days if last_attended is not None else None
+            )
+
+            # Next test: lowest-numbered test with no recorded passing result.
+            row.next_test_id = None
+            row.open_failed_sittings = None
+            for test in ordered_tests:
+                if test.id not in passed_test_ids:
+                    row.next_test_id = test.id
+                    row.next_test_number = test.running_number
+                    row.next_test_title = test.title
+                    row.open_failed_sittings = failed_by_test.get(test.id, 0)
+                    break
+
+        summary = [
+            RunTestSummaryRow(
+                test=test,
+                up_next=sum(1 for row in rows if row.next_test_id == test.id),
+                second_plus_try=sum(
+                    1 for row in rows
+                    if row.next_test_id == test.id
+                    and row.open_failed_sittings is not None
+                    and row.open_failed_sittings > 0
+                ),
+            )
+            for test in ordered_tests
+        ]
+
+        return rows, summary
 
     def _get_user_pace(self, user: User) -> str:
         """Get the pace level for a user in this course."""
