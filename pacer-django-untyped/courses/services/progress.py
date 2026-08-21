@@ -177,6 +177,11 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_run_count = None,
+        next_test_id = None,
+        total_test_failures = None,
+        open_test_failures = None,
+        days_since_last_attended = None,
+        has_upcoming_registration = None,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +203,11 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_run_count = course_run_count
+        self.next_test_id = next_test_id
+        self.total_test_failures = total_test_failures
+        self.open_test_failures = open_test_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.has_upcoming_registration = has_upcoming_registration
 
     @property
     def units_percentage(self):
@@ -706,6 +716,11 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # {user_id: [registration, ...]} — full history, every attempt
+        user_history_regs = {}
+        for reg in all_registrations:
+            user_history_regs.setdefault(reg.user_id, []).append(reg)
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
@@ -761,6 +776,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            next_test_id = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -786,9 +802,37 @@ class ProgressCalculator:
                         overdue_tests += 1
 
                 # Track next unpassed test
-                if not is_passed and next_test_number is None:
+                if not is_passed and next_test_id is None:
+                    next_test_id = test.id
                     next_test_number = test.running_number
                     next_test_title = test.title
+
+            # Whole-history figures over every registration of this user
+            failed_by_test = {}
+            last_attended = None
+            has_upcoming_registration = False
+            for reg in user_history_regs.get(user.id, []):
+                result = reg.result if hasattr(reg, "result") else None
+                if result is not None and result.attended and result.passed is False:
+                    failed_by_test[reg.test_id] = failed_by_test.get(reg.test_id, 0) + 1
+                if (
+                    result is not None
+                    and result.attended
+                    and reg.test_date is not None
+                    and reg.test_date.scheduled_at <= now
+                    and (last_attended is None or reg.test_date.scheduled_at > last_attended)
+                ):
+                    last_attended = reg.test_date.scheduled_at
+                if reg.test_date is not None and reg.test_date.scheduled_at > now:
+                    has_upcoming_registration = True
+
+            total_test_failures = sum(failed_by_test.values())
+            open_test_failures = (
+                failed_by_test.get(next_test_id, 0) if next_test_id is not None else None
+            )
+            days_since_last_attended = None
+            if last_attended is not None:
+                days_since_last_attended = max((now - last_attended).days, 0)
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -826,6 +870,11 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_run_count=run_count_by_user.get(user.id, 0),
+                    next_test_id=next_test_id,
+                    total_test_failures=total_test_failures,
+                    open_test_failures=open_test_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_upcoming_registration=has_upcoming_registration,
                 )
             )
 

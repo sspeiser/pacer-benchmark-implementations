@@ -514,6 +514,17 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Next-test distribution over this run's participants
+    tests = Test.objects.filter(course=ctx.course).order_by("running_number")
+    next_test_summary = []
+    for test in tests:
+        with_next_test = [p for p in participants if p.next_test_id == test.id]
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(with_next_test),
+            "second_or_later": sum(1 for p in with_next_test if p.open_test_failures),
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -524,6 +535,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
