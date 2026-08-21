@@ -192,6 +192,10 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        failed_sittings=0,
+        open_failures=0,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -213,6 +217,15 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        # Failed sittings over the participant's whole history in the course
+        # (a sitting = attended and graded as failing), how many of those are
+        # of the participant's next test, whole days since the last test they
+        # attended (None if they never attended one), and whether they hold a
+        # registration for a date still in the future.
+        self.failed_sittings = failed_sittings
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -657,9 +670,14 @@ class ProgressCalculator:
         # Build lookups for test data
         # {user_id: {test_id: registration}}
         registration_lookup = {}
+        # {user_id: [registration, ...]} — every registration, for the
+        # whole-history figures (failed sittings, last attendance, upcoming
+        # registrations) that must count all of a participant's attempts.
+        registrations_by_user = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
+            registrations_by_user.setdefault(reg.user_id, []).append(reg)
             # Keep the most recent registration for each test
             existing = registration_lookup[reg.user_id].get(reg.test_id)
             if existing is None or (reg.test_date and existing.test_date and
@@ -768,6 +786,38 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # Whole-history figures over every registration of the participant
+            # in the course (all runs, all attempts). A failed sitting is a
+            # test the student attended and was graded as failing; open
+            # failures are the failed sittings of their next test.
+            failed_sittings = 0
+            open_failures = 0
+            last_attended = None
+            registered_ahead = False
+            for reg in registrations_by_user.get(user.id, []):
+                result = reg.result if hasattr(reg, "result") else None
+                scheduled_at = reg.test_date.scheduled_at if reg.test_date else None
+
+                if result and result.attended:
+                    if scheduled_at and (last_attended is None or scheduled_at > last_attended):
+                        last_attended = scheduled_at
+                    if result.passed is False:
+                        failed_sittings += 1
+                        if (
+                            next_test_number is not None
+                            and reg.test.running_number == next_test_number
+                        ):
+                            open_failures += 1
+
+                if scheduled_at and scheduled_at > now:
+                    registered_ahead = True
+
+            days_since_last_attended = None
+            if last_attended is not None:
+                days_since_last_attended = max(
+                    (now.date() - last_attended.astimezone().date()).days, 0
+                )
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -804,6 +854,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    failed_sittings=failed_sittings,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                 )
             )
 

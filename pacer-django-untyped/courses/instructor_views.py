@@ -481,6 +481,23 @@ def course_run_overview(
     )
     participants = [row for row in rows if row.user_id in enrolled_user_ids]
 
+    # Next-test summary: for each test of the course, how many of this run's
+    # participants have it up next, and of those how many are on a second-or-
+    # later try (at least one failed sitting of it). A participant with no
+    # next test (passed everything) contributes to no test.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in tests:
+        up_next = [
+            p for p in participants
+            if p.next_test_number is not None
+            and p.next_test_number == test.running_number
+        ]
+        second_try = sum(1 for p in up_next if p.open_failures > 0)
+        next_test_summary.append(
+            {"test": test, "up_next": len(up_next), "second_try": second_try}
+        )
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -541,6 +558,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
