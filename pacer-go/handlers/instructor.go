@@ -760,8 +760,24 @@ func ParticipantStatusLabel(status string) string {
 	}
 }
 
+// wholeDaysSince returns the number of whole days between the day containing
+// t and the day containing now (0 when t is after now) — a test attended
+// 30 days ago reads as 30 regardless of the time of day it was recorded.
+func wholeDaysSince(t, now time.Time) int {
+	t = t.UTC()
+	now = now.UTC()
+	start := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	days := int(end.Sub(start) / (24 * time.Hour))
+	if days < 0 {
+		days = 0
+	}
+	return days
+}
+
 // CourseRunOverview is the run's own overview: exactly the participants
-// enrolled in this run, each with their per-participant progress figures.
+// enrolled in this run, each with their per-participant progress figures,
+// plus a per-test summary of which test each participant has next.
 func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -788,22 +804,26 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		now := time.Now()
+
 		var totalUnits, totalTests int
 		db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
 		db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
 
 		type OverviewRow struct {
-			User             models.User
-			Pace             string
-			CourseRunsCount  int
-			UnitsDone        int
-			TotalUnits       int
-			TestsPassed      int
-			TotalTests       int
-			Failed           int
-			NextUnit         *models.Unit
-			NextTest         *models.Test
-			Status           string
+			User                  models.User
+			Pace                  string
+			CourseRunsCount       int
+			UnitsDone             int
+			TotalUnits            int
+			TestsPassed           int
+			TotalTests            int
+			Failed                int  // total failed sittings across the whole history
+			OpenFailures          *int // failed sittings of the next test; nil when there is no next test
+			DaysSinceLastAttended *int // whole days since the last attended test; nil when never attended
+			RegisteredAhead       bool // at least one registration on a date still in the future
+			Status                string
+			nextTestID            int64 // 0 when the participant has passed every test
 		}
 
 		pc := services.NewProgressCalculator(db, *course)
@@ -839,44 +859,64 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1 AND res.attended = 1`,
 				p.User.ID, course.ID).Scan(&row.TestsPassed)
 
-			// A test counts as failed only when the student attended it and a
-			// failing result was recorded, with no attended pass anywhere — so
-			// a retake that passed does not stay "failed", and an absence (or
-			// an ungraded test) is never a failure.
+			// Test failures: the total number of failed sittings — every test
+			// the participant attended that was graded as failing. Failing the
+			// same test twice counts twice, and a test that was failed and
+			// later passed still counts its failures.
 			db.QueryRow(`
-				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
+				SELECT COUNT(*) FROM test_registrations tr
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0 AND res.attended = 1
-				  AND t.id NOT IN (
-					  SELECT tr2.test_id FROM test_registrations tr2
-					  JOIN test_results res2 ON res2.test_registration_id = tr2.id
-					  WHERE tr2.user_id = ? AND res2.passed = 1 AND res2.attended = 1)`,
-				p.User.ID, course.ID, p.User.ID).Scan(&row.Failed)
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0 AND res.attended = 1`,
+				p.User.ID, course.ID).Scan(&row.Failed)
 
-			var unit models.Unit
-			if err := db.QueryRow(`
-				SELECT u.id, u.course_id, u.running_number, u.title, u.created_at, u.updated_at
-				FROM units u
-				WHERE u.course_id = ?
-				  AND NOT EXISTS (SELECT 1 FROM unit_progress up
-				                 WHERE up.user_id = ? AND up.unit_id = u.id AND up.finished_at IS NOT NULL)
-				ORDER BY u.running_number ASC`, course.ID, p.User.ID).
-				Scan(&unit.ID, &unit.CourseID, &unit.RunningNumber, &unit.Title, &unit.CreatedAt, &unit.UpdatedAt); err == nil {
-				row.NextUnit = &unit
+			// Open failures: the failed sittings of the participant's next test
+			// (the test they are currently trying to pass). Left nil when they
+			// have passed every test and have no next test.
+			if nextID, ok := nextUnpassedTestID(db, course.ID, p.User.ID); ok {
+				row.nextTestID = nextID
+				var open int
+				db.QueryRow(`
+					SELECT COUNT(*) FROM test_registrations tr
+					JOIN test_results res ON res.test_registration_id = tr.id
+					WHERE tr.user_id = ? AND tr.test_id = ? AND res.passed = 0 AND res.attended = 1`,
+					p.User.ID, nextID).Scan(&open)
+				row.OpenFailures = &open
 			}
 
-			var test models.Test
-			if err := db.QueryRow(`
-				SELECT t.id, t.course_id, t.running_number, t.title, t.description, t.after_unit_id
-				FROM tests t
-				WHERE t.course_id = ?
-				  AND NOT EXISTS (SELECT 1 FROM test_registrations tr
-				                 JOIN test_results res ON res.test_registration_id = tr.id
-				                 WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1 AND res.attended = 1)
-				ORDER BY t.running_number ASC`, course.ID, p.User.ID).
-				Scan(&test.ID, &test.CourseID, &test.RunningNumber, &test.Title, &test.Description, &test.AfterUnitID); err == nil {
-				row.NextTest = &test
+			// Dates of the participant's test registrations, whole history in
+			// the course: the most recent attended one feeds "days since last
+			// attended" (a no-show does not count), and any date still in the
+			// future sets "registered ahead".
+			var lastAttended time.Time
+			attendedAny := false
+			dateRows, err := db.Query(`
+				SELECT td.scheduled_at, COALESCE(res.attended, 0)
+				FROM test_registrations tr
+				JOIN test_dates td ON td.id = tr.test_date_id
+				JOIN tests t ON t.id = tr.test_id
+				LEFT JOIN test_results res ON res.test_registration_id = tr.id
+				WHERE tr.user_id = ? AND t.course_id = ?`, p.User.ID, course.ID)
+			if err == nil {
+				for dateRows.Next() {
+					var d time.Time
+					var attended int
+					if err := dateRows.Scan(&d, &attended); err != nil {
+						break
+					}
+					if attended == 1 && d.After(lastAttended) {
+						lastAttended = d
+						attendedAny = true
+					}
+					if d.After(now) {
+						row.RegisteredAhead = true
+					}
+				}
+				dateRows.Close()
+				if attendedAny {
+					days := wholeDaysSince(lastAttended, now)
+					row.DaysSinceLastAttended = &days
+				}
 			}
 
 			status, _ := pc.ParticipantStatus(p.User.ID, pace)
@@ -885,26 +925,72 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			rows = append(rows, row)
 		}
 
+		// Next-test summary: for every test of the course, in order, how many
+		// of this run's participants have it next, and of those how many have
+		// already failed it at least once.
+		type NextTestSummaryRow struct {
+			Test   models.Test
+			UpNext int
+			Retry  int
+		}
+		testRows, err := db.Query(`
+			SELECT id, course_id, running_number, title, description, after_unit_id
+			FROM tests WHERE course_id = ?
+			ORDER BY running_number ASC, id ASC`, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+		var tests []models.Test
+		for testRows.Next() {
+			var t models.Test
+			if err := testRows.Scan(&t.ID, &t.CourseID, &t.RunningNumber, &t.Title, &t.Description, &t.AfterUnitID); err != nil {
+				testRows.Close()
+				http.Error(w, "db error", http.StatusInternalServerError)
+				return
+			}
+			tests = append(tests, t)
+		}
+		testRows.Close()
+
+		summary := make([]NextTestSummaryRow, 0, len(tests))
+		for _, t := range tests {
+			row := NextTestSummaryRow{Test: t}
+			for _, pr := range rows {
+				if pr.nextTestID == t.ID {
+					row.UpNext++
+					if pr.OpenFailures != nil && *pr.OpenFailures > 0 {
+						row.Retry++
+					}
+				}
+			}
+			summary = append(summary, row)
+		}
+
 		// CSV export
 		if r.URL.Query().Get("format") == "csv" {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, run.ID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "Username", "Course Runs", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Email", "Username", "Course Runs", "Units Done", "Total Units", "Tests Passed", "Total Tests",
+				"Test Failures", "Open Failures", "Days Since Last Attended", "Registered Ahead", "Status"})
 			for _, p := range rows {
-				nextUnit, nextTest := "—", "—"
-				if p.NextUnit != nil {
-					nextUnit = fmt.Sprintf("%d: %s", p.NextUnit.RunningNumber, p.NextUnit.Title)
+				openFailures, daysSince, ahead := "—", "—", ""
+				if p.OpenFailures != nil {
+					openFailures = strconv.Itoa(*p.OpenFailures)
 				}
-				if p.NextTest != nil {
-					nextTest = fmt.Sprintf("%d: %s", p.NextTest.RunningNumber, p.NextTest.Title)
+				if p.DaysSinceLastAttended != nil {
+					daysSince = strconv.Itoa(*p.DaysSinceLastAttended)
+				}
+				if p.RegisteredAhead {
+					ahead = "✓"
 				}
 				cw.Write([]string{
 					p.User.Email, p.User.Username,
 					strconv.Itoa(p.CourseRunsCount),
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsPassed), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), nextUnit, nextTest,
+					strconv.Itoa(p.Failed), openFailures, daysSince, ahead,
 					ParticipantStatusLabel(p.Status),
 				})
 			}
@@ -921,6 +1007,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":          run,
 				"Participants": rows,
+				"Summary":      summary,
 			},
 		})
 	}
