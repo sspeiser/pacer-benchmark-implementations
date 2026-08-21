@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"pacer/models"
 	"pacer/services"
@@ -21,14 +22,44 @@ type RunParticipantRow struct {
 	Name           string             // "First Last" when set, otherwise the username
 	CourseRuns     int                // number of (non-Demo) runs the participant is enrolled in
 	MoveCandidates []models.CourseRun // runs to move to (enrollments page only)
-	UnitsDone      int
-	TotalUnits     int
-	TestsDone      int
-	TotalTests     int
-	Failed         int
-	NextUnit       string
-	NextTest       string
-	Status         string // GREEN, YELLOW or RED
+	UnitsDone  int
+	TotalUnits int
+	TestsDone  int
+	TotalTests int
+
+	// Failed is the total number of the participant's failed test sittings
+	// (attended and graded as failing), over their whole history in the
+	// course. Failing the same test twice counts twice.
+	Failed int
+
+	// OpenFailures is the number of failed sittings of the participant's
+	// next test (the test they are currently on); nil when they have no
+	// next test (they have passed everything).
+	OpenFailures *int
+
+	// DaysSinceLastAttended is the number of whole days since the most
+	// recent test the participant attended; nil when they have never
+	// attended one.
+	DaysSinceLastAttended *int
+
+	// RegisteredAhead is true when the participant has at least one test
+	// registration for a date still in the future.
+	RegisteredAhead bool
+
+	// NextTestID is the participant's lowest-numbered test without a
+	// recorded passing result; 0 when they have passed every test.
+	NextTestID int64
+
+	Status string // GREEN, YELLOW or RED
+}
+
+// RunTestSummary is one row of the run's next-test summary: a course test
+// in order, with how many of this run's participants have it up next and
+// how many of those are on a second-or-later try.
+type RunTestSummary struct {
+	Test       models.Test
+	UpNext     int
+	SecondPlus int
 }
 
 // myActiveRuns returns the Active runs of the course that the given user is
@@ -132,10 +163,14 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 			JOIN course_runs cr ON cr.id = td.course_run_id
 			JOIN test_results res ON res.test_registration_id = tr.id
 			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO'`, course.ID, p.User.ID).Scan(&p.TestsDone)
-		// Failed: only tests the participant attended and that were graded as
-		// failed. Registrations with no result, or absent results, never count.
+		// Failed: total number of failed sittings — every test sitting the
+		// participant attended and that was graded as failing, over their
+		// whole history in the course. Failing the same test twice counts
+		// twice; a test failed and later passed still counts the failures.
+		// Absences (no result, or a result for a test not marked attended)
+		// never count.
 		db.QueryRow(`
-			SELECT COUNT(DISTINCT tr.test_id)
+			SELECT COUNT(*)
 			FROM test_registrations tr
 			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
 			JOIN test_dates td ON td.id = tr.test_date_id
@@ -154,37 +189,65 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 			WHERE cre.user_id = ? AND cr.course_id = ? AND UPPER(cr.status) <> 'DEMO'`,
 			p.User.ID, course.ID).Scan(&p.CourseRuns)
 
-		// Next unit: earliest unit not yet finished
-		var nextUnitNum int
-		var nextUnitTitle string
-		err := db.QueryRow(`
-			SELECT u.running_number, u.title FROM units u
-			WHERE u.course_id = ?
-			AND u.id NOT IN (
-				SELECT up.unit_id FROM unit_progress up
-				JOIN units u2 ON u2.id = up.unit_id AND u2.course_id = ?
-				WHERE up.user_id = ? AND up.finished_at IS NOT NULL
-			)
-			ORDER BY u.running_number ASC LIMIT 1`,
-			course.ID, course.ID, p.User.ID).Scan(&nextUnitNum, &nextUnitTitle)
-		if err == nil {
-			p.NextUnit = fmt.Sprintf("Unit %d: %s", nextUnitNum, nextUnitTitle)
-		}
-
-		// Next test: earliest test without a passing result
-		var nextTestNum int
-		var nextTestTitle string
-		err = db.QueryRow(`
-			SELECT t.running_number, t.title FROM tests t
+		// Next test: earliest test without a recorded passing result
+		// (attended and passed), the same notion used elsewhere in Pacer.
+		var nextTest models.Test
+		if err := db.QueryRow(`
+			SELECT t.id, t.course_id, t.running_number, t.title, t.description, t.after_unit_id
+			FROM tests t
 			WHERE t.course_id = ?
 			AND NOT EXISTS (
 				SELECT 1 FROM test_registrations tr
 				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1
+				WHERE tr.user_id = ? AND tr.test_id = t.id AND res.attended = 1 AND res.passed = 1
 			)
-			ORDER BY t.running_number ASC LIMIT 1`, course.ID, p.User.ID).Scan(&nextTestNum, &nextTestTitle)
-		if err == nil {
-			p.NextTest = fmt.Sprintf("Test %d: %s", nextTestNum, nextTestTitle)
+			ORDER BY t.running_number ASC LIMIT 1`, course.ID, p.User.ID).
+			Scan(&nextTest.ID, &nextTest.CourseID, &nextTest.RunningNumber, &nextTest.Title, &nextTest.Description, &nextTest.AfterUnitID); err == nil {
+			// Open failures: failed sittings of exactly this next test.
+			p.NextTestID = nextTest.ID
+			var open int
+			db.QueryRow(`
+				SELECT COUNT(*)
+				FROM test_registrations tr
+				JOIN test_dates td ON td.id = tr.test_date_id
+				JOIN course_runs cr ON cr.id = td.course_run_id
+				JOIN test_results res ON res.test_registration_id = tr.id
+				WHERE tr.user_id = ? AND tr.test_id = ? AND UPPER(cr.status) <> 'DEMO'
+				AND res.attended = 1 AND res.passed = 0`, p.User.ID, nextTest.ID).Scan(&open)
+			p.OpenFailures = &open
+		}
+
+		// Days since the most recent test the participant attended (a
+		// no-show does not count); nil when they have never attended one.
+		var lastAttended sql.NullString
+		if err := db.QueryRow(`
+			SELECT MAX(td.scheduled_at)
+			FROM test_registrations tr
+			JOIN tests t ON t.id = tr.test_id AND t.course_id = ?
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN course_runs cr ON cr.id = td.course_run_id
+			JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO' AND res.attended = 1`,
+			course.ID, p.User.ID).Scan(&lastAttended); err == nil && lastAttended.Valid {
+			if last, perr := parseDateTime(lastAttended.String); perr == nil {
+				days := daysBetween(last, time.Now())
+				p.DaysSinceLastAttended = &days
+			}
+		}
+
+		// Registered ahead: at least one registration whose test date is
+		// still in the future (a registration for a past date does not
+		// count).
+		var latestRegistered sql.NullString
+		if err := db.QueryRow(`
+			SELECT MAX(td.scheduled_at)
+			FROM test_registrations tr
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN course_runs cr ON cr.id = td.course_run_id
+			WHERE tr.user_id = ? AND UPPER(cr.status) <> 'DEMO'`, p.User.ID).Scan(&latestRegistered); err == nil && latestRegistered.Valid {
+			if latest, perr := parseDateTime(latestRegistered.String); perr == nil {
+				p.RegisteredAhead = dateString(latest) > dateString(time.Now())
+			}
 		}
 
 		// Overall RAG status
@@ -197,6 +260,79 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) ([]RunP
 		participants = append(participants, p)
 	}
 	return participants, rows.Err()
+}
+
+// berlinLocation returns the Europe/Berlin location, falling back to UTC.
+func berlinLocation() *time.Location {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		loc = time.UTC
+	}
+	return loc
+}
+
+// parseDateTime parses a stored datetime value in one of the layouts the
+// application uses (RFC 3339 with or without fractional seconds, or a plain
+// date / date-time).
+func parseDateTime(s string) (time.Time, error) {
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02 15:04:05",
+		"2006-01-02",
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("unrecognized datetime %q", s)
+}
+
+// dateString is the date part (Europe/Berlin) of a time, as YYYY-MM-DD,
+// which compares correctly as a string.
+func dateString(t time.Time) string {
+	return t.In(berlinLocation()).Format("2006-01-02")
+}
+
+// daysBetween returns the number of whole days between the two dates
+// (Europe/Berlin date parts), never negative.
+func daysBetween(earlier, later time.Time) int {
+	loc := berlinLocation()
+	e, err := time.ParseInLocation("2006-01-02", dateString(earlier), loc)
+	if err != nil {
+		return 0
+	}
+	l, err := time.ParseInLocation("2006-01-02", dateString(later), loc)
+	if err != nil {
+		return 0
+	}
+	days := int(l.Sub(e).Hours() / 24)
+	if days < 0 {
+		days = 0
+	}
+	return days
+}
+
+// buildNextTestSummary computes the run's next-test distribution: for each
+// test of the course, in order, how many participants have that test up
+// next and how many of those have at least one failed sitting of it.
+func buildNextTestSummary(db *sql.DB, course *models.Course, participants []RunParticipantRow) []RunTestSummary {
+	tests := loadCourseTests(db, course.ID)
+	summary := make([]RunTestSummary, 0, len(tests))
+	for _, t := range tests {
+		row := RunTestSummary{Test: t}
+		for _, p := range participants {
+			if p.NextTestID != t.ID {
+				continue
+			}
+			row.UpNext++
+			if p.OpenFailures != nil && *p.OpenFailures >= 1 {
+				row.SecondPlus++
+			}
+		}
+		summary = append(summary, row)
+	}
+	return summary
 }
 
 // participantLabel is the identifier used in user-facing messages: the
@@ -248,14 +384,28 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Name", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Name", "Email", "Course runs", "Units done", "Total units", "Tests done", "Total tests",
+				"Test failures", "Open failures", "Days since last attended",
+				"Registered ahead", "Status"})
 			for _, p := range participants {
+				open := "—"
+				if p.OpenFailures != nil {
+					open = strconv.Itoa(*p.OpenFailures)
+				}
+				days := "—"
+				if p.DaysSinceLastAttended != nil {
+					days = strconv.Itoa(*p.DaysSinceLastAttended)
+				}
+				ahead := ""
+				if p.RegisteredAhead {
+					ahead = "✓"
+				}
 				cw.Write([]string{
 					p.Name, p.User.Email,
+					strconv.Itoa(p.CourseRuns),
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed),
-					p.NextUnit, p.NextTest,
+					strconv.Itoa(p.Failed), open, days, ahead,
 					participantStatusLabel(p.Status),
 				})
 			}
@@ -270,9 +420,10 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: withMyRuns(db, user, course, map[string]any{
-				"Run":            run,
+				"Run":          run,
 				"InstructorName": instructorName,
-				"Participants":   participants,
+				"Participants": participants,
+				"TestSummary":  buildNextTestSummary(db, course, participants),
 			}),
 		})
 	}

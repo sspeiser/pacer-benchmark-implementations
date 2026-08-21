@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$participants := index .Data "Participants"}}
 {{$instructorName := index .Data "InstructorName"}}
+{{$testSummary := index .Data "TestSummary"}}
 
 <h1>{{$run.Title}}</h1>
 <p>
@@ -27,13 +28,14 @@
     <thead>
         <tr>
             <th>Name</th>
-            <th>Course runs</th>
             <th>Email</th>
+            <th>Course runs</th>
             <th>Units done</th>
             <th>Tests done</th>
-            <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -41,13 +43,14 @@
     {{range $participants}}
     <tr>
         <td>{{.Name}}</td>
-        <td>{{.CourseRuns}}</td>
         <td>{{.User.Email}}</td>
+        <td>{{.CourseRuns}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
         <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{if .OpenFailures}}{{.OpenFailures}}{{else}}—{{end}}</td>
+        <td>{{if .DaysSinceLastAttended}}{{.DaysSinceLastAttended}}{{else}}—{{end}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td>
             {{if eq .Status "GREEN"}}<span class="status status-green">On track</span>
             {{else if eq .Status "YELLOW"}}<span class="status status-yellow">Behind</span>
@@ -59,4 +62,25 @@
     </tbody>
 </table>
 {{end}}
+
+<h2>Next-test summary</h2>
+<p>Who in this run has each test up next, and how many of them are on a second or later try.</p>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testSummary}}
+    <tr>
+        <td>Test {{.Test.RunningNumber}}: {{.Test.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.SecondPlus}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
 {{end}}
