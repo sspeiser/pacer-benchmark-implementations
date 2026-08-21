@@ -70,7 +70,7 @@
             {% for p in participants %}
             <tr>
                 <td>
-                    <strong>{{ p.display_name }}</strong>
+                    <a href="{% url 'courses:participant_detail' course.slug p.username %}"><strong>{{ p.username }}</strong></a>
                     <div class="muted small">{{ p.email }}</div>
                 </td>
                 <td>{{ p.course_run_count }}</td>

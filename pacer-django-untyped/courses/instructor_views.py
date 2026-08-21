@@ -20,7 +20,10 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import HttpResponse
+from django.http.response import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+
+from accounts.models import User
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -34,6 +37,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -307,6 +311,72 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request, slug, username, ctx = None
+):
+    """
+    Read-only detail page for a single participant: headline statistics,
+    the course runs they are enrolled in, their unit progress and their
+    full test history, all over their whole history in the course.
+    """
+    assert ctx is not None
+
+    try:
+        student = User.objects.get(username=username)
+    except User.DoesNotExist:
+        raise Http404 from None
+
+    course_user = CourseUser.objects.filter(
+        course=ctx.course, user=student, is_participant=True
+    ).first()
+    if course_user is None:
+        raise Http404
+
+    calc = ProgressCalculator(ctx.course)
+    row = calc.get_participant_row(student)
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=ctx.course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    progress = (
+        UnitProgress.objects.filter(user=student, unit__course=ctx.course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in progress if p.finished_at]
+    in_progress_units = [p for p in progress if p.started_at and not p.finished_at]
+
+    sittings = (
+        TestRegistration.objects.filter(user=student, test__course=ctx.course)
+        .select_related("test", "test_date", "result", "result__recorded_by")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/instructor/participant_detail.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "student": student,
+            "course_user": course_user,
+            "stats": row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
 
 
 @login_required

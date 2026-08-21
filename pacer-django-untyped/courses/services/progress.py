@@ -681,6 +681,24 @@ class ProgressCalculator:
             )
         return summary
 
+    def get_participant_row(self, user):
+        """
+        Build a single ParticipantOverviewRow for one participant,
+        computed over their whole history in the course (all enrolled runs).
+
+        Returns:
+            ParticipantOverviewRow
+        """
+        from courses.models import CourseUser
+
+        course_user = CourseUser.objects.filter(
+            course=self.course, user=user, is_participant=True
+        ).first()
+        pace = (course_user.pace or "normal") if course_user else "normal"
+        runs = self._get_runs_for_user(user)
+        rows = self._build_overview_rows([user], {user.id: pace}, {user.id: runs})
+        return rows[0]
+
     def _build_overview_rows(
         self,
         participant_list,
