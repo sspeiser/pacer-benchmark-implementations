@@ -793,17 +793,24 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
 
 		type OverviewRow struct {
-			User             models.User
-			Pace             string
-			CourseRunsCount  int
-			UnitsDone        int
-			TotalUnits       int
-			TestsPassed      int
-			TotalTests       int
-			Failed           int
-			NextUnit         *models.Unit
-			NextTest         *models.Test
-			Status           string
+			User                  models.User
+			Pace                  string
+			CourseRunsCount       int
+			UnitsDone             int
+			TotalUnits            int
+			TestsPassed           int
+			TotalTests            int
+			TestFailures          int
+			OpenFailures          *int
+			DaysSinceLastAttended *int
+			RegisteredAhead       bool
+			// FailedByTest counts the failed sittings of each test the
+			// participant failed; summing over tests gives TestFailures.
+			FailedByTest map[int64]int
+			// NextTest is no longer shown as a column — OpenFailures and the
+			// next-test summary below are computed from it.
+			NextTest *models.Test
+			Status   string
 		}
 
 		pc := services.NewProgressCalculator(db, *course)
@@ -839,32 +846,29 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1 AND res.attended = 1`,
 				p.User.ID, course.ID).Scan(&row.TestsPassed)
 
-			// A test counts as failed only when the student attended it and a
-			// failing result was recorded, with no attended pass anywhere — so
-			// a retake that passed does not stay "failed", and an absence (or
-			// an ungraded test) is never a failure.
-			db.QueryRow(`
-				SELECT COUNT(DISTINCT t.id) FROM test_registrations tr
+			// A failed sitting is a test the participant attended and was
+			// graded as failing: failing the same test twice counts twice, and
+			// a test failed and later passed still counts the failure. A
+			// no-show (or an ungraded test) is never a failure.
+			failedByTest := make(map[int64]int)
+			fbRows, err := db.Query(`
+				SELECT tr.test_id, COUNT(*) FROM test_registrations tr
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_results res ON res.test_registration_id = tr.id
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0 AND res.attended = 1
-				  AND t.id NOT IN (
-					  SELECT tr2.test_id FROM test_registrations tr2
-					  JOIN test_results res2 ON res2.test_registration_id = tr2.id
-					  WHERE tr2.user_id = ? AND res2.passed = 1 AND res2.attended = 1)`,
-				p.User.ID, course.ID, p.User.ID).Scan(&row.Failed)
-
-			var unit models.Unit
-			if err := db.QueryRow(`
-				SELECT u.id, u.course_id, u.running_number, u.title, u.created_at, u.updated_at
-				FROM units u
-				WHERE u.course_id = ?
-				  AND NOT EXISTS (SELECT 1 FROM unit_progress up
-				                 WHERE up.user_id = ? AND up.unit_id = u.id AND up.finished_at IS NOT NULL)
-				ORDER BY u.running_number ASC`, course.ID, p.User.ID).
-				Scan(&unit.ID, &unit.CourseID, &unit.RunningNumber, &unit.Title, &unit.CreatedAt, &unit.UpdatedAt); err == nil {
-				row.NextUnit = &unit
+				GROUP BY tr.test_id`, p.User.ID, course.ID)
+			if err == nil {
+				for fbRows.Next() {
+					var testID int64
+					var n int
+					if fbRows.Scan(&testID, &n) == nil {
+						failedByTest[testID] += n
+						row.TestFailures += n
+					}
+				}
+				fbRows.Close()
 			}
+			row.FailedByTest = failedByTest
 
 			var test models.Test
 			if err := db.QueryRow(`
@@ -877,6 +881,56 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				ORDER BY t.running_number ASC`, course.ID, p.User.ID).
 				Scan(&test.ID, &test.CourseID, &test.RunningNumber, &test.Title, &test.Description, &test.AfterUnitID); err == nil {
 				row.NextTest = &test
+				// Open failures: the failed sittings of the test they are
+				// currently trying to pass.
+				n := failedByTest[test.ID]
+				row.OpenFailures = &n
+			}
+
+			// Days since the last test they attended (a no-show does not
+			// count); nil when they have never attended one.
+			var lastAttended time.Time
+			aRows, err := db.Query(`
+				SELECT td.scheduled_at FROM test_registrations tr
+				JOIN tests t ON t.id = tr.test_id
+				JOIN test_dates td ON td.id = tr.test_date_id
+				JOIN test_results res ON res.test_registration_id = tr.id
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1`,
+				p.User.ID, course.ID)
+			if err == nil {
+				for aRows.Next() {
+					var at time.Time
+					if aRows.Scan(&at) == nil && at.After(lastAttended) {
+						lastAttended = at
+					}
+				}
+				aRows.Close()
+				if !lastAttended.IsZero() {
+					days := int(time.Since(lastAttended) / (24 * time.Hour))
+					if days < 0 {
+						days = 0
+					}
+					row.DaysSinceLastAttended = &days
+				}
+			}
+
+			// Registered ahead: at least one registration on a date still in
+			// the future; a past registration does not count.
+			rRows, err := db.Query(`
+				SELECT td.scheduled_at FROM test_registrations tr
+				JOIN tests t ON t.id = tr.test_id
+				JOIN test_dates td ON td.id = tr.test_date_id
+				WHERE tr.user_id = ? AND t.course_id = ?`, p.User.ID, course.ID)
+			if err == nil {
+				now := time.Now()
+				for rRows.Next() {
+					var at time.Time
+					if rRows.Scan(&at) == nil && at.After(now) {
+						row.RegisteredAhead = true
+						break
+					}
+				}
+				rRows.Close()
 			}
 
 			status, _ := pc.ParticipantStatus(p.User.ID, pace)
@@ -885,26 +939,63 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			rows = append(rows, row)
 		}
 
+		// Next-test summary: for each test of the course, how many of this
+		// run's participants have that test up next, and of those, how many
+		// have already failed it at least once.
+		type NextTestSummaryRow struct {
+			Test      models.Test
+			UpNext    int
+			SecondTry int
+		}
+		var summary []NextTestSummaryRow
+		sRows, err := db.Query(`
+			SELECT id, course_id, running_number, title, description, after_unit_id
+			FROM tests WHERE course_id = ?
+			ORDER BY running_number ASC`, course.ID)
+		if err == nil {
+			for sRows.Next() {
+				var t models.Test
+				if sRows.Scan(&t.ID, &t.CourseID, &t.RunningNumber, &t.Title, &t.Description, &t.AfterUnitID) != nil {
+					continue
+				}
+				item := NextTestSummaryRow{Test: t}
+				for _, p := range rows {
+					if p.NextTest != nil && p.NextTest.ID == t.ID {
+						item.UpNext++
+						if p.FailedByTest[t.ID] > 0 {
+							item.SecondTry++
+						}
+					}
+				}
+				summary = append(summary, item)
+			}
+			sRows.Close()
+		}
+
 		// CSV export
 		if r.URL.Query().Get("format") == "csv" {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, run.ID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "Username", "Course Runs", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Email", "Username", "Course Runs", "Units Done", "Total Units", "Tests Passed", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"})
 			for _, p := range rows {
-				nextUnit, nextTest := "—", "—"
-				if p.NextUnit != nil {
-					nextUnit = fmt.Sprintf("%d: %s", p.NextUnit.RunningNumber, p.NextUnit.Title)
+				openFailures, days := "—", "—"
+				if p.OpenFailures != nil {
+					openFailures = strconv.Itoa(*p.OpenFailures)
 				}
-				if p.NextTest != nil {
-					nextTest = fmt.Sprintf("%d: %s", p.NextTest.RunningNumber, p.NextTest.Title)
+				if p.DaysSinceLastAttended != nil {
+					days = strconv.Itoa(*p.DaysSinceLastAttended)
+				}
+				ahead := ""
+				if p.RegisteredAhead {
+					ahead = "✓"
 				}
 				cw.Write([]string{
 					p.User.Email, p.User.Username,
 					strconv.Itoa(p.CourseRunsCount),
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsPassed), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), nextUnit, nextTest,
+					strconv.Itoa(p.TestFailures), openFailures, days, ahead,
 					ParticipantStatusLabel(p.Status),
 				})
 			}
@@ -919,8 +1010,9 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":          run,
-				"Participants": rows,
+				"Run":             run,
+				"Participants":    rows,
+				"NextTestSummary": summary,
 			},
 		})
 	}
