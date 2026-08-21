@@ -35,7 +35,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ProgressCalculator, UnitStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -902,6 +902,78 @@ def course_run_overview(
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+# ---- Student detail (read-only) ----
+
+
+@router.get("/{slug}/instructor/students/{student_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    student_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_run_manager),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    student = db.get(User, student_id)
+    if student is None:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+    overview = calc.get_student_overview(student.id)
+
+    # The runs the student is enrolled in — the same non-Demo runs that count
+    # toward the "Course runs" figure above.
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == student.id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRun.start_date, CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Started units: finished ones (with their finish date) and those in progress.
+    unit_infos = calc.get_unit_progress_for_user(student.id)
+    finished_units = [
+        ui for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    ]
+    in_progress_units = [
+        ui for ui in unit_infos if ui.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND)
+    ]
+
+    # Test history: one sitting per registration, over the student's whole
+    # history in the course, oldest test date first.
+    sittings = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.user_id == student.id)
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .join(TestRegistration.test_date)
+        .join(TestDate.course_run)
+        .filter(CourseRun.status != "demo")
+        .order_by(TestDate.scheduled_at, TestRegistration.id)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "overview": overview,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+            "status_labels": STATUS_LABELS,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course run enrollments ----

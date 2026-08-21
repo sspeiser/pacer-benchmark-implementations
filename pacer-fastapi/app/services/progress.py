@@ -13,12 +13,14 @@ from app.models import (
     Course,
     CourseRun,
     CourseRunEnrollment,
+    CourseUser,
     Test,
     TestDate,
     TestRegistration,
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -160,6 +162,32 @@ class RunParticipantInfo:
     days_since_last_attended: int | None
     registered_ahead: bool
     next_test_id: int | None
+    status: ParticipantStatus
+
+
+@dataclass
+class StudentOverviewInfo:
+    """Headline figures for one student across their whole history in the course.
+
+    The same per-participant figures the run overview shows for them (see
+    ``RunParticipantInfo``), computed without scoping to a single run's roster —
+    plus the student's pace and their next test as an object.
+    """
+
+    user_id: int
+    username: str
+    email: str
+    pace: str
+    course_run_count: int
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    failed_sittings: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+    next_test: Test | None
     status: ParticipantStatus
 
 
@@ -682,6 +710,67 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_student_overview(self, user_id: int) -> StudentOverviewInfo:
+        """The run overview's headline figures for one student, over their whole history.
+
+        A student appears on every run they are enrolled in, but their figures
+        are the same on each — this returns them without a roster in scope, so
+        the student detail page shows the same numbers as any run overview row.
+        """
+        user = self.db.get(User, user_id)
+        if user is None:
+            raise LookupError(f"User {user_id} not found")
+
+        unit_infos = self.get_unit_progress_for_user(user_id)
+        test_infos = self.get_test_progress_for_user(user_id)
+
+        overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+        overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        failed_by_test, last_attended, registered_ahead = self._sitting_stats(user_id)
+        next_test = self._next_test(user_id)
+        days_since_last_attended = (
+            (datetime.now(tz=BERLIN_TZ).date() - last_attended.date()).days
+            if last_attended is not None
+            else None
+        )
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+
+        return StudentOverviewInfo(
+            user_id=user_id,
+            username=user.username,
+            email=user.email,
+            pace=cu.pace if cu else "normal",
+            course_run_count=self._count_course_runs(user_id),
+            completed_units=sum(
+                1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            ),
+            total_units=len(unit_infos),
+            passed_tests=sum(
+                1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            ),
+            total_tests=len(test_infos),
+            failed_sittings=sum(failed_by_test.values()),
+            open_failures=(
+                failed_by_test.get(next_test.id, 0) if next_test is not None else None
+            ),
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
+            next_test=next_test,
+            status=status,
+        )
 
     def get_run_next_test_summary(self, participants: list[RunParticipantInfo]) -> list[NextTestSummary]:
         """How a run's roster is distributed over the course's next tests.
