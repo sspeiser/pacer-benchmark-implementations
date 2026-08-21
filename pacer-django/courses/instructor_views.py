@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -318,6 +319,85 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for one participant, covering their whole history
+    in the course.
+
+    Shows the same headline figures as the run overview, the course runs
+    the participant is enrolled in, their finished and in-progress units,
+    and every test sitting with its recorded result. Changes nothing.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    user = course_user.user
+    assert user is not None
+
+    calc = ProgressCalculator(course)
+    stats = next(
+        (row for row in calc.get_instructor_overview() if row.user_id == user_id),
+        None,
+    )
+
+    runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("course_run__start_date", "course_run__id", "sequence")
+    )
+
+    progress_by_unit = {
+        p.unit_id: p
+        for p in UnitProgress.objects.filter(user=user, unit__course=course)
+    }
+    finished_units: list[dict[str, Any]] = []
+    in_progress_units: list[dict[str, Any]] = []
+    for unit in Unit.objects.filter(course=course).order_by("running_number"):
+        progress = progress_by_unit.get(unit.id)
+        if progress is None:
+            continue
+        row: dict[str, Any] = {"unit": unit}
+        if progress.finished_at:
+            row["finished_at"] = progress.finished_at
+            finished_units.append(row)
+        elif progress.started_at:
+            in_progress_units.append(row)
+
+    sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "registered_at", "id")
+    )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "course_user": course_user,
+            "student": user,
+            "stats": stats,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
 
 
 @login_required
