@@ -1,8 +1,4 @@
--- Composite unique indexes.
--- The Hibernate SQLite community dialect does not emit @UniqueConstraint or
--- @Index DDL, so we create the composite unique indexes here. This runs after
--- Hibernate schema creation (spring.jpa.defer-datasource-initialization=true).
--- IF NOT EXISTS keeps it idempotent across restarts (ddl-auto=update).
+-- Composite unique indexes (IF NOT EXISTS makes them idempotent).
 CREATE UNIQUE INDEX IF NOT EXISTS ux_units_course_running ON units (course_id, running_number);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tests_course_running ON tests (course_id, running_number);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_course_users_user_course ON course_users (user_id, course_id);

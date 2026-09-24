@@ -10,37 +10,57 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back to Course runs</a>
         </div>
 
         <div class="grid grid-2 mb">
             <div class="card">
-                <label>Start Date</label>
+                <label>Semester</label>
+                <p th:text="${run.semester != null ? run.semester : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Study program</label>
+                <p th:text="${run.studyProgram != null ? run.studyProgram : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Course level</label>
+                <p th:text="${run.courseLevel != null ? run.courseLevel : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Instructor</label>
+                <p th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Status</label>
+                <span class="status">
+                    <span th:switch="${run.status?.label}" class="status-badge">
+                        <span th:case="'Active'" class="status status-blue">Active</span>
+                        <span th:case="'Completed'" class="status status-green">Completed</span>
+                        <span th:case="'Demo'" class="status status-grey">Demo</span>
+                    </span>
+                </span>
+            </div>
+            <div class="card">
+                <label>Start date</label>
                 <p th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</p>
             </div>
             <div class="card">
-                <label>End Date</label>
+                <label>End date</label>
                 <p th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</p>
             </div>
             <div class="card">
                 <label>Weeks</label>
                 <p th:text="${run.weeks}">12</p>
             </div>
-            <div class="card">
-                <label>Enrollments</label>
-                <p th:text="${enrollments.size()}">0</p>
-            </div>
         </div>
 
-        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="flex mb" style="gap: 0.75rem;">
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+               class="btn btn-primary">Create test dates</a>
         </div>
 
         <h2>Test Dates</h2>
-        <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}">Create test dates</a>
-        </div>
+        <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.</div>
         <table th:unless="${testDates.isEmpty()}">
             <thead>
                 <tr>
@@ -59,7 +79,7 @@
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>

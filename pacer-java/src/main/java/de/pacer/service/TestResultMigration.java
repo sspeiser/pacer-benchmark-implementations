@@ -37,11 +37,16 @@ public class TestResultMigration implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        boolean migrated = migrate();
-        if (migrated) {
-            log.info("Migrated test results from points to percentage.");
-        } else {
-            log.info("No test-result migration needed.");
+        try {
+            boolean migrated = migrate();
+            if (migrated) {
+                log.info("Migrated test results from points to percentage.");
+            } else {
+                log.info("No test-result migration needed.");
+            }
+        } catch (SQLException e) {
+            // Points column may not exist yet — that's fine.
+            log.info("Test result migration skipped: {}.", e.getMessage());
         }
     }
 
