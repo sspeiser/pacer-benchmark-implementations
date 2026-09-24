@@ -1,6 +1,6 @@
 {{define "courses/testdates.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Test dates — {{$run.Title}} – Pacer{{end}}
 
 {{define "content"}}
 {{$run := index .Data "Run"}}
@@ -81,7 +81,7 @@
 </div>
 
 <div class="mt">
-    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
-    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">Schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview class="btn">← Back to course run</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">Course runs</a>
 </div>
 {{end}}

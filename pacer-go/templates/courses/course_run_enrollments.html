@@ -1,0 +1,65 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments — {{$run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$slug := .Course.Slug}}
+{{$run := index .Data "Run"}}
+{{$enrolledParticipants := index .Data "EnrolledParticipants"}}
+{{$candidates := index .Data "CandidateParticipants"}}
+
+<h1>Enrollments — {{$run.Title}}</h1>
+
+<div class="mb">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn btn-secondary" style="font-size:0.8rem;">← Back to run</a>
+</div>
+
+<h2>Enrolled Participants</h2>
+{{if not $enrolledParticipants}}
+<p class="muted">No participants enrolled in this run.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Email</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolledParticipants}}
+    <tr>
+        <td>{{.User.Email}}</td>
+        <td>{{formatDate .CRE.EnrolledAt}}</td>
+        <td>
+            <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.User.ID}}/"> style="display:inline;">
+                <button type="submit" class="btn" style="color:var(--danger);">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<h2 class="mt">Enroll Participant</h2>
+{{if not $candidates}}
+<p class="muted">No more participants to enroll.</p>
+{{else}}
+<form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">
+    <div class="field">
+        <label for="course_user_id">Select participant</label>
+        <select name="course_user_id" id="course_user_id">
+            {{range $candidates}}
+            <option value="{{.ID}}">{{.Display}}</option>
+            {{end}}
+        </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Enroll</button>
+</form>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}
