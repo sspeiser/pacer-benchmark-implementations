@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -54,6 +55,11 @@ func runMigrations(database *sql.DB) error {
 	// Migration: Convert existing points values to percentage scores.
 	if err := convertPointsToPercentages(database); err != nil {
 		return fmt.Errorf("convert points to percentages: %w", err)
+	}
+
+	// Migration: Add identity-bearing columns to course_runs.
+	if err := addCourseRunIdentityColumns(database); err != nil {
+		return fmt.Errorf("add course run identity columns: %w", err)
 	}
 
 	return nil
@@ -149,5 +155,81 @@ func convertPointsToPercentages(database *sql.DB) error {
 	}
 
 	log.Printf("Migration: converted %d test results from points to percentages (%d warnings)", converted, warned)
+	return nil
+}
+
+// columnExists checks whether a column exists on a table.
+func columnExists(database *sql.DB, table, column string) bool {
+	var count int
+	err := database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('` + table + `') WHERE name = '` + column + `'`).Scan(&count)
+	if err != nil || count == 0 {
+		return false
+	}
+	return true
+}
+
+// addCourseRunIdentityColumns adds semester, study_program, course_level,
+// instructor_id, and status columns to the course_runs table.
+// Existing runs get their status set based on whether their end_date has passed.
+func addCourseRunIdentityColumns(database *sql.DB) error {
+	// Add semester column if missing
+	if !columnExists(database, "course_runs", "semester") {
+		_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT DEFAULT NULL`)
+		if err != nil {
+			return fmt.Errorf("add semester column: %w", err)
+		}
+		log.Println("Migration: added semester column to course_runs")
+	}
+
+	// Add study_program column if missing
+	if !columnExists(database, "course_runs", "study_program") {
+		_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT DEFAULT NULL`)
+		if err != nil {
+			return fmt.Errorf("add study_program column: %w", err)
+		}
+		log.Println("Migration: added study_program column to course_runs")
+	}
+
+	// Add course_level column if missing
+	if !columnExists(database, "course_runs", "course_level") {
+		_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT DEFAULT NULL`)
+		if err != nil {
+			return fmt.Errorf("add course_level column: %w", err)
+		}
+		log.Println("Migration: added course_level column to course_runs")
+	}
+
+	// Add instructor_id column if missing (FK to users)
+	if !columnExists(database, "course_runs", "instructor_id") {
+		_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER DEFAULT NULL REFERENCES users(id)`)
+		if err != nil {
+			return fmt.Errorf("add instructor_id column: %w", err)
+		}
+		log.Println("Migration: added instructor_id column to course_runs")
+	}
+
+	// Add status column if missing
+	if !columnExists(database, "course_runs", "status") {
+		_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+		if err != nil {
+			return fmt.Errorf("add status column: %w", err)
+		}
+		log.Println("Migration: added status column to course_runs")
+
+		// Set status for existing runs: completed if end_date has passed, active otherwise
+		now := time.Now().Format("2006-01-02")
+		_, err = database.Exec(`
+			UPDATE course_runs
+			SET status = CASE
+				WHEN end_date < ? THEN 'completed'
+				ELSE 'active'
+			END
+			WHERE status = 'active' AND end_date <= ?`, now, now)
+		if err != nil {
+			return fmt.Errorf("set initial run statuses: %w", err)
+		}
+		log.Println("Migration: set initial course run statuses based on end dates")
+	}
+
 	return nil
 }

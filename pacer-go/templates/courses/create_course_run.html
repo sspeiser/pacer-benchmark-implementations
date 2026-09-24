@@ -1,0 +1,75 @@
+{{define "courses/create_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}New Course Run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>New Course Run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="card">
+	<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/new">
+		<div class="grid grid-2">
+			<div class="field">
+				<label for="title">Title</label>
+				<input type="text" id="title" name="title" required>
+			</div>
+			<div class="field">
+				<label for="semester">Semester</label>
+				<input type="text" id="semester" name="semester" placeholder="e.g. Winter 2026/27">
+			</div>
+			<div class="field">
+				<label for="study_program">Study Program</label>
+				<input type="text" id="study_program" name="study_program" placeholder="e.g. B.Sc. Computer Science">
+			</div>
+			<div class="field">
+				<label for="course_level">Course Level</label>
+				<input type="text" id="course_level" name="course_level" placeholder="e.g. Beginner, Intermediate, Advanced">
+			</div>
+			<div class="field">
+				<label for="start_date">Start Date</label>
+				<input type="date" id="start_date" name="start_date" required>
+			</div>
+			<div class="field">
+				<label for="end_date">End Date</label>
+				<input type="date" id="end_date" name="end_date" required>
+			</div>
+			<div class="field">
+				<label for="weeks">Weeks</label>
+				<input type="number" id="weeks" name="weeks" min="1" max="52" value="12">
+			</div>
+			<div class="field">
+				<label for="test_date_count">Test Date Count</label>
+				<input type="number" id="test_date_count" name="test_date_count" min="0" max="52" value="6">
+			</div>
+			<div class="field">
+				<label for="status">Status</label>
+				<select id="status" name="status">
+					<option value="active">Active</option>
+					<option value="completed">Completed</option>
+					<option value="demo">Demo</option>
+				</select>
+			</div>
+			<div class="field">
+				<label for="instructor_id">Instructor</label>
+				<select id="instructor_id" name="instructor_id">
+					<option value="">— Unassigned —</option>
+					{{range (index .Data "Candidates")}}
+					<option value="{{.ID}}">{{.Username}}</option>
+					{{end}}
+				</select>
+			</div>
+		</div>
+		<div class="field">
+			<label>
+				<input type="checkbox" name="enrollment_open" value="1" checked>
+				Enrollment Open
+			</label>
+		</div>
+		<button type="submit" class="btn-primary">Create Course Run</button>
+	</form>
+</div>
+
+<div class="mt">
+	<a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Back to Course Runs</a>
+</div>
+{{end}}
