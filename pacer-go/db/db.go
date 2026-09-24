@@ -13,7 +13,10 @@ import (
 var schemaSQL string
 
 //go:embed migrate_points_to_score.sql
-var migrationSQL string
+var migrationPointsToScoreSQL string
+
+//go:embed migrate_course_run_identity.sql
+var migrationCourseRunIdentitySQL string
 
 var DB *sql.DB
 
@@ -41,6 +44,10 @@ func Open(path string) (*sql.DB, error) {
 	// Run data migrations
 	if err := migratePointsToScore(database); err != nil {
 		log.Printf("WARNING: migration points→score failed: %v", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		log.Printf("WARNING: migration course-run identity failed: %v", err)
 	}
 
 	log.Printf("Database opened: %s", path)
@@ -102,7 +109,7 @@ func migratePointsToScore(db *sql.DB) error {
 	}
 	defer tx.Rollback()
 
-	_, err = tx.Exec(migrationSQL)
+	_, err = tx.Exec(migrationPointsToScoreSQL)
 	if err != nil {
 		return fmt.Errorf("execute migration SQL: %w", err)
 	}
@@ -126,4 +133,40 @@ func getDivisor(runningNumber int) int {
 	default:
 		return 0
 	}
+}
+
+// migrateCourseRunIdentity adds identity-bearing columns (semester, study_program,
+// course_level, instructor_id, status) to the course_runs table.
+// It is idempotent: checks for column existence before adding.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if migration is needed by checking for the semester column
+	var count int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&count)
+	if err != nil {
+		return fmt.Errorf("check columns: %w", err)
+	}
+	if count > 0 {
+		// Column already exists — migration already applied
+		return nil
+	}
+
+	log.Println("Migrating course_runs: adding identity columns (semester, study_program, course_level, instructor_id, status)")
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(migrationCourseRunIdentitySQL)
+	if err != nil {
+		return fmt.Errorf("execute migration SQL: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration tx: %w", err)
+	}
+
+	log.Println("Migration course-run identity complete")
+	return nil
 }
