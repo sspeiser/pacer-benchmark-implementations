@@ -105,6 +105,27 @@ func migrateTestResultPointsToPercentage(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRuns adds identity attributes and status to course_runs.
+func migrateCourseRuns(database *sql.DB) error {
+	hasStatus, err := hasColumn(database, "course_runs", "status")
+	if err != nil || hasStatus { return err }
+
+	log.Println("Migrating course_runs: adding identity attributes...")
+
+	database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`)
+	database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`)  
+	database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`)
+	database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`)
+	database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'Active'`)
+
+	result, _ := database.Exec(`UPDATE course_runs SET status = CASE WHEN date(end_date) < date('now') THEN 'Completed' ELSE 'Active' END`)
+	if rows, _ := result.RowsAffected(); rows > 0 {
+		log.Printf("Migrated %d course run(s)", rows)
+	}
+
+	return nil
+}
+
 func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	rows, err := database.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
 	if err != nil {

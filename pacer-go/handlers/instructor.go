@@ -408,9 +408,11 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		rows, err := db.Query(`
-			SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks,
-			       test_date_count, enrollment_open
-			FROM course_runs WHERE course_id = ? ORDER BY start_date ASC`, course.ID)
+			SELECT id, course_id, title, semester, study_program, course_level, instructor_id, status,
+			       start_date, end_date, weeks, excluded_weeks, test_date_count, enrollment_open
+			FROM course_runs WHERE course_id = ? ORDER BY 
+				CASE WHEN semester IS NULL OR semester = '' THEN 1 ELSE 0 END ASC,
+				semester DESC, study_program ASC, course_level ASC`, course.ID)
 		if err != nil {
 			http.Error(w, "db error", http.StatusInternalServerError)
 			return
