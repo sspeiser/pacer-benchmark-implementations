@@ -75,4 +75,14 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
      */
     @Query("SELECT r FROM CourseRun r WHERE r.status IS NULL OR r.status = ''")
     List<CourseRun> findRunsMissingStatus();
+
+    /**
+     * Eagerly loads course AND instructor so callers can access run.getCourse() and
+     * run.getInstructor() without open-in-view.
+     */
+    @Query("SELECT DISTINCT r FROM CourseRun r " +
+           "LEFT JOIN FETCH r.course " +
+           "LEFT JOIN FETCH r.instructor " +
+           "WHERE r.id = :id")
+    Optional<CourseRun> findWithCourseAndInstructorById(@Param("id") Long id);
 }
