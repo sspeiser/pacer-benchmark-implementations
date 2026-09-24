@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math"
 	"time"
 
@@ -629,6 +630,172 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 
 	return
+}
+
+// RunParticipantStats holds per-participant figures for a single run's overview.
+type RunParticipantStats struct {
+	UserID      int64
+	Username    string
+	Email       string
+	UnitsDone   int
+	TotalUnits  int
+	TestsDone   int
+	TotalTests  int
+	Failed      int
+	NextUnit    string // "Unit N: title" or "" if none
+	NextTest    string // "Test N: title" or "" if none
+	Status      string // GREEN, YELLOW, RED
+}
+
+// GetRunEnrolledUserIDs returns the user IDs enrolled in a specific course run.
+func (p *ProgressCalculator) GetRunEnrolledUserIDs(runID int64) ([]int64, error) {
+	rows, err := p.db.Query(`
+		SELECT cre.user_id FROM course_run_enrollments cre
+		WHERE cre.course_run_id = ?
+		ORDER BY cre.user_id`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ComputeRunParticipantStats computes per-participant progress figures scoped to a single run.
+func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int64) (*RunParticipantStats, error) {
+	stats := &RunParticipantStats{
+		UserID: userID,
+	}
+
+	// Load user info
+	err := p.db.QueryRow(`SELECT username, email FROM users WHERE id = ?`, userID).Scan(&stats.Username, &stats.Email)
+	if err != nil {
+		return nil, err
+	}
+
+	// Get the run to determine pace: look up the course_user for this user in the course
+	var pace string
+	err = p.db.QueryRow(`SELECT cu.pace FROM course_users cu WHERE cu.user_id = ? AND cu.course_id = ?`,
+		userID, p.course.ID).Scan(&pace)
+	if err != nil {
+		return nil, err
+	}
+
+	// Build schedule for just this one run to compute due dates
+	var run models.CourseRun
+	var excludedJSON string
+	err = p.db.QueryRow(`
+		SELECT id, course_id, title, start_date, end_date, weeks, excluded_weeks, test_date_count
+		FROM course_runs WHERE id = ?`, runID).Scan(
+		&run.ID, &run.CourseID, &run.Title, &run.StartDate, &run.EndDate,
+		&run.Weeks, &excludedJSON, &run.TestDateCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	json.Unmarshal([]byte(excludedJSON), &run.ExcludedWeeks)
+
+	singleRuns := []models.CourseRun{run}
+	numRequired := p.course.NumRunsForPace(pace)
+	weekToDate, realWeeks, phantomWeeks := buildSchedule(singleRuns, numRequired)
+	projectedTotalWeeks := realWeeks + phantomWeeks
+
+	// Load units and compute due dates scoped to this run
+	units, err := p.loadUnits()
+	if err != nil {
+		return nil, err
+	}
+	stats.TotalUnits = len(units)
+	dueDates := computeUnitDueDates(units, weekToDate, projectedTotalWeeks, pace)
+
+	// Load unit progress for user
+	progressMap, err := p.loadUnitProgressMap(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	stats.NextUnit = ""
+	overdueUnitsCount := 0
+	for _, unit := range units {
+		prog := progressMap[unit.ID]
+		if prog != nil && prog.FinishedAt != nil {
+			stats.UnitsDone++
+		} else if stats.NextUnit == "" {
+			stats.NextUnit = fmt.Sprintf("Unit %d: %s", unit.RunningNumber, unit.Title)
+		}
+		due := dueDates[unit.ID]
+		if prog == nil || prog.FinishedAt == nil {
+			if due != nil && now.After(*due) {
+				overdueUnitsCount++
+			}
+		}
+	}
+
+	// Load tests and compute status scoped to this run
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+	stats.TotalTests = len(tests)
+
+	// Build test due dates from unit due dates (tests are after specific units)
+	testDueDateByID := make(map[int64]*time.Time)
+	for _, u := range units {
+		testDueDateByID[u.ID] = dueDates[u.ID]
+	}
+
+	regMap, resultMap, _, err := p.loadTestRegistrationData(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	stats.NextTest = ""
+	overdueTestsCount := 0
+	for _, test := range tests {
+		due := testDueDateByID[test.AfterUnitID]
+		reg := regMap[test.ID]
+		var res *models.TestResult
+		if reg != nil {
+			res = resultMap[reg.ID]
+		}
+
+		hasResult := res != nil && res.Passed != nil
+		if hasResult {
+			stats.TestsDone++
+			if !*res.Passed {
+				stats.Failed++
+			}
+		} else if stats.NextTest == "" {
+			stats.NextTest = fmt.Sprintf("Test %d: %s", test.RunningNumber, test.Title)
+		}
+
+		// Overdue check
+		if due != nil && now.After(*due) {
+			if reg == nil || (res == nil || res.Passed == nil || !*res.Passed) {
+				overdueTestsCount++
+			}
+		}
+	}
+
+	// Compute RAG status
+	if overdueUnitsCount >= 4 || overdueTestsCount >= 2 {
+		stats.Status = ParticipantRed
+	} else if overdueUnitsCount >= 2 || overdueTestsCount >= 1 {
+		stats.Status = ParticipantYellow
+	} else {
+		stats.Status = ParticipantGreen
+	}
+
+	return stats, nil
 }
 
 // WeekEntry represents a single week in the course run schedule grid.

@@ -33,6 +33,18 @@ type PageData struct {
 	Data       map[string]any
 }
 
+// ActiveRunsForSidebar returns the list of active runs for the current user's
+// instructor sidebar entries. Call from any handler that passes PageData to a template.
+func ActiveRunsForSidebar(db *sql.DB, pageData PageData) []models.CourseRun {
+	if pageData.User == nil || pageData.Course == nil {
+		return nil
+	}
+	if pageData.CourseUser == nil || !pageData.CourseUser.IsInstructor {
+		return nil
+	}
+	return loadActiveInstructorRuns(db, pageData.Course.ID, pageData.User.ID)
+}
+
 // FlashMessage is a single-use UI notification.
 type FlashMessage struct {
 	Type    string // success, error, warning, info
