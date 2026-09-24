@@ -27,7 +27,7 @@
 {{if not $participants}}
 <p class="muted">No participants enrolled in this run yet.</p>
 {{else}}
-<table>
+<table id="participant-table">
     <thead>
         <tr>
             <th>Name</th>
@@ -35,9 +35,10 @@
             <th>Email</th>
             <th>Units</th>
             <th>Tests</th>
-            <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -49,14 +50,39 @@
         <td>{{.User.Email}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
-        <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{.TotalFailures}}</td>
+        <td>{{if .NextTestID}}{{.OpenFailures}}{{else}}—{{end}}</td>
+        <td>{{if .DaysSinceLastAttended}}{{.DaysSinceLastAttended}}{{else}}—{{end}}</td>
+        <td>{{if .HasFutureRegistration}}✓{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
     </tr>
     {{end}}
     </tbody>
 </table>
+
+{{$summary := index .Data "Summary"}}
+{{if $summary}}
+<h2>This run's next-test distribution</h2>
+<table id="next-test-summary">
+    <caption>Next-test distribution for this run</caption>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $summary}}
+    <tr>
+        <td>{{.TestNum}} – {{.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.SecondPlus}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
 {{end}}
 
 <div class="mt">
