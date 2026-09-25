@@ -1,13 +1,101 @@
-"""
-Forms for the courses app.
-
-This module contains Django forms for handling user input
-in course management views.
-"""
-
-
+import re
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+User = get_user_model()
+
+
+class CourseRunForm(forms.Form):
+    """Form for creating and editing course runs."""
+
+    title = forms.CharField(
+        label="Title",
+        max_length=255,
+        widget=forms.TextInput(),
+    )
+    semester = forms.CharField(
+        label="Semester",
+        max_length=10,
+        required=False,
+        widget=forms.TextInput(),
+    )
+    study_program = forms.ChoiceField(
+        label="Study program",
+        choices=[("", "—"), ("BIF", "BIF"), ("BWI", "BWI")],
+        required=False,
+    )
+    course_level = forms.ChoiceField(
+        label="Course level",
+        choices=[("", "—"), ("PRO-1", "PRO-1"), ("PRO-2", "PRO-2")],
+        required=False,
+    )
+    instructor = forms.ModelChoiceField(
+        label="Instructor",
+        queryset=User.objects.none(),
+        required=False,
+        to_field_name="username",
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        choices=[("active", "Active"), ("completed", "Completed"), ("demo", "Demo")],
+        initial="active",
+    )
+    start_date = forms.DateField(
+        label="Start date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    end_date = forms.DateField(
+        label="End date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    weeks = forms.IntegerField(
+        label="Weeks",
+        initial=12,
+        min_value=1,
+    )
+    excluded_weeks = forms.CharField(
+        label="Excluded weeks (comma-separated week numbers)",
+        required=False,
+        initial="",
+    )
+    test_date_count = forms.IntegerField(
+        label="Test date count",
+        initial=6,
+        min_value=0,
+    )
+
+    SEMESTER_PATTERN = re.compile(r"^\d{4}-(SS|WS)$")
+
+    def __init__(self, *args, course=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.course = course
+        self._populate_instructor_field()
+
+    def _populate_instructor_field(self):
+        """Populate instructor field with staff users + course instructors."""
+        if self.course is None:
+            return
+        qs = User.objects.filter(
+            Q(is_staff=True) | Q(
+                course_users__course=self.course, course_users__is_instructor=True
+            )
+        ).distinct().order_by("username")
+        self.fields["instructor"].queryset = qs
+
+    def clean(self):
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester", "")
+        status = cleaned_data.get("status", "active")
+        # Empty semester is allowed (Needs review)
+        if semester and status != "demo":
+            if not self.SEMESTER_PATTERN.match(semester):
+                self.add_error(
+                    "semester",
+                    "Semester must look like 2026-WS or 2026-SS.",
+                )
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):
