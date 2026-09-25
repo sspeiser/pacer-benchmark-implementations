@@ -14,25 +14,50 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Add participant form #}
+<form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant" class="mb">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="flex flex-gap">
+    <select name="user_id" id="add_participant_select" required>
+      <option value="">— Choose participant —</option>
+      {% for cu in all_participants %}
+        <option value="{{ cu.user_id }}">{{ cu.user.username or cu.user.email }}</option>
+      {% endfor %}
+    </select>
+    <select name="test_id" id="add_test_select">
+      <option value="">— Next test (default) —</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </div>
+</form>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
-          <tr>
+          {# Get next-not-yet-passed for this participant #}
+          {% set nyp = nyp_map.get(reg.user_id) %}
+          <tr data-registration-id="{{ reg.id }}">
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,6 +78,23 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <div class="flex flex-gap change-test-cell" data-user-id="{{ reg.user_id }}">
+                <select name="new_test_id" class="change-test-select" data-reg-id="{{ reg.id }}"{% if nyp is none %} required{% endif %}>
+                  {% if nyp is not none %}
+                    {% for t in tests %}
+                      <option value="{{ t.id }}"{% if t.id == nyp.id %} selected{% endif %}>{{ t.title }}</option>
+                    {% endfor %}
+                  {% else %}
+                    <option value="" disabled selected>Choose test…</option>
+                    {% for t in tests %}
+                      <option value="{{ t.id }}">{{ t.title }}</option>
+                    {% endfor %}
+                  {% endif %}
+                </select>
+                <button type="button" class="btn btn-small change-test-btn">Change test</button>
+              </div>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
@@ -64,7 +106,50 @@
     </div>
   </form>
 {% else %}
-  <div class="alert alert-info">No participants registered for this test date.</div>
+  <div class="alert alert-info">No participants registered for this test date yet.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+(function() {
+  var csrfToken = "{{ csrf_token }}";
+  var baseUrl = "/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results";
+
+  document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var cell = btn.closest('.change-test-cell');
+      var row = cell.closest('tr');
+      var regId = row.dataset.registrationId;
+      var select = row.querySelector('.change-test-select');
+      var newTestId = select.value;
+
+      if (!newTestId) {
+        alert('Please choose a test.');
+        return;
+      }
+
+      // Create a hidden form and submit it
+      var form = document.createElement('form');
+      form.method = 'POST';
+      form.action = baseUrl + '/' + regId + '/change-test';
+      form.style.display = 'none';
+
+      var csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = 'csrf_token';
+      csrfInput.value = csrfToken;
+      form.appendChild(csrfInput);
+
+      var testInput = document.createElement('input');
+      testInput.type = 'hidden';
+      testInput.name = 'new_test_id';
+      testInput.value = newTestId;
+      form.appendChild(testInput);
+
+      document.body.appendChild(form);
+      form.submit();
+    });
+  });
+})();
+</script>
 {% endblock %}
