@@ -303,6 +303,7 @@ func parseTemplates() (*template.Template, error) {
 		"add": func(a, b int) int { return a + b },
 		"sub": func(a, b int) int { return a - b },
 		"mul": func(a, b int) int { return a * b },
+		"ge":  func(a, b int) bool { return a >= b },
 		"pct": func(a, b int) int {
 			if b == 0 {
 				return 0
