@@ -1,13 +1,12 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Test Dates – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Test Dates – {{ course_run.title }} – Pacer{% endblock %}
 
 {% block content %}
+<h1>Test dates \u2014 {{ course_run.title }}</h1>
+
 <div class="flex flex-between mb">
-  <div>
-    <h1>Test Dates</h1>
-    <p class="muted">{{ course_run.title }}</p>
-  </div>
+  <div></div>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/create-test-dates/" role="button">Create test dates</a>
 </div>
 
@@ -43,5 +42,5 @@
   <div class="alert alert-info">No test dates yet. <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/create-test-dates/">Create test dates</a></div>
 {% endif %}
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 {% endblock %}

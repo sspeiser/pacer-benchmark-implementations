@@ -1,0 +1,57 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments – {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Enrollments \u2014 {{ course_run.title }}</h1>
+
+<div class="mt">
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" id="enroll-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="flex" style="gap:0.5rem; align-items:center;">
+      <label for="course_user_id">Enroll participant:</label>
+      <select name="course_user_id" id="course_user_id" required>
+        <option value="">— Select a participant —</option>
+        {% for cu in available_participants %}
+          <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn">Enroll</button>
+    </div>
+  </form>
+</div>
+
+{% if enrollments %}
+  <table class="mt">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Pace</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in enrollments %}
+        {% set enrollment = item.enrollment %}
+        <tr>
+          <td>{{ enrollment.user.full_name }}</td>
+          <td>{{ enrollment.user.email }}</td>
+          <td>{{ item.pace }}</td>
+          <td>
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user.id }}/remove/" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn" style="font-size:0.85rem;padding:0.25rem 0.75rem;color:var(--danger)"
+                onclick="return confirm('Remove this participant from the run?')">Remove from run</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted mt">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
+{% endblock %}
