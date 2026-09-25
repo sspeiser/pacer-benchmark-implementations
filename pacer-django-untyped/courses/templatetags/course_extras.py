@@ -11,3 +11,9 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def concat(string, arg):
+    """Concatenate string with argument."""
+    return f"{string}{arg}"
