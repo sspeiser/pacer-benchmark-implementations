@@ -57,9 +57,8 @@
           <td>{{ p.passed_tests }}</td>
           <td>{{ p.total_tests }}</td>
           <td>
-            {% set failed = p.overdue_tests %}
-            {% if failed > 0 %}
-              <span class="status status-red">{{ failed }}</span>
+            {% if p.failed_tests > 0 %}
+              <span class="status status-red">{{ p.failed_tests }}</span>
             {% else %}
               <span class="muted">0</span>
             {% endif %}

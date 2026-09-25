@@ -989,16 +989,20 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        # Only update percentage if a value was explicitly provided
+        percentage_changed = percentage is not None
+
         if reg.result:
-            if percentage is not None:
+            if percentage_changed:
                 if percentage < 0 or percentage > 100:
                     redirect = RedirectResponse(
                         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/results/", status_code=302
                     )
                     add_flash(redirect, request, "Score must be between 0 and 100.", "error")
                     return redirect
+            if percentage_changed:
+                reg.result.percentage = percentage
             reg.result.attended = attended
-            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -1533,16 +1537,20 @@ async def test_results_post_legacy(
         elif passed_str == "false":
             passed = False
 
+        # Only update percentage if a value was explicitly provided
+        percentage_changed = percentage is not None
+
         if reg.result:
-            if percentage is not None:
+            if percentage_changed:
                 if percentage < 0 or percentage > 100:
                     redirect = RedirectResponse(
                         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/results/", status_code=302
                     )
                     add_flash(redirect, request, "Score must be between 0 and 100.", "error")
                     return redirect
+            if percentage_changed:
+                reg.result.percentage = percentage
             reg.result.attended = attended
-            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
