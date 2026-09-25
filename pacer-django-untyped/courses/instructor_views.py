@@ -1206,8 +1206,8 @@ def course_run_overview(
             due_date = test_schedule.get(test.id)
             reg = user_registrations.get(test.id)  # Best result across all runs
 
-            is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-            is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+            is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed == True
+            is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed == False
 
             if is_failed:
                 tests_failed += 1
