@@ -429,11 +429,27 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        // Aggregate test registrations across ALL non-demo-run enrollments.
+        List<TestRegistration> allRegistrations =
+                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
+
+        // Per-test: best result across all runs (passed=true beats everything).
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        Map<Long, TestResult> bestResultByTestId = new HashMap<>();
+        for (TestRegistration tr : allRegistrations) {
+            Long testId = tr.getTest().getId();
+            registrationByTestId.put(testId, tr);
+            Optional<TestResult> resOpt = testResultRepository.findByTestRegistration(tr);
+            if (resOpt.isPresent()) {
+                TestResult res = resOpt.get();
+                Boolean current = bestResultByTestId.containsKey(testId) ? bestResultByTestId.get(testId).getPassed() : null;
+                // passed=true wins; otherwise keep existing result.
+                if (Boolean.TRUE.equals(res.getPassed())) {
+                    bestResultByTestId.put(testId, res);
+                } else if (!bestResultByTestId.containsKey(testId)) {
+                    bestResultByTestId.put(testId, res);
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -442,16 +458,14 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            TestResult result = bestResultByTestId.getOrDefault(test.getId(), null);
+            // Use the schedule to determine due date.
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 
-        // Test dates per course run (for enrollment info)
+        // Test dates per course run (for enrollment info).
         Map<Long, List<TestDate>> testDatesByCourseRunId = new HashMap<>();
         for (CourseRun run : runs) {
             testDatesByCourseRunId.put(run.getId(), testDateRepository.findByCourseRunOrderByScheduledAt(run));
