@@ -483,6 +483,21 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		// Cross-run aggregated test results: aggregate by test number across all runs.
+		crossRunResults, crossErr := pc.AggregateTestsAcrossRuns(user.ID)
+		if crossErr == nil {
+			for i := range tests {
+				aggr, ok := crossRunResults[tests[i].Test.RunningNumber]
+				if ok && aggr.HasResult {
+					if aggr.Passed {
+						tests[i].Status = services.StatusPassedOnTime
+					} else {
+						tests[i].Status = services.StatusFailed
+					}
+				}
+			}
+		}
+
 		// Load course runs with enrollment status
 		type CourseRunItem struct {
 			Run        models.CourseRun
@@ -549,7 +564,7 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "tests",
 			Data: map[string]any{
-				"Tests":    tests,
+				"Tests":      tests,
 				"CourseRuns": runItems,
 			},
 		})

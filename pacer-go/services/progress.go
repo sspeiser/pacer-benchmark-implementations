@@ -631,6 +631,59 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	return
 }
 
+// CrossRunTestAggregation aggregates test results across ALL runs a user has been enrolled in.
+// For each test (by running_number), it picks the best result: passed beats failed.
+type CrossRunTestResult struct {
+	Passed bool // true if any result shows pass
+	HasResult  bool // true if any graded result exists at all
+}
+
+// AggregateTestsAcrossRuns returns a map from test.running_number to aggregated result.
+// Excludes registrations tied to Demo course runs (Requirement 6).
+func (p *ProgressCalculator) AggregateTestsAcrossRuns(userID int64) (map[int]CrossRunTestResult, error) {
+	rows, err := p.db.Query(`
+		SELECT DISTINCT t.running_number,
+		       COALESCE(MAX(CASE WHEN res.passed = 1 THEN 1 ELSE 0 END), 0) as best_passed,
+		       CASE WHEN MAX(res.id) IS NOT NULL THEN 1 ELSE 0 END as has_result
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
+		GROUP BY t.running_number`, userID, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := make(map[int]CrossRunTestResult)
+	for rows.Next() {
+		var runningNumber int
+		var bestPassed int64
+		var hasResult int64
+		if err := rows.Scan(&runningNumber, &bestPassed, &hasResult); err != nil {
+			return nil, err
+		}
+		result[runningNumber] = CrossRunTestResult{
+			Passed:    bestPassed == 1,
+			HasResult: hasResult == 1,
+		}
+	}
+	return result, rows.Err()
+}
+
+// CountEnrollmentsForUser counts how many non-Demo runs a user is enrolled in for the course.
+func (p *ProgressCalculator) CountEnrollmentsForUser(userID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'`,
+		userID, p.course.ID).Scan(&count)
+	return count, err
+}
+
 // WeekEntry represents a single week in the course run schedule grid.
 type WeekEntry struct {
 	WeekNum    int
