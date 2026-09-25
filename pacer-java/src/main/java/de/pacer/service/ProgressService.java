@@ -248,13 +248,30 @@ public class ProgressService {
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
         if (registration == null) {
+            // Never registered: not yet due or overdue
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+
+        // Student is registered for the test
+
         if (result != null) {
+            if (!result.isAttended()) {
+                // Absent — treated as "not taken". Attendance is authoritative:
+                // never reported as failed regardless of any stray pass/fail value.
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+
+            // Student attended — check pass/fail result
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+            // Attended but no pass/fail recorded — awaiting a grade, never overdue
+            return TestStatus.REGISTERED;
         }
+
+        // Registered but no result recorded yet — awaiting a grade, never overdue
         return TestStatus.REGISTERED;
     }
 
@@ -290,6 +307,7 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int testsFailed,
             ParticipantStatus status
     ) {}
 
@@ -373,9 +391,9 @@ public class ProgressService {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result2 = testResultRepository.findByTestRegistration(tr);
                 if (result2.isPresent()) {
-                    if (Boolean.TRUE.equals(result2.get().getPassed())) {
+                    if (result2.get().isAttended() && Boolean.TRUE.equals(result2.get().getPassed())) {
                         passedTestIds.add(tr.getTest().getId());
-                    } else if (Boolean.FALSE.equals(result2.get().getPassed())) {
+                    } else if (result2.get().isAttended() && Boolean.FALSE.equals(result2.get().getPassed())) {
                         failedTestIds.add(tr.getTest().getId());
                     }
                 }
@@ -492,12 +510,23 @@ public class ProgressService {
                     testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             Set<Long> passedTestIds = new HashSet<>();
+            Set<Long> failedTestIds = new HashSet<>();
             for (TestRegistration tr : registrations) {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
-                    passedTestIds.add(tr.getTest().getId());
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) {
+                        passedTestIds.add(tr.getTest().getId());
+                    } else if (result.get().isAttended() && Boolean.FALSE.equals(result.get().getPassed())) {
+                        failedTestIds.add(tr.getTest().getId());
+                    }
                 }
+            }
+
+            // A test is "failed" only if attended-and-graded-as-fail and no pass result for it.
+            int failed = 0;
+            for (Long testId : failedTestIds) {
+                if (!passedTestIds.contains(testId)) failed++;
             }
 
             int registered = registrationByTestId.size();
@@ -529,7 +558,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, overall));
         }
         return rows;
     }

@@ -440,7 +440,7 @@ public class CourseController {
         for (TestRegistration tr : allRegistrations) {
             registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-            if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
+            if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) {
                 passedTestIds.add(tr.getTest().getId());
             }
         }
@@ -456,9 +456,10 @@ public class CourseController {
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
             }
 
-            // Cross-run aggregation: if the user passed this test in any run, show as passed.
+            // Cross-run aggregation: if the user attended-and-passed this test in any run, show as passed.
             if (passedTestIds.contains(test.getId()) && result != null) {
                 result.setPassed(true);
+                result.setAttended(true);
             }
 
             LocalDateTime due = testSchedule.get(test.getId());
