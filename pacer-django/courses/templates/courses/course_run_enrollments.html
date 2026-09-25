@@ -15,6 +15,13 @@
     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn btn-secondary">Back to course run</a>
 </div>
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-info mb-2">
+    Only instructors can change enrollments.
+</div>
+{% endif %}
+
+{% if ctx.is_instructor %}
 <section class="mb-2">
     <h2>Enroll participant</h2>
     <form method="post" class="flex" style="gap: 0.5rem; align-items: flex-end;">
@@ -33,6 +40,7 @@
 </section>
 
 <hr class="mb-2"/>
+{% endif %}
 
 <section>
     <h2>Enrolled participants</h2>
@@ -43,7 +51,9 @@
             <tr>
                 <th>Username</th>
                 <th>Email</th>
+                {% if ctx.is_instructor %}
                 <th>Actions</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -51,6 +61,7 @@
         <tr>
             <td>{{ enrollment.user.username }}</td>
             <td>{{ enrollment.user.email }}</td>
+            {% if ctx.is_instructor %}
             <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 <form method="post" style="display: inline;">
                     {% csrf_token %}
@@ -71,6 +82,7 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
         {% endfor %}
         </tbody>
