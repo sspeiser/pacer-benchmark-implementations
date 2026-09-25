@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Edit course run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        
+        <h1>Edit course run</h1>
+
+        <div class="card container-md">
+            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}(slug=${course.slug},id=${run.id})}"
+                  method="post" id="runForm">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <!-- Title -->
+                <div class="field">
+                    <label for="title">Title</label>
+                    <input type="text" id="title" name="title" required
+                           th:value="${submittedTitle ?: run.title}"/>
+                </div>
+
+                <!-- Semester -->
+                <div class="field">
+                    <label for="semester">Semester</label>
+                    <input type="text" id="semester" name="semester"
+                           placeholder="e.g. 2026-WS or 2026-SS"
+                           th:value="${submittedSemester ?: run.semester}"/>
+                    <p class="small muted" id="semesterHelp">Format: YYYY-SS or YYYY-WS (e.g. 2026-WS). Skipped for Demo runs.</p>
+                </div>
+
+                <!-- Study Program -->
+                <div class="field">
+                    <label for="studyProgram">Study program</label>
+                    <select id="studyProgram" name="study_program">
+                        <option value="">— None —</option>
+                        <option th:each="sp : ${studyPrograms}" 
+                                th:value="${sp}" 
+                                th:text="${sp}"
+                                th:selected="${submittedStudyProgram != null ? submittedStudyProgram == sp : run.studyProgram == sp}"></option>
+                    </select>
+                </div>
+
+                <!-- Course Level -->
+                <div class="field">
+                    <label for="courseLevel">Course level</label>
+                    <select id="courseLevel" name="course_level">
+                        <option value="">— None —</option>
+                        <option th:each="cl : ${courseLevels}" 
+                                th:value="${cl}" 
+                                th:text="${cl}"
+                                th:selected="${submittedCourseLevel != null ? submittedCourseLevel == cl : run.courseLevel == cl}"></option>
+                    </select>
+                </div>
+
+                <!-- Instructor -->
+                <div class="field">
+                    <label for="instructor">Instructor</label>
+                    <select id="instructor" name="instructor">
+                        <option value="">— None —</option>
+                        <option th:each="inst : ${instructors}" 
+                                th:value="${inst.id}" 
+                                th:text="${inst.username}"
+                                th:selected="${submittedInstructor != null && submittedInstructor == inst.id.toString() : (run.instructor != null and run.instructor.id == inst.id)}"></option>
+                    </select>
+                </div>
+
+                <!-- Status -->
+                <div class="field">
+                    <label for="status">Status</label>
+                    <select id="status" name="status">
+                        <option value="active" th:selected="${submittedStatus != null ? submittedStatus == 'active' : run.status.name().toLowerCase() == 'active'}">Active</option>
+                        <option value="completed" th:selected="${submittedStatus != null ? submittedStatus == 'completed' : run.status.name().toLowerCase() == 'completed'}">Completed</option>
+                        <option value="demo" th:selected="${submittedStatus != null ? submittedStatus == 'demo' : run.status.name().toLowerCase() == 'demo'}">Demo</option>
+                    </select>
+                </div>
+
+                <!-- Start Date -->
+                <div class="field">
+                    <label for="startDate">Start date</label>
+                    <input type="date" id="startDate" name="startDate" required
+                           th:value="${submittedStartDate ?: #temporals.format(run.startDate, 'yyyy-MM-dd')}"/>
+                </div>
+
+                <!-- End Date -->
+                <div class="field">
+                    <label for="endDate">End date</label>
+                    <input type="date" id="endDate" name="endDate" required
+                           th:value="${submittedEndDate ?: #temporals.format(run.endDate, 'yyyy-MM-dd')}"/>
+                </div>
+
+                <!-- Weeks -->
+                <div class="field">
+                    <label for="weeks">Weeks</label>
+                    <input type="number" id="weeks" name="weeks" th:value="${run.weeks}" min="1" max="52"/>
+                </div>
+
+                <!-- Excluded Weeks -->
+                <div class="field">
+                    <label for="excludedWeeks">Excluded weeks</label>
+                    <input type="text" id="excludedWeeks" name="excludedWeeks" 
+                           th:value="${run.excludedWeeks}"
+                           placeholder="e.g. [2, 5]"/>
+                </div>
+
+                <!-- Test Date Count -->
+                <div class="field">
+                    <label for="test_date_count">Test date count</label>
+                    <input type="number" id="test_date_count" name="test_date_count" th:value="${run.testDateCount}" min="1" max="52"/>
+                </div>
+
+                <!-- Semester validation errors -->
+                <div th:if="${errorMessage}" class="alert alert-error mt">
+                    <span th:text="${errorMessage}"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save</button>
+            </form>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const statusSelect = document.getElementById('status');
+    const semesterHelp = document.getElementById('semesterHelp');
+    
+    function updateSemesterHelp() {
+        const isDemo = statusSelect.value === 'demo';
+        if (isDemo) {
+            semesterHelp.textContent = 'Format validation skipped for Demo runs.';
+        } else {
+            semesterHelp.textContent = 'Format: YYYY-SS or YYYY-WS (e.g. 2026-WS).';
+        }
+    }
+    
+    statusSelect.addEventListener('change', updateSemesterHelp);
+    updateSemesterHelp();
+});
+</script>
+</body>
+</html>
