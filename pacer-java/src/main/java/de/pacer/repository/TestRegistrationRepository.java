@@ -27,6 +27,11 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
 
     boolean existsByTestDateCourseRunIdAndUser(Long courseRunId, User user);
 
+    /** Count distinct test running numbers a user has registered across all runs of the course. */
+    @Query("SELECT COUNT(DISTINCT reg.test.runningNumber) FROM TestRegistration reg " +
+           "WHERE reg.user = :user AND reg.testDate.courseRun.course.id = :courseId")
+    long countDistinctRegisteredTestsForUser(@Param("user") User user, @Param("courseId") Long courseId);
+
     // Eagerly loads user/testDate so callers can check reg.getUser()/reg.getTestDate()
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")

@@ -429,7 +429,12 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // Cross-run test result aggregation (Requirement 2):
+        // Aggregate pass/fail by test running number across ALL runs the user has ever been enrolled in.
+        Set<Integer> passedTestNumbers = testResultRepository.findPassedTestNumbersByUser(user, course.getId());
+        Set<Integer> failedTestNumbers = testResultRepository.findFailedTestNumbersByUser(user, course.getId());
+
+        // User's test registrations (for due date and registration tracking)
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
@@ -442,13 +447,28 @@ public class CourseController {
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
             TestRegistration reg = registrationByTestId.get(test.getId());
+            // For status calculation: use cross-run aggregated results
+            boolean isPassed = passedTestNumbers.contains(test.getRunningNumber());
+            boolean isFailed = failedTestNumbers.contains(test.getRunningNumber());
+            
             TestResult result = null;
             if (reg != null) {
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
             }
-            LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+
+            // Override status with cross-run aggregation: if passed in any run, show as passed
+            ProgressService.TestStatus status;
+            if (isPassed) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (isFailed) {
+                status = ProgressService.TestStatus.FAILED;
+            } else {
+                // Fall back to registration-based status
+                LocalDateTime due = testSchedule.get(test.getId());
+                status = progressService.calculateTestStatus(reg, result, due, now);
+            }
+
+            testRows.add(new TestRow(test, reg, result, testSchedule.get(test.getId()), status));
         }
 
         // Test dates per course run (for enrollment info)
