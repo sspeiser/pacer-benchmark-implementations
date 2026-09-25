@@ -24,6 +24,7 @@ const (
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
 	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusPendingGrade         = "PENDING_GRADE"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses
@@ -203,23 +204,50 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 }
 
 // testStatus computes the status of a test given its due date, registration, and result.
+// Attendance is authoritative: a recorded absence means the test was not taken —
+// it can become overdue but never fails. A registered/attended test without a
+// recorded pass/fail result is pending grade (never overdue, never failed).
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// No registration at all — unchanged behaviour.
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
-	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
-			}
-			return StatusPassedOnTime
-		}
-		return StatusFailed
+
+	// Registration exists but no result has been recorded yet.
+	// Spec: "A registered test with nothing recorded, past its due date,
+	// shows the awaiting-a-grade badge — not Failed and not Overdue."
+	if result == nil {
+		return StatusPendingGrade
 	}
-	return StatusRegisteredNotGraded
+
+	// Result exists — check pass/fail is actually recorded.
+	// No pass/fail decision = pending grade (even if attended, even if scored).
+	if result.Passed == nil {
+		return StatusPendingGrade
+	}
+
+	// Student was absent — attendance is authoritative.
+	// An absence is "not taken": not yet due → overdue when past due date.
+	if !result.Attended {
+		if dueDate == nil || now.Before(*dueDate) {
+			return StatusNotYetDue
+		}
+		return StatusOverdue
+	}
+
+	// Student attended AND a pass/fail result has been recorded.
+	if *result.Passed {
+		if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+			return StatusPassedLate
+		}
+		return StatusPassedOnTime
+	}
+
+	// Attended + graded as fail — this is the ONLY case that yields FAILED.
+	return StatusFailed
 }
 
 // ComputeUnitsWithStatus computes full status info for all units for a user.
@@ -678,14 +706,15 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 type CrossRunTestAgg struct {
 	TotalTests   int // number of distinct test running numbers in the course
 	Completed    int // tests with at least one passing result anywhere
-	Failed       int // tests where every recorded result is a failure (no pass found)
+	Failed       int // attended and graded as fail (not absent, not ungraded)
 	BestByNum    map[int]*bool // best pass/fail per running_number: true=passed, false=failed/none
 }
 
 // ComputeCrossRunTestAggregates aggregates test results by test running-number
 // across every run the user has been enrolled in. For each test number, if any
-// recorded result is a pass, the test counts as completed. If all recorded
-// results are failures, it counts as failed.
+// recorded result is a pass, the test counts as completed. A test counts as
+// failed only when the student attended and a failing grade was recorded.
+// Absences and ungraded results do not count toward failed.
 func (p *ProgressCalculator) ComputeCrossRunTestAggregates(userID int64) (*CrossRunTestAgg, error) {
 	// Load course tests to know total distinct numbers
 	rows, err := p.db.Query(`
@@ -714,7 +743,7 @@ func (p *ProgressCalculator) ComputeCrossRunTestAggregates(userID int64) (*Cross
 	for _, num := range testNums {
 		// Find ALL recorded results for this user for this test number, across all runs.
 		resRows, err := p.db.Query(`
-			SELECT res.passed FROM test_results res
+			SELECT res.attended, res.passed FROM test_results res
 			JOIN test_registrations tr ON tr.id = res.test_registration_id
 			JOIN tests t ON t.id = tr.test_id
 			WHERE tr.user_id = ? AND t.running_number = ? AND t.course_id = ?`,
@@ -724,18 +753,22 @@ func (p *ProgressCalculator) ComputeCrossRunTestAggregates(userID int64) (*Cross
 		}
 
 		var hasPass bool
-		var hasResult bool
+		var hasAttendedFail bool
 		for resRows.Next() {
+			var attended sql.NullInt64
 			var passed sql.NullInt64
-			if err := resRows.Scan(&passed); err != nil {
+			if err := resRows.Scan(&attended, &passed); err != nil {
 				continue
 			}
-			if passed.Valid && passed.Int64 == 1 {
+			// A pass counts as completed regardless of attendance.
+			if attended.Valid && passed.Valid && passed.Int64 == 1 {
 				hasPass = true
-				hasResult = true
-				break // found a pass – best outcome for this test number
-			} else if passed.Valid {
-				hasResult = true
+				break // found a pass — best outcome for this test number
+			}
+			// Only count as failed when the student actually attended
+			// AND an explicit failing grade was recorded.
+			if attended.Valid && attended.Int64 == 1 && passed.Valid && passed.Int64 == 0 {
+				hasAttendedFail = true
 			}
 		}
 		resRows.Close()
@@ -744,7 +777,7 @@ func (p *ProgressCalculator) ComputeCrossRunTestAggregates(userID int64) (*Cross
 			t := true
 			agg.BestByNum[num] = &t
 			agg.Completed++
-		} else if hasResult {
+		} else if hasAttendedFail {
 			f := false
 			agg.BestByNum[num] = &f
 			agg.Failed++
