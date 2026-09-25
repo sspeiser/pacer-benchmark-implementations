@@ -115,12 +115,13 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			User       models.User
+			Pace       string
+			GrantedAt  time.Time
+			Status     string
+			UnitsDone  int
 			TotalUnits int
+			FailedTests int
 		}
 
 		// Get total units count
@@ -147,6 +148,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			// Compute RAG status
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
+
+			// Count failed tests (attended + graded as fail only)
+			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
+			for _, t := range tests {
+				if t.Status == services.StatusFailed {
+					p.FailedTests++
+				}
+			}
 
 			participants = append(participants, p)
 		}
