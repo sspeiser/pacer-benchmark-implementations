@@ -1,0 +1,67 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Course Run / {{ course_run.title }} / Enrollments{% endblock %}
+
+{% block course_content %}
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<h1>Enrollments &mdash; {{ course_run.title }}</h1>
+
+<a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+
+<section style="margin-top: 1rem;">
+    <h2>Enroll participant</h2>
+    <form method="post" action="{% url 'courses:enroll_participant_in_run' course.slug course_run.id %}">
+        {% csrf_token %}
+        <div class="flex" style="gap: 0.5rem; align-items: end;">
+            <label>
+                Participant
+                <select name="course_user_id">
+                    {% for cp in available_participants %}
+                    <option value="{{ cp.id }}">{{ cp.user.username }} ({{ cp.user.email }})</option>
+                    {% empty %}
+                    <option disabled>No participants available</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="submit" class="btn-primary">Enroll</button>
+        </div>
+    </form>
+</section>
+
+<section style="margin-top: 1.5rem;">
+    <h2>Enrolled participants</h2>
+
+    {% if enrollments %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrollments %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug enrollment.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-secondary">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this run.</p>
+    {% endif %}
+</section>
+{% endblock %}

@@ -2,13 +2,14 @@
 Course context for permission checking and request handling.
 
 This module provides the CourseContext class which centralizes
-user permissions and course information for views.
+user permissions and course information for views, as well as
+a context processor for sharing instructor run data with templates.
 """
 
 
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseUser, CourseRun
 
 
 class CourseContext:
@@ -93,3 +94,57 @@ class CourseContext:
             ).first()
 
         return ctx
+
+
+def instructor_active_runs_context(request):
+    """
+    Context processor that provides active course runs for instructors.
+
+    For each request within a course path, returns the list of Active runs
+    where the user is the assigned instructor (or staff/superuser who has
+    access to all runs).
+    """
+    from django.contrib.auth.models import AnonymousUser
+
+    context = {}
+
+    # Skip if not authenticated or anonymous
+    if isinstance(request.user, AnonymousUser):
+        return context
+
+    # Check for a course slug in the URL path
+    # Pattern: /courses/<slug>/...
+    path_parts = request.path.strip("/").split("/")
+    if len(path_parts) >= 2 and path_parts[0] == "courses":
+        course_slug = path_parts[1]
+        try:
+            course = Course.objects.get(slug=course_slug)
+        except (Course.DoesNotExist, IndexError):
+            return context
+
+        # Check if user has instructor access
+        try:
+            course_user = CourseUser.objects.get(
+                user=request.user, course=course
+            )
+            is_instructor = (
+                request.user.is_staff or
+                request.user.is_superuser or
+                course_user.is_instructor
+            )
+        except CourseUser.DoesNotExist:
+            # Staff/superusers are always instructors
+            is_instructor = request.user.is_staff or request.user.is_superuser
+
+        if is_instructor:
+            # Get active runs where user is the assigned instructor
+            runs = CourseRun.objects.filter(
+                course=course,
+                status=CourseRun.Status.ACTIVE,
+            )
+            # Include only runs where user is the specific instructor or staff
+            if not (request.user.is_staff or request.user.is_superuser):
+                runs = runs.filter(instructor=request.user)
+            context["instructor_active_runs"] = runs
+
+    return context
