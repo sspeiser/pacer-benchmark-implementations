@@ -1,0 +1,79 @@
+{{define "courses/courserun_test_dates.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$testDates := index .Data "TestDates"}}
+
+<h1>Test dates</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+{{if $testDates}}
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testDates}}
+    <tr>
+        <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+        <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+        <td>{{.RegistrationCount}}</td>
+        <td>
+            <div class="flex" style="gap:0.25rem;">
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;" name="Record results">Record results</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;" name="Export CSV">Export CSV</a>
+            </div>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<div class="alert alert-info">No test dates defined for this run.</div>
+{{end}}
+
+<div class="card mt">
+    <h3>Generate New Test Dates</h3>
+    <p class="muted small">
+        This will create test dates starting from the first date, spaced by the interval.
+    </p>
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="first_date">First Test Date</label>
+                <input type="date" id="first_date" name="first_date" required value="{{$run.StartDate}}">
+            </div>
+            <div class="field">
+                <label for="first_time">Time (24h)</label>
+                <input type="time" id="first_time" name="first_time" required value="10:00">
+            </div>
+            <div class="field">
+                <label for="interval">Interval (weeks)</label>
+                <input type="number" id="interval" name="interval" min="1" max="52" value="2">
+            </div>
+            <div class="field">
+                <label for="number_of_tests">Number of Test Dates</label>
+                <input type="number" id="number_of_tests" name="number_of_tests" min="1" max="52" value="6">
+            </div>
+        </div>
+        <div class="field">
+            <label>
+                <input type="checkbox" name="remove_existing" value="1">
+                Remove existing test dates (only those without registrations)
+            </label>
+        </div>
+        <button type="submit" class="btn-primary" name="Create test dates">Generate Test Dates</button>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course runs</a>
+</div>
+{{end}}

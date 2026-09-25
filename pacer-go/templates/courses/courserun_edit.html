@@ -1,0 +1,82 @@
+{{define "courses/courserun_edit.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Edit course run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Edit course run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{$run := index .Data "Run"}}
+<div class="card">
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit/">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="title">Title</label>
+                <input type="text" id="title" name="title" required value="{{$run.Title}}">
+            </div>
+            <div class="field">
+                <label for="semester">Semester</label>
+                <input type="text" id="semester" name="semester" value="{{nullStr $run.Semester}}" placeholder="e.g. 2026-WS">
+            </div>
+            <div class="field">
+                <label for="study_program">Study program</label>
+                <select id="study_program" name="study_program">
+                    <option value="">— None —</option>
+                    <option value="BIF" {{if eq (nullStr $run.StudyProgram) "BIF"}}selected{{end}}>BIF</option>
+                    <option value="BWI" {{if eq (nullStr $run.StudyProgram) "BWI"}}selected{{end}}>BWI</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="course_level">Course level</label>
+                <select id="course_level" name="course_level">
+                    <option value="">— None —</option>
+                    <option value="PRO-1" {{if eq (nullStr $run.CourseLevel) "PRO-1"}}selected{{end}}>PRO-1</option>
+                    <option value="PRO-2" {{if eq (nullStr $run.CourseLevel) "PRO-2"}}selected{{end}}>PRO-2</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="instructor">Instructor</label>
+                <select id="instructor" name="instructor">
+                    <option value="">— None —</option>
+                    {{range index .Data "Instructors"}}
+                    <option value="{{.ID}}" {{$runInstructor := $run.InstructorID}}{{if and $runInstructor (eq .ID (derefInt64Ptr $runInstructor))}}selected{{end}}>{{.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="active" {{if eq $run.Status "active"}}selected{{end}}>Active</option>
+                    <option value="completed" {{if eq $run.Status "completed"}}selected{{end}}>Completed</option>
+                    <option value="demo" {{if eq $run.Status "demo"}}selected{{end}}>Demo</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="start_date">Start date</label>
+                <input type="date" id="start_date" name="start_date" required value="{{$run.StartDate}}">
+            </div>
+            <div class="field">
+                <label for="end_date">End date</label>
+                <input type="date" id="end_date" name="end_date" required value="{{$run.EndDate}}">
+            </div>
+            <div class="field">
+                <label for="weeks">Weeks</label>
+                <input type="number" id="weeks" name="weeks" min="1" max="52" value="{{$run.Weeks}}">
+            </div>
+            <div class="field">
+                <label for="excluded_weeks">Excluded weeks (comma-separated)</label>
+                <input type="text" id="excluded_weeks" name="excluded_weeks" placeholder="e.g. 7,8">
+            </div>
+            <div class="field">
+                <label for="test_date_count">Test date count</label>
+                <input type="number" id="test_date_count" name="test_date_count" min="1" max="52" value="{{$run.TestDateCount}}">
+            </div>
+        </div>
+        <button type="submit" class="btn-primary">Save changes</button>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course runs</a>
+</div>
+{{end}}

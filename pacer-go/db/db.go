@@ -190,6 +190,57 @@ func migratePointsToScoreLegacy(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRunIdentity adds identity columns to course_runs and sets status.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Check if already migrated by looking for the semester column
+	var hasSemester bool
+	err := database.QueryRow(`SELECT name FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(new(string))
+	if err == nil {
+		hasSemester = true
+	}
+	if hasSemester {
+		return nil // already migrated
+	}
+
+	log.Println("Migration: adding identity columns to course_runs")
+
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
+	}
+
+	// Add new columns one by one (SQLite ALTER TABLE)
+	cols := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+
+	for _, stmt := range cols {
+		if _, err := tx.Exec(stmt); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("alter table: %w", err)
+		}
+	}
+
+	// Set status based on end_date: completed if end date is in the past, active otherwise
+	_, err = tx.Exec(`
+		UPDATE course_runs SET status = 'completed' WHERE end_date < date('now') AND status = 'active'`)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("update status: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
+	}
+
+	log.Println("Migration: course_runs identity columns added")
+	return nil
+}
+
 // Open initializes the SQLite database connection with pragmas and schema.
 func Open(path string) (*sql.DB, error) {
 	// Pragmas are passed via the DSN so that every pooled connection gets
@@ -209,6 +260,9 @@ func Open(path string) (*sql.DB, error) {
 
 	// Run migrations after schema is applied
 	if err := migratePointsToScoreLegacy(database); err != nil {
+		return nil, fmt.Errorf("migration: %w", err)
+	}
+	if err := migrateCourseRunIdentity(database); err != nil {
 		return nil, fmt.Errorf("migration: %w", err)
 	}
 

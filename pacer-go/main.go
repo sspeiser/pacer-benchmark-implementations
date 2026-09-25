@@ -88,10 +88,21 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Course-run management routes
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRun(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRun(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRunPost(database))
+
+	// Course-run test-dates and schedule
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Legacy test-date routes (kept for backward compatibility)
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -185,6 +196,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unenroll/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/unregister/[^/]+/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/participants/[^/]+/remove/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
@@ -225,6 +238,51 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"formatDateTime": func(t time.Time) string {
 			return t.Format("02.01.2006 15:04")
+		},
+		"courseRunStatusLabel": func(status string) string {
+			labels := map[string]string{
+				"active":    "Active",
+				"completed": "Completed",
+				"demo":      "Demo",
+			}
+			if l, ok := labels[status]; ok {
+				return l
+			}
+			return status
+		},
+		"courseRunStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-green"
+			case "completed":
+				return "status-passed"
+			case "demo":
+				return "status-grey"
+			default:
+				return "status-grey"
+			}
+		},
+		"courseRunStatusBadge": func(status string) template.HTML {
+			label := ""
+			class := "status-grey"
+			switch status {
+			case "active":
+				label = "Active"
+				class = "status-green"
+			case "completed":
+				label = "Completed"
+				class = "status-passed"
+			case "demo":
+				label = "Demo"
+				class = "status-grey"
+			}
+			return template.HTML(fmt.Sprintf(`<span class="status %s">%s</span>`, class, label))
+		},
+		"nullStr": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
 		},
 		"formatDatePtr": func(t *time.Time) string {
 			if t == nil {
@@ -299,6 +357,12 @@ func parseTemplates() (*template.Template, error) {
 			return *b
 		},
 		"derefIntPtr": func(i *int) int {
+			if i == nil {
+				return 0
+			}
+			return *i
+		},
+		"derefInt64Ptr": func(i *int64) int64 {
 			if i == nil {
 				return 0
 			}

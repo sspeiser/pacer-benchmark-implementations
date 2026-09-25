@@ -145,12 +145,25 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       *string
+	StudyProgram   *string
+	CourseLevel    *string
+	InstructorID   *int64
+	Status         string // active, completed, demo
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// CourseRunWithInstructor is a course run joined with its assigned instructor.
+type CourseRunWithInstructor struct {
+	Run         CourseRun
+	Instructor  *User
+	TestDates   int
+	Enrollments int
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
