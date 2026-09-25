@@ -67,6 +67,8 @@
             <td>{{ run.num_enrollments }}</td>
             <td>
                 <div class="flex" style="gap: 0.25rem; flex-wrap: wrap;">
+                    <a href="{% url 'courses:course_run_overview' course.slug run.id %}" 
+                       class="btn btn-secondary" name="View">View</a>
                     <a href="{% url 'courses:course_run_test_dates' course.slug run.id %}" 
                        class="btn btn-secondary" name="Create test dates">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug run.id %}" 
