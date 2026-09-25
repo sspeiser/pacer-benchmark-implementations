@@ -31,6 +31,9 @@ type PageData struct {
 	Flash      []FlashMessage
 	ActiveTab  string
 	Data       map[string]any
+	// ActiveRuns is the list of active course runs assigned to the current user as instructor.
+	// Populated by instructor handlers for sidebar rendering.
+	ActiveRuns []models.CourseRun
 }
 
 // FlashMessage is a single-use UI notification.

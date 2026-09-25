@@ -9,6 +9,10 @@
 <h1>Test dates</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
+<div class="mb">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+</div>
+
 {{if $testDates}}
 <table>
     <thead>
@@ -74,6 +78,7 @@
 </div>
 
 <div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course runs</a>
 </div>
 {{end}}

@@ -61,6 +61,7 @@
             <td>{{.Enrollments}}</td>
             <td>
                 <div class="flex" style="gap:0.25rem;">
+                    <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn-secondary" style="font-size:0.8rem;" aria-label="View">View</a>
                     <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn-secondary" style="font-size:0.8rem;" aria-label="Create test dates">Create test dates</a>
                     <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit/" class="btn-secondary" style="font-size:0.8rem;" aria-label="Edit">Edit</a>
                 </div>
