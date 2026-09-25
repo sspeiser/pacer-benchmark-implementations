@@ -97,6 +97,13 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/{$}", handlers.CreateTestDatesPost(database))
+
+	// Course-run overview and enrollment routes
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/", handlers.EnrollParticipantInCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/remove/{enrollmentID}/", handlers.RemoveFromCourseRun(database))
+
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -193,6 +200,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/new/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/enroll/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/remove/[^/]+/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
@@ -278,8 +287,8 @@ func parseTemplates() (*template.Template, error) {
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
 				"OVERDUE":               "Overdue",
-				"GREEN":                 "On Track",
-				"YELLOW":                "At Risk",
+				"GREEN":                 "On track",
+				"YELLOW":                "At risk",
 				"RED":                   "Behind",
 			}
 			if l, ok := labels[status]; ok {

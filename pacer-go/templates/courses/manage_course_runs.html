@@ -62,6 +62,7 @@
         <td>{{.TestDateCount}}</td>
         <td>{{.EnrolledCount}}</td>
         <td>
+            <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/overview" class="btn" style="font-size:0.8rem;">View</a>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/testdates/" class="btn-secondary" style="font-size:0.8rem;">Create test dates</a>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/edit/" class="btn-primary" style="font-size:0.8rem;">Edit</a>
         </td>
