@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate points to percent: %w", err)
 	}
 
+	// Run migration: add course run identity columns and set status for existing runs
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	// Apply schema
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -164,4 +169,42 @@ func containsString(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// migrateCourseRunIdentity adds identity columns to course_runs and sets status for existing runs.
+// This migration is idempotent — running it a second time changes nothing observable.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Add missing columns one by one (idempotent via SQLite "duplicate column" handling)
+	cols := []struct {
+		name, typ string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id)"},
+		{"status", `TEXT NOT NULL DEFAULT 'active'`},
+	}
+
+	for _, col := range cols {
+		_, err := database.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", col.name, col.typ))
+		if err != nil && !contains(err, "duplicate column") {
+			return fmt.Errorf("add column %s: %w", col.name, err)
+		}
+	}
+
+	// Set status for existing rows that don't have it yet (from before this migration)
+	_, err := database.Exec(`
+		UPDATE course_runs
+		SET status = CASE
+			WHEN end_date < date('now') THEN 'completed'
+			ELSE 'active'
+		END
+		WHERE status IS NULL OR status = ''
+	`)
+	if err != nil {
+		return fmt.Errorf("set run status: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity columns added, status assigned.")
+	return nil
 }

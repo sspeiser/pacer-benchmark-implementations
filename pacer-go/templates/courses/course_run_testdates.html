@@ -1,0 +1,50 @@
+{{define "courses/course_run_testdates.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$testDates := index .Data "TestDates"}}
+
+<h1>Test dates</h1>
+<p class="muted">{{if $run.Semester}}Semester: {{$run.Semester}}{{end}}{{if $run.StudyProgram}} · Study program: {{$run.StudyProgram}}{{end}}{{if $run.CourseLevel}} · Course level: {{$run.CourseLevel}}{{end}}</p>
+
+<div class="flex-between mb">
+    <h2 style="font-weight:400;color:var(--muted);">{{with index .Data "Run"}}{{.Title}}{{end}}</h2>
+    <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn-primary">Create test dates</a>
+</div>
+
+{{if not $testDates}}
+<div class="alert alert-info">No test dates defined for this run.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testDates}}
+    <tr>
+        <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+        <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+        <td>{{.RegistrationCount}}</td>
+        <td>
+            <div class="flex" style="gap:0.25rem;">
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" name="Record results" class="btn-primary small">Record results</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" name="Export CSV" class="btn-secondary small">Export CSV</a>
+            </div>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+</div>
+{{end}}
