@@ -9,7 +9,11 @@
 {% endif %}
 
 <section>
-    <h2>Test dates - {{ course_run.title }}</h2>
+    <h2>Test dates — {{ course_run.title }}</h2>
+    
+    <div style="margin-bottom: 1rem;">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn btn-secondary">Back to course run</a>
+    </div>
     
     <form method="post">
         {% csrf_token %}
@@ -78,10 +82,6 @@
     {% else %}
     <p class="muted">No test dates have been created for this run yet.</p>
     {% endif %}
-    
-    <div class="mt">
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn btn-secondary">Back to course runs</a>
-    </div>
 </section>
 
 {% endblock %}

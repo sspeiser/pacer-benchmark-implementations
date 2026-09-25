@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -115,3 +115,52 @@ class CourseContext:
             ).first()
 
         return ctx
+
+
+def active_instructor_runs_processor(request: HttpRequest) -> dict[str, list[CourseRun]]:
+    """
+    Context processor that provides active instructor runs for sidebar.
+
+    Determines the current course from the URL path and returns Active runs
+    where the signed-in user is the assigned instructor.
+
+    Returns:
+        Dict with 'active_instructor_runs' list or empty list if not applicable.
+    """
+    # Default to empty list
+    result: dict[str, list[CourseRun]] = {"active_instructor_runs": []}
+
+    if not hasattr(request, "user"):
+        return result
+
+    user = request.user
+    if not hasattr(user, "is_authenticated"):
+        return result
+    if not user.is_authenticated:
+        return result
+
+    # Try to extract course slug from URL path
+    # Path patterns like /courses/<slug>/... 
+    path = request.path.strip("/").split("/")
+    if len(path) >= 2 and path[0] == "courses":
+        course_slug_candidate = path[1]
+        try:
+            course = Course.objects.get(slug=course_slug_candidate)
+        except (Course.DoesNotExist, ValueError):
+            return result
+
+        # Check if user is instructor of this course (or staff/superuser which has implicit access)
+        course_user = CourseUser.objects.filter(
+            user=user, course=course, is_instructor=True
+        ).first()
+
+        if course_user or user.is_staff or user.is_superuser:
+            # Get active runs where user is the assigned instructor
+            # Per spec: "One entry per Active run the signed-in user is the assigned instructor of"
+            runs_qs = CourseRun.objects.filter(
+                course=course, status="active", instructor=user
+            )
+
+            result["active_instructor_runs"] = list(runs_qs.order_by("-start_date"))
+
+    return result
