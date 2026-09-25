@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / Course Run / {{ course_run.title }} / Enrollments{% endblock %}
 
@@ -55,6 +56,19 @@
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
+                    {% for other_run in other_runs %}
+                    {% with enrolled_ids=user_enrolled_run_ids|get_item:enrollment.user_id %}
+                    {% if not other_run.id|contains_in:enrolled_ids %}
+                        <form method="post" action="{% url 'courses:move_participant_to_run' course.slug enrollment.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <select name="target_run_id">
+                                <option value="{{ other_run.id }}" selected>{{ other_run.title }}</option>
+                            </select>
+                            <button type="submit" class="btn-secondary">Move to another run</button>
+                        </form>
+                    {% endif %}
+                    {% endwith %}
+                    {% endfor %}
                 </td>
             </tr>
             {% endfor %}

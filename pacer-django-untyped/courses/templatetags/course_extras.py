@@ -11,3 +11,12 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def contains_in(value, arg):
+    """Check if value is contained in arg (iterable)."""
+    try:
+        return value in arg
+    except TypeError:
+        return False
