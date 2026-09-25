@@ -26,9 +26,9 @@
           <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
           <td>{{ td.registrations | length }}</td>
           <td>
-            <div class="flex">
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">CSV</a>
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
+            <div class="flex" style="gap:0.5rem;">
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-sm">Record Results</a>
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn btn-sm">Export CSV</a>
             </div>
           </td>
         </tr>
@@ -48,7 +48,7 @@
         <input type="date" id="first_date" name="first_date" required>
       </div>
       <div class="field">
-        <label for="first_time">Time</label>
+        <label for="first_time">First time</label>
         <input type="time" id="first_time" name="first_time" value="09:00">
       </div>
     </div>
@@ -84,5 +84,5 @@
   </form>
 </div>
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}
