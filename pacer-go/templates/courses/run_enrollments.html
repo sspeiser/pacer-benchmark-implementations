@@ -6,10 +6,15 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$notEnrolled := index .Data "NotEnrolled"}}
+{{$isAdmin := index .Data "IsAdmin"}}
 {{$slug := .Course.Slug}}
 {{$runID := $run.ID}}
 
 <h1>Enrollments – {{$run.Title}}</h1>
+
+{{if not $isAdmin}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{end}}
 
 <div class="card mb">
     <h3>Enrolled participants</h3>
@@ -22,7 +27,7 @@
                 <th>Name</th>
                 <th>Email</th>
                 <th>Enrolled</th>
-                <th>Actions</th>
+                {{if $isAdmin}}<th>Actions</th>{{end}}
             </tr>
         </thead>
         <tbody>
@@ -31,6 +36,7 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>{{formatDate .EnrolledAt}}</td>
+            {{if $isAdmin}}
             <td>
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;">Remove from run</button>
@@ -47,6 +53,7 @@
                 </form>
                 {{end}}
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>
@@ -54,6 +61,7 @@
     {{end}}
 </div>
 
+{{if $isAdmin}}
 <div class="card">
     <h3>Enroll participant</h3>
     <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/">
@@ -69,6 +77,7 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/overview" class="btn">&larr; Back to course run</a>

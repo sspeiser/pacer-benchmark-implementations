@@ -31,6 +31,44 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// requireInstructorOrStaff checks that the current user is an instructor for
+// the course or a staff user. Returns course, courseUser, and whether the
+// user has "instructor-level" rights (is_instructor OR is_staff). If neither,
+// writes a 403 and returns nil/nil/false.
+func requireInstructorOrStaff(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	isAdmin := user.IsStaff
+	if cu != nil && cu.IsInstructor {
+		isAdmin = true
+	}
+	if !isAdmin {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil, false
+	}
+	return course, cu, isAdmin
+}
+
+// loadCourseForEnrollments loads a course and the current user's role info,
+// returning whether the user has instructor-level rights for enrollment changes.
+// Unlike requireInstructorOrStaff, it does NOT reject non-instructors — the
+// caller is responsible for rendering appropriately.
+func loadCourseForEnrollments(db *sql.DB, slug string, user *models.User) (*models.Course, *models.CourseUser, bool) {
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		return nil, nil, false
+	}
+	isAdmin := user.IsStaff
+	if cu != nil && cu.IsInstructor {
+		isAdmin = true
+	}
+	return course, cu, isAdmin
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -426,7 +464,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -560,7 +598,7 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 func CourseRunNewForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -575,7 +613,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -646,7 +684,7 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -688,7 +726,7 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1499,6 +1537,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 // CourseRunEnrollments shows the enrollments page for a course run.
+// Non-instructors can view the roster but see no controls and a message.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1507,8 +1546,9 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, isAdmin := loadCourseForEnrollments(db, slug, user)
 		if course == nil {
+			http.NotFound(w, r)
 			return
 		}
 
@@ -1606,6 +1646,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":         run,
 				"Enrolled":    enrolled,
 				"NotEnrolled": notEnrolled,
+				"IsAdmin":     isAdmin,
 			},
 		})
 	}
@@ -1618,8 +1659,15 @@ func EnrollInRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, _, isAdmin := loadCourseForEnrollments(db, slug, user)
 		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !isAdmin {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments", http.StatusFound)
 			return
 		}
 
@@ -1690,8 +1738,15 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, _, isAdmin := loadCourseForEnrollments(db, slug, user)
 		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !isAdmin {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments", http.StatusFound)
 			return
 		}
 
@@ -1732,8 +1787,15 @@ func MoveParticipant(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, _, isAdmin := loadCourseForEnrollments(db, slug, user)
 		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !isAdmin {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments", http.StatusFound)
 			return
 		}
 
