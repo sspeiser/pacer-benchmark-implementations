@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Student Detail')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-overview')}"></div>
+    <main class="app-main">
+        <h1 th:text="${detail.user.displayName}">Student</h1>
+        <p th:text="${detail.user.email}"></p>
+        <p>Pace: <span th:text="${detail.pace}">normal</span></p>
+        <dl>
+            <div><dt>Course runs</dt><dd th:text="${detail.courseRunCount}">0</dd></div>
+            <div><dt>Test failures</dt><dd th:text="${detail.testsFailed}">0</dd></div>
+        </dl>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
