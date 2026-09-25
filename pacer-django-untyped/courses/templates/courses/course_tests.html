@@ -42,22 +42,21 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
-                    <span class="status status-passed">Passed</span>
+                {% if test_s and reg %}
+                    {# Use computed test status - handles attended+graded, absent, ungraded correctly #}
+                    <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
-                    <span class="status status-failed">Failed</span>
-                    {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                {% elif reg and not test_s %}
+                    {# Has registration but no computed status (edge cases) #}
                     <span class="status status-registered">Registered</span>
-                    <small>{{ reg.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
+                    {# No registration, use computed status for due/overdue tracking #}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}
-                    <span class="status">Not Registered</span>
+                    <span class="status status-grey">Not Registered</span>
                 {% endif %}
+            </td>
             </td>
         </tr>
         {% endwith %}
