@@ -36,6 +36,8 @@ func main() {
 		log.Fatalf("templates: %v", err)
 	}
 	renderer := handlers.NewRenderer(tmpl)
+	// Wrap renderer to populate instructor sidebar active runs
+	wrappedRenderer := wrapRendererWithActiveRuns(renderer, database)
 
 	// Router
 	mux := http.NewServeMux()
@@ -49,62 +51,70 @@ func main() {
 	})
 
 	// Auth routes (no auth middleware)
-	mux.HandleFunc("GET /accounts/login", handlers.LoginPage(database, renderer))
-	mux.HandleFunc("POST /accounts/login", handlers.LoginPost(database, renderer))
+	mux.HandleFunc("GET /accounts/login", handlers.LoginPage(database, wrappedRenderer))
+	mux.HandleFunc("POST /accounts/login", handlers.LoginPost(database, wrappedRenderer))
 	mux.HandleFunc("GET /logout", handlers.LogoutGet(database))
 	mux.HandleFunc("POST /logout", handlers.LogoutPost(database))
 
 	// Legal routes (no auth required for viewing)
-	mux.HandleFunc("GET /legal/privacy", handlers.PrivacyPage(database, renderer))
-	mux.HandleFunc("GET /legal/impressum", handlers.ImpressumPage(database, renderer))
+	mux.HandleFunc("GET /legal/privacy", handlers.PrivacyPage(database, wrappedRenderer))
+	mux.HandleFunc("GET /legal/impressum", handlers.ImpressumPage(database, wrappedRenderer))
 	mux.HandleFunc("POST /legal/consent", handlers.ConsentPost(database))
 
 	// Protected routes (auth + privacy consent required)
-	mux.HandleFunc("GET /accounts/profile", handlers.ProfilePage(database, renderer))
-	mux.HandleFunc("GET /courses/", handlers.CourseList(database, renderer))
+	mux.HandleFunc("GET /accounts/profile", handlers.ProfilePage(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/", handlers.CourseList(database, wrappedRenderer))
 
 	// Course participant routes
-	mux.HandleFunc("GET /courses/{slug}", handlers.CourseOverview(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/request-access", handlers.RequestAccessGet(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}", handlers.CourseOverview(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/request-access", handlers.RequestAccessGet(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/request-access", handlers.RequestAccess(database))
-	mux.HandleFunc("GET /courses/{slug}/units", handlers.CourseUnits(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/units/{n}", handlers.UnitDetail(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/units", handlers.CourseUnits(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/units/{n}", handlers.UnitDetail(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/units/{n}/complete", handlers.CompleteUnit(database))
 	mux.HandleFunc("POST /courses/{slug}/units/{n}/goals/{goalID}/mark/", handlers.MarkGoal(database))
 	mux.HandleFunc("POST /courses/{slug}/units/{n}/materials/{materialID}/click/", handlers.MaterialClick(database))
-	mux.HandleFunc("GET /courses/{slug}/tests", handlers.CourseTests(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/tests", handlers.CourseTests(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/tests/enroll/", handlers.EnrollCourseRun(database))
 	mux.HandleFunc("POST /courses/{slug}/tests/unenroll/{enrollmentID}/", handlers.UnenrollCourseRun(database))
 	mux.HandleFunc("POST /courses/{slug}/tests/register", handlers.RegisterTest(database))
 	mux.HandleFunc("POST /courses/{slug}/tests/unregister/{registrationID}/", handlers.UnregisterTest(database))
-	mux.HandleFunc("GET /courses/{slug}/help", handlers.HelpPage(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/help", handlers.HelpPage(database, wrappedRenderer))
 
 	// Instructor routes
-	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
 
 	// Course-run management routes
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRun(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRun(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunPost(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRun(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRun(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRunPost(database))
 
+	// Course-run overview
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, wrappedRenderer))
+
 	// Course-run test-dates and schedule
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDates(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, wrappedRenderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+
+	// Course-run enrollments
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, wrappedRenderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.EnrollInRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{user_id}/remove/", handlers.RemoveFromRun(database))
 
 	// Legacy test-date routes (kept for backward compatibility)
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, wrappedRenderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
 
 	// Wrap with middleware
@@ -199,6 +209,7 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/create-test-dates/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
@@ -415,4 +426,27 @@ func getenv(key, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// activeRunRenderer wraps a TemplateRenderer to populate InstructorActiveRuns
+// for pages where the current user is an instructor for the displayed course.
+type activeRunRenderer struct {
+	wrapped      handlers.TemplateRenderer
+	loadActiveFn func(userID int64, courseID int64) []models.CourseRun
+}
+
+func wrapRendererWithActiveRuns(w handlers.TemplateRenderer, db *sql.DB) handlers.TemplateRenderer {
+	return &activeRunRenderer{
+		wrapped: w,
+		loadActiveFn: func(userID int64, courseID int64) []models.CourseRun {
+			return handlers.LoadInstructorActiveRuns(db, userID, courseID)
+		},
+	}
+}
+
+func (r *activeRunRenderer) Render(w http.ResponseWriter, name string, data handlers.PageData) {
+	if data.User != nil && data.CourseUser != nil && data.CourseUser.IsInstructor && data.Course != nil {
+		data.InstructorActiveRuns = r.loadActiveFn(data.User.ID, data.Course.ID)
+	}
+	r.wrapped.Render(w, name, data)
 }

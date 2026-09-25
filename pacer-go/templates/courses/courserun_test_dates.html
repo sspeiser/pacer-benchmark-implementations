@@ -6,8 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$testDates := index .Data "TestDates"}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>Test dates — {{$run.Title}}</h1>
 
 {{if $testDates}}
 <table>
@@ -74,6 +73,6 @@
 </div>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">&larr; Back to course run</a>
 </div>
 {{end}}

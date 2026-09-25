@@ -25,12 +25,13 @@ const userContextKey contextKey = "user"
 
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User                  *models.User
+	CourseUser            *models.CourseUser
+	Course                *models.Course
+	InstructorActiveRuns  []models.CourseRun // Active runs assigned to the signed-in instructor
+	Flash                 []FlashMessage
+	ActiveTab             string
+	Data                  map[string]any
 }
 
 // FlashMessage is a single-use UI notification.
@@ -55,6 +56,38 @@ type DefaultRenderer struct {
 // NewRenderer creates a renderer from a pre-parsed base template.
 func NewRenderer(base *template.Template) *DefaultRenderer {
 	return &DefaultRenderer{base: base}
+}
+
+// loadInstructorActiveRunsDB loads active course runs assigned to the user as instructor.
+// Used by the sidebar wrapper and individual handlers.
+func LoadInstructorActiveRuns(db *sql.DB, userID int64, courseID int64) []models.CourseRun {
+	rows, err := db.Query(`
+		SELECT cr.id, cr.course_id, cr.title, cr.semester, cr.study_program, cr.course_level,
+		       cr.instructor_id, cr.status, cr.start_date, cr.end_date, cr.weeks,
+		       cr.excluded_weeks, cr.test_date_count, cr.enrollment_open
+		FROM course_runs cr
+		WHERE cr.course_id = ? AND cr.instructor_id = ? AND cr.status = 'active'
+		ORDER BY cr.title`, courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []models.CourseRun
+	for rows.Next() {
+		var cr models.CourseRun
+		var excludedJSON string
+		if err := rows.Scan(
+			&cr.ID, &cr.CourseID, &cr.Title, &cr.Semester, &cr.StudyProgram, &cr.CourseLevel,
+			&cr.InstructorID, &cr.Status, &cr.StartDate, &cr.EndDate, &cr.Weeks,
+			&excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
+		); err != nil {
+			continue
+		}
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		runs = append(runs, cr)
+	}
+	return runs
 }
 
 // Render writes the template to the response.
