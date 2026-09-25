@@ -26,12 +26,12 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
 
     /**
      * Returns the set of distinct test running numbers that a user has failed across all
-     * their course runs. Only considers results where passed = false and only includes
-     * test registrations whose TestDate belongs to the same course (courseId).
+     * their course runs. Only considers results where passed = false AND attended = true.
+     * A test is not a failure if the student was absent — attendance is authoritative.
      */
     @Query("SELECT DISTINCT reg.test.runningNumber FROM TestResult tr " +
            "JOIN tr.testRegistration reg " +
            "JOIN reg.testDate td " +
-           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.passed = false")
+           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.passed = false AND tr.attended = true")
     Set<Integer> findFailedTestNumbersByUser(@Param("user") User user, @Param("courseId") Long courseId);
 }
