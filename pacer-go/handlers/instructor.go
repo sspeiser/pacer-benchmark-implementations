@@ -953,7 +953,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 					JOIN test_results res ON res.test_registration_id = tr.id
 					JOIN test_dates td ON td.id = tr.test_date_id
 					JOIN course_runs cr ON cr.id = td.course_run_id
-					WHERE tr.user_id = ? AND res.passed = 0
+					WHERE tr.user_id = ? AND res.attended = 1 AND res.passed = 0
 					AND cr.status != 'demo'`,
 					p.ID).Scan(&p.FailedTests)
 
