@@ -209,12 +209,11 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
-                case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case NOT_REGISTERED, REGISTERED, PENDING_GRADE -> "grey";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -224,6 +223,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -243,14 +243,36 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+        
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            // Never registered: Not yet due or Overdue based on date
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+        
         if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attendance is authoritative (Requirement 2):
+            // If absent, treat as a test not taken — regardless of any pass/fail value stored
+            if (!result.isAttended()) {
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+            
+            // Student attended — check for pass/fail result
+            // Requirement 3: no pass/fail recorded means "awaiting a grade", never overdue
+            if (result.getPassed() == null) {
+                return TestStatus.PENDING_GRADE;
+            }
+            
+            // Requirement 1 & 4: attended + graded
+            if (Boolean.TRUE.equals(result.getPassed())) {
+                return TestStatus.PASSED;
+            }
+            if (Boolean.FALSE.equals(result.getPassed())) {
+                return TestStatus.FAILED;
+            }
         }
+        
+        // Registered but no result recorded at all — show as Registered
         return TestStatus.REGISTERED;
     }
 
