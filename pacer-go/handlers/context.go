@@ -35,6 +35,9 @@ type PageData struct {
 	// instructor of, for the course menu. Populated automatically by the
 	// renderer when the viewer is an instructor of the course.
 	InstructorMenuRuns []MenuRun
+	// Authorized indicates the current user may mutate course data (enrollments,
+	// course runs). True for staff users and course instructors.
+	Authorized bool
 }
 
 // MenuRun is a single course-run entry in the instructor course menu.

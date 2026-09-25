@@ -9,11 +9,17 @@
 {{$instructors := index .Data "Instructors"}}
 {{$studyPrograms := index .Data "StudyPrograms"}}
 {{$courseLevels := index .Data "CourseLevels"}}
+{{$authorized := .Authorized}}
 
 <h1>{{$heading}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
+{{if not $authorized}}
+<div class="alert">Only instructors can change enrollments.</div>
+{{end}}
+
 <div class="card">
+{{if $authorized}}
 <form method="post" action="{{$action}}">
     <div class="grid grid-2">
         <div class="field">
@@ -82,6 +88,7 @@
     </div>
     <button type="submit" class="btn-primary">Save course run</button>
 </form>
+{{end}}
 </div>
 
 <div class="mt">

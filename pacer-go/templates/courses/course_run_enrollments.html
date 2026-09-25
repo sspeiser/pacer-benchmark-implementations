@@ -7,9 +7,15 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$authorized := .Authorized}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
+{{if not $authorized}}
+<div class="alert">Only instructors can change enrollments.</div>
+{{end}}
+
+{{if $authorized}}
 <div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
@@ -28,6 +34,7 @@
     </form>
     {{end}}
 </div>
+{{end}}
 
 <div class="card">
     <h3>Enrolled participants</h3>
@@ -39,7 +46,7 @@
             <tr>
                 <th>Username</th>
                 <th>Email</th>
-                <th>Actions</th>
+                {{if $authorized}}<th>Actions</th>{{end}}
             </tr>
         </thead>
         <tbody>
@@ -47,6 +54,7 @@
         <tr>
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
+            {{if $.Authorized}}
             <td>
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
@@ -62,6 +70,7 @@
                 </form>
                 {{end}}
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>

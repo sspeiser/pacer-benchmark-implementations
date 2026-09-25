@@ -31,6 +31,36 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+const enrollmentRestrictedMsg = "Only instructors can change enrollments."
+
+// checkCourseAuthorization loads a course by slug and determines whether the
+// current user may mutate course data (instructor or staff). Returns the course
+// and the authorized flag. Writes 404 and returns nil if course not found.
+func checkCourseAuthorization(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, bool) {
+	user := MustGetUser(r)
+	course, _, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, false
+	}
+	authorized := user.IsStaff
+	// Also check instructor role for this course
+	if !authorized {
+		var isInstr bool
+		err := db.QueryRow(`SELECT is_instructor FROM course_users WHERE user_id = ? AND course_id = ? AND is_instructor = 1`, user.ID, course.ID).Scan(&isInstr)
+		if err == nil && isInstr {
+			authorized = true
+		}
+	}
+	return course, authorized
+}
+
+// refuseEnrollmentMutation sets the standard "only instructors" flash message and redirects.
+func refuseEnrollmentMutation(w http.ResponseWriter, r *http.Request, redirectURL string) {
+	SetFlash(w, FlashMessage{Type: "error", Message: enrollmentRestrictedMsg})
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -422,7 +452,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -485,9 +515,10 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		tmpl.Render(w, "courses/manage_course_runs.html", PageData{
 			User:       user,
 			Course:     course,
-			CourseUser: cu,
+			CourseUser: nil,
 			Flash:      flash,
 			ActiveTab:  "instructor",
+			Authorized: authorized,
 			Data: map[string]any{
 				"CourseRuns":   runs,
 				"StatusFilter": statusFilter,
@@ -532,13 +563,14 @@ func instructorCandidates(db *sql.DB, courseID int64, includeID *int64) []models
 
 // renderCourseRunForm renders the create/edit form.
 func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmpl TemplateRenderer,
-	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string) {
+	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string, authorized bool) {
 	tmpl.Render(w, "courses/course_run_form.html", PageData{
 		User:       MustGetUser(r),
 		Course:     course,
 		CourseUser: cu,
 		Flash:      ConsumeFlash(w, r),
 		ActiveTab:  "instructor",
+		Authorized: authorized,
 		Data: map[string]any{
 			"Run":           &run,
 			"Heading":       heading,
@@ -554,13 +586,13 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 func CourseRunNewForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, cu := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
 			return
 		}
 		run := models.CourseRun{Weeks: 12, TestDateCount: 6, Status: "active", EnrollmentOpen: true}
 		action := "/courses/" + slug + "/instructor/courseruns/new/"
-		renderCourseRunForm(w, r, db, tmpl, course, cu, run, "Create course run", action)
+		renderCourseRunForm(w, r, db, tmpl, course, nil, run, "Create course run", action, authorized)
 	}
 }
 
@@ -569,7 +601,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -579,7 +611,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 		action := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/edit/", slug, runID)
-		renderCourseRunForm(w, r, db, tmpl, course, cu, *run, "Edit course run", action)
+		renderCourseRunForm(w, r, db, tmpl, course, nil, *run, "Edit course run", action, authorized)
 	}
 }
 
@@ -640,8 +672,12 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !authorized {
+			refuseEnrollmentMutation(w, r, "/courses/"+slug+"/instructor/courseruns/new/")
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -682,8 +718,12 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !authorized {
+			refuseEnrollmentMutation(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/edit/", slug, runID))
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -1018,7 +1058,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 // CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove/move controls.
+// enroll/remove/move controls (only for authorized users).
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1026,7 +1066,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1108,9 +1148,10 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{
 			User:       user,
 			Course:     course,
-			CourseUser: cu,
+			CourseUser: nil,
 			Flash:      flash,
 			ActiveTab:  "instructor",
+			Authorized: authorized,
 			Data: map[string]any{
 				"Run":        run,
 				"Enrolled":   enrolled,
@@ -1126,8 +1167,12 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !authorized {
+			refuseEnrollmentMutation(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID))
 			return
 		}
 
@@ -1183,8 +1228,12 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !authorized {
+			refuseEnrollmentMutation(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID))
 			return
 		}
 
@@ -1217,8 +1266,12 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, authorized := checkCourseAuthorization(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !authorized {
+			refuseEnrollmentMutation(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID))
 			return
 		}
 
