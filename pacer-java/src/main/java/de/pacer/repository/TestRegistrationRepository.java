@@ -36,4 +36,6 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate td " +
            "WHERE tr.user = :user AND tr.test.course.id = :courseId AND td.courseRun.status <> 'demo'")
     List<TestRegistration> findByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
+
+    boolean existsByUserAndTestDate(User user, TestDate testDate);
 }
