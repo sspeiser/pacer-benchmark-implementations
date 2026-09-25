@@ -2,15 +2,55 @@
 
 {% block course_content %}
 
-<section>
-    <h2>Test dates</h2>
-    <form method="post">
-        {% csrf_token %}
-        <table>
-            {{ form.as_table }}
-        </table>
-        <button type="submit" class="btn btn-primary">Save Test Dates</button>
-    </form>
-</section>
+<h2>Create test dates</h2>
+
+<form method="post">
+    {% csrf_token %}
+    <div class="field">
+        <label for="{{ form.first_date.id_for_label }}">First date</label>
+        {{ form.first_date }}
+        {% if form.first_date.errors %}
+            <div class="alert alert-error">{{ form.first_date.errors.0 }}</div>
+        {% endif %}
+    </div>
+    <div class="field">
+        <label for="{{ form.first_time.id_for_label }}">First time</label>
+        {{ form.first_time }}
+        {% if form.first_time.errors %}
+            <div class="alert alert-error">{{ form.first_time.errors.0 }}</div>
+        {% endif %}
+    </div>
+    <div class="field">
+        <label for="{{ form.interval.id_for_label }}">Interval</label>
+        {{ form.interval }}
+        {% if form.interval.errors %}
+            <div class="alert alert-error">{{ form.interval.errors.0 }}</div>
+        {% endif %}
+    </div>
+    <div class="field">
+        <label for="{{ form.number_of_tests.id_for_label }}">Number of test dates</label>
+        {{ form.number_of_tests }}
+        {% if form.number_of_tests.errors %}
+            <div class="alert alert-error">{{ form.number_of_tests.errors.0 }}</div>
+        {% endif %}
+    </div>
+    <div class="field">
+        <label for="{{ form.skip_date_1.id_for_label }}">Optional: First skip date</label>
+        {{ form.skip_date_1 }}
+    </div>
+    <div class="field">
+        <label for="{{ form.skip_date_2.id_for_label }}">Optional: Second skip date</label>
+        {{ form.skip_date_2 }}
+    </div>
+    <div class="field">
+        <label for="{{ form.skip_date_3.id_for_label }}">Optional: Third skip date</label>
+        {{ form.skip_date_3 }}
+    </div>
+    <div class="field" style="display: flex; align-items: center; gap: 0.5rem;">
+        {{ form.remove_existing_test_dates }}
+        <label for="{{ form.remove_existing_test_dates.id_for_label }}" style="display: inline;">Remove existing test dates without registrations</label>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Test Dates</button>
+</form>
 
 {% endblock %}
