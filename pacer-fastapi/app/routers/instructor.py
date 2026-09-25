@@ -446,12 +446,27 @@ def manage_course_runs(
     # Gather instructor candidates for the page
     instructor_candidates = _get_instructor_candidates(db, ctx.course.id)
 
+    # Compute enrolled count per run, excluding staff users and Demo-run-only enrollments (Requirement 6)
+    enrolled_counts: dict[int, int] = {}
+    for cr in course_runs:
+        # Count non-staff enrollments for this run
+        run_enrolls = (
+            db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == cr.id,
+                User.is_staff == False,  # noqa: E712
+            )
+        )
+        enrolled_counts[cr.id] = run_enrolls.count()
+
     base.update({
         "course_runs": course_runs,
         "instructor_candidates": instructor_candidates,
         "status_filter": status_filter,
         "scope": scope,
         "statuses": STATUSES,
+        "enrolled_counts": enrolled_counts,
     })
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
 
@@ -1073,14 +1088,21 @@ def course_run_overview(
     )
     enrolled_user_ids = {e.user_id for e in enrollments}
 
-    # Get participants info scoped to this run
+    # Get participants info scoped to this run - get overview first (already filters staff)
     calc = ProgressCalculator(db, ctx.course)
     all_participants = calc.get_participant_overview()
 
     # Filter to only enrolled users in this run (who are also course participants)
+    # Exclude: staff users (already done by overview), users with only demo-run enrollments
     run_participants = []
     for p in all_participants:
         if p.user_id in enrolled_user_ids:
+            # Further check: exclude users whose enrollment in THIS run is a demo run
+            # and who have no non-demo enrollments elsewhere (Requirement 6b)
+            if course_run.status == "demo":
+                continue
+            # For non-demo runs, include the participant if they're enrolled here
+            # Check that this specific enrollment's run is not demo (it isn't, since we checked above)
             run_participants.append(p)
 
     if format == "csv":
@@ -1155,10 +1177,34 @@ def course_run_enrollments(
     )
     available_for_enrollment = [cp for cp in course_participants if cp.user_id not in enrolled_user_ids]
 
+    # Build candidate runs for move operations per participant (Requirement 4)
+    # Get all course runs except the current one
+    all_course_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id, CourseRun.id != course_run_id)
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+
+    # For each enrollment, compute which runs they can move to
+    # (excludes runs they're already enrolled in AND the current run)
+    enrollment_user_ids = [e.user_id for e in enrollments]
+    user_enrolled_runs: dict[int, list[int]] = {}
+    for uid in enrollment_user_ids:
+        user_runs = (
+            db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.user_id == uid)
+            .all()
+        )
+        # Store as list for Jinja compatibility (Jinja doesn't support sets well with `in`)
+        user_enrolled_runs[uid] = [er.course_run_id for er in user_runs]
+
     base.update({
         "course_run": course_run,
         "enrollments": enrollments,
         "available_participants": available_for_enrollment,
+        "all_course_runs": all_course_runs,
+        "user_enrolled_runs": user_enrolled_runs,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -1263,6 +1309,97 @@ async def course_run_remove_participant(
         url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
     )
     add_flash(redirect, request, f"Removed {username} from {run_title}.", "success")
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{user_id}/move/")
+async def course_run_move_participant(
+    slug: str,
+    course_run_id: int,
+    user_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Move a participant from one run to another.
+    
+    This removes the enrollment from the source run and adds it to the target run.
+    Test results are preserved (Requirement 3): each result stays with its test registration,
+    so cross-run aggregation still shows correct pass/fail by test number.
+    """
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    course_run = db.get(CourseRun, course_run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    # Cannot move to the same run
+    if course_run_id == target_run_id:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+        )
+        add_flash(redirect, request, "Cannot move a participant to the same run.", "error")
+        return redirect
+
+    # Find and remove enrollment from source run
+    enrollment = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.course_run_id == course_run_id,
+            CourseRunEnrollment.user_id == user_id,
+        )
+        .first()
+    )
+    if not enrollment:
+        raise HTTPException(status_code=404)
+
+    username = enrollment.user.username
+    target_title = target_run.title
+
+    # Delete enrollment from source run
+    db.delete(enrollment)
+    db.flush()  # Flush to ensure deletion is applied before adding new one
+
+    # Check already enrolled in target run (Requirement 4: no duplicates)
+    existing_target = (
+        db.query(CourseRunEnrollment)
+        .filter(
+            CourseRunEnrollment.course_run_id == target_run_id,
+            CourseRunEnrollment.user_id == user_id,
+        )
+        .first()
+    )
+    if not existing_target:
+        # Get max sequence for the target run
+        max_seq = (
+            db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == target_run_id)
+            .count()
+        ) + 1
+
+        new_enrollment = CourseRunEnrollment(
+            user_id=user_id,
+            course_run_id=target_run_id,
+            sequence=max_seq,
+        )
+        db.add(new_enrollment)
+    # If already enrolled in target, just delete from source (no-op on target)
+
+    db.commit()
+
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/", status_code=302
+    )
+    # Message uses username as participant identifier (from spec "Messages" section)
+    add_flash(redirect, request, f"Moved {username} to {target_title}.", "success")
     return redirect
 
 

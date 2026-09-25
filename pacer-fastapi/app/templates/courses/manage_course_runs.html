@@ -83,7 +83,7 @@
         <td>{{ run.test_dates | length }}</td>
 
         <!-- Enrolled count -->
-        <td>{{ run.enrollments | length }}</td>
+        <td>{{ enrolled_counts.get(run.id, 0) }}</td>
 
         <!-- Actions -->
         <td>

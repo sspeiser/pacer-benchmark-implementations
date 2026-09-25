@@ -1,6 +1,6 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Enrollments – {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Enrollments — {{ course_run.title }} – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
 <h1>Enrollments — {{ course_run.title }}</h1>
@@ -39,10 +39,33 @@
           <td>{{ enrollment.user.username }}</td>
           <td>{{ enrollment.enrolled_at | format_datetime }}</td>
           <td>
-            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/remove/" style="display:inline;">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit">Remove from run</button>
-            </form>
+            <div class="flex" style="gap:0.5rem; align-items:center;">
+              <!-- Remove from run -->
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/remove/" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit">Remove from run</button>
+              </form>
+
+              <!-- Move to another run (Requirement 4) -->
+              {% set enrolled_run_ids = user_enrolled_runs.get(enrollment.user_id, []) %}
+              {% set candidate_runs = [] %}
+              {% for r in all_course_runs %}
+                {% if r.id not in enrolled_run_ids %}
+                  {% set _ = candidate_runs.append(r) %}
+                {% endif %}
+              {% endfor %}
+              {% if candidate_runs|length > 0 %}
+                <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/move/" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <select name="target_run_id" style="width:auto;">
+                    {% for candidate in candidate_runs %}
+                      <option value="{{ candidate.id }}">{{ candidate.title }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit">Move to another run</button>
+                </form>
+              {% endif %}
+            </div>
           </td>
         </tr>
       {% endfor %}
