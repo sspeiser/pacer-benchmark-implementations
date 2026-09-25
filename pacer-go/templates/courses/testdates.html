@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$testDates := index .Data "TestDates"}}
 {{$slug := .Course.Slug}}
+{{$canManage := index .Data "CanManage"}}
 
 <h1>Test dates — {{$run.Title}}</h1>
 
@@ -20,7 +21,7 @@
                 <th>Date &amp; Time</th>
                 <th>Registration Deadline</th>
                 <th>Registrations</th>
-                <th>Actions</th>
+                {{if $canManage}}<th>Actions</th>{{end}}
             </tr>
         </thead>
         <tbody>
@@ -29,10 +30,12 @@
             <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
             <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
             <td>{{.RegistrationCount}}</td>
+            {{if $.Data.CanManage}}
             <td>
                 <a href="/courses/{{$slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record results</a>
                 <a href="/courses/{{$slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>
@@ -40,6 +43,7 @@
     {{end}}
 </div>
 
+{{if $canManage}}
 <div class="card">
     <h3>Generate new test dates</h3>
     <p class="muted small">
@@ -78,6 +82,7 @@
         <button type="submit" class="btn-primary">Create test dates</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to course run</a>
