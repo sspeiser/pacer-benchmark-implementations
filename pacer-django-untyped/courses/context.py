@@ -33,13 +33,15 @@ class CourseContext:
         {% endif %}
     """
 
-    def __init__(self, user_id, is_staff, is_superuser, course=None, course_user=None):
+    def __init__(self, user_id, is_staff, is_superuser, course=None, course_user=None,
+                 active_assigned_runs=None):
         self.user_id = user_id
         self.is_staff = is_staff
         self.is_superuser = is_superuser
         # Course-specific (populated when course_slug is provided)
         self.course = course
         self.course_user = course_user
+        self.active_assigned_runs = active_assigned_runs or []
 
     @property
     def is_instructor(self):
@@ -91,5 +93,17 @@ class CourseContext:
                 user=user,
                 course=ctx.course,
             ).first()
+
+            # Get active runs where user is the instructor (for sidebar navigation)
+            if ctx.is_instructor:
+                from .models import CourseRun
+                ctx.active_assigned_runs = (
+                    CourseRun.objects.filter(
+                        course=ctx.course,
+                        status=CourseRun.Status.ACTIVE,
+                        instructor=user,
+                    )
+                    .order_by("title")
+                )
 
         return ctx
