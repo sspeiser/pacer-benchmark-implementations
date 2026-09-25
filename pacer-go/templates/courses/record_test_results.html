@@ -5,6 +5,10 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$participants := index .Data "Participants"}}
+{{$slug := $.Course.Slug}}
+{{$testDateID := $testDate.ID}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -16,7 +20,7 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{$slug}}/instructor/test-dates/{{$testDateID}}/results/" id="grade-form">
     <table>
         <thead>
             <tr>
@@ -26,20 +30,22 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
-        <tr>
+        {{$defaultTestID := printf "%d" .DefaultTestID}}
+        <tr data-reg-id="{{$regID}}" data-default-test="{{$defaultTestID}}">
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{else}}selected{{end}}>No</option>
                     <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
@@ -58,6 +64,15 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <select name="change_test_{{$regID}}" class="change-test-select" data-reg-id="{{$regID}}" data-default-id="{{$defaultTestID}}" style="display:none;">
+                    {{range $tests}}
+                    {{$testOptID := printf "%d" .ID}}
+                    <option value="{{$testOptID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+                <button type="button" class="btn-sm change-test-btn" data-reg-id="{{$regID}}" onclick="submitChangeTest(this)">Change test</button>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -67,6 +82,102 @@
     </div>
 </form>
 {{end}}
+
+<!-- Add walk-in section -->
+<div class="mt">
+    {{if $participants}}
+    <h3>Add walk-in</h3>
+    <form method="post" action="/courses/{{$slug}}/instructor/test-dates/{{$testDateID}}/add-participant">
+        <label for="participant_id_select">Participant:</label>
+        <select name="participant_id" id="participant_id_select" onchange="updateAddParticipantDefaultTest()" style="width:auto;">
+            {{range $participants}}
+            {{$partUser := .User}}
+            {{$partDefaultID := printf "%d" .DefaultTestID}}
+            <option value="{{$partUser.ID}}" data-default-test="{{$partDefaultID}}">{{$partUser.Username}}</option>
+            {{end}}
+        </select>
+        
+        <label for="test_id_select">Test:</label>
+        <select name="test_id" id="test_id_select" style="width:auto;">
+            {{range $tests}}
+            {{$testOptID := printf "%d" .ID}}
+            <option value="{{$testOptID}}">{{.Title}}</option>
+            {{end}}
+        </select>
+        
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+    {{else}}
+    <p>All course participants are registered for this date.</p>
+    {{end}}
+</div>
+
+<script>
+function updateAddParticipantDefaultTest() {
+    var participantSelect = document.getElementById('participant_id_select');
+    var testSelect = document.getElementById('test_id_select');
+    if (!participantSelect || !testSelect) return;
+    
+    var selectedOption = participantSelect.options[participantSelect.selectedIndex];
+    var defaultTestId = selectedOption ? selectedOption.getAttribute('data-default-test') : null;
+    
+    if (defaultTestId && defaultTestId !== '0') {
+        testSelect.value = defaultTestId;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    updateAddParticipantDefaultTest();
+    
+    // Set up change-test buttons with their default values
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        var regId = btn.getAttribute('data-reg-id');
+        var selectBtn = document.querySelector('.change-test-select[data-reg-id="' + regId + '"]');
+        if (selectBtn) {
+            var defaultId = selectBtn.getAttribute('data-default-id');
+            if (defaultId && defaultId !== '0') {
+                selectBtn.setAttribute('data-initial', defaultId);
+            }
+        }
+    });
+});
+
+function submitChangeTest(btn) {
+    var regId = btn.getAttribute('data-reg-id');
+    var selectEl = document.querySelector('.change-test-select[data-reg-id="' + regId + '"]');
+    
+    if (selectEl && selectEl.style.display === 'none') {
+        // Show the dropdown and set default
+        selectEl.style.display = '';
+        
+        var initialVal = selectEl.getAttribute('data-initial');
+        if (initialVal) {
+            selectEl.value = initialVal;
+        }
+        btn.textContent = 'Apply';
+    } else if (selectEl) {
+        // Submit the change
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = '/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test';
+        
+        var regInput = document.createElement('input');
+        regInput.type = 'hidden';
+        regInput.name = 'registration_id';
+        regInput.value = regId;
+        form.appendChild(regInput);
+        
+        var testInput = document.createElement('input');
+        testInput.type = 'hidden';
+        testInput.name = 'new_test_id';
+        testInput.value = selectEl.value;
+        form.appendChild(testInput);
+        
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
