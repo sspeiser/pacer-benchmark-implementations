@@ -37,3 +37,19 @@ def instructor_active_runs(context):
             instructor=request.user
         ).order_by('-start_date')
     )
+
+
+@register.filter
+def get_next_test_for_user(next_not_passed_map, user_id):
+    """Get the next not-yet-passed test for a user from the map.
+    
+    Usage: {{ user_id|get_next_test_for_user:next_not_passed_map }}
+    """
+    if next_not_passed_map is None:
+        return None
+    try:
+        user_id = int(user_id)
+        return next_not_passed_map.get(user_id)
+    except (ValueError, TypeError):
+        return None
+

@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -15,14 +16,45 @@
     {% endfor %}
 {% endif %}
 
+{% if course_tests and all_participants %}
+<!-- Add participant section - separate form above the main content -->
+<div class="add-participant-section mb" style="margin-bottom: 1.5rem;">
+    <form method="post" action="">
+        {% csrf_token %}
+        <div style="display: inline-block; padding: 0.75rem 1rem; border: 1px solid #ccc; border-radius: 4px;">
+            <div style="margin-bottom: 0.5rem;">
+                <label for="new_participant">Participant</label>
+                <select name="new_participant" id="new_participant" 
+                        onchange="updateDefaultTest(this, {{ next_not_passed_json|safe }})">
+                    {% for pu in all_participants %}
+                    <option value="{{ pu.user.id }}">{{ pu.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="margin-bottom: 0.5rem;">
+                <label for="new_test">Test</label>
+                <select name="new_test" id="new_test">
+                    {% for test in course_tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" name="add_participant" value="1" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
 {% if registrations %}
-<form method="post">
+<!-- Main form for grades -->
+<form method="post" action="" id="grade-form">
     {% csrf_token %}
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -31,11 +63,23 @@
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
+            <tr data-reg-id="{{ reg.id }}">
+                <td>{{ reg.user.username }}</td>
+                <td id="test-col-{{ reg.id }}">{{ reg.test.title }}</td>
                 <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
+                    {% with nxt=reg.user.id|get_next_test_for_user:next_not_passed_map %}
+                    <select name="new_test_{{ reg.id }}" 
+                            id="new_test_{{ reg.id }}"
+                            onchange="changeTest({{ reg.id }}, this.value)">
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}" 
+                            {% if nxt and nxt.id == test.id %}selected{% endif %}>
+                            {{ test.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% endwith %}
                 </td>
-                <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -67,7 +111,7 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="save_results" value="1" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
@@ -75,5 +119,62 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+// CSRF token for AJAX requests
+var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+function updateDefaultTest(participantSelect, defaultTests) {
+    var userId = parseInt(participantSelect.value);
+    var defaultTestId = defaultTests[userId];
+    var testSelect = document.getElementById('new_test');
+    if (testSelect && defaultTestId !== undefined && defaultTestId !== null) {
+        for (var i = 0; i < testSelect.options.length; i++) {
+            if (testSelect.options[i].value == defaultTestId) {
+                testSelect.selectedIndex = i;
+                break;
+            }
+        }
+    } else if (testSelect) {
+        testSelect.selectedIndex = 0;
+    }
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    var participantSelect = document.getElementById('new_participant');
+    if (participantSelect) {
+        updateDefaultTest(participantSelect, {{ next_not_passed_json|safe }});
+    }
+});
+
+// Handle test change via fetch - doesn't include grade data
+function changeTest(regId, newTestId) {
+    var formData = new FormData();
+    formData.append('csrfmiddlewaretoken', csrfToken);
+    formData.append('change_test_' + regId, '1');
+    formData.append('new_test_' + regId, newTestId);
+    
+    fetch(window.location.href, {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => {
+        if (response.ok) {
+            // Reload page to reflect changes
+            window.location.reload();
+        } else {
+            alert('Error changing test. Please try again.');
+        }
+    })
+    .catch(error => {
+        console.error('Change test error:', error);
+        window.location.reload();
+    });
+}
+</script>
 
 {% endblock %}
