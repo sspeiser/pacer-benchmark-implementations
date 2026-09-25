@@ -83,10 +83,22 @@ public class InstructorController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    private static final String INSTRUCTOR_ONLY_MSG = "Only instructors can change enrollments.";
+
     private void requireInstructor(CourseContext ctx) {
         if (!ctx.canInstruct()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
         }
+    }
+
+    /** Redirect with flash message if user is not an instructor. */
+    private String redirectIfNotInstructor(CourseContext ctx, String slug,
+                                          RedirectAttributes ra) {
+        if (!ctx.canInstruct()) {
+            ra.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
+        return null;
     }
 
     /** Populates model with the list of active runs this user instructs. */
@@ -321,11 +333,15 @@ public class InstructorController {
                                  @RequestParam(name = "status", defaultValue = "all") String statusFilter,
                                  @RequestParam(name = "scope", defaultValue = "all") String scope,
                                  @AuthenticationPrincipal UserDetails principal,
-                                 Model model) {
+                                 Model model,
+                                 RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         List<CourseRun> runs = new ArrayList<>(courseRunRepository.findByCourseWithInstructor(course));
 
@@ -378,11 +394,15 @@ public class InstructorController {
             @RequestParam(required = false) String format,
             @AuthenticationPrincipal UserDetails principal,
             Model model,
-            HttpServletResponse response) throws Exception {
+            HttpServletResponse response,
+            RedirectAttributes redirectAttributes) throws Exception {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -439,7 +459,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -481,6 +500,7 @@ public class InstructorController {
         model.addAttribute("enrollments", enrollments);
         model.addAttribute("availableForEnroll", availableForEnroll);
         model.addAttribute("moveCandidatesByUserId", moveCandidatesByUserId);
+        model.addAttribute("canEdit", ctx.canInstruct());
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -496,7 +516,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -539,7 +560,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -573,6 +595,9 @@ public class InstructorController {
             RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         CourseRun sourceRun = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -661,11 +686,15 @@ public class InstructorController {
     @GetMapping("/courseruns/new")
     public String newCourseRunForm(@PathVariable String slug,
                                    @AuthenticationPrincipal UserDetails principal,
-                                   Model model) {
+                                   Model model,
+                                   RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         CourseRun run = new CourseRun();
         model.addAttribute("ctx", ctx);
@@ -688,7 +717,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         CourseRun run = new CourseRun();
         run.setCourse(course);
@@ -713,11 +743,15 @@ public class InstructorController {
     public String editCourseRunForm(@PathVariable String slug,
                                     @PathVariable Long id,
                                     @AuthenticationPrincipal UserDetails principal,
-                                    Model model) {
+                                    Model model,
+                                    RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -744,7 +778,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -847,11 +882,15 @@ public class InstructorController {
     public String courseRunSchedule(@PathVariable String slug,
                                     @PathVariable Long id,
                                     @AuthenticationPrincipal UserDetails principal,
-                                    Model model) {
+                                    Model model,
+                                    RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -879,11 +918,15 @@ public class InstructorController {
     public String courseRunTestDates(@PathVariable String slug,
                                      @PathVariable Long id,
                                      @AuthenticationPrincipal UserDetails principal,
-                                     Model model) {
+                                     Model model,
+                                     RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -922,7 +965,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -1014,11 +1058,15 @@ public class InstructorController {
     public String testResultsForm(@PathVariable String slug,
                                   @PathVariable Long id,
                                   @AuthenticationPrincipal UserDetails principal,
-                                  Model model) {
+                                  Model model,
+                                  RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", INSTRUCTOR_ONLY_MSG);
+            return "redirect:/courses/" + slug + "/";
+        }
 
         TestDate testDate = testDateRepository.findWithCourseRunById(id)
                 .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))
@@ -1048,7 +1096,8 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        String redirect = redirectIfNotInstructor(ctx, slug, redirectAttributes);
+        if (redirect != null) return redirect;
 
         TestDate testDate = testDateRepository.findWithCourseRunById(id)
                 .filter(td -> td.getCourseRun().getCourse().getId().equals(course.getId()))

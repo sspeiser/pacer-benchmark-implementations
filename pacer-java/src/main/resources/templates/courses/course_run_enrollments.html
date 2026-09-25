@@ -14,8 +14,13 @@
         <a id="back-to-run" th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
            class="btn mb">Back to course run</a>
 
-        <!-- Enroll participant form -->
-        <div class="card mb">
+        <!-- Non-instructor message -->
+        <div th:if="${!canEdit}" class="alert alert-info mb">
+            Only instructors can change enrollments.
+        </div>
+
+        <!-- Enroll participant form — only visible to instructors -->
+        <div class="card mb" th:if="${canEdit}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/(slug=${course.slug},id=${run.id})}"
                   method="post">
@@ -42,7 +47,7 @@
                     <th>Name</th>
                     <th>Email</th>
                     <th>Sequence</th>
-                    <th>Actions</th>
+                    <th th:if="${canEdit}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -50,7 +55,7 @@
                     <td th:text="${e.user.username}">—</td>
                     <td th:text="${e.user.email}">—</td>
                     <td th:text="${e.sequence}">1</td>
-                    <td>
+                    <td th:if="${canEdit}">
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{runId}/enrollments/remove/(slug=${course.slug},runId=${run.id})}"
                               method="post" style="display:inline;">
                             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
