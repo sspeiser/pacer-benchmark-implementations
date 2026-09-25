@@ -44,8 +44,17 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def to_iso_date(dt) -> str:
+    """Format a date as YYYY-MM-DD for HTML5 date inputs."""
+    if dt is None:
+        return ""
+    # Handle both datetime and date objects
+    return dt.strftime("%Y-%m-%d")
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["to_iso_date"] = to_iso_date
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
