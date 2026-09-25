@@ -213,12 +213,12 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case PENDING_GRADE -> "pending";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -227,7 +227,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Registered";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -248,14 +248,26 @@ public class ProgressService {
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
         if (registration == null) {
+            // Never registered — unchanged behavior.
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Attendance is authoritative: if the student was absent, treat as "not taken".
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+            // Student attended — check for pass/fail result.
+            if (result.getPassed() == null) {
+                // No pass/fail recorded yet — awaiting a grade (never failed, never overdue).
+                return TestStatus.PENDING_GRADE;
+            }
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
-        return TestStatus.REGISTERED;
+        // Registered but no result recorded — awaiting a grade.
+        return TestStatus.PENDING_GRADE;
     }
 
     // =========================================================================
@@ -373,9 +385,13 @@ public class ProgressService {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result2 = testResultRepository.findByTestRegistration(tr);
                 if (result2.isPresent()) {
-                    if (Boolean.TRUE.equals(result2.get().getPassed())) {
+                    TestResult r = result2.get();
+                    // A test is "passed" only when attended and graded as pass.
+                    if (r.isAttended() && Boolean.TRUE.equals(r.getPassed())) {
                         passedTestIds.add(tr.getTest().getId());
-                    } else if (Boolean.FALSE.equals(result2.get().getPassed())) {
+                    }
+                    // A test is "failed" only when attended AND graded as fail — never just because ungraded or absent.
+                    if (r.isAttended() && Boolean.FALSE.equals(r.getPassed())) {
                         failedTestIds.add(tr.getTest().getId());
                     }
                 }
@@ -495,8 +511,12 @@ public class ProgressService {
             for (TestRegistration tr : registrations) {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
-                    passedTestIds.add(tr.getTest().getId());
+                if (result.isPresent()) {
+                    TestResult r = result.get();
+                    // A test only counts as passed when the student attended and was graded as pass.
+                    if (r.isAttended() && Boolean.TRUE.equals(r.getPassed())) {
+                        passedTestIds.add(tr.getTest().getId());
+                    }
                 }
             }
 
