@@ -17,4 +17,33 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // course is otherwise LAZY and its session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    // Find all runs for a course, optionally filtered by status
+    // Join fetch both course and instructor since open-in-view is false
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.course = :course ORDER BY " +
+           "CASE WHEN r.semester IS NULL THEN 'zzz' ELSE r.semester END DESC, " +
+           "COALESCE(r.studyProgram, 'zzz') ASC, " +
+           "COALESCE(r.courseLevel, 'zzz') ASC")
+    List<CourseRun> findByCourseSorted(@Param("course") Course course);
+
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.course = :course AND r.status = :status ORDER BY " +
+           "CASE WHEN r.semester IS NULL THEN 'zzz' ELSE r.semester END DESC, " +
+           "COALESCE(r.studyProgram, 'zzz') ASC, " +
+           "COALESCE(r.courseLevel, 'zzz') ASC")
+    List<CourseRun> findByCourseAndStatusSorted(@Param("course") Course course, @Param("status") String status);
+
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.course = :course AND r.instructor.id = :instructorId ORDER BY " +
+           "CASE WHEN r.semester IS NULL THEN 'zzz' ELSE r.semester END DESC, " +
+           "COALESCE(r.studyProgram, 'zzz') ASC, " +
+           "COALESCE(r.courseLevel, 'zzz') ASC")
+    List<CourseRun> findByCourseAndInstructorSorted(@Param("course") Course course, @Param("instructorId") Long instructorId);
+
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.course = :course AND r.status = :status AND r.instructor.id = :instructorId ORDER BY " +
+           "CASE WHEN r.semester IS NULL THEN 'zzz' ELSE r.semester END DESC, " +
+           "COALESCE(r.studyProgram, 'zzz') ASC, " +
+           "COALESCE(r.courseLevel, 'zzz') ASC")
+    List<CourseRun> findByCourseAndStatusAndInstructorSorted(
+            @Param("course") Course course,
+            @Param("status") String status,
+            @Param("instructorId") Long instructorId);
 }
