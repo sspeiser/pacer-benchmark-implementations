@@ -82,8 +82,8 @@
         <!-- Test dates count -->
         <td>{{ run.test_dates | length }}</td>
 
-        <!-- Enrolled count -->
-        <td>{{ run.enrollments | length }}</td>
+        <!-- Enrolled count (excludes demo-run and staff enrollments) -->
+        <td>{{ enrollment_counts.get(run.id, run.enrollments | length) }}</td>
 
         <!-- Actions -->
         <td>
