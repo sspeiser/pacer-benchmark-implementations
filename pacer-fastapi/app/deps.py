@@ -66,3 +66,11 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def can_edit_enrollments(
+    current_user: User,
+    ctx: CourseContext = Depends(get_course_context),
+) -> bool:
+    """Check if user can edit enrollments (instructor or staff)."""
+    return ctx.is_instructor or current_user.is_staff

@@ -5,7 +5,8 @@
 {% block content %}
 <h1>Enrollments — {{ course_run.title }}</h1>
 
-<!-- Enroll new participant form -->
+<!-- Enroll new participant form (only for instructors/staff) -->
+{% if can_edit_enrollments %}
 <div class="card mb">
   <h3>Enroll participant</h3>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
@@ -21,6 +22,11 @@
     </div>
   </form>
 </div>
+{% else %}
+<div class="alert alert-warning mb">
+  Only instructors can change enrollments.
+</div>
+{% endif %}
 
 {% if enrollments %}
   <table>
@@ -29,7 +35,9 @@
         <th>Email</th>
         <th>Username</th>
         <th>Enrolled at</th>
+        {% if can_edit_enrollments %}
         <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -38,6 +46,7 @@
           <td>{{ enrollment.user.email }}</td>
           <td>{{ enrollment.user.username }}</td>
           <td>{{ enrollment.enrolled_at | format_datetime }}</td>
+          {% if can_edit_enrollments %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/remove/" style="display:inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -55,6 +64,7 @@
               </form>
             {% endif %}
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
