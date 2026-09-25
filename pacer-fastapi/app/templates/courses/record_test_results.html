@@ -14,57 +14,239 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
-{% if registrations %}
-  <form method="post">
+<!-- Add participant (walk-in) section -->
+<div class="card mb" style="padding:1rem;">
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant" id="add-participant-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <table>
-      <thead>
-        <tr>
-          <th>Participant</th>
-          <th>Email</th>
-          <th>Attended</th>
-          <th>Percentage</th>
-          <th>Passed</th>
-          <th>Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for reg in registrations %}
-          <tr>
-            <td>{{ reg.user.full_name }}</td>
-            <td>{{ reg.user.email }}</td>
-            <td style="text-align:center">
-              <input type="checkbox" name="attended_{{ reg.id }}"
-                {% if reg.result and reg.result.attended %}checked{% endif %}>
-            </td>
-            <td>
-              <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
-                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
-              <span class="muted small">%</span>
-            </td>
-            <td>
-              <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
-                <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
-                <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
-              </select>
-            </td>
-            <td>
-              <input type="text" name="notes_{{ reg.id }}"
-                value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
-            </td>
-          </tr>
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <label for="add_user_id">Add participant:</label>
+      <select name="user_id" id="add_user_id">
+        <option value="">— Select —</option>
+        {% for cu in course_participants %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
         {% endfor %}
-      </tbody>
-    </table>
-
-    <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
-      <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
+      </select>
+      <select name="test_id" id="add_test_id">
+        <option value="">— Select test —</option>
+        {% for t in course_tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Add participant</button>
     </div>
   </form>
+</div>
+
+{% if registrations %}
+  <!-- Hidden form to collect all grade data for submission -->
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/" id="all-results-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for reg in registrations %}
+      <!-- Attendance: hidden field that gets updated via JS -->
+      <input type="hidden" name="attended_{{ reg.id }}" class="grade-attended" data-val="{{ 'on' if (reg.result and reg.result.attended) else 'off' }}">
+      <!-- Percentage -->
+      <input type="hidden" name="percentage_{{ reg.id }}" class="grade-percentage" data-val="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
+      <!-- Passed -->
+      <input type="hidden" name="passed_{{ reg.id }}" class="grade-passed" data-val="">
+      <!-- Notes -->
+      <input type="hidden" name="notes_{{ reg.id }}" class="grade-notes" data-val="{{ reg.result.notes if reg.result else '' }}">
+    {% endfor %}
+  </form>
+
+  <table id="results-table">
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Email</th>
+        <th>Test</th>
+        <th>Attended</th>
+        <th>Percentage</th>
+        <th>Passed</th>
+        <th>Notes</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for reg in registrations %}
+        <tr data-reg-id="{{ reg.id }}" data-user-id="{{ reg.user_id }}">
+          <td>{{ reg.user.username }}</td>
+          <td>{{ reg.user.email }}</td>
+          <td class="current-test">{{ reg.test.title if reg.test else "—" }}</td>
+          <td style="text-align:center">
+            <input type="checkbox" class="chk-attended" data-reg-id="{{ reg.id }}"
+              {% if reg.result and reg.result.attended %}checked{% endif %}>
+          </td>
+          <td>
+            <input type="number" class="inp-percentage" data-reg-id="{{ reg.id }}" step="any" style="width:80px"
+              value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
+            <span class="muted small">%</span>
+          </td>
+          <td>
+            <select class="sel-passed" data-reg-id="{{ reg.id }}" style="width:100px">
+              <option value="">—</option>
+              <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
+              <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
+            </select>
+          </td>
+          <td>
+            <input type="text" class="inp-notes" data-reg-id="{{ reg.id }}"
+              value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+          </td>
+          <td>
+            <div style="display:flex;gap:0.25rem;">
+              <select class="sel-change-test" data-reg-id="{{ reg.id }}" style="width:auto;">
+                {% for t in course_tests %}
+                  <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="button" class="btn btn-change-test" data-reg-id="{{ reg.id }}" style="font-size:0.8rem;padding:0.25rem 0.5rem;">Change test</button>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="flex mt">
+    <button type="button" id="save-all-btn" class="btn btn-primary">Save Results</button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
+  </div>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+(function() {
+  var nextTestMap = {};
+  {% for user_id, test in next_test_map.items() %}
+    nextTestMap[{{ user_id }}] = {% if test %}{{ test.id }}{% else %}null{% endif %};
+  {% endfor %}
+
+  var addUserSelect = document.getElementById('add_user_id');
+  var addTestSelect = document.getElementById('add_test_id');
+  var csrfToken = '{{ csrf_token }}';
+
+  // Update add-participant test select default.
+  function updateDefaultTest() {
+    var userId = parseInt(addUserSelect.value, 10);
+    addTestSelect.innerHTML = '';
+    var opt = document.createElement('option');
+    opt.value = "";
+    opt.textContent = "— Select test —";
+    addTestSelect.appendChild(opt);
+
+    {% for t in course_tests %}
+      (function(title) {
+        var o = document.createElement('option');
+        o.value = {{ t.id }};
+        o.textContent = title;
+        addTestSelect.appendChild(o);
+      })('{{ t.title | e }}');
+    {% endfor %}
+
+    if (userId && nextTestMap[userId]) {
+      addTestSelect.value = nextTestMap[userId];
+    }
+  }
+
+  addUserSelect.addEventListener('change', updateDefaultTest);
+  updateDefaultTest();
+
+  // Set change-test select defaults.
+  var rows = document.querySelectorAll('tr[data-user-id]');
+  rows.forEach(function(row) {
+    var userId = parseInt(row.getAttribute('data-user-id'), 10);
+    var regId = row.getAttribute('data-reg-id');
+    if (userId && nextTestMap[userId]) {
+      var sel = row.querySelector('.sel-change-test[data-reg-id="' + regId + '"]');
+      if (sel) sel.value = nextTestMap[userId];
+    }
+  });
+
+  // Keep hidden form inputs in sync with visible inputs.
+  rows.forEach(function(row) {
+    var regId = row.getAttribute('data-reg-id');
+
+    row.querySelector('.chk-attended[data-reg-id="' + regId + '"]')
+      .addEventListener('change', function() {
+        document.querySelector('.grade-attended[name="attended_' + regId + '"]')
+          .value = this.checked ? 'on' : '';
+      });
+
+    row.querySelector('.inp-percentage[data-reg-id="' + regId + '"]')
+      .addEventListener('input', function() {
+        document.querySelector('.grade-percentage[name="percentage_' + regId + '"]')
+          .value = this.value;
+      });
+
+    row.querySelector('.sel-passed[data-reg-id="' + regId + '"]')
+      .addEventListener('change', function() {
+        document.querySelector('.grade-passed[name="passed_' + regId + '"]')
+          .value = this.value;
+      });
+
+    row.querySelector('.inp-notes[data-reg-id="' + regId + '"]')
+      .addEventListener('input', function() {
+        document.querySelector('.grade-notes[name="notes_' + regId + '"]')
+          .value = this.value;
+      });
+  });
+
+  // Change test button handler via fetch.
+  var changeTestUrl = '/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test';
+  document.querySelectorAll('.btn-change-test').forEach(function(btn) {
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+
+      var regId = this.getAttribute('data-reg-id');
+      var row = this.closest('tr');
+      var sel = row.querySelector('.sel-change-test[data-reg-id="' + regId + '"]');
+      var newTestId = sel ? sel.value : '';
+
+      var formData = new FormData();
+      formData.append('csrf_token', csrfToken);
+      formData.append('registration_id', regId);
+      formData.append('new_test_id', newTestId);
+
+      fetch(changeTestUrl, { method: 'POST', body: formData })
+        .then(function(res) { window.location.href = res.url || window.location.href; });
+    });
+  });
+
+  // Save all results - trigger the hidden form submit.
+  var saveBtn = document.getElementById('save-all-btn');
+  if (saveBtn) {
+    // First sync all values to hidden form, then submit.
+    saveBtn.addEventListener('click', function() {
+      rows.forEach(function(row) {
+        var regId = row.getAttribute('data-reg-id');
+
+        // Sync attended checkbox.
+        var chk = row.querySelector('.chk-attended[data-reg-id="' + regId + '"]');
+        var hiddenAtt = document.querySelector('.grade-attended[name="attended_' + regId + '"]');
+        if (chk && hiddenAtt) hiddenAtt.value = chk.checked ? 'on' : '';
+
+        // Sync percentage.
+        var pct = row.querySelector('.inp-percentage[data-reg-id="' + regId + '"]');
+        var hiddenPct = document.querySelector('.grade-percentage[name="percentage_' + regId + '"]');
+        if (pct && hiddenPct) hiddenPct.value = pct.value;
+
+        // Sync passed.
+        var pass = row.querySelector('.sel-passed[data-reg-id="' + regId + '"]');
+        var hiddenPass = document.querySelector('.grade-passed[name="passed_' + regId + '"]');
+        if (pass && hiddenPass) hiddenPass.value = pass.value;
+
+        // Sync notes.
+        var note = row.querySelector('.inp-notes[data-reg-id="' + regId + '"]');
+        var hiddenNote = document.querySelector('.grade-notes[name="notes_' + regId + '"]');
+        if (note && hiddenNote) hiddenNote.value = note.value;
+      });
+
+      // Now submit the form with all synced values.
+      document.getElementById('all-results-form').submit();
+    });
+  }
+})();
+</script>
 {% endblock %}
