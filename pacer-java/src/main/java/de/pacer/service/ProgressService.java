@@ -469,6 +469,32 @@ public class ProgressService {
         return result;
     }
 
+    /**
+     * Returns the lowest-numbered test in the course for which the participant has
+     * no recorded passing result. A passing result requires attendance and a graded
+     * pass (passed == true). If every test has been passed, returns null.
+     */
+    public Test findNextNotYetPassedTest(Course course, User user) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        for (Test test : tests) {
+            // Check all non-demo registrations for this user/test to see if any passed.
+            boolean passed = false;
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            for (TestRegistration reg : regs) {
+                if (reg.getTest().getId().equals(test.getId())) {
+                    Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+                    if (result.isPresent() && result.get().isAttended()
+                            && Boolean.TRUE.equals(result.get().getPassed())) {
+                        passed = true;
+                        break;
+                    }
+                }
+            }
+            if (!passed) return test;
+        }
+        return null;
+    }
+
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
