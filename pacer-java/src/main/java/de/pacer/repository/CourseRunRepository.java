@@ -28,4 +28,8 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
            "WHERE r.instructor = :instructor AND r.status = 'active' ORDER BY r.startDate")
     List<CourseRun> findByInstructorAndStatusActive(@Param("instructor") User instructor);
+
+    // Find non-demo runs of a course that are not in the excluded IDs — used for move target selection.
+    @Query("SELECT r FROM CourseRun r WHERE r.course.id = :courseId AND r.status != 'demo' AND r.id NOT IN :excludedIds ORDER BY r.startDate")
+    List<CourseRun> findNonDemoRunsNotIn(@Param("courseId") Long courseId, @Param("excludedIds") List<Long> excludedIds);
 }
