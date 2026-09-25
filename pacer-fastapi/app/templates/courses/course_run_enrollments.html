@@ -33,7 +33,7 @@
       </tr>
     </thead>
     <tbody>
-      {% for enrollment in enrollments %}
+      {% for enrollment, candidates in enrollments_with_candidates %}
         <tr>
           <td>{{ enrollment.user.email }}</td>
           <td>{{ enrollment.user.username }}</td>
@@ -43,6 +43,17 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit">Remove from run</button>
             </form>
+            {% if candidates %}
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.user_id }}/move/" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="target_run_id">
+                  {% for candidate_run in candidates %}
+                    <option value="{{ candidate_run.id }}">{{ candidate_run.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit">Move to another run</button>
+              </form>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
