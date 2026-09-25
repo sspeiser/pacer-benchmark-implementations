@@ -442,6 +442,20 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 	return ParticipantGreen, nil
 }
 
+// ParticipantStatusLabel returns the human-readable status label for participant RAG codes.
+func ParticipantStatusLabel(status string) string {
+	switch status {
+	case "GREEN":
+		return "On track"
+	case "YELLOW":
+		return "At risk"
+	case "RED":
+		return "Behind"
+	default:
+		return status
+	}
+}
+
 // loadUnits loads all units for the course ordered by running_number.
 func (p *ProgressCalculator) loadUnits() ([]models.Unit, error) {
 	rows, err := p.db.Query(`

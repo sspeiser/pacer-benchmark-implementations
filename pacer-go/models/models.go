@@ -271,3 +271,22 @@ type PrivacyConsent struct {
 	PolicyVersion  string
 	IPAddress      *string
 }
+
+// CourseUserParticipant holds course participant info for enrollment selects.
+type CourseUserParticipant struct {
+	ID            int64
+	UserID        int64
+	CourseID      int64
+	IsParticipant bool
+	IsInstructor  bool
+	User          User
+}
+
+// RunEnrollmentRow holds enrollment data for display on a run's enrollments page.
+type RunEnrollmentRow struct {
+	EnrollmentID int64
+	UserID       int64
+	Username     string
+	Email        string
+	EnrolledAt   time.Time
+}
