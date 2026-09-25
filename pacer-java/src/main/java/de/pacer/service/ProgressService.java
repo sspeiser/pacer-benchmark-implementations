@@ -252,9 +252,19 @@ public class ProgressService {
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
         if (result != null) {
+            // Attendance is authoritative: if not attended, treat as "not taken"
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+            // Attended — check for pass/fail result
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail recorded — awaiting a grade
         }
+        // Registered or attended but no result at all — awaiting a grade
+        // REGISTERED label ("Registered") satisfies the spec as an acceptable
+        // neutral wording for the awaiting-a-grade state.
         return TestStatus.REGISTERED;
     }
 
@@ -363,7 +373,8 @@ public class ProgressService {
             }
 
             // Test results aggregated across all non-demo runs by test ID (running number).
-            // A test counts as passed if the user has at least one passing result for it.
+            // A test counts as passed if the user has at least one attending+passing result.
+            // A test counts as failed only when attended and graded as fail (attendance is authoritative).
             List<TestRegistration> registrations =
                     testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
@@ -373,10 +384,13 @@ public class ProgressService {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result2 = testResultRepository.findByTestRegistration(tr);
                 if (result2.isPresent()) {
-                    if (Boolean.TRUE.equals(result2.get().getPassed())) {
-                        passedTestIds.add(tr.getTest().getId());
-                    } else if (Boolean.FALSE.equals(result2.get().getPassed())) {
-                        failedTestIds.add(tr.getTest().getId());
+                    // Attendance is authoritative: only attended tests count toward pass/fail tallies
+                    if (result2.get().isAttended()) {
+                        if (Boolean.TRUE.equals(result2.get().getPassed())) {
+                            passedTestIds.add(tr.getTest().getId());
+                        } else if (Boolean.FALSE.equals(result2.get().getPassed())) {
+                            failedTestIds.add(tr.getTest().getId());
+                        }
                     }
                 }
             }
@@ -487,7 +501,7 @@ public class ProgressService {
             int goalsAchieved = goalProgresses.size();
 
             // Test results aggregated across all non-demo runs by test ID (running number).
-            // A test counts as passed if the user has at least one passing result for it.
+            // A test counts as passed if the user has at least one attending+passing result.
             List<TestRegistration> registrations =
                     testRegistrationRepository.findByUserAndCourseIdExcludingDemo(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
@@ -495,7 +509,7 @@ public class ProgressService {
             for (TestRegistration tr : registrations) {
                 registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
+                if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) {
                     passedTestIds.add(tr.getTest().getId());
                 }
             }

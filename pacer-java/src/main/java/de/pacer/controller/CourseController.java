@@ -433,14 +433,14 @@ public class CourseController {
         List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
 
         // Aggregate by test ID: for each test, determine the best registration and result.
-        // Across non-demo runs, a test counts as passed if any registration has a passing result.
+        // A test counts as passed if any registration has an attending+passing result.
         Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
         Set<Long> passedTestIds = new java.util.HashSet<>();
 
         for (TestRegistration tr : allRegistrations) {
             registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
             Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-            if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
+            if (result.isPresent() && result.get().isAttended() && Boolean.TRUE.equals(result.get().getPassed())) {
                 passedTestIds.add(tr.getTest().getId());
             }
         }
