@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.time.*;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -27,6 +28,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final CourseUserRepository courseUserRepository;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -37,7 +39,8 @@ public class ProgressService {
                            TestRegistrationRepository testRegistrationRepository,
                            TestResultRepository testResultRepository,
                            CourseRunRepository courseRunRepository,
-                           CourseRunEnrollmentRepository courseRunEnrollmentRepository) {
+                           CourseRunEnrollmentRepository courseRunEnrollmentRepository,
+                           CourseUserRepository courseUserRepository) {
         this.objectMapper = objectMapper;
         this.unitRepository = unitRepository;
         this.unitProgressRepository = unitProgressRepository;
@@ -48,6 +51,7 @@ public class ProgressService {
         this.testResultRepository = testResultRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
+        this.courseUserRepository = courseUserRepository;
     }
 
     // =========================================================================
@@ -286,6 +290,7 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
+            int failedTests,
             ParticipantStatus status
     ) {}
 
@@ -324,10 +329,14 @@ public class ProgressService {
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
             int passed = 0;
+            int failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                if (result.isPresent()) {
+                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
+                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                }
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
@@ -356,8 +365,38 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, overall));
         }
         return rows;
+    }
+
+    /**
+     * Same as getInstructorOverview but scoped to participants enrolled in a specific run.
+     */
+    public List<ParticipantOverviewRow> getRunOverview(Course course, CourseRun run) {
+        // Use fetch query to load users eagerly
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findWithUserByCourseRun(run);
+        List<User> enrolledUsers = new ArrayList<>();
+        Map<Long, de.pacer.domain.CourseUser> cuByUserId = new LinkedHashMap<>();
+        for (CourseRunEnrollment e : enrollments) {
+            User user = e.getUser();
+            if (!enrolledUsers.contains(user)) {
+                enrolledUsers.add(user);
+            }
+        }
+
+        // Get CourseUser info for pace - filter to participants only
+        List<de.pacer.domain.CourseUser> courseUsers = courseUserRepository.findParticipantsByCourse(course);
+        for (de.pacer.domain.CourseUser cu : courseUsers) {
+            cuByUserId.put(cu.getUser().getId(), cu);
+        }
+
+        // Only include users who are also course participants (have pace info)
+        List<de.pacer.domain.CourseUser> participantsForRun = enrolledUsers.stream()
+                .map(u -> cuByUserId.get(u.getId()))
+                .filter(Objects::nonNull)
+                .toList();
+
+        return getInstructorOverview(course, participantsForRun);
     }
 }

@@ -5,7 +5,7 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-overview')}"></div>
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-overview', ${sidebarActiveRuns})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">

@@ -5,7 +5,7 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns', ${sidebarActiveRuns})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
@@ -75,6 +75,8 @@
                     <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
                     <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
                     <td>
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
+                           class="btn" style="font-size:0.8rem;">View</a>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">Create test dates</a>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}"
