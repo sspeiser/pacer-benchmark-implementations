@@ -88,10 +88,21 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+	
+	// Course run management routes
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreateForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditPost(database, renderer))
+	
+	// Course run detail routes (test dates, schedule)
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
+	
+	// Test date actions (results, export)
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -330,6 +341,48 @@ func parseTemplates() (*template.Template, error) {
 				m[key] = values[i+1]
 			}
 			return m
+		},
+		"defaultString": func(def string, vals ...string) string {
+			if len(vals) == 0 || vals[0] == "" {
+				return def
+			}
+			return vals[0]
+		},
+		"ptrInt64ToStr": func(p *int64) string {
+			if p == nil {
+				return ""
+			}
+			return fmt.Sprintf("%d", *p)
+		},
+		"runStatusLabel": func(status string) string {
+			switch status {
+			case "active":
+				return "Active"
+			case "completed":
+				return "Completed"
+			case "demo":
+				return "Demo"
+			default:
+				return status
+			}
+		},
+		"runStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-progress"
+			case "completed":
+				return "status-green"
+			case "demo":
+				return "status-grey"
+			default:
+				return "status-grey"
+			}
+		},
+		"derefPtrString": func(p *string) string {
+			if p == nil {
+				return ""
+			}
+			return *p
 		},
 	}
 

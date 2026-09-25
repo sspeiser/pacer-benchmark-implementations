@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate points to percent: %w", err)
 	}
 
+	// Run migration: add course run identity attributes and status
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	// Apply schema
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -164,4 +169,55 @@ func containsString(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// migrateCourseRunIdentity adds identity columns to course_runs and sets status.
+// It is idempotent and safe to run multiple times.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Add semester column if it doesn't exist
+	_, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`)
+	if err != nil && !contains(err, "duplicate column") {
+		return fmt.Errorf("add semester column: %w", err)
+	}
+
+	// Add study_program column if it doesn't exist
+	_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`)
+	if err != nil && !contains(err, "duplicate column") {
+		return fmt.Errorf("add study_program column: %w", err)
+	}
+
+	// Add course_level column if it doesn't exist
+	_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`)
+	if err != nil && !contains(err, "duplicate column") {
+		return fmt.Errorf("add course_level column: %w", err)
+	}
+
+	// Add instructor_id column if it doesn't exist
+	_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`)
+	if err != nil && !contains(err, "duplicate column") {
+		return fmt.Errorf("add instructor_id column: %w", err)
+	}
+
+	// Add status column if it doesn't exist
+	_, err = database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+	if err != nil && !contains(err, "duplicate column") {
+		return fmt.Errorf("add status column: %w", err)
+	}
+
+	// Set status based on end_date: Completed if end_date <= now, Active otherwise
+	// Only update runs that have not been explicitly given a status yet (the default is 'active')
+	_, err = database.Exec(`
+		UPDATE course_runs
+		SET status = CASE
+			WHEN end_date <= date('now') THEN 'completed'
+			ELSE 'active'
+		END
+		WHERE status IS NULL OR status = 'active'
+	`)
+	if err != nil {
+		return fmt.Errorf("set course run status: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity attributes added.")
+	return nil
 }
