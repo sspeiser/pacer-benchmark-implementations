@@ -429,11 +429,20 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        // User's test registrations — include ALL registrations across runs.
+        List<TestRegistration> allRegistrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+        // Aggregate by test ID: for each test, determine the best registration and result.
+        // Across non-demo runs, a test counts as passed if any registration has a passing result.
+        Map<Long, TestRegistration> registrationByTestId = new LinkedHashMap<>();
+        Set<Long> passedTestIds = new java.util.HashSet<>();
+
+        for (TestRegistration tr : allRegistrations) {
+            registrationByTestId.putIfAbsent(tr.getTest().getId(), tr);
+            Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+            if (result.isPresent() && Boolean.TRUE.equals(result.get().getPassed())) {
+                passedTestIds.add(tr.getTest().getId());
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -446,6 +455,12 @@ public class CourseController {
             if (reg != null) {
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
             }
+
+            // Cross-run aggregation: if the user passed this test in any run, show as passed.
+            if (passedTestIds.contains(test.getId()) && result != null) {
+                result.setPassed(true);
+            }
+
             LocalDateTime due = testSchedule.get(test.getId());
             ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
