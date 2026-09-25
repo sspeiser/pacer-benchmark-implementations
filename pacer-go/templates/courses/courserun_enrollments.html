@@ -1,0 +1,63 @@
+{{define "courses/courserun_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "Enrolled"}}
+{{$notEnrolled := index .Data "NotEnrolled"}}
+
+<h1>Enrollments – {{$run.Title}}</h1>
+
+<h2>Enrolled participants</h2>
+
+{{if not $enrolled}}
+<p class="muted">No participants enrolled in this run.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $enrolled}}
+    <tr>
+        <td>{{.User.DisplayName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/remove/{{.User.ID}}" style="display:inline;">
+                <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="card mt">
+    <h2>Enroll participant</h2>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/enroll/">
+        <div class="field">
+            <label for="course_user_id">Select participant</label>
+            {{if $notEnrolled}}
+            <select id="course_user_id" name="course_user_id">
+                {{range $notEnrolled}}
+                <option value="{{.ID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+            {{else}}
+            <p class="muted">All participants are already enrolled.</p>
+            {{end}}
+        </div>
+        <button type="submit" class="btn-primary" name="Enroll">Enroll</button>
+    </form>
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">&larr; Back to course run</a>
+</div>
+{{end}}

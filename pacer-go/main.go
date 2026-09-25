@@ -96,6 +96,12 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRun(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/", handlers.EditCourseRunPost(database))
 
+	// Course-run overview and enrollments
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/", handlers.EnrollInCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/remove/{courseUserID}", handlers.RemoveFromCourseRun(database))
+
 	// Course-run test-dates and schedule
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
@@ -190,6 +196,9 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 // a match even for paths that have no specific slash-terminated route.
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/overview/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/enroll/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/remove/[^/]+$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/materials/[^/]+/click/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/tests/enroll/$`),
@@ -390,6 +399,29 @@ func parseTemplates() (*template.Template, error) {
 				return time.Time{}
 			}
 			return *t
+		},
+		"participantStatusLabel": func(status string) string {
+			labels := map[string]string{
+				"GREEN": "On track",
+				"YELLOW": "Behind",
+				"RED":   "At risk",
+			}
+			if l, ok := labels[status]; ok {
+				return l
+			}
+			return status
+		},
+		"participantStatusClass": func(status string) string {
+			switch status {
+			case "GREEN":
+				return "status-green"
+			case "YELLOW":
+				return "status-yellow"
+			case "RED":
+				return "status-red"
+			default:
+				return "status-grey"
+			}
 		},
 		"dict": func(values ...any) map[string]any {
 			m := make(map[string]any)

@@ -25,12 +25,19 @@ const userContextKey contextKey = "user"
 
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
-	User       *models.User
-	CourseUser *models.CourseUser
-	Course     *models.Course
-	Flash      []FlashMessage
-	ActiveTab  string
-	Data       map[string]any
+	User           *models.User
+	CourseUser     *models.CourseUser
+	Course         *models.Course
+	Flash          []FlashMessage
+	ActiveTab      string
+	InstructorRuns []InstructorRunLink // Active runs where user is instructor (for sidebar)
+	Data           map[string]any
+}
+
+// InstructorRunLink holds data needed to render a run link in the sidebar.
+type InstructorRunLink struct {
+	ID    int64
+	Title string
 }
 
 // FlashMessage is a single-use UI notification.
@@ -264,4 +271,25 @@ func LoadCourseAndCourseUser(db *sql.DB, slug string, userID int64) (*models.Cou
 		return &c, nil, err
 	}
 	return &c, &cu, nil
+}
+
+// LoadInstructorRuns returns active course runs where the user is the assigned instructor.
+func LoadInstructorRuns(db *sql.DB, userID int64) []InstructorRunLink {
+	rows, err := db.Query(`
+		SELECT cr.id, cr.title FROM course_runs cr
+		WHERE cr.instructor_id = ? AND cr.status = 'active'
+		ORDER BY cr.start_date ASC`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []InstructorRunLink
+	for rows.Next() {
+		var r InstructorRunLink
+		if err := rows.Scan(&r.ID, &r.Title); err == nil {
+			runs = append(runs, r)
+		}
+	}
+	return runs
 }
