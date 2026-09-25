@@ -15,6 +15,29 @@
     {% endfor %}
 {% endif %}
 
+{# Add walk-in form - separate from main form #}
+<form method="post" class="add-participant-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <label for="add_user_id">Participant:</label>
+    <select name="add_user_id" id="add_user_id">
+        <option value="">— choose participant —</option>
+        {% for cu in course_participants %}
+            {% if cu.user_id not in registered_user_ids %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+            {% endif %}
+        {% endfor %}
+    </select>
+    <label for="add_test_id">Test:</label>
+    <select name="add_test_id" id="add_test_id">
+        <option value="">— default (next not yet passed) —</option>
+        {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -23,6 +46,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -36,6 +60,14 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="change_test_id_{{ reg.id }}" data-reg-id="{{ reg.id }}">
+                        {% for t in tests %}
+                        <option value="{{ t.id }}" {% if t.id == reg.test.id %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_test_reg_id" value="{{ reg.id }}" class="btn-secondary">Change test</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -70,8 +102,47 @@
     </div>
 </form>
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+<p class="muted">No registrations for this test date. Use the form above to add walk-ins.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+// Handle change_test - submit only relevant fields when Change test button clicked
+document.addEventListener('click', function(e) {
+    if (e.target && e.target.name === 'change_test_reg_id') {
+        var regId = e.target.value;
+        var selectName = 'change_test_id_' + regId;
+        var selectEl = document.querySelector('select[name="' + selectName + '"]');
+        if (!selectEl) return;
+        
+        // Build a form with just the change-test fields
+        var tempForm = document.createElement('form');
+        tempForm.method = 'POST';
+        tempForm.action = '';
+        
+        var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        var csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrfmiddlewaretoken';
+        csrfInput.value = csrfToken;
+        tempForm.appendChild(csrfInput);
+        
+        var hiddenInput = document.createElement('input');
+        hiddenInput.type = 'hidden';
+        hiddenInput.name = 'change_test_reg_id';
+        hiddenInput.value = regId;
+        tempForm.appendChild(hiddenInput);
+        
+        var testIdInput = document.createElement('input');
+        testIdInput.type = 'hidden';
+        testIdInput.name = 'change_test_id';
+        testIdInput.value = selectEl.value;
+        tempForm.appendChild(testIdInput);
+        
+        document.body.appendChild(tempForm);
+        tempForm.submit();
+    }
+});
+</script>
 
 {% endblock %}
