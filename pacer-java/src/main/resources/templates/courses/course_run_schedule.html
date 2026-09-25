@@ -8,10 +8,9 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
-        <div class="flex flex-between mb">
-            <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
-        </div>
+        <h1 th:text="${run.title}">Course Run</h1>
+        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
+           class="btn mb" style="display:inline-block;">Back to course run</a>
 
         <div class="grid grid-2 mb">
             <div class="card">

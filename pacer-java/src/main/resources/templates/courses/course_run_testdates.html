@@ -3,15 +3,15 @@
 <head th:replace="~{base :: head('Test dates')}"></head>
 <body>
 <header th:replace="~{base :: header}"></header>
-
+        
 <div class="app-layout">
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
-        <div class="flex flex-between mb">
-            <h1>Test dates – <span th:text="${run.title}">Run</span></h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Back</a>
-        </div>
+        <h1>Test dates — <span th:text="${run.title}">Run</span></h1>
+
+        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
+           class="btn mb" style="display:inline-block;">Back to course run</a>
 
         <div th:if="${testDates.isEmpty()}" class="card muted mb">No test dates yet for this run.</div>
 

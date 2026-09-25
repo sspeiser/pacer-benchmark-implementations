@@ -18,6 +18,11 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course")
     List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
 
+    // Eagerly loads the (nullable) instructor so the list can render its username
+    // without open-in-view; instructor is otherwise LAZY.
+    @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course AND r.status = 'active' AND r.enrollmentOpen = true")
+    List<CourseRun> findActiveRunsByCourse(@Param("course") Course course);
+
     // Eagerly loads course (and the nullable instructor) so callers can read them
     // without open-in-view; both are otherwise LAZY and their session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.id = :id")
