@@ -19,7 +19,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import models
-from django.db.models import Count, Max
+from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -320,36 +320,63 @@ def manage_course_runs(
 
     Defaults to showing every run (every status, every instructor). A status
     filter and a scope (my runs / all runs) narrow it.
+
+    The Enrolled count excludes staff users and Demo-run enrollments
+    (Requirement 6).
     """
     assert ctx is not None
 
+    # For non-Demo runs, count only enrollments from non-staff participants
+    # who are not enrolled in any Demo run
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
         .select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
         )
+        .order_by("-semester", "study_program", "course_level")
     )
+
+    # Compute enrolled count separately, excluding staff and demo-participants
+    final_run_data = []
+    for run in course_runs:
+        if run.status == CourseRun.Status.DEMO:
+            # For Demo runs, count all enrollments (they're internal)
+            enrolled_count = run.enrollments.count()
+        else:
+            # For non-Demo runs: exclude staff users and users with ANY demo enrollment
+            # Get user IDs who have any Demo enrollment for this course
+            demo_enrolled_user_ids = set(
+                CourseRunEnrollment.objects.filter(
+                    course_run__course=ctx.course,
+                    course_run__status=CourseRun.Status.DEMO,
+                ).values_list("user_id", flat=True)
+            )
+
+            enrolled_count = (
+                CourseRunEnrollment.objects.filter(
+                    course_run=run,
+                )
+                .exclude(user__is_staff=True)
+                .exclude(user_id__in=demo_enrolled_user_ids)
+                .count()
+            )
+
+        run.num_enrolled = enrolled_count
+        final_run_data.append(run)
 
     status_choices = CourseRun.Status.choices
     valid_statuses = {value for value, _ in status_choices}
 
     status_filter = request.GET.get("status", "all")
     if status_filter in valid_statuses:
-        course_runs = course_runs.filter(status=status_filter)
-    else:
-        status_filter = "all"
+        final_run_data = [r for r in final_run_data if r.status == status_filter]
 
     scope = request.GET.get("scope", "all")
     if scope == "mine":
-        course_runs = course_runs.filter(instructor_id=ctx.user_id)
+        final_run_data = [r for r in final_run_data if r.instructor_id == ctx.user_id]
     else:
         scope = "all"
-
-    course_runs = course_runs.order_by(
-        "-semester", "study_program", "course_level"
-    )
 
     return render(
         request,
@@ -358,7 +385,7 @@ def manage_course_runs(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": final_run_data,
             "status_choices": status_choices,
             "status_filter": status_filter,
             "scope": scope,
@@ -1010,25 +1037,68 @@ def course_run_overview(
 
     Shows participants enrolled in this specific run with their progress data,
     unit/test completion, failed tests count, next unit/test, and status badge.
+
+    Requirements:
+    - R5: Course runs count column showing number of runs participant is enrolled in
+    - R6: Exclude staff users and Demo-run enrollments from progression figures
+    - R2: Aggregate test results by test number across ALL runs participant is enrolled in
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
-    from courses.services.progress import ParticipantStatus, ParticipantOverviewRow
-    from courses.models import UnitProgress, TestRegistration as TR
+    from courses.models import TestRegistration as TR
+    from courses.models import UnitProgress
+    from courses.services.progress import ParticipantOverviewRow, ParticipantStatus
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
+    # Determine if this run is a Demo run (affects filtering)
+    is_demo_run = course_run.status == CourseRun.Status.DEMO
+
+    # Get user IDs who have ANY Demo enrollment for this course (for exclusion if non-Demo)
+    demo_enrolled_user_ids = set()
+    if not is_demo_run:
+        demo_enrolled_user_ids = set(
+            CourseRunEnrollment.objects.filter(
+                course_run__course=course,
+                course_run__status=CourseRun.Status.DEMO,
+            ).values_list("user_id", flat=True)
+        )
+
     # Get all enrollments for this run
-    enrollments = (
+    enrollment_qs = (
         CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # R6: Filter out staff users
+    enrollment_qs = enrollment_qs.exclude(user__is_staff=True)
+
+    # R6: If non-Demo run, filter out participants with ANY demo enrollment
+    if not is_demo_run and demo_enrolled_user_ids:
+        enrollment_qs = enrollment_qs.exclude(user_id__in=demo_enrolled_user_ids)
+
+    enrollments = list(enrollment_qs)
+
     # Get participant user IDs
     participant_user_ids = [e.user_id for e in enrollments]
+
+    if not participant_user_ids:
+        # No participants to show, render empty
+        return render(
+            request,
+            "courses/course_run_overview.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "course_run": course_run,
+                "participants": [],
+                "stats": {"total": 0, "green": 0, "yellow": 0, "red": 0},
+            },
+        )
 
     # Get all participants in the course (needed for pace info)
     course_participants = (
@@ -1039,34 +1109,76 @@ def course_run_overview(
     )
     pace_by_user = {cu.user_id: cu.pace for cu in course_participants}
 
+    # Count runs each participant is enrolled in (for Course Runs column, Requirement 5)
+    all_enrollments_for_users = (
+        CourseRunEnrollment.objects.filter(
+            user_id__in=participant_user_ids,
+            course_run__course=course,
+        )
+        .values("user_id")
+        .annotate(run_count=Count("id"))
+    )
+    runs_count_by_user = {item["user_id"]: item["run_count"] for item in all_enrollments_for_users}
+
+    # R5: For Demo runs, only count non-Demo enrollments; for non-Demo runs, count all
+    if not is_demo_run:
+        # Count non-Demo run enrollments for course_runs column
+        actual_runs_count_by_user = {}
+        for uid in participant_user_ids:
+            actual_runs_count_by_user[uid] = (
+                CourseRunEnrollment.objects.filter(
+                    user_id=uid,
+                    course_run__course=course,
+                )
+                .exclude(course_run__status=CourseRun.Status.DEMO)
+                .count()
+            )
+    else:
+        actual_runs_count_by_user = runs_count_by_user
+
     # Get all units and tests for the course
     units = list(Unit.objects.filter(course=course).order_by("running_number"))
     tests = list(Test.objects.filter(course=course).order_by("running_number"))
 
     # Batch load unit progress
-    if participant_user_ids:
-        all_progress = UnitProgress.objects.filter(
-            unit__course=course, user_id__in=participant_user_ids
+    all_progress = UnitProgress.objects.filter(
+        unit__course=course, user_id__in=participant_user_ids
+    )
+    progress_lookup = {(p.user_id, p.unit_id): p for p in all_progress}
+
+    # R2: Aggregate test results by test NUMBER across ALL runs participant is enrolled in
+    # Get the test number (running_number) to test mapping
+    test_by_running_number = {t.running_number: t.id for t in tests}
+    test_id_set = set(test_by_running_number.values())
+
+    # Build a lookup of test results by user and test running_number
+    # For each test number, determine if passed or failed from ANY run
+    all_user_run_ids = set()
+    for uid in participant_user_ids:
+        all_user_run_ids.update(
+            CourseRunEnrollment.objects.filter(user_id=uid).values_list("course_run_id", flat=True)
         )
-        progress_lookup = {(p.user_id, p.unit_id): p for p in all_progress}
 
-        # Batch load test registrations with results
-        all_registrations = TR.objects.filter(
-            test__course=course,
-            user_id__in=participant_user_ids,
-        ).select_related("result", "test", "test_date")
+    # Get all test results across all runs these users are enrolled in
+    all_registrations = TR.objects.filter(
+        test_id__in=test_id_set,
+        user_id__in=participant_user_ids,
+        test_date__course_run_id__in=all_user_run_ids,
+    ).select_related("result", "test")
 
-        registration_lookup = {}
-        for reg in all_registrations:
-            if reg.user_id not in registration_lookup:
-                registration_lookup[reg.user_id] = {}
-            existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
-                registration_lookup[reg.user_id][reg.test_id] = reg
-    else:
-        progress_lookup = {}
-        registration_lookup = {}
+    # Build lookup: {user_id: set of test_running_numbers they passed}
+    # and {user_id: set of test_running_numbers they failed}
+    passed_tests_by_user = {}  # user_id -> set of test running_numbers
+    failed_tests_by_user = {}  # user_id -> set of test running_numbers
+
+    for reg in all_registrations:
+        if hasattr(reg, "result") and reg.result:
+            test_running_number = reg.test.running_number
+            uid = reg.user_id
+            if reg.result.passed:
+                passed_tests_by_user.setdefault(uid, set()).add(test_running_number)
+            elif reg.result.passed is False:  # Explicitly failed (not None)
+                failed_tests_by_user.setdefault(uid, set()).add(test_running_number)
 
     from django.utils import timezone as dt_timezone
     now = dt_timezone.now()
@@ -1076,6 +1188,7 @@ def course_run_overview(
     for enrollment in enrollments:
         user = enrollment.user
         pace = pace_by_user.get(user.id, "normal") or "normal"
+        course_runs_count = actual_runs_count_by_user.get(user.id, 0)
 
         # Build schedule for this single run
         unit_schedule = calc._build_schedule(pace, runs=[course_run])
@@ -1104,7 +1217,7 @@ def course_run_overview(
                 next_unit_number = unit.running_number
                 next_unit_title = unit.title
 
-        # Calculate test stats
+        # R2: Calculate test stats aggregated by test number across ALL runs
         tests_completed = 0
         tests_due = 0
         tests_failed = 0
@@ -1112,14 +1225,16 @@ def course_run_overview(
         next_test_number = None
         next_test_title = None
 
-        user_registrations = registration_lookup.get(user.id, {})
+        user_passed = passed_tests_by_user.get(user.id, set())
+        user_failed = failed_tests_by_user.get(user.id, set())
 
         for test in tests:
             due_date = test_schedule.get(test.id)
-            reg = user_registrations.get(test.id)
+            test_running_number = test.running_number
 
-            is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-            is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+            # Cross-run aggregation: check if this test running_number is passed/failed in ANY run
+            is_passed = test_running_number in user_passed
+            is_failed = test_running_number in user_failed
 
             if is_failed:
                 tests_failed += 1
@@ -1128,8 +1243,6 @@ def course_run_overview(
                 tests_due += 1
                 if is_passed:
                     tests_completed += 1
-                elif not reg:
-                    overdue_tests += 1
 
             if not is_passed and next_test_number is None:
                 next_test_number = test.running_number
@@ -1152,6 +1265,7 @@ def course_run_overview(
                 email=user.email,
                 pace=pace,
                 earliest_course_run=course_run.title,
+                course_runs_count=course_runs_count,
                 units_completed=units_completed,
                 units_due=units_due,
                 tests_completed=tests_completed,
@@ -1178,6 +1292,7 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
+            "Course Runs",
             "Pace",
             "Units Completed",
             "Units Due",
@@ -1198,6 +1313,7 @@ def course_run_overview(
                 p.display_name,
                 p.username,
                 p.email,
+                p.course_runs_count,
                 p.pace,
                 p.units_completed,
                 p.units_due,
@@ -1249,6 +1365,7 @@ def course_run_enrollments(
     Enrollment management page for a specific course run.
 
     Lists participants enrolled in this run and allows enrolling/removing.
+    Also provides move-to-another-run controls (Requirement 4).
     """
     assert ctx is not None
     course = ctx.course
@@ -1256,23 +1373,69 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get enrolled participants
-    enrollments = (
+    # Determine if this run is a Demo run (affects filtering)
+    is_demo_run = course_run.status == CourseRun.Status.DEMO
+
+    # R6: For non-Demo runs, get user IDs with any demo enrollment to exclude them
+    demo_enrolled_user_ids = set()
+    if not is_demo_run:
+        demo_enrolled_user_ids = set(
+            CourseRunEnrollment.objects.filter(
+                course_run__course=course,
+                course_run__status=CourseRun.Status.DEMO,
+            ).values_list("user_id", flat=True)
+        )
+
+    # Get enrolled participants, excluding staff and demo-enrolled users (for non-Demo runs)
+    enrollment_qs = (
         CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user")
         .order_by("user__last_name", "user__first_name", "user__username")
+        .exclude(user__is_staff=True)
     )
 
+    if not is_demo_run and demo_enrolled_user_ids:
+        enrollment_qs = enrollment_qs.exclude(user_id__in=demo_enrolled_user_ids)
+
+    enrollments = list(enrollment_qs)
+
+    # Build per-participant candidate runs for moving (Requirement 4)
+    # For each enrolled participant, find runs they are NOT already in
+    all_course_runs = list(
+        CourseRun.objects.filter(course=course).order_by("-start_date")
+    )
+    move_candidates_by_enrollment = {}
+
+    for enrollment in enrollments:
+        user_id = enrollment.user.id
+        # Get IDs of runs this participant is already enrolled in
+        current_run_ids = set(
+            CourseRunEnrollment.objects.filter(user_id=user_id)
+            .values_list("course_run_id", flat=True)
+        )
+
+        # Candidate runs: not currently enrolled in
+        candidates = [r for r in all_course_runs if r.id not in current_run_ids]
+        move_candidates_by_enrollment[enrollment.id] = candidates
+
     # Get all course participants not in this run (for enrollment select)
-    enrolled_user_ids = set(e.user_id for e in enrollments)
+    enrolled_user_ids = {e.user_id for e in enrollments}
     available_participants = (
         CourseUser.objects.filter(
             course=course,
             is_participant=True,
         ).exclude(
             user_id__in=enrolled_user_ids
+        ).exclude(
+            user__is_staff=True
         ).select_related("user").order_by("user__username")
     )
+
+    # For non-Demo runs, also exclude demo-enrolled users from available participants
+    if not is_demo_run and demo_enrolled_user_ids:
+        available_participants = available_participants.exclude(
+            user_id__in=demo_enrolled_user_ids
+        )
 
     return render(
         request,
@@ -1284,7 +1447,95 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollments": enrollments,
             "available_participants": available_participants,
+            "move_candidates_by_enrollment": move_candidates_by_enrollment,
         },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_to_run(
+    request, slug, enrollment_id, ctx = None
+):
+    """
+    Move a participant from their current run(s) to another run.
+
+    Removes the participant from ALL runs of this course and enrolls them
+    in the target run. Test results are preserved (Requirement 3).
+    
+    The move offers only runs the participant is not already enrolled in
+    (Requirement 4).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment,
+        id=enrollment_id,
+        course_run__course=course,
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "Please select a target run.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=enrollment.course_run_id,
+        )
+
+    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+
+    # Requirement 4: verify participant is not already in the target run
+    if CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).exists():
+        messages.error(
+            request,
+            f"{enrollment.user.username} is already enrolled in {target_run.title}.",
+        )
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=enrollment.course_run_id,
+        )
+
+    username = enrollment.user.username
+    target_title = target_run.title
+
+    # Requirement 3: Move preserves test results by removing ALL enrollments and re-enrolling
+    # in the target run only. Test registrations/results are NOT deleted.
+
+    # Delete all course run enrollments for this user in this course
+    CourseRunEnrollment.objects.filter(
+        user=enrollment.user,
+        course_run__course=course,
+    ).delete()
+
+    # Enroll them in the target run with sequence based on current max
+    max_seq = CourseRunEnrollment.objects.filter(
+        course_run=target_run
+    ).aggregate(max_seq=models.Max("sequence"))
+    next_seq = (max_seq["max_seq"] or 0) + 1
+
+    try:
+        CourseRunEnrollment.objects.create(
+            user=enrollment.user,
+            course_run=target_run,
+            sequence=next_seq,
+        )
+        messages.success(request, f"Moved {username} to {target_title}.")
+    except Exception as e:
+        messages.error(request, f"Could not move participant: {e}")
+
+    return redirect(
+        "courses:course_run_enrollments",
+        slug=slug,
+        course_run_id=target_run.id,
     )
 
 
