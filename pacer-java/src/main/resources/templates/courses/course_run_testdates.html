@@ -44,7 +44,8 @@
             </tbody>
         </table>
 
-        <div class="card container-md">
+        <div th:if="${!ctx.canInstruct()}" class="alert-error mb">Only instructors can change enrollments.</div>
+        <div class="card container-md" th:if="${ctx.canInstruct()}">
             <h2>Create test dates</h2>
             <p class="muted small">
                 This <strong>replaces the existing test dates</strong> for this run with newly generated ones.
@@ -73,6 +74,9 @@
 
                 <button type="submit" class="btn btn-primary">Create test dates</button>
             </form>
+        </div>
+        <div class="card container-md muted" th:unless="${ctx.canInstruct()}">
+            <p>You do not have permission to create test dates.</p>
         </div>
     </main>
 </div>

@@ -14,7 +14,8 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <div th:if="${!ctx.canInstruct()}" class="alert-error mb">Only instructors can change enrollments.</div>
+        <div class="card container-md mb" th:if="${ctx.canInstruct()}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -47,7 +48,7 @@
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td>
-                        <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
+                        <div th:if="${ctx.canInstruct()}" class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
                                   method="post">
                                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
@@ -64,6 +65,7 @@
                                 <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
                             </form>
                         </div>
+                        <span th:if="${!ctx.canInstruct()}" class="muted">No controls available</span>
                     </td>
                 </tr>
             </tbody>
