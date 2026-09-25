@@ -30,8 +30,17 @@
             <td>{{.Email}}</td>
             <td>
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/remove/{{.CourseUserID}}" style="display:inline;">
-                    <button type="submit" class="btn btn-danger">Remove from run</button>
+                    <button type="submit" class="btn btn-danger">Remove from run</button> </form>
+                {{if .CanMove}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/move/{{.CourseUserID}}" style="display:inline;margin-left:0.5rem;">
+                    <select name="target_run_id">
+                        {{range .MoveCandidates}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-primary">Move to another run</button>
                 </form>
+                {{end}}
             </td>
         </tr>
         {{end}}
@@ -61,5 +70,6 @@
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
 </div>
 {{end}}
