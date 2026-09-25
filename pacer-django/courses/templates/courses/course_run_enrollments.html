@@ -37,7 +37,7 @@
 <section>
     <h2>Enrolled participants</h2>
     
-    {% if enrollments %}
+    {% if enrollments_with_move_options %}
     <table>
         <thead>
             <tr>
@@ -47,16 +47,29 @@
             </tr>
         </thead>
         <tbody>
-        {% for enrollment in enrollments %}
+        {% for enrollment, candidate_runs in enrollments_with_move_options %}
         <tr>
             <td>{{ enrollment.user.username }}</td>
             <td>{{ enrollment.user.email }}</td>
-            <td>
+            <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 <form method="post" style="display: inline;">
                     {% csrf_token %}
                     <input type="hidden" name="unenroll_user_id" value="{{ enrollment.user.id }}">
                     <button type="submit" class="btn btn-secondary">Remove from run</button>
                 </form>
+                {% if candidate_runs %}
+                <form method="post" style="display: inline; gap: 0.25rem; align-items: flex-end;">
+                    {% csrf_token %}
+                    <input type="hidden" name="move_user_id" value="{{ enrollment.user.id }}">
+                    <select name="target_run_id">
+                        <option value="">— move to —</option>
+                        {% for run in candidate_runs %}
+                        <option value="{{ run.id }}">{{ run.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-secondary">Move to another run</button>
+                </form>
+                {% endif %}
             </td>
         </tr>
         {% endfor %}

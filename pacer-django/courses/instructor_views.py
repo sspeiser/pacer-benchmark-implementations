@@ -333,11 +333,16 @@ def manage_course_runs(
     assert course is not None
 
     # Get all runs for this course
+    # Annotate enrollment count excluding staff users and demo runs
+    non_staff_enrollments = Count(
+        "enrollments__user",
+        filter=~Q(enrollments__user__is_staff=True)
+    )
     course_runs_qs = (
         CourseRun.objects.filter(course=course)
         .select_related("instructor")
         .annotate(num_test_dates=Count("test_dates"))
-        .annotate(num_enrollments=Count("enrollments"))
+        .annotate(num_enrollments=non_staff_enrollments)
     )
 
     # Status filter
@@ -1139,10 +1144,11 @@ def course_run_overview(
 
     from .services import ProgressCalculator
 
-    # Get all participants enrolled in this specific run
+    # Get all participants enrolled in this specific run, excluding staff users
     enrolled_users = (
         CourseRunEnrollment.objects.filter(course_run=course_run)
         .select_related("user")
+        .exclude(user__is_staff=True)
         .order_by("user__username")
     )
     
@@ -1152,12 +1158,22 @@ def course_run_overview(
     if not enrolled_user_ids:
         participants = []
     else:
-        # Calculate progress for just these specific users, scoped to this run only
+        # Calculate progress for just these specific users
         calc = ProgressCalculator(course)
         all_participants = calc.get_instructor_overview()
-        # Filter to only those enrolled in this specific run
+        # Filter to only those enrolled in this specific run (and exclude staff)
         enrolled_user_set = set(enrolled_user_ids)
         participants = [p for p in all_participants if p.user_id in enrolled_user_set]
+
+    # Pre-compute course runs count for each participant (total enrollments across course)
+    enrollment_counts = (
+        CourseRunEnrollment.objects.filter(
+            user_id__in=enrolled_user_ids, course_run__course=course
+        ).values("user_id").annotate(count=Count("id"))
+    )
+    course_runs_count_map: dict[int, int] = {
+        item["user_id"]: item["count"] for item in enrollment_counts
+    }
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -1217,6 +1233,7 @@ def course_run_overview(
             "active_tab": "courserun_overview",
             "course_run": course_run,
             "participants": participants,
+            "course_runs_count_map": course_runs_count_map,
             "stats": {
                 "total": total,
                 "green": green_count,
@@ -1312,6 +1329,57 @@ def course_run_enrollments(
             course_run_id=course_run_id,
         )
 
+    # Handle move (POST with target_run_id and move_user_id)
+    if request.method == "POST" and "move_user_id" in request.POST:
+        try:
+            user_id = int(request.POST["move_user_id"])
+            target_run_id = int(request.POST["target_run_id"])
+            
+            # Verify the user is enrolled in the current run
+            enrollment = CourseRunEnrollment.objects.get(
+                user_id=user_id, course_run=course_run
+            )
+            username = enrollment.user.username
+            
+            # Get target run
+            target_run = CourseRun.objects.get(id=target_run_id, course=course)
+            
+            # Check if already enrolled in target run
+            existing_in_target = CourseRunEnrollment.objects.filter(
+                user_id=user_id, course_run=target_run
+            ).exists()
+            
+            if not existing_in_target:
+                # Delete enrollment from current run
+                enrollment.delete()
+                # Create enrollment in target run
+                max_seq = CourseRunEnrollment.objects.filter(
+                    user_id=user_id, course_run__course=course
+                ).aggregate(max_seq=Max("sequence"))
+                next_seq = (max_seq["max_seq"] or 0) + 1
+                CourseRunEnrollment.objects.create(
+                    user_id=user_id,
+                    course_run=target_run,
+                    sequence=next_seq,
+                )
+                messages.success(
+                    request,
+                    f"Moved {username} to {target_run.title}."
+                )
+            else:
+                messages.info(
+                    request,
+                    f"{username} is already enrolled in {target_run.title}."
+                )
+        except (CourseRunEnrollment.DoesNotExist, CourseRun.DoesNotExist, ValueError):
+            messages.error(request, "Invalid move operation.")
+
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
     # Get enrollments for this run
     enrollments = (
         CourseRunEnrollment.objects.filter(course_run=course_run)
@@ -1332,6 +1400,43 @@ def course_run_enrollments(
         user_id__in=all_participant_ids - enrolled_ids
     ).select_related("user").order_by("user__username")
 
+    # Get all runs for this course (for move target selection)
+    all_course_runs = CourseRun.objects.filter(course=course)
+
+    # For each enrollment, compute:
+    # 1. The set of run IDs they are already enrolled in (including current run)
+    # 2. Candidate runs for move (all other runs minus those they're enrolled in, minus current run)
+    enrollments_with_move_options: list[tuple[CourseRunEnrollment, list[CourseRun]]] = []
+    enrollment_user_ids = [e.user_id for e in enrollments]
+    if enrollment_user_ids:
+        # Get all enrollments for these users across this course
+        user_course_enrollments = (
+            CourseRunEnrollment.objects.filter(
+                user_id__in=enrollment_user_ids, course_run__course=course
+            )
+        )
+        # Build map: user_id -> set of run IDs they're enrolled in
+        user_enrolled_runs: dict[int, set[int]] = {}
+        for ue in user_course_enrollments:
+            if ue.user_id not in user_enrolled_runs:
+                user_enrolled_runs[ue.user_id] = set()
+            user_enrolled_runs[ue.user_id].add(ue.course_run_id)
+
+        # Get IDs of all runs in the course for quick lookup
+        all_run_ids = set(all_course_runs.values_list("id", flat=True))
+
+        for enrollment in enrollments:
+            user_id = enrollment.user_id
+            already_enrolled_in = user_enrolled_runs.get(user_id, set())
+            # Candidate runs: all runs minus current run minus runs user is enrolled in
+            candidate_run_ids = (all_run_ids - {course_run.id}) - already_enrolled_in
+            candidate_runs = list(
+                CourseRun.objects.filter(id__in=candidate_run_ids).order_by("id")
+            )
+            enrollments_with_move_options.append((enrollment, candidate_runs))
+    else:
+        enrollments_with_move_options = []
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1341,6 +1446,7 @@ def course_run_enrollments(
             "active_tab": "courserun_enrollments",
             "course_run": course_run,
             "enrollments": enrollments,
+            "enrollments_with_move_options": enrollments_with_move_options,
             "available_users": available_users,
         },
     )
