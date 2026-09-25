@@ -3,7 +3,12 @@
 {% block course_content %}
 
 <section>
-    <h2>Test dates</h2>
+    <h2>Create test dates</h2>
+    
+    <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn btn-secondary">Back to course runs</a>
+    </div>
+    
     <form method="post">
         {% csrf_token %}
         <table>

@@ -391,12 +391,29 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Identity attributes: semester, study_program, course_level, instructor, status.
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    STUDY_PROGRAMS = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVELS = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(max_length=255, help_text='e.g. 2026-WS_BIF_PRO-1')
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -418,6 +435,42 @@ class CourseRun(models.Model):
     # Enrollment settings
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
+    )
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="e.g. 2026-SS or 2026-WS",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=STUDY_PROGRAMS,
+        blank=True,
+        null=True,
+        help_text="Study program for this run",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=COURSE_LEVELS,
+        blank=True,
+        null=True,
+        help_text="Course level for this run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_course_runs",
+        help_text="Assigned instructor/supervisor for this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of this course run",
     )
 
     class Meta:
