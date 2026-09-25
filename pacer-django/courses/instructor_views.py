@@ -1245,7 +1245,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1257,6 +1257,8 @@ def course_run_enrollments(
 
     Shows participants enrolled in this run, allows enrolling new participants
     from the course participant pool, and removing existing enrollments.
+    Only instructors can modify enrollments; non-instructors see the roster
+    with no controls and a message explaining why.
     """
     assert ctx is not None
     course = ctx.course
@@ -1264,7 +1266,18 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
+    # Check if user has permission to modify enrollments
+    can_modify_enrollments = ctx.is_instructor
+
     # Handle enrollment (POST with course_user_id)
+    if request.method == "POST" and not can_modify_enrollments:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id,
+        )
+
     if request.method == "POST" and "course_user_id" in request.POST:
         try:
             course_user = CourseUser.objects.get(
@@ -1448,5 +1461,6 @@ def course_run_enrollments(
             "enrollments": enrollments,
             "enrollments_with_move_options": enrollments_with_move_options,
             "available_users": available_users,
+            "can_modify_enrollments": can_modify_enrollments,
         },
     )
