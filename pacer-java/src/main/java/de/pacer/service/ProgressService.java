@@ -247,10 +247,24 @@ public class ProgressService {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
+        
+        // Requirement 2: Absence is not failure. If recorded as absent, treat as a test
+        // the student has not taken — not yet due before due date, overdue after.
+        if (result != null && !result.isAttended()) {
+            boolean overdue = dueDate != null && now.isAfter(dueDate);
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        
+        // Requirement 1 & 3: Failed means attended AND graded as fail.
+        // If attended but no pass/fail recorded (even with a score), it's awaiting a grade.
+        if (result != null && result.isAttended()) {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended but no pass/fail decided yet -> awaiting grade (not Failed, not Overdue)
         }
+        
+        // Requirement 3: Registered or attended with no pass/fail result is awaiting a grade,
+        // never reported as failed and never as overdue.
         return TestStatus.REGISTERED;
     }
 

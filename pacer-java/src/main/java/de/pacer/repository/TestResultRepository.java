@@ -15,23 +15,23 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
 
     /**
      * Returns the set of distinct test running numbers that a user has passed across all
-     * their course runs. Only considers results where passed = true and only includes
-     * test registrations whose TestDate belongs to the same course (courseId).
+     * their course runs. Only considers results where attended = true AND passed = true
+     * and only includes test registrations whose TestDate belongs to the same course (courseId).
      */
     @Query("SELECT DISTINCT reg.test.runningNumber FROM TestResult tr " +
            "JOIN tr.testRegistration reg " +
            "JOIN reg.testDate td " +
-           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.passed = true")
+           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.attended = true AND tr.passed = true")
     Set<Integer> findPassedTestNumbersByUser(@Param("user") User user, @Param("courseId") Long courseId);
 
     /**
      * Returns the set of distinct test running numbers that a user has failed across all
-     * their course runs. Only considers results where passed = false and only includes
-     * test registrations whose TestDate belongs to the same course (courseId).
+     * their course runs. Only considers results where attended = true AND passed = false
+     * and only includes test registrations whose TestDate belongs to the same course (courseId).
      */
     @Query("SELECT DISTINCT reg.test.runningNumber FROM TestResult tr " +
            "JOIN tr.testRegistration reg " +
            "JOIN reg.testDate td " +
-           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.passed = false")
+           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.attended = true AND tr.passed = false")
     Set<Integer> findFailedTestNumbersByUser(@Param("user") User user, @Param("courseId") Long courseId);
 }
