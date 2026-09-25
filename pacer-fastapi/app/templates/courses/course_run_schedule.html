@@ -7,6 +7,9 @@
 
 {% if course_run is defined %}
   <!-- Instructor view: single course run detail -->
+  <div class="flex flex-between mb">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">Back to course run</a>
+  </div>
   <h2>{{ course_run.title }}</h2>
   <div class="grid grid-2 mb">
     <div class="card">
