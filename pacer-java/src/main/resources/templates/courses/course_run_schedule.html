@@ -32,21 +32,21 @@
             </div>
         </div>
 
-        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;" th:if="${ctx.canInstruct()}">
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
                class="btn btn-primary">Manage Test Dates</a>
         </div>
 
         <h2>Test Dates</h2>
         <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a>
+            <a th:if="${ctx.canInstruct()}" th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}">Create test dates</a>
         </div>
         <table th:unless="${testDates.isEmpty()}">
             <thead>
                 <tr>
                     <th>Date</th>
                     <th>Registration Deadline</th>
-                    <th></th>
+                    <th th:if="${ctx.canInstruct()}"></th>
                 </tr>
             </thead>
             <tbody>
@@ -57,7 +57,7 @@
                               th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}">–</span>
                         <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
                     </td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
