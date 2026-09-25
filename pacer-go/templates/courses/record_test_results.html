@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$courseTests := index .Data "CourseTests"}}
+{{$addParticipants := index .Data "AddParticipants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -15,8 +17,50 @@
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
-{{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+{{end}}
+
+<!-- Add walk-in participant -->
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-participant" id="add-participant-form">
+    <label>Add participant</label>
+    <select name="participant_id" id="add_participant_id">
+        <option value="">— Select participant —</option>
+        {{range $addParticipants}}
+        <option value="{{.User.ID}}" data-next-unpassed="{{.NextUnpassedTest}}">{{.User.Username}}</option>
+        {{end}}
+    </select>
+    <select name="test_id" id="add_test_id">
+        <option value="">— Choose test —</option>
+        {{range $courseTests}}
+        <option value="{{.ID}}">{{.Name}}</option>
+        {{end}}
+    </select>
+    <button type="submit" class="btn" aria-label="Add participant">Add participant</button>
+</form>
+
+<script>
+(function() {
+    var pSelect = document.getElementById('add_participant_id');
+    var tSelect = document.getElementById('add_test_id');
+    function updateDefault() {
+        var opt = pSelect.options[pSelect.selectedIndex];
+        if (!opt) return;
+        var next = opt.getAttribute('data-next-unpassed');
+        if (next && next !== '0') {
+            for (var i = 0; i < tSelect.options.length; i++) {
+                if (tSelect.options[i].value === next) {
+                    tSelect.selectedIndex = i;
+                    return;
+                }
+            }
+        }
+        tSelect.selectedIndex = 0;
+    }
+    pSelect.addEventListener('change', updateDefault);
+})();
+</script>
+
+{{if $registrations}}
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/" id="grade-form">
     <table>
         <thead>
             <tr>
@@ -26,22 +70,24 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
-        <tr>
+        <tr data-reg-id="{{$regID}}" data-next-unpassed="{{.NextUnpassedTest}}">
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td class="current-test">{{.Test.RunningNumber}}: {{.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                <label>
+                    <input type="checkbox" name="attended_{{$regID}}" value="1"
+                        {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
+                    Attended
+                </label>
             </td>
             <td>
                 <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
@@ -58,6 +104,17 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <!-- Change test controls rendered per-row; form is created by JS -->
+                <span class="change-test-controls">
+                    <select class="change-test-select" data-reg-id="{{$regID}}" data-next-unpassed="{{.NextUnpassedTest}}">
+                        {{range $.Data.CourseTests}}
+                        <option value="{{.ID}}" {{if and (ne $.NextUnpassedTest 0) (eq .ID $.NextUnpassedTest)}}selected{{end}}>{{.Name}}</option>
+                        {{end}}
+                    </select>
+                    <button type="button" class="btn change-test-btn" aria-label="Change test">Change test</button>
+                </span>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -66,6 +123,43 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
+<script>
+(function() {
+    var base = "/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test";
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var row = this.closest('tr');
+            var sel = row.querySelector('.change-test-select');
+            var regId = sel.getAttribute('data-reg-id');
+            var testId = sel.value;
+            if (!testId) return;
+
+            // Create a temporary form and submit it (POST-Redirect-GET pattern)
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = base;
+            form.style.display = 'none';
+
+            var regInput = document.createElement('input');
+            regInput.type = 'hidden';
+            regInput.name = 'reg_id';
+            regInput.value = regId;
+            form.appendChild(regInput);
+
+            var testInput = document.createElement('input');
+            testInput.type = 'hidden';
+            testInput.name = 'test_id';
+            testInput.value = testId;
+            form.appendChild(testInput);
+
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+})();
+</script>
 {{end}}
 
 <div class="mt">
