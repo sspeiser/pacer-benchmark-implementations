@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"pacer/models"
@@ -558,7 +559,10 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the best registration per test, plus results and test dates.
+// For cross-run correctness: when a user has registrations for the same test across runs,
+// we prefer a registration that has a result over one that does not. If multiple have
+// results, we take the most recent; if none have results, we take the most recent registration.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -569,11 +573,19 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Collect all registrations first, grouped by test_id.
+	type regEntry struct {
+		Reg       models.TestRegistration
+		HasResult int
+	}
+	allRegs := make(map[int64][]regEntry)
+
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       CASE WHEN res.id IS NOT NULL THEN 1 ELSE 0 END as has_result
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
 		WHERE tr.user_id = ? AND t.course_id = ?
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
@@ -581,27 +593,41 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
 	for rows.Next() {
 		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var hasResult int
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt, &hasResult); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
-		}
+		allRegs[r.TestID] = append(allRegs[r.TestID], regEntry{Reg: r, HasResult: hasResult})
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
+	// Pick the best registration per test.
+	var chosenRegIDs []int64
+	var chosenTestDateIDs []int64
+	for testID, entries := range allRegs {
+		// Prefer first entry with a result; if none have results, take the first (most recent).
+		var chosen regEntry
+		for _, e := range entries {
+			if e.HasResult == 1 {
+				chosen = e
+				break
+			}
+		}
+		if chosen.Reg.ID == 0 {
+			chosen = entries[0]
+		}
+		copyReg := chosen.Reg
+		regMap[testID] = &copyReg
+		chosenRegIDs = append(chosenRegIDs, chosen.Reg.ID)
+		chosenTestDateIDs = append(chosenTestDateIDs, chosen.Reg.TestDateID)
+	}
+
+	// Load results for chosen registrations
+	for _, regID := range chosenRegIDs {
 		var res models.TestResult
 		scanErr := p.db.QueryRow(`
 			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
@@ -616,7 +642,7 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	}
 
 	// Load test dates
-	for _, tdID := range testDateIDs {
+	for _, tdID := range chosenTestDateIDs {
 		var td models.TestDate
 		scanErr := p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
@@ -642,16 +668,20 @@ type RunParticipantStats struct {
 	TestsDone   int
 	TotalTests  int
 	Failed      int
+	CourseRuns  int // Number of course runs the participant is enrolled in (cross-run)
 	NextUnit    string // "Unit N: title" or "" if none
 	NextTest    string // "Test N: title" or "" if none
 	Status      string // GREEN, YELLOW, RED
 }
 
 // GetRunEnrolledUserIDs returns the user IDs enrolled in a specific course run.
+// Excludes staff-role users and demo-run enrollments (requirement 6).
 func (p *ProgressCalculator) GetRunEnrolledUserIDs(runID int64) ([]int64, error) {
 	rows, err := p.db.Query(`
 		SELECT cre.user_id FROM course_run_enrollments cre
-		WHERE cre.course_run_id = ?
+		JOIN users u ON u.id = cre.user_id
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.course_run_id = ? AND u.is_staff = 0 AND cr.status != 'demo'
 		ORDER BY cre.user_id`, runID)
 	if err != nil {
 		return nil, err
@@ -669,7 +699,115 @@ func (p *ProgressCalculator) GetRunEnrolledUserIDs(runID int64) ([]int64, error)
 	return ids, rows.Err()
 }
 
-// ComputeRunParticipantStats computes per-participant progress figures scoped to a single run.
+// getUserCourseRunCount returns the number of non-demo course runs a user is enrolled in.
+func (p *ProgressCalculator) getUserCourseRunCount(userID int64) int {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id = ? AND cr.status != 'demo'`, userID).Scan(&count)
+	if err != nil {
+		return 0
+	}
+	return count
+}
+
+// loadCrossRunTestResults loads test results aggregated by test ID across all runs
+// the user is enrolled in. It returns a map from testID to (hasResult, passed).
+func (p *ProgressCalculator) loadCrossRunTestResults(userID int64) (map[int64]*models.TestResult, error) {
+	resultMap := make(map[int64]*models.TestResult)
+
+	// Get all course_run_ids the user is enrolled in for this course
+	runRows, err := p.db.Query(`
+		SELECT cre.course_run_id FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id = ? AND cr.course_id = ?`, userID, p.course.ID)
+	if err != nil {
+		return resultMap, err
+	}
+	defer runRows.Close()
+
+	var runIDs []int64
+	for runRows.Next() {
+		var rid int64
+		if err := runRows.Scan(&rid); err != nil {
+			continue
+		}
+		runIDs = append(runIDs, rid)
+	}
+
+	if len(runIDs) == 0 {
+		return resultMap, nil
+	}
+
+	// Build placeholders for IN clause
+	placeholders := make([]string, len(runIDs))
+	args := make([]any, len(runIDs)+1)
+	args[0] = userID
+	for i, rid := range runIDs {
+		placeholders[i] = "?"
+		args[i+1] = rid
+	}
+
+	query := fmt.Sprintf(`
+		SELECT tr.id, tr.test_id, res.id, res.attended, res.percentage, res.passed, res.notes, res.recorded_at, res.recorded_by_id
+		FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND td.course_run_id IN (%s)
+		ORDER BY tr.registered_at DESC`, strings.Join(placeholders, ","))
+
+	rows, err := p.db.Query(query, args...)
+	if err != nil {
+		return resultMap, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var regID, testID int64
+		var regTestResultID sql.NullInt64
+		var attended sql.NullInt64
+		var percentage sql.NullFloat64
+		var passed sql.NullInt64
+		var notes sql.NullString
+		var recordedAt sql.NullTime
+		var recordedByID sql.NullInt64
+
+		if err := rows.Scan(&regID, &testID, &regTestResultID, &attended, &percentage, &passed, &notes, &recordedAt, &recordedByID); err != nil {
+			continue
+		}
+
+		// Only keep the most recent per test (first encountered due to ORDER BY)
+		if _, exists := resultMap[testID]; exists {
+			continue
+		}
+
+		res := &models.TestResult{
+			ID:                 regID,
+			TestRegistrationID: regID,
+		}
+		if attended.Valid {
+			res.Attended = attended.Int64 == 1
+		}
+		if percentage.Valid {
+			pct := percentage.Float64
+			res.Percentage = &pct
+		}
+		if passed.Valid {
+			p := passed.Int64 == 1
+			res.Passed = &p
+		}
+		if notes.Valid {
+			res.Notes = notes.String
+		}
+		resultMap[testID] = res
+	}
+
+	return resultMap, nil
+}
+
+// ComputeRunParticipantStats computes per-participant progress figures for a run overview.
+// Test results are aggregated across all runs the participant is enrolled in (cross-run).
 func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int64) (*RunParticipantStats, error) {
 	stats := &RunParticipantStats{
 		UserID: userID,
@@ -740,7 +878,7 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 		}
 	}
 
-	// Load tests and compute status scoped to this run
+	// Load tests and compute status — test results aggregated across all runs
 	tests, err := p.loadTests()
 	if err != nil {
 		return nil, err
@@ -753,7 +891,8 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 		testDueDateByID[u.ID] = dueDates[u.ID]
 	}
 
-	regMap, resultMap, _, err := p.loadTestRegistrationData(userID)
+	// Cross-run test results aggregated by test number
+	crossRunResults, err := p.loadCrossRunTestResults(userID)
 	if err != nil {
 		return nil, err
 	}
@@ -762,11 +901,7 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 	overdueTestsCount := 0
 	for _, test := range tests {
 		due := testDueDateByID[test.AfterUnitID]
-		reg := regMap[test.ID]
-		var res *models.TestResult
-		if reg != nil {
-			res = resultMap[reg.ID]
-		}
+		res := crossRunResults[test.ID]
 
 		hasResult := res != nil && res.Passed != nil
 		if hasResult {
@@ -778,9 +913,9 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 			stats.NextTest = fmt.Sprintf("Test %d: %s", test.RunningNumber, test.Title)
 		}
 
-		// Overdue check
+		// Overdue check — use cross-run result
 		if due != nil && now.After(*due) {
-			if reg == nil || (res == nil || res.Passed == nil || !*res.Passed) {
+			if res == nil || res.Passed == nil || !*res.Passed {
 				overdueTestsCount++
 			}
 		}
@@ -794,6 +929,9 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 	} else {
 		stats.Status = ParticipantGreen
 	}
+
+	// Course runs count (non-demo)
+	stats.CourseRuns = p.getUserCourseRunCount(userID)
 
 	return stats, nil
 }
