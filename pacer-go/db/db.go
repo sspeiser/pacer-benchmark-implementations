@@ -31,6 +31,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate points to percent: %w", err)
 	}
 
+	// Run migration: add identity-bearing course run columns
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	// Apply schema
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -164,4 +169,38 @@ func containsString(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// migrateCourseRunIdentity adds the semester, study_program, course_level,
+// instructor_id and status columns to course_runs for databases that still
+// have the old shape. It is idempotent.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Add each column only if it does not already exist
+	columns := []string{"semester", "study_program", "course_level", "instructor_id", "status"}
+	for _, col := range columns {
+		_, err := database.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s TEXT NOT NULL DEFAULT '' ", col))
+		if err == nil {
+			log.Printf("Migration: added column %q to course_runs", col)
+		} else if !contains(err, "duplicate column") {
+			// Column already exists or another error
+			_ = err // ignore — new DBs get the columns from schema.sql
+		}
+	}
+
+	// For runs that were added via old-shape migration before our status logic,
+	// set default values. This is idempotent: it only touches rows where
+	// status has not been set yet (empty string from NOT NULL DEFAULT '').
+	_, err := database.Exec(`
+		UPDATE course_runs
+		SET status = CASE
+			WHEN end_date < date('now') THEN 'completed'
+			ELSE 'active'
+		END
+		WHERE status = '' OR status IS NULL`)
+	if err != nil {
+		return fmt.Errorf("set initial course run status: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity columns.")
+	return nil
 }

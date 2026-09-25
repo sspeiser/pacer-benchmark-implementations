@@ -151,6 +151,12 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity-bearing attributes
+	Semester     *string `json:"semester,omitempty"`
+	StudyProgram *string `json:"study_program,omitempty"`
+	CourseLevel  *string `json:"course_level,omitempty"`
+	InstructorID *int64  `json:"instructor_id,omitempty"`
+	Status       string  `json:"status,omitempty"`
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

@@ -90,8 +90,16 @@ CREATE TABLE IF NOT EXISTS course_runs (
   weeks INTEGER NOT NULL DEFAULT 12,
   excluded_weeks TEXT NOT NULL DEFAULT '[]',
   test_date_count INTEGER NOT NULL DEFAULT 6,
-  enrollment_open INTEGER NOT NULL DEFAULT 1
+  enrollment_open INTEGER NOT NULL DEFAULT 1,
+  semester TEXT,
+  study_program TEXT,
+  course_level TEXT,
+  instructor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'active'
 );
+
+-- SQLite does not enforce CREATE TABLE IF NOT EXISTS for columns missing on existing table.
+-- The migration function migratesCourseRunIdentity in db.go adds these columns to old tables.
 
 CREATE TABLE IF NOT EXISTS course_run_enrollments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
