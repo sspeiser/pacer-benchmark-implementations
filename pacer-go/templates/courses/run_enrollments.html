@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$notEnrolled := index .Data "NotEnrolled"}}
+{{$canEdit := index .Data "CanEdit"}}
 {{$slug := .Course.Slug}}
 {{$runID := $run.ID}}
 
@@ -22,7 +23,9 @@
                 <th>Name</th>
                 <th>Email</th>
                 <th>Enrolled</th>
+                {{if $canEdit}}
                 <th>Actions</th>
+                {{end}}
             </tr>
         </thead>
         <tbody>
@@ -31,6 +34,7 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>{{formatDate .EnrolledAt}}</td>
+            {{if $canEdit}}
             <td>
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;">Remove from run</button>
@@ -47,6 +51,7 @@
                 </form>
                 {{end}}
             </td>
+            {{end}}
         </tr>
         {{end}}
         </tbody>
@@ -54,6 +59,7 @@
     {{end}}
 </div>
 
+{{if $canEdit}}
 <div class="card">
     <h3>Enroll participant</h3>
     <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/enrollments/">
@@ -69,6 +75,7 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
 </div>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$runID}}/overview" class="btn">&larr; Back to course run</a>
